@@ -108,6 +108,20 @@ def test_rebuild_indexes_history_editions_and_publications(env):
     assert published["output_sha256"] == receipt["output_sha256"]
     assert published["binder_id"] == "baby-shark"
     assert published["edition"] == 1
+    assert published["source_id"] == receipt["edition_source_id"]
+
+    # Every row in a healthy scenario must verify, including the edition and
+    # publication summaries that are not themselves pin rows.
+    for reference_id in (
+        "edition:baby-shark:1",
+        f"publication:baby-shark:1:{receipt['receipt_id']}",
+    ):
+        resolved = reference_catalogue.resolve_reference(
+            reference_id, store=env["history"], db_path=env["db"]
+        )
+        assert resolved["state"] == reference_pins.STATE_PINNED, reference_id
+        assert resolved["verified"] is True, reference_id
+    assert result["states"].get(reference_pins.STATE_UNAVAILABLE, 0) == 0
 
 
 def test_search_returns_the_pinned_revision_and_resolves_it(env):
