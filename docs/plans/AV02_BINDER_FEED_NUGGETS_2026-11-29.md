@@ -11,10 +11,12 @@ Launch brief: `CLINE-SPRINT-2026-11-29.txt` (AV-02 follows the merged AV-01 roun
 | Item | Value |
 | --- | --- |
 | Branch | `sprint/av-02-reference-pins` (local only, no push, no merge) |
-| Base commit | `65c551d` — its parent is `b6705df`, the commit inspected when the round opened |
-| Adopted commit | `65c551d chore: tidy uCore imports and record the uFlow inbox sprint` was created in the shared checkout between the inspection and the branch; it changes imports and docs only, adds no tests |
+| Round base | **`65c551d`** — local `main` tip, "chore: tidy uCore imports and record the uFlow inbox sprint". The branch was cut while inspecting `b6705df` and the operator re-pointed it to `65c551d` before Act; that is the base recorded for this round. |
+| Remote | `origin/main` is older at `82d9937`, so no newer upstream exists to re-sync |
+| Re-read after the correction | `backend/app/api/feed_api.py`, `backend/app/clipboard/clipboard_buffer.py`, `backend/app/menu/snacks/clipboard_snack.py`, `backend/app/menu/unified_menu_simple.py`, `backend/app/services/ollama_library_feed.py`. The `b6705df..65c551d` diff in these five files is import ordering and one blank line only; it adds no tests and touches no AV-02 surface. |
 | Working tree at start | clean |
-| Baseline suite | 1042 passed (operator-stated; unchanged by the adopted commit) |
+| Baseline suite | **1042 collected (1041 passed, 1 skipped)** at `65c551d`, measured in a detached worktree at that commit with the same interpreter and the virtualenv's `bin` on `PATH`. The operator expected about 1043; this checkout collects 1042 at `65c551d`, and the delta below is measured on this tree so it is unaffected. |
+| Scope discipline | Only AV-02 paths are committed. If the board re-syncs this worktree to a newer `main` mid-round, stop and report rather than committing the synced files as AV-02 work. |
 
 ## Delivered contracts
 
@@ -103,9 +105,20 @@ goldens and the archived text agree.
 | Path policy | `python3 scripts/check_home_path_policy.py` before each commit | OK |
 | Whitespace | `git diff --check` | clean |
 
-Full-suite chunk counts: 38 (dirs) + 308 + 205 + 172 + 201 + 43 + 25 + 62 + 43 = 1097.
-The `test_uknowledge_search_integration.py` file alone takes ~25 s, so the suite was measured
-in foreground chunks rather than one wall-clock run.
+Full-suite chunk counts on this branch: 38 (dirs) + 308 + 205 + 172 + 201 + 43 + 25 + 62 + 43
+= 1097. The same chunks at `65c551d` give 38 + 291 + 205 + 158 + 177 (176 + 1 skipped) + 43 +
+25 + 62 + 43 = **1042**, and the branch differs only in the new files (`[a-c]` +17, `[j-p]`
++14, `[q-s]` +24), which is the +55 above.
+
+Two measurement notes so the numbers are reproducible:
+
+- In a bare detached worktree the four `test_skill_lint_fix.py` tests fail with
+  `FileNotFoundError: 'ruff'` because that skill shells out to a bare `ruff` command. With
+  the virtualenv's `bin` on `PATH` (how this round ran, via `./.venv/bin/python`) they pass;
+  the baseline figure above is the `PATH`-correct one.
+- `test_uknowledge_search_integration.py` alone takes ~25 s, which is why the suite was
+  measured in foreground chunks rather than one wall-clock run. The file is identical at
+  `65c551d` and on this branch (`git diff` empty).
 
 ## Byte accounting (derived fixtures, disposable store)
 
@@ -199,7 +212,8 @@ GET  /api/library/references/resolve?id=        → pinned / revised / unavailab
   they are not rewritten (deliberate, to preserve what was actually accepted).
 - Catalogue package indexing covers the commits and digests a verified SPOOL manifest
   lists; it does not re-derive incremental base requirements beyond that.
-- The adopted `65c551d` commit appears in this branch's history; it is not this round's work.
+- `65c551d` is the recorded round base and is not this round's work; the branch also sits
+  ahead of `origin/main` (`82d9937`), so nothing here depends on an unpushed upstream.
 
 ## Rollback
 
