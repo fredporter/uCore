@@ -498,13 +498,14 @@ def create_app() -> web.Application:
     # Terminal PTY, Ceefax store, BBCSDL, or session protocol from existing.
     from app.api.routes import CEEFAX_STORE_KEY
     from app.extensions.adapters.ucode_runtime_adapter import (
-        register_routes as register_ucode_runtime_routes,
-    )
-    from app.extensions.adapters.ucode_runtime_adapter import (
+        register_depot_routes,
         register_runtime_info_routes,
         register_session_runtime_routes,
         register_software_library_routes,
         register_terminal_runtime_routes,
+    )
+    from app.extensions.adapters.ucode_runtime_adapter import (
+        register_routes as register_ucode_runtime_routes,
     )
 
     register_ucode_runtime_routes(app, CEEFAX_STORE_KEY)
@@ -512,6 +513,7 @@ def create_app() -> web.Application:
     register_session_runtime_routes(app)
     register_runtime_info_routes(app)
     register_software_library_routes(app)
+    register_depot_routes(app)
     log.info("uCode runtime routes registered")
 
     # Run database migration on startup

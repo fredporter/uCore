@@ -5,7 +5,7 @@
 # install the standalone web app (File -> Add to Dock). Plain-HTTP localhost is
 # refused by Safari's web-app installer.
 #
-# Usage: bash scripts/enable-engineering-https.sh start|stop|status [--help]
+# Usage: bash scripts/enable-engineering-https.sh install|start|stop|status [--help]
 #
 # Effects: writes certificates and a log under UDOS_HOME/runtime/engineering-https
 # and runs one foreground-free Vite process on the chosen port. It does not edit
@@ -18,7 +18,8 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FRONTEND_DIR="$REPO_ROOT/frontend-vue"
 UDOS_HOME="${UDOS_HOME:-$HOME/Code/.udos}"
 STATE_DIR="$UDOS_HOME/runtime/engineering-https"
-PORT="${UCORE_HTTPS_PORT:-5176}"
+PORT="${UCORE_HTTPS_PORT:-$(cat "$STATE_DIR/port" 2>/dev/null || true)}"
+PORT="${PORT:-5176}"
 CERT_FILE="$STATE_DIR/localhost.pem"
 KEY_FILE="$STATE_DIR/localhost-key.pem"
 LOG_FILE="$STATE_DIR/vite.log"
@@ -40,8 +41,9 @@ usage() {
     cat <<EOF
 Local HTTPS for the standalone uCore web app — Advanced Users / Engineering
 
-Usage: bash scripts/enable-engineering-https.sh [start|stop|status]
+Usage: bash scripts/enable-engineering-https.sh [install|start|stop|status]
 
+  install  Verify the install page and icons, then open Safari
   start    Ensure a trusted certificate, then serve the dev app on
            https://localhost:${UCORE_HTTPS_PORT:-5176}
   stop     Stop the instance started by this script
@@ -83,7 +85,7 @@ process_is_ours() {
     local pid="$1" command cwd
     [[ -n "$pid" ]] || return 1
     command="$(ps -p "$pid" -o command= 2>/dev/null || true)"
-    [[ -n "$command" && "$command" == *vite* ]] || return 1
+    [[ "$command" == *vite* && "$command" == *"--config vite.https.config.mjs"* ]] || return 1
     if [[ "$command" == *"$FRONTEND_DIR"* ]]; then
         return 0
     fi
@@ -109,9 +111,35 @@ ensure_certificate() {
     ok "Certificate written to $STATE_DIR"
 }
 
-ca_trusted() {
-    [[ "$(uname -s)" == "Darwin" ]] || return 0
-    security find-certificate -c mkcert /Library/Keychains/System.keychain >/dev/null 2>&1
+certificate_trusted() {
+    if [[ "$(uname -s)" == "Darwin" ]]; then
+        security verify-cert -c "$CERT_FILE" -p ssl -n localhost >/dev/null 2>&1
+    else
+        openssl verify -verify_hostname localhost "$CERT_FILE" >/dev/null 2>&1
+    fi
+}
+
+install_assets_ready() {
+    local origin="https://localhost:$PORT" ca_file="" size
+    local -a options=(-fsS --connect-timeout 1 --max-time 3)
+    if command -v mkcert >/dev/null 2>&1; then
+        ca_file="$(mkcert -CAROOT)/rootCA.pem"
+        [[ ! -f "$ca_file" ]] || options+=(--cacert "$ca_file")
+    fi
+    curl "${options[@]}" "$origin/" |
+        python3 -c 'import sys; sys.exit("rel=\"manifest\"" not in sys.stdin.read())' || return 1
+    curl "${options[@]}" "$origin/manifest.webmanifest" |
+        python3 -c 'import json,sys; m=json.load(sys.stdin); sys.exit(m.get("name") != "uCore" or m.get("display") != "standalone")' || return 1
+    for size in 180 192 512 1024; do
+        curl "${options[@]}" "$origin/icon-$size.png" |
+            python3 -c '
+import struct
+import sys
+header = sys.stdin.buffer.read()
+size = int(sys.argv[1])
+sys.exit(not header.startswith(b"\x89PNG\r\n\x1a\n") or header[16:24] != struct.pack(">II", size, size))
+' "$size" || return 1
+    done
 }
 
 certificate_expiry() {
@@ -121,28 +149,32 @@ certificate_expiry() {
 
 
 start_instance() {
-    ensure_certificate || exit 1
-    if ca_trusted; then
-        ok "mkcert CA is trusted in the system keychain"
-    else
-        warn "mkcert CA is not trusted; Safari will refuse the certificate."
-        warn "Run 'mkcert -install' (administrator approval) and retry."
+    local existing recorded_port
+    recorded_port="$(cat "$PORT_FILE" 2>/dev/null || true)"
+    if [[ -n "$recorded_port" && "$recorded_port" != "$PORT" ]] &&
+        [[ -n "$(lsof -nP -iTCP:"$recorded_port" -sTCP:LISTEN -t 2>/dev/null || true)" ]]; then
+        err "An instance is recorded on port $recorded_port. Stop it before switching ports."
+        return 1
+    fi
+    existing="$(port_pid)"
+    if [[ -n "$existing" ]] && ! process_is_ours "$existing"; then
+        err "Port $PORT is held by another process (PID $existing)."
+        return 1
     fi
 
-    local existing
-    existing="$(port_pid || true)"
+    ensure_certificate || return 1
+    if ! certificate_trusted; then
+        err "macOS or the host trust store rejected the localhost certificate. Run 'mkcert -install' and retry."
+        return 1
+    fi
     if [[ -n "$existing" ]]; then
-        if process_is_ours "$existing"; then
-            # Vite restarts itself when the config changes and the child inherits
-            # the port, so refresh the recorded pid instead of trusting a stale one.
-            mkdir -p "$STATE_DIR"
-            echo "$existing" >"$PID_FILE"
-            echo "$PORT" >"$PORT_FILE"
-            ok "Port $PORT is already serving this checkout (PID $existing); pid file refreshed"
-        else
-            warn "Port $PORT is already serving, but not from this checkout (PID $existing)"
+        if ! install_assets_ready; then
+            err "The listener on port $PORT failed the install checks. Stop it and retry."
+            return 1
         fi
-        echo "    https://localhost:$PORT/engineering"
+        echo "$existing" >"$PID_FILE"
+        echo "$PORT" >"$PORT_FILE"
+        ok "Already serving https://localhost:$PORT/"
         return 0
     fi
 
@@ -159,59 +191,53 @@ start_instance() {
         UCORE_HTTPS_PORT="$PORT" \
         UCORE_PWA_DEV=1 \
         nohup ./node_modules/.bin/vite --config vite.https.config.mjs \
-            >"$LOG_FILE" 2>&1 &
+            </dev/null >"$LOG_FILE" 2>&1 &
         echo $! >"$PID_FILE"
         echo "$PORT" >"$PORT_FILE"
     )
 
-    local attempt
+    local attempt pid
+    pid="$(cat "$PID_FILE")"
     for attempt in $(seq 1 30); do
-        if curl -sk -o /dev/null "https://localhost:$PORT/"; then break; fi
+        if [[ "$(port_pid)" == "$pid" ]] && install_assets_ready 2>>"$LOG_FILE"; then
+            ok "Serving https://localhost:$PORT/"
+            return 0
+        fi
+        kill -0 "$pid" 2>/dev/null || break
         sleep 1
     done
 
-    if ! curl -sk -o /dev/null "https://localhost:$PORT/"; then
-        err "The instance did not answer on port $PORT. Log: $LOG_FILE"
-        tail -20 "$LOG_FILE" 2>/dev/null || true
-        # Do not leave a pid file pointing at a process that never served.
-        rm -f "$PID_FILE" "$PORT_FILE"
+    err "The install page, manifest or icons failed verification. Log: $LOG_FILE"
+    tail -20 "$LOG_FILE" 2>/dev/null || true
+    if process_is_ours "$pid"; then kill "$pid" 2>/dev/null || true; fi
+    rm -f "$PID_FILE" "$PORT_FILE"
+    return 1
+}
+
+install_app() {
+    if [[ "$(uname -s)" != "Darwin" ]]; then
+        err "Safari Add to Dock requires macOS."
         return 1
     fi
-
-    ok "Serving https://localhost:$PORT/"
-    cat <<EOF
-
-Next:
-  1. open -a Safari 'https://localhost:$PORT/engineering'
-  2. Safari -> File -> Add to Dock, then verify the app window (390 px wide)
-  3. bash scripts/enable-engineering-https.sh stop   when finished
-
-The page is HTTPS while the backend stays http://localhost:8484, so API-backed
-state will show "Local backend unavailable". Layout and navigation remain valid.
-EOF
+    start_instance || return 1
+    open -a Safari "https://localhost:$PORT/" || return 1
+    info "In Safari, choose File → Add to Dock, review the uCore icon, then click Add."
+    info "Dock icon file: $FRONTEND_DIR/public/icon-1024.png"
+    info "Keep this HTTPS instance running while using the app."
 }
 
 stop_instance() {
-    local pid
-    pid="$(cat "$PID_FILE" 2>/dev/null || true)"
-    if [[ -z "$pid" ]] || ! kill -0 "$pid" 2>/dev/null || ! process_is_ours "$pid"; then
-        # The recorded pid may be stale (a reboot or a Vite config restart that
-        # re-parented the child). Reconcile with the live listener, but only
-        # signal a Vite process that belongs to this checkout.
-        local other
-        other="$(port_pid || true)"
-        if [[ -n "$other" ]] && process_is_ours "$other"; then
-            warn "PID file was stale; stopping this checkout's listener on port $PORT (PID $other)"
-            pid="$other"
+    local pid recorded_port
+    pid="$(port_pid)"
+    recorded_port="$(cat "$PORT_FILE" 2>/dev/null || true)"
+    if ! process_is_ours "$pid"; then
+        [[ "$recorded_port" != "$PORT" ]] || rm -f "$PID_FILE" "$PORT_FILE"
+        if [[ -n "$pid" ]]; then
+            warn "Port $PORT is held by PID $pid, which this script did not start."
         else
-            rm -f "$PID_FILE" "$PORT_FILE"
-            if [[ -n "$other" ]]; then
-                warn "Port $PORT is held by PID $other, which this script did not start; leaving it alone"
-            else
-                ok "No HTTPS instance running"
-            fi
-            return 0
+            ok "No HTTPS instance running on port $PORT"
         fi
+        return 0
     fi
 
     info "Stopping PID $pid"
@@ -225,7 +251,7 @@ stop_instance() {
         warn "PID $pid did not exit; inspect it before forcing"
         return 1
     fi
-    rm -f "$PID_FILE" "$PORT_FILE"
+    [[ "$recorded_port" != "$PORT" ]] || rm -f "$PID_FILE" "$PORT_FILE"
     ok "Stopped"
 }
 
@@ -240,21 +266,16 @@ show_status() {
     else
         warn "Certificate: not issued yet ($STATE_DIR)"
     fi
-    if ca_trusted; then ok "Local CA: trusted"; else warn "Local CA: not trusted"; fi
-
-    # Report the port the running instance actually uses, not just this shell's default.
-    local live_port
-    live_port="$(cat "$PORT_FILE" 2>/dev/null || true)"
-    live_port="${live_port:-$PORT}"
+    if certificate_trusted; then ok "Certificate trust: verified"; else warn "Certificate trust: verification failed"; fi
 
     local pid
     # lsof exits 1 with no listener, so never let `set -o pipefail` abort status.
-    pid="$(lsof -nP -iTCP:"$live_port" -sTCP:LISTEN -t 2>/dev/null | head -1 || true)"
+    pid="$(port_pid)"
     if [[ -n "$pid" ]]; then
-        ok "Listener: port $live_port (PID $pid)"
-        echo "    https://localhost:$live_port/engineering"
+        ok "Listener: port $PORT (PID $pid)"
+        echo "    https://localhost:$PORT/engineering"
     else
-        warn "Listener: port $live_port is closed"
+        warn "Listener: port $PORT is closed"
     fi
     if [[ -f "$LOG_FILE" ]]; then info "Log: $LOG_FILE"; fi
     if [[ -d "$HOME/Applications/uCore.app" ]]; then
@@ -264,6 +285,7 @@ show_status() {
 }
 
 case "$ACTION" in
+    install) install_app ;;
     start) start_instance ;;
     stop) stop_instance ;;
     status) show_status ;;

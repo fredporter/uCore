@@ -618,7 +618,13 @@ async def handle_feed_sources(request: web.Request) -> web.Response:
     """Describe source availability without prompting for macOS permissions."""
     from app.services.apple_feed_sync import AppleFeedSync
 
-    return web.json_response({"sources": AppleFeedSync(_get_feed_server()).source_status()})
+    sources = AppleFeedSync(_get_feed_server()).source_status()
+    sources.append({
+        "id": "ollama-library", "label": "Ollama Library", "app": "Ollama",
+        "state": "available", "available": True, "requires_user_permission": False,
+        "bidirectional": False, "note": "Imports links to official model listings.",
+    })
+    return web.json_response({"sources": sources})
 
 
 async def handle_feed_source_sync(request: web.Request) -> web.Response:
@@ -626,6 +632,16 @@ async def handle_feed_source_sync(request: web.Request) -> web.Response:
     from app.services.apple_feed_sync import AppleFeedSync
 
     source = request.match_info["source"]
+    if source == "ollama-library":
+        import httpx
+        from app.api.connections_api import profile
+        from app.services.ollama_library_feed import sync_library
+
+        owner = profile(request)
+        try:
+            return web.json_response(await sync_library(_get_feed_server(owner)))
+        except (httpx.HTTPError, ValueError):
+            return web.json_response({"error": "The Ollama library could not be imported."}, status=503)
     # Apple/Google connections share one intake and reconciliation path.
     kind = {'mail':'mail', 'calendar':'calendar', 'notes':'notes', 'reminders':'tasks', 'contacts-notes-rules':'contacts'}.get(source)
     if kind:

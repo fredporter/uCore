@@ -51,9 +51,37 @@ async def update_settings(request):
 async def library(request):
     active_assistant_profile(request, "local_models")
     try:
-        return web.json_response(await service.inventory())
+        state = await service.inventory()
     except (httpx.HTTPError, ValueError) as exc:
         return web.json_response({"online": False, "models": [], "library": [], "error": str(exc)}, status=503)
+
+    if request.query.get("runtime") == "1":
+        try:
+            running = await service.running_models()
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            running = None
+        await service.model_health(state["models"])
+        for model in state["models"]:
+            model["running"] = None if running is None else model["name"] in running
+    return web.json_response(state)
+
+
+async def remove(request):
+    owner, _ = active_assistant_profile(request, "manage_models")
+    value = await read_body(request)
+    name = value.get("model")
+    if value.get("confirm") is not True or not isinstance(name, str) or not name:
+        raise web.HTTPBadRequest(text="Confirm the installed model to remove")
+    try:
+        await service.remove_model(name)
+    except ValueError as exc:
+        raise web.HTTPBadRequest(text=str(exc)) from None
+    except httpx.HTTPError:
+        raise web.HTTPServiceUnavailable(text="Ollama could not remove the model") from None
+    preferences = assistant_profile.preferences(owner)
+    if preferences["model"] == name:
+        assistant_profile.save_preferences(owner, {**preferences, "model": "", "chat_mode": "offline"})
+    return web.json_response({"removed": name})
 
 
 async def read_body(request):
@@ -153,6 +181,7 @@ def register(app):
     app.router.add_post("/api/assistant/settings", update_settings)
     app.router.add_get("/api/assistant/library", library)
     app.router.add_post("/api/assistant/models/pull", pull)
+    app.router.add_delete("/api/assistant/models", remove)
     app.router.add_post("/api/snacks/roundtable-models/{action}", model_snack)
     app.router.add_post("/api/assistant/roundtable", roundtable)
     app.router.add_post("/api/assistant/chat", chat)

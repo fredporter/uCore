@@ -9,7 +9,8 @@ BACKEND_DIR="$UCORE_ROOT/backend"
 ROOT_VENV_DIR="$UCORE_ROOT/backend/.venv"
 LABEL="com.udos.ucore-menu"
 PLIST_PATH="$HOME/Library/LaunchAgents/${LABEL}.plist"
-LOG_DIR="${UDOS_HOME:-$UCORE_ROOT/../.udos}/logs"
+RUNTIME_HOME="${UDOS_HOME:-$UCORE_ROOT/../.udos}"
+LOG_DIR="$RUNTIME_HOME/logs"
 
 usage() {
     cat <<EOF
@@ -148,6 +149,15 @@ cat > "$PLIST_PATH" <<EOF
 </dict>
 </plist>
 EOF
+
+plutil -insert EnvironmentVariables.UDOS_HOME -string "$RUNTIME_HOME" "$PLIST_PATH"
+if [[ -n "${UCORE_CLIPBOARD_DIR:-}" ]]; then
+    plutil -insert EnvironmentVariables.UCORE_CLIPBOARD_DIR -string "$UCORE_CLIPBOARD_DIR" "$PLIST_PATH"
+fi
+if [[ -n "${UCORE_CLIPBOARD_SHORTCUT:-}" ]]; then
+    plutil -insert EnvironmentVariables.UCORE_CLIPBOARD_SHORTCUT -string "$UCORE_CLIPBOARD_SHORTCUT" "$PLIST_PATH"
+fi
+plutil -lint "$PLIST_PATH"
 
 # Unload existing (if any) and load new
 launchctl unload "$PLIST_PATH" 2>/dev/null || true

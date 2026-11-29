@@ -89,59 +89,31 @@ python3 ~/Code/uCore/scripts/ucmd.py --mode dev --select check-toolchain
 
 ## Standalone web app (Safari Add to Dock)
 
-Safari installs a web app only from a **secure origin**. Measured on this host:
-`File → Add to Dock…` is disabled on `http://localhost:5175` and enabled on
-`https://localhost:5176` for the same page and manifest. A manifest and an
-active service worker are necessary but not sufficient.
+On macOS Sonoma or later, run the installer from the uCore checkout:
 
 ```sh
-bash scripts/enable-engineering-https.sh start
-open -a Safari 'https://localhost:5176/engineering'
+bash scripts/enable-engineering-https.sh install
 ```
 
-Then in Safari: **File → Add to Dock…**, accept the name, and launch the app from
-`~/Applications`. The menu item is greyed out until the service worker controls
-the page, so load the route, wait a second, then **reload** before opening the
-menu. Verify inside the app, not in Safari:
+The installer checks certificate trust and confirms the install page, manifest,
+and PNG icon files respond over HTTPS before opening Safari at the app root.
+Choose **File → Add to Dock**, review the uCore diamond, then click **Add**.
+If an existing web app shows a stale icon, open its **Settings → General**,
+click its icon and choose `frontend-vue/public/icon-1024.png`.
+[Apple’s Safari web app guide](https://support.apple.com/en-ca/104996)
 
-- the window has no address bar or tab strip (standalone chrome);
-- it resizes to 390 px wide — Safari windows clamp at roughly 574 px, the web app
-  does not;
-- the same route renders and its navigation works.
-
-Stop and clean up when finished:
+The app uses the local HTTPS server at `https://localhost:5176`. Keep it running
+while using the app. Vite proxies uCore and SnackBar API requests to the local
+backend. Start the usual local backend for API-backed features.
 
 ```sh
-bash scripts/enable-engineering-https.sh status   # listener and certificate state
-bash scripts/enable-engineering-https.sh stop     # stops the HTTPS instance
-rm -rf ~/Applications/uCore.app                    # removes the installed app
+bash scripts/enable-engineering-https.sh status
+bash scripts/enable-engineering-https.sh stop
 ```
 
-Certificates live under `${UDOS_HOME:-$HOME/Code/.udos}/runtime/engineering-https`
-and are never committed. Delete that directory to force regeneration.
-
-Safari also records the origin as installed. Deleting the app bundle does not
-clear that record, and Add to Dock stays disabled for that origin afterwards —
-restarting Safari does not help. Install from a fresh port when reinstalling:
-
-```sh
-UCORE_HTTPS_PORT=5181 bash scripts/enable-engineering-https.sh start
-```
-
-Repeated install/remove cycles under the same app name eventually leave Add to
-Dock disabled even on a fresh port; Safari has been observed refusing new
-installs after several cycles. Remove the app through Finder or Launchpad rather
-than deleting the bundle, and reinstall only when the icons or manifest have
-actually changed.
-
-### Known limitation: mixed content
-
-The page is served over HTTPS while the uCore backend remains
-`http://localhost:8484`. Safari blocks those requests, so the app shows
-`Local backend unavailable — queued workspace saves will retry when it returns`.
-Layout, navigation and the tab strip are valid evidence in this mode; API-backed
-state is not. A permanent standalone install needs an HTTPS backend or a
-same-origin proxy, which is a separate change.
+Certificates live under `${UDOS_HOME:-$HOME/Code/.udos}/runtime/engineering-https`.
+If the certificate trust check fails, run `mkcert -install` and retry.
+To remove the app, move it to the Trash from `~/Applications` in Finder.
 
 ## Manifest and service worker
 
@@ -159,8 +131,8 @@ Without the flag, `GET /manifest.webmanifest` returns the SPA HTML and Safari ha
 nothing to install — that is expected, not a fault.
 
 - The manifest declares `id: "/"`, `display: "standalone"`, `scope: "/"` and a
-  180/192/512/1024 icon set. A stable `id` keeps the installed app identity when
-  `start_url` or the icon set changes, so Safari updates the existing tile.
+  180/192/512/1024 icon set. A stable `id` keeps the app identity stable when
+  `start_url` or the icon set changes.
 - The icon is a faceted brilliant-cut diamond: a flat table, angled crown, girdle
   and a four-facet pavilion converging on the culet, drawn in `#58a6ff`
   (dark-theme primary) on `#111318` (surface) with facet lines in the surface
@@ -168,7 +140,7 @@ nothing to install — that is expected, not a fault.
   rendered from it. Every SVG declares an intrinsic `1024×1024` size — Safari
   falls back to 150 px when an SVG only has percentage dimensions, which blurs
   the favicon.
-- `favicon.svg` serves the tab, `icon-180.png` the pinned tile and Add to Dock,
+- The 192 px PNG serves the tab, `icon-180.png` the pinned tile and Add to Dock,
   and `mask-icon.svg` (monochrome silhouette, `color="#58a6ff"`) the Safari
   pinned tab. `application-name`, `apple-mobile-web-app-title` and
   `apple-mobile-web-app-capable` name the installed app.
