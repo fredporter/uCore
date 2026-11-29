@@ -38,7 +38,23 @@ def temp_environment(tmp_path, monkeypatch):
     monkeypatch.setattr(intake_service, "ORIGINALS_ROOT", orig)
     monkeypatch.setattr(intake_service, "DOCUMENTS_ROOT", docs)
 
-    return {"vault": vault, "binders": binders, "public": pub, "home": tmp_path}
+    from app.services.vault_history import VaultHistoryStore
+
+    history = VaultHistoryStore(
+        root=vault / "Memory" / "Archive" / "History",
+        staging_root=tmp_path / "staging",
+        index_path=tmp_path / "history.sqlite3",
+        min_saving_bytes=32,
+    )
+    monkeypatch.setattr(binder_engine, "HISTORY_STORE_FACTORY", lambda: history)
+
+    return {
+        "vault": vault,
+        "binders": binders,
+        "public": pub,
+        "home": tmp_path,
+        "history": history,
+    }
 
 
 def test_create_binder_canonical_records(temp_environment):
