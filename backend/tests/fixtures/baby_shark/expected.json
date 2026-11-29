@@ -1,0 +1,48 @@
+{
+  "schema": "baby_shark.expected/1",
+  "provenance": "Derived fixtures authored for AV-02. These are not recovered records; no authoritative Baby Shark archive exists in the repository or workspace.",
+  "rounding": {
+    "ecpa": "integer cents divided by conversions, rounded half-up to the nearest cent (two decimals of the currency unit)",
+    "attainment_bp": "matched spend divided by planned spend, rounded half-up to basis points"
+  },
+  "v1": {
+    "ticket_count": 12,
+    "matched_tickets": 11,
+    "unmatched_tickets": 1,
+    "tickets_per_window": {"W1": 4, "W2": 4, "W3": 3},
+    "resolved": 9,
+    "open": 3,
+    "matched_windows": ["W1", "W2", "W3"],
+    "spend_cents": 400000,
+    "conversions": 256,
+    "ecpa_cents": 1563,
+    "plan": {
+      "budget_cents": 600000,
+      "planned_spend_cents": 450000,
+      "planned_conversions": 300,
+      "plan_ecpa_cents": 1500,
+      "ceiling_cents": 1600
+    },
+    "attainment_bp": 8889
+  },
+  "v2": {
+    "ticket_count": 15,
+    "matched_tickets": 14,
+    "unmatched_tickets": 1,
+    "tickets_per_window": {"W1": 6, "W2": 4, "W3": 4},
+    "resolved": 11,
+    "open": 4,
+    "matched_windows": ["W1", "W2", "W3"],
+    "spend_cents": 430000,
+    "conversions": 270,
+    "ecpa_cents": 1593,
+    "plan": {
+      "budget_cents": 600000,
+      "planned_spend_cents": 450000,
+      "planned_conversions": 300,
+      "plan_ecpa_cents": 1500,
+      "ceiling_cents": 1600
+    },
+    "attainment_bp": 9556
+  }
+}

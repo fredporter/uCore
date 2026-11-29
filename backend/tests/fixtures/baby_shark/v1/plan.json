@@ -1,0 +1,10 @@
+{
+  "schema": "baby_shark.plan/1",
+  "campaign": "Baby Shark Q4",
+  "currency": "USD",
+  "budget_cents": 600000,
+  "spend_share_bp": 7500,
+  "planned_conversions": 300,
+  "ecpa_ceiling_cents": 1600,
+  "windows": ["W1", "W2", "W3"]
+}

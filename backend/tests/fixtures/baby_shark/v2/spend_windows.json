@@ -1,0 +1,27 @@
+{
+  "schema": "baby_shark.spend_windows/1",
+  "currency": "USD",
+  "windows": [
+    {
+      "window_id": "W1",
+      "start": "2026-11-01",
+      "end": "2026-11-07",
+      "spend_cents": 150000,
+      "conversions": 110
+    },
+    {
+      "window_id": "W2",
+      "start": "2026-11-08",
+      "end": "2026-11-14",
+      "spend_cents": 185000,
+      "conversions": 120
+    },
+    {
+      "window_id": "W3",
+      "start": "2026-11-15",
+      "end": "2026-11-21",
+      "spend_cents": 95000,
+      "conversions": 40
+    }
+  ]
+}
