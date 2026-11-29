@@ -87,6 +87,143 @@ def _ensure_dirs() -> None:
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
 
 
+# ─── Nugget citations ──────────────────────────────────────
+
+#: Disposable store for tests and embedded callers. The default resolves the
+#: settings-owned Vault history, so a Nugget cites the same history as the Binder.
+CITATION_STORE_FACTORY: Any = None
+NUGGET_EXTRACT_MAX_CHARS = 1000
+CITATION_SCHEMA = "ucore.citation/1"
+
+
+def _citation_store() -> Any:
+    from app.services.vault_history import VaultHistoryStore
+
+    factory = CITATION_STORE_FACTORY
+    if factory is not None:
+        return factory()
+    return VaultHistoryStore()
+
+
+def _pin_path(path: Path) -> str:
+    """A relative path for the commit; the absolute location stays out of history."""
+    try:
+        from app.core.settings import settings as _settings
+
+        return path.resolve().relative_to(Path(_settings.vault_root).resolve()).as_posix()
+    except (OSError, ValueError):
+        return f"nugget/{path.name}".replace("\\", "/")
+
+
+def _file_extract(data: bytes) -> dict[str, Any]:
+    """A bounded extract whose byte span can be checked against the pinned payload."""
+    text = data.decode("utf-8", errors="replace")[:NUGGET_EXTRACT_MAX_CHARS]
+    excerpt = text.encode("utf-8")
+    offset = data.find(excerpt) if excerpt else 0
+    if offset < 0:
+        excerpt = data[: min(len(data), NUGGET_EXTRACT_MAX_CHARS)]
+        text = excerpt.decode("utf-8", errors="replace")
+        offset = 0
+    from app.services.reference_pins import sha256_bytes
+
+    return {
+        "kind": "bytes",
+        "byte_offset": offset,
+        "byte_length": len(excerpt),
+        "sha256": sha256_bytes(excerpt),
+        "text": text,
+    }
+
+
+def _directory_extract(source: Path) -> tuple[bytes, dict[str, Any]]:
+    """An inventory digest: every file, path and digest, canonicalised."""
+    from app.services.reference_pins import sha256_bytes, sha256_file
+    from app.services.vault_history import canonical_json
+
+    files = [
+        {
+            "path": item.relative_to(source).as_posix(),
+            "sha256": sha256_file(item),
+            "size": item.stat().st_size,
+        }
+        for item in sorted(source.rglob("*"))
+        if item.is_file() and not item.is_symlink()
+    ]
+    payload = canonical_json(
+        {"schema": "ucore.nugget.inventory/1", "root": source.name, "files": files}
+    )
+    return payload, {
+        "kind": "inventory",
+        "files": len(files),
+        "byte_length": len(payload),
+        "sha256": sha256_bytes(payload),
+    }
+
+
+def build_nugget_citation(
+    source: Path,
+    *,
+    component_id: str,
+    version: str,
+    description: str = "",
+) -> dict[str, Any]:
+    """Pin the source revision and return an exact, verifiable citation.
+
+    A file cites a bounded byte span; a folder cites its inventory digest. Both are
+    committed to Vault history, so a later revision cannot move the citation.
+    """
+    from app.services import reference_pins
+
+    if not source.exists():
+        raise ValueError("source is missing")
+    if source.is_symlink():
+        raise ValueError("source must not be a symbolic link")
+    if source.is_file():
+        data = source.read_bytes()
+        extract = _file_extract(data)
+    elif source.is_dir():
+        data, extract = _directory_extract(source)
+    else:
+        raise ValueError("source is neither a file nor a folder")
+
+    store = _citation_store()
+    pin = reference_pins.capture_pin(
+        store,
+        data,
+        kind="nugget",
+        reference_id=reference_pins.nugget_reference(component_id, version),
+        source_id=reference_pins.source_id_for(source, boundary="nugget-source"),
+        path=_pin_path(source),
+        event="nugget",
+        extract=extract,
+        provider="nugget_create/1",
+        recipe={
+            "extractor": "nugget_create",
+            "extract_kind": extract["kind"],
+            "max_chars": NUGGET_EXTRACT_MAX_CHARS,
+            "description": description,
+        },
+    )
+    stored = store.payload_for(pin["revision"])
+    if extract["kind"] == "bytes":
+        span = stored[extract["byte_offset"] : extract["byte_offset"] + extract["byte_length"]]
+    else:
+        span = stored
+    if reference_pins.sha256_bytes(span) != extract["sha256"]:
+        raise ValueError("preserved bytes do not match the extract")
+    return {
+        "schema": CITATION_SCHEMA,
+        "reference_id": pin["reference_id"],
+        "source_id": pin["source_id"],
+        "revision": pin["revision"],
+        "payload_sha256": pin["payload_sha256"],
+        "path": pin["path"],
+        "extract": extract,
+        "provider": pin["provider"],
+        "captured_at": pin["captured_at"],
+    }
+
+
 def _build_spool_record(
     event: str,
     component_id: str,
@@ -1553,6 +1690,8 @@ def _list_nugget_files(
                     "has_schema": bool(record.get("schema")),
                     "created_by": record.get("component", {}).get("created_by", ""),
                     "legacy": record.get("component", {}).get("legacy", False),
+                    "pinned": bool((record.get("citation") or {}).get("revision")),
+                    "citation_revision": (record.get("citation") or {}).get("revision", ""),
                 }
             )
             if len(results) >= max_results:
@@ -1683,6 +1822,29 @@ class NuggetCreateSkill(BaseSkill):
                 "message": f"Source path not found: {source_path}",
             }
 
+        # Pin the exact source revision first: a Nugget never carries a citation it
+        # cannot resolve, and an unpinned Nugget is not written at all.
+        try:
+            citation = build_nugget_citation(
+                src,
+                component_id=component_id,
+                version=version,
+                description=description,
+            )
+        except Exception as exc:  # noqa: BLE001 - refuse rather than cite loosely
+            log.warning("Nugget citation refused for %s: %s", source_path, exc)
+            return {
+                "success": False,
+                "message": (
+                    "Nugget not created: the source could not be cited exactly "
+                    f"({exc}). The source was left untouched."
+                ),
+                "reason": "citation_unavailable",
+                "component_id": component_id,
+                "source_removed": False,
+                "source_intact": True,
+            }
+
         # Read source content
         source_content = ""
         if src.is_file():
@@ -1712,6 +1874,7 @@ class NuggetCreateSkill(BaseSkill):
             lessons=lessons,
             schema=schema,
         )
+        record["citation"] = citation
 
         nugget_path = _write_nugget_file(record)
 
@@ -1748,6 +1911,8 @@ class NuggetCreateSkill(BaseSkill):
             "reclaimed_bytes": removal.get("reclaimed_bytes", 0),
             "preservation_receipt": _preservation_block(gate) or None,
             "lesson_count": len(lessons),
+            "citation": citation,
+            "citation_status": "pinned",
         }
 
 
@@ -1785,6 +1950,12 @@ class NuggetListSkill(BaseSkill):
                 default=False,
             ),
             SkillParam(
+                name="pinned_only",
+                type="boolean",
+                description="Only show Nuggets whose exact source revision is pinned",
+                default=False,
+            ),
+            SkillParam(
                 name="max_results",
                 type="integer",
                 description="Maximum results to return",
@@ -1798,6 +1969,7 @@ class NuggetListSkill(BaseSkill):
         component_type = kwargs.get("component_type", "") or None
         search = kwargs.get("search", "")
         legacy_only = kwargs.get("legacy_only", False)
+        pinned_only = kwargs.get("pinned_only", False)
         max_results = kwargs.get("max_results", 50)
 
         nuggets = _list_nugget_files(
@@ -1819,6 +1991,10 @@ class NuggetListSkill(BaseSkill):
         if legacy_only:
             nuggets = [n for n in nuggets if n.get("legacy")]
 
+        # Filter to Nuggets that cite an exact preserved revision
+        if pinned_only:
+            nuggets = [n for n in nuggets if n.get("pinned")]
+
         return {
             "success": True,
             "total": len(nuggets),
@@ -1827,6 +2003,7 @@ class NuggetListSkill(BaseSkill):
                 "component_type": component_type,
                 "search": search,
                 "legacy_only": legacy_only,
+                "pinned_only": pinned_only,
             },
         }
 
