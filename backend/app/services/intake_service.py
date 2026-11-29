@@ -15,11 +15,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Optional
 
+from app.core.settings import settings
 from app.services.markdown_import_pipeline import convert_content_to_markdown
 
 log = logging.getLogger("ucore.intake_service")
 
-VAULT_ROOT = Path.home() / "Vault"
+# User data lives in the settings-resolved Vault, not a hard-coded path.
+VAULT_ROOT = settings.vault_root
 ORIGINALS_ROOT = VAULT_ROOT / "Memory" / "Intake" / "Originals"
 DOCUMENTS_ROOT = VAULT_ROOT / "Memory" / "Files" / "Documents"
 

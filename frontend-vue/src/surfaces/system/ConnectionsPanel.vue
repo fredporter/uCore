@@ -120,7 +120,7 @@ const accountLabel = computed(() => {
   return connection?.health?.account || (connection?.provider === 'apple' ? 'Apple on this Mac' : 'the selected account');
 });
 function browseAccount(connection:any) {
-  void router.push({path:'/system', query:{tab:'apps', workspace:'vault', account:connection.id,
+  void router.push({path:'/vault', query:{account:connection.id,
     collection:Object.keys(connection.config.collections)[0] || 'tasks'}});
 }
 async function loadRecords(){

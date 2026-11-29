@@ -811,20 +811,25 @@
             />
           </template>
         </div>
+        <div v-if="activeTab === 'terminal'" class="terminal-commands-bar">
+          <span class="terminal-commands-bar__title">uCode Commands</span>
+          <span class="terminal-commands-bar__meta" :data-prompt-state="terminalPromptState" :data-prompt-generation="terminalPromptGeneration">{{ terminalCommandsMeta }}</span>
+          <button
+            v-if="terminalMode === 'capsule'"
+            class="terminal-commands-bar__return"
+            type="button"
+            @click="returnToInterpreter"
+          >
+            Return to uCode Commands
+          </button>
+          <span class="terminal-commands-bar__depot" :class="`is-${depotState}`">{{ depotStatusLabel }}</span>
+        </div>
         <div class="surface__canvas">
-          <label v-if="activeTab === 'terminal'">
-            Terminal mode
-            <select v-model="terminalMode" @change="restartTerminal">
-              <option value="local">Local input</option>
-              <option value="basic">BBC BASIC</option>
-              <option v-if="terminalMode === 'capsule'" value="capsule" disabled>Software</option>
-            </select>
-          </label>
           <textarea
             v-if="activeTab === 'terminal'"
             ref="terminalInputCapture"
             class="terminal-input-capture"
-            aria-label="Terminal keyboard input"
+            aria-label="uCode Commands"
             autocapitalize="off"
             autocomplete="off"
             autocorrect="off"
@@ -924,6 +929,13 @@ import {
   TALL_CELL,
 } from "@udos/gridcore/coordinates/dot";
 import {
+  HOST_COMMAND_HELP,
+  createSonicCommandHandler,
+  parseHostCommand,
+  type HostCommand,
+  type SonicBridge,
+} from "@udos/gridcore/terminal";
+import {
   backTeletext,
   createTeletextReaderState,
   enterTeletextDigit,
@@ -1009,15 +1021,17 @@ const gridcorePresetClass = computed(
 );
 
 /* ─── Tab Definitions ─────────────────────────────────────────────── */
+/** Approved tab order (Sprint 0 decision 4). Route ids are stable; only the
+ *  presentation order changes here. */
 const UCODE_TABS: TabDef[] = [
-  { id: "tools", label: "Tools", icon: "grid_on" },
   { id: "terminal", label: "Terminal", icon: "terminal" },
   { id: "teletext", label: "Teletext", icon: "tv" },
+  { id: "library", label: "Library", icon: "local_library" },
+  { id: "glyphs", label: "Glyphs", icon: "font_download" },
   { id: "pixel", label: "Pixel", icon: "grid_on" },
   { id: "grid", label: "Grid", icon: "dashboard" },
   { id: "layer", label: "Layer", icon: "layers" },
-  { id: "glyphs", label: "Glyphs", icon: "font_download" },
-  { id: "library", label: "Library", icon: "local_library" },
+  { id: "tools", label: "Tools", icon: "build" },
 ];
 
 const VALID_UCODE_TABS = new Set(UCODE_TABS.map((tab) => tab.id));
@@ -1268,6 +1282,14 @@ const gridContainer = ref<HTMLDivElement>();
 const terminalInputCapture = ref<HTMLTextAreaElement>();
 const canvasCache = new Map<string, GridUICanvasElement>();
 let activeCanvas: GridUICanvasElement | null = null;
+/** True once the webfonts have settled, so glyph caches can be trusted. */
+let fontsSettled = false;
+
+/** Rebuild rasterised glyph caches after the webfont loads (see S1-6). */
+function invalidateGlyphCaches(): void {
+  for (const canvas of canvasCache.values()) canvas.invalidateGlyphCaches?.();
+  activeCanvas?.invalidateGlyphCaches?.();
+}
 type TerminalSnapshot = {
   buffer: GridBuffer;
   scrollback: GridBuffer;
@@ -1281,8 +1303,11 @@ let terminalSocket: WebSocket | null = null;
 const terminalRuntimeState = ref("disconnected");
 let terminalReconnectTimer: number | null = null;
 let terminalReconnectAttempt = 0;
-const terminalMode = ref<"local" | "basic" | "capsule">("local");
-let terminalSessionKind: "local" | "basic" | "capsule" = "local";
+/** One persistent interpreter session. The public runtime selector is gone:
+ *  Terminal always opens BBC BASIC, and a Library launch temporarily opens a
+ *  capsule session in the same viewport. */
+const terminalMode = ref<"basic" | "capsule">("basic");
+let terminalSessionKind: "basic" | "capsule" = "basic";
 let terminalActiveCapsuleId: string | null = null;
 let terminalSnapshot: TerminalSnapshot | null = null;
 let terminalPendingInput = "";
@@ -2514,6 +2539,13 @@ onMounted(() => {
   startTeletextClock();
   window.addEventListener("online", updateTeletextConnectivity);
   window.addEventListener("offline", updateTeletextConnectivity);
+  // Codepoints outside the baked atlas are rasterised from the webfont, so a
+  // cache built before it loads would keep fallback glyphs. Rebuild once the
+  // fonts settle, whatever the tab drew first.
+  void document.fonts?.ready.then(() => {
+    fontsSettled = true;
+    invalidateGlyphCaches();
+  });
 });
 
 onUnmounted(() => {
@@ -2557,7 +2589,10 @@ function initGrid(tabId: string) {
     activeCanvas = el;
     loadTabContent(tabId);
     const canvas = el;
-    nextTick(() => canvas.refit());
+    nextTick(() => {
+      canvas.refit();
+      if (fontsSettled) canvas.invalidateGlyphCaches?.();
+    });
   } else {
     el.setAttribute("cols", String(cfg.cols));
     el.setAttribute("rows", String(cfg.rows));
@@ -2623,6 +2658,7 @@ function loadTabContent(tabId?: string) {
   const id = tabId || activeTab.value;
   switch (id) {
     case "terminal":
+      void loadDepotStatus();
       loadTerminalRuntime();
       break;
     case "teletext":
@@ -3946,9 +3982,84 @@ function focusGridContainer() {
 }
 
 /* ─── Terminal Tab ────────────────────────────────────────────────── */
+const TERMINAL_SESSION_STORAGE_KEY = "ucode.terminal.session";
+const TERMINAL_SESSION_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$/;
+const terminalSessionId = ref<string>("");
+const terminalCommandsResumed = ref(false);
+const terminalPromptState = ref<"idle" | "busy">("busy");
+const terminalPromptGeneration = ref(0);
+const depotState = ref<"checking" | "healthy" | "degraded" | "unavailable">("checking");
+const depotArtifacts = ref(0);
+const depotRetainedBytes = ref(0);
+
+/** The interpreter session id survives a refresh so the console keeps the
+ *  user's numbered program; a new tab gets its own interpreter. */
+function resolveTerminalSessionId(): string {
+  if (terminalSessionId.value) return terminalSessionId.value;
+  try {
+    const stored = sessionStorage.getItem(TERMINAL_SESSION_STORAGE_KEY) || "";
+    if (TERMINAL_SESSION_PATTERN.test(stored)) {
+      terminalSessionId.value = stored;
+      return stored;
+    }
+    const created = (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`)
+      .replace(/[^A-Za-z0-9]/g, "")
+      .slice(0, 32)
+      .padEnd(8, "0");
+    sessionStorage.setItem(TERMINAL_SESSION_STORAGE_KEY, created);
+    terminalSessionId.value = created;
+    return created;
+  } catch {
+    const fallback = `terminal-${Date.now().toString(36)}`;
+    terminalSessionId.value = fallback;
+    return fallback;
+  }
+}
+
+const terminalCommandsMeta = computed(() => {
+  const runtime = terminalMode.value === "capsule" ? "Library title" : "BBC BASIC";
+  if (terminalRuntimeState.value !== "connected") return `${runtime} · ${terminalRuntimeState.value}`;
+  if (terminalPromptState.value === "busy") return `${runtime} · program running`;
+  return terminalCommandsResumed.value
+    ? `${runtime} · session resumed`
+    : `${runtime} · at prompt`;
+});
+
+const depotStatusLabel = computed(() => {
+  if (depotState.value === "checking") return "Depot …";
+  if (depotState.value === "unavailable") return "Depot unavailable";
+  const size = depotRetainedBytes.value >= 1024 * 1024
+    ? `${(depotRetainedBytes.value / (1024 * 1024)).toFixed(1)} MB`
+    : `${Math.round(depotRetainedBytes.value / 1024)} KB`;
+  const state = depotState.value === "healthy" ? "Depot" : "Depot degraded";
+  return `${state} ${depotArtifacts.value} · ${size}`;
+});
+
+/** Read-only Depot health for the prompt. Never downloads or installs. */
+async function loadDepotStatus(): Promise<void> {
+  if (depotState.value !== "checking" && depotState.value !== "unavailable") return;
+  try {
+    const response = await fetch(`${UCORE_API}/api/ucode/depot`);
+    if (!response.ok) throw new Error(`Depot API returned ${response.status}`);
+    const payload = await response.json() as {
+      state?: string;
+      artifacts?: number;
+      retainedBytes?: number;
+    };
+    depotArtifacts.value = Number(payload.artifacts) || 0;
+    depotRetainedBytes.value = Number(payload.retainedBytes) || 0;
+    const state = String(payload.state || "unavailable");
+    depotState.value = state === "healthy" || state === "degraded" ? state : "unavailable";
+  } catch {
+    depotState.value = "unavailable";
+  }
+}
+
 function terminalWebSocketUrl() {
   const url = new URL("/api/terminal/runtime/ws", UCORE_API);
-  if (terminalMode.value === "local") url.searchParams.set("mode", "local");
+  url.searchParams.set("session", resolveTerminalSessionId());
+  url.searchParams.set("cols", String(TERMINAL_COLS));
+  url.searchParams.set("rows", String(TERMINAL_ROWS));
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return url.toString();
 }
@@ -4188,28 +4299,159 @@ function terminalWriteOutput(text: string) {
   }
 }
 
-function centerText(text: string, width = TERMINAL_COLS): string {
-  const pad = Math.max(0, Math.floor((width - text.length) / 2));
-  return " ".repeat(pad) + text;
+/** Host-side authority for the prompt: the same handlers the tabs use. */
+const sonicBridge: SonicBridge = {
+  depotStatus: async () => {
+    const response = await fetch(`${UCORE_API}/api/ucode/depot`);
+    if (!response.ok) throw new Error(`Depot API returned ${response.status}`);
+    const payload = await response.json() as {
+      root?: string;
+      artifacts?: number;
+      retainedBytes?: number;
+      reclaimableBytes?: number;
+    };
+    return {
+      root: String(payload.root ?? ""),
+      artifacts: Number(payload.artifacts ?? 0),
+      retainedBytes: Number(payload.retainedBytes ?? 0),
+      reclaimableBytes: Number(payload.reclaimableBytes ?? 0),
+    };
+  },
+  listCapsules: async () => {
+    const response = await fetch(`${UCORE_API}/api/ucode/library`);
+    if (!response.ok) throw new Error(`Library API returned ${response.status}`);
+    const payload = await response.json() as {
+      titles?: Array<{ id: string; status: string; available?: boolean; launchable?: boolean }>;
+    };
+    return (payload.titles ?? []).map((title) => ({
+      id: title.id,
+      version: title.status,
+      status: title.status,
+      bytes: 0,
+      verified: Boolean(title.launchable),
+    }));
+  },
+  verifyCapsule: async (id: string) => {
+    const response = await fetch(`${UCORE_API}/api/ucode/library/${encodeURIComponent(id)}/verify`, {
+      method: "POST",
+    });
+    const payload = await response.json() as {
+      verified?: boolean;
+      entrySha256?: string | null;
+      reason?: string | null;
+    };
+    return {
+      id,
+      healthy: Boolean(payload.verified),
+      sha256: payload.entrySha256 ?? undefined,
+      message: payload.reason ?? undefined,
+    };
+  },
+};
+
+const runSonicLine = createSonicCommandHandler(sonicBridge);
+
+/** Run one host command and return the lines to print at the prompt. */
+async function runHostCommand(command: HostCommand): Promise<string[]> {
+  if (command.kind === "sonic") {
+    try {
+      const lines = await runSonicLine(command.line);
+      return lines.map((line) => line.text);
+    } catch (error) {
+      return [`Sonic command failed: ${String(error)}`];
+    }
+  }
+
+  if (command.kind === "library.list") {
+    try {
+      const response = await fetch(`${UCORE_API}/api/ucode/library`);
+      if (!response.ok) throw new Error(`Library API returned ${response.status}`);
+      const payload = await response.json() as {
+        titles?: Array<{ id: string; title: string; status: string; launchable?: boolean }>;
+      };
+      const titles = payload.titles ?? [];
+      return [
+        `Library (${titles.length} titles)`,
+        ...titles.map((title) => {
+          const mark = title.launchable ? "*" : "!";
+          return `  ${mark} ${title.id} ${title.status}`;
+        }),
+        "LIBRARY.RUN <id> launches a verified edition",
+      ];
+    } catch (error) {
+      return [`Library unavailable: ${String(error)}`];
+    }
+  }
+
+  if (command.kind === "library.run") {
+    try {
+      const response = await fetch(
+        `${UCORE_API}/api/ucode/library/${encodeURIComponent(command.titleId)}/launch`,
+        { method: "POST" },
+      );
+      const payload = await response.json() as {
+        launchable?: boolean;
+        reason?: string;
+        titleId?: string;
+      };
+      if (!response.ok || !payload.launchable || !payload.titleId) {
+        return [`Launch refused: ${payload.reason || `API returned ${response.status}`}`];
+      }
+      // Reuse the Library's verified-edition launch contract.
+      terminalMode.value = "capsule";
+      terminalActiveCapsuleId = payload.titleId;
+      await nextTick();
+      connectTerminalRuntime(payload.titleId);
+      return [`Opening ${payload.titleId}…`, "Return to uCode Commands restores this session."];
+    } catch (error) {
+      return [`Launch failed: ${String(error)}`];
+    }
+  }
+
+  if (command.kind === "teletext.open") {
+    // Prepare the page now; switch tabs only after the console is clean, so no
+    // pending line is left behind for the resumed session.
+    await teletextNavigate(command.page);
+    return [`Teletext ${command.page} opened; the interpreter session stays live.`];
+  }
+
+  return HOST_COMMAND_HELP;
 }
 
-function terminalPrintCentered(text: string, fg = 7, bg = 0) {
-  terminalPrintLine(centerText(text), fg, bg);
+/** Dispatch a submitted line. Ownership is decided once, here. */
+async function dispatchSubmittedLine(line: string): Promise<void> {
+  // The runtime already cancelled the echoed line, so routing is frozen only
+  // until this decision lands.
+  terminalSocket?.send(JSON.stringify({ type: "mode", atPrompt: false }));
+  const command = parseHostCommand(line);
+  if (!command) {
+    terminalPromptState.value = "busy";
+    terminalSocket?.send(JSON.stringify({ type: "dispatch", target: "interpreter", line }));
+    return;
+  }
+  let lines: string[];
+  try {
+    lines = await runHostCommand(command);
+  } catch (error) {
+    // A host failure must still hand the prompt back, never wedge it.
+    lines = [`${command.kind} failed: ${String(error)}`];
+  }
+  terminalPrintLine("", 7, 0);
+  for (const text of lines) terminalPrintLine(text, 7, 0);
+  terminalSocket?.send(JSON.stringify({ type: "dispatch", target: "host" }));
+  if (command.kind === "teletext.open") activeTab.value = "teletext";
+  else terminalSocket?.send(JSON.stringify({ type: "redraw" }));
 }
 
-/** Overwrite a whole row without disturbing the cursor position. */
-function terminalWriteRow(row: number, text: string, fg = 7, bg = 0) {
-  if (row < 0 || row >= TERMINAL_ROWS) return;
-  const padded = (centerText(text) + " ".repeat(TERMINAL_COLS)).slice(
-    0,
-    TERMINAL_COLS,
-  );
-  terminalBuffer = writeString(ensureTerminalBuffer(), 0, row, padded, fg, bg);
-  terminalRender();
+/** Return from a launched title to the same interpreter session. */
+function returnToInterpreter(): void {
+  if (terminalMode.value !== "capsule") return;
+  terminalMode.value = "basic";
+  terminalActiveCapsuleId = null;
+  terminalSnapshot = null;
+  connectTerminalRuntime();
 }
 
-/** C64-style boot banner: title, system stats, READY., then a blank line
- *  before the prompt. */
 function loadTerminalWelcome() {
   if (!activeCanvas) return;
   terminalScrollback = [];
@@ -4218,12 +4460,6 @@ function loadTerminalWelcome() {
   terminalCursorY = 0;
   terminalBuffer = createBuffer(TERMINAL_COLS, TERMINAL_ROWS);
   terminalRender();
-  terminalPrintCentered("**** UCODE GRIDCORE TERMINAL ****", 4, 0);
-  terminalPrintCentered(terminalMode.value === "basic" ? "UCODE · BBC BASIC" : "UCODE · LOCAL INPUT", 7, 0);
-  terminalPrintLine("READY.", 4, 0);
-  terminalPrintLine("", 7, 0); // line gap before the prompt
-  terminalCursorY = 4;
-  terminalCursorX = 0;
   terminalAtLineStart = true;
   startTerminalCursorBlink();
 }
@@ -4263,12 +4499,17 @@ function saveTerminalView() {
   };
 }
 
-function restartTerminal() {
-  const mode = terminalMode.value;
-  disconnectTerminalRuntime("Changing Terminal mode");
-  terminalMode.value = mode;
+/** A resumed session replays its whole backlog, so the viewport is rebuilt from
+ *  that single authoritative stream instead of stacking on a stale snapshot. */
+function resetTerminalViewportForReplay(): void {
+  terminalScrollback = [];
+  terminalScrollOffset = 0;
+  terminalBuffer = createBuffer(TERMINAL_COLS, TERMINAL_ROWS);
+  terminalCursorX = 0;
+  terminalCursorY = 0;
+  terminalAtLineStart = true;
   terminalSnapshot = null;
-  loadTerminalRuntime();
+  terminalRender();
 }
 
 function connectTerminalRuntime(capsuleId?: string) {
@@ -4323,18 +4564,52 @@ function connectTerminalRuntime(capsuleId?: string) {
     if (terminalSocket !== socket) return;
     try {
       const payload = JSON.parse(String(event.data));
-      if (payload.type === "ready")
-        terminalWriteRow(
-          1,
-          `40X25 GRID · 8X8 CELL · ${String(
-            payload.runtime || "runtime",
-          ).toUpperCase()}`,
-          7,
-          0,
-        );
-      else if (payload.type === "output")
-        terminalWriteOutput(String(payload.data || ""));
-      else if (payload.type === "state" && payload.session === "capsule" && payload.state === "running")
+      if (payload.type === "ready") {
+        terminalRuntimeState.value = "connected";
+        terminalCommandsResumed.value = Boolean(payload.resumed);
+        if (payload.resumed && payload.replayed) {
+          // Clear before the replayed backlog streams in (ready arrives first).
+          resetTerminalViewportForReplay();
+        }
+        if (typeof payload.sessionId === "string" && TERMINAL_SESSION_PATTERN.test(payload.sessionId)) {
+          terminalSessionId.value = payload.sessionId;
+          try {
+            sessionStorage.setItem(TERMINAL_SESSION_STORAGE_KEY, payload.sessionId);
+          } catch {
+            /* storage unavailable: the session still lives for this page */
+          }
+        }
+        // Resumed sessions replay their backlog into the viewport; the status
+        // chip reports the resume so the replay is never written over.
+      } else if (payload.type === "submit" && typeof payload.line === "string") {
+        if (terminalSessionKind === "basic") void dispatchSubmittedLine(payload.line);
+      } else if (payload.type === "prompt") {
+        terminalPromptState.value = "idle";
+        terminalPromptGeneration.value += 1;
+      } else if (payload.type === "output") {
+        const data = String(payload.data || "");
+        terminalWriteOutput(data);
+        // The client renders the prompt, so it reports the idle state the
+        // runtime uses to decide who owns the next line. Read it from the
+        // rendered buffer: that is what the user sees. Until a prompt appears,
+        // every line belongs to the interpreter.
+        const rendered = (terminalBuffer ?? [])
+          .map((row) => row.map((cell) => cell.char).join(""))
+          .join("")
+          .trimEnd();
+        if (rendered.endsWith(">")) {
+          if (terminalPromptState.value !== "idle") terminalPromptGeneration.value += 1;
+          terminalPromptState.value = "idle";
+          socket.send(JSON.stringify({ type: "mode", atPrompt: true }));
+        } else if (rendered.endsWith("?")) {
+          // An INPUT prompt means the program owns the input stream, whatever
+          // happened before; host verbs typed now belong to the program.
+          if (terminalPromptState.value !== "busy") {
+            terminalPromptState.value = "busy";
+            socket.send(JSON.stringify({ type: "mode", atPrompt: false }));
+          }
+        }
+      } else if (payload.type === "state" && payload.session === "capsule" && payload.state === "running")
         terminalRuntimeState.value = "connected";
       else if (payload.type === "error")
         terminalPrintLine(String(payload.message || "Runtime error"), 1, 0);
@@ -4381,9 +4656,10 @@ function disconnectTerminalRuntime(reason = "Terminal tab inactive") {
   terminalSocket?.close(1000, reason);
   terminalSocket = null;
   terminalPendingInput = "";
-  if (terminalMode.value === "capsule") terminalMode.value = "local";
+  if (terminalMode.value === "capsule") terminalMode.value = "basic";
   terminalSessionKind = terminalMode.value;
   terminalActiveCapsuleId = null;
+  terminalCommandsResumed.value = false;
 }
 
 function sendTerminalInput(data: string) {
@@ -4428,8 +4704,6 @@ function onTerminalCompositionEnd(event: CompositionEvent) {
 function onTerminalKeydown(event: KeyboardEvent) {
   if (activeTab.value !== "terminal") return;
   if (event.metaKey || event.altKey || event.isComposing) return;
-  if (terminalSessionKind === "local" && event.key === "Tab") return;
-  if (terminalSessionKind === "local" && event.ctrlKey && event.key.toLowerCase() !== "c") return;
   if (event.ctrlKey && event.key.length === 1) {
     const code = event.key.toUpperCase().charCodeAt(0);
     if (code >= 64 && code <= 95) {
@@ -5052,6 +5326,60 @@ function clearGrid() {
   opacity: 0;
   pointer-events: none;
   resize: none;
+}
+
+/* One prompt: the tab, its session and the read-only Depot state. */
+.terminal-commands-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.75rem;
+  flex: 0 0 auto;
+  padding: 0.4rem 0.5rem;
+  font-size: 0.8rem;
+  background: var(--usx-color-surface, #ffffff);
+  border-bottom: 1px solid var(--usx-color-border, #d1d5db);
+  color: var(--usx-color-on-surface-muted, #6b7280);
+  position: relative;
+  z-index: 1;
+}
+
+.terminal-commands-bar__title {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--usx-color-on-surface, inherit);
+}
+
+.terminal-commands-bar__depot {
+  margin-left: auto;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--usx-color-border, #d1d5db);
+  font-variant-numeric: tabular-nums;
+}
+
+.terminal-commands-bar__return {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--usx-color-border, #d1d5db);
+  background: var(--usx-color-surface-variant, transparent);
+  color: var(--usx-color-on-surface, inherit);
+  font: inherit;
+  cursor: pointer;
+}
+
+.terminal-commands-bar__return:hover {
+  background: var(--usx-color-surface-hover, transparent);
+}
+
+.terminal-commands-bar__depot.is-degraded {
+  border-color: var(--usx-color-warning, #b45309);
+  color: var(--usx-color-warning, #b45309);
+}
+
+.terminal-commands-bar__depot.is-unavailable {
+  border-color: var(--usx-color-danger, #b91c1c);
+  color: var(--usx-color-danger, #b91c1c);
 }
 
 /* ─── View-integrated panels and controls ──────────────────────── */
@@ -6273,6 +6601,10 @@ function clearGrid() {
 .surface__canvas {
   position: relative;
   overflow: hidden;
+  /* Reserve the floating assistant button's corner: authored grids, the
+     Teletext clock and status bar must never sit under it. */
+  padding: 0 var(--usx-chat-bubble-clearance, 4.5rem)
+    var(--usx-chat-bubble-clearance, 4.5rem) 0;
 }
 .preset-popover {
   position: absolute;

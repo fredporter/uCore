@@ -120,8 +120,8 @@
                   <UIcon name="devices" />
                   <h4>Standalone web app</h4>
                 </div>
-                <p>Review the installed runtime, not develop in it. Safari installs a web app only from a trusted HTTPS origin, so this serves the same app on a local certificate for File → Add to Dock, then stops cleanly.</p>
-                <div><code>ucdev · https-status</code></div>
+                <p>Run the installer to start local HTTPS and open uCore in Safari. Choose File → Add to Dock and keep the HTTPS instance running while using the app.</p>
+                <div><code>bash scripts/enable-engineering-https.sh install</code></div>
               </div>
 
               <div class="doc-tool-card">
@@ -129,7 +129,7 @@
                   <UIcon name="description" />
                   <h4>Toolchain guide</h4>
                 </div>
-                <p>External-dev only: per-tool purpose, version floor, verification and removal, plus the manifest, service worker and mixed-content limits of the standalone runtime.</p>
+                <p>External-dev only: per-tool purpose, version floor, verification and removal, plus the Safari installer, icon and service worker.</p>
                 <div><code>uCore/docs/ENGINEERING_TOOLCHAIN.md</code></div>
               </div>
             </div>

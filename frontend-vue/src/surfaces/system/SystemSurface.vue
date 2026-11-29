@@ -12,25 +12,151 @@
       @toggle-orientation="shell.toggleTabOrientation()"
     />
     <div class="surface__content">
-      <section v-if="currentTab === 'preferences'" class="system-panel system-tab-shell">
-        <div class="settings-heading"><h2>Settings</h2><button class="usx-btn" @click="router.push('/setup')">User Setup Story</button></div>
-        <div class="system-settings-form">
-          <label class="settings-row"><span>Show Advanced</span><input type="checkbox" :checked="preferences.advancedView" @change="preferences.setAdvancedView(($event.target as HTMLInputElement).checked)" /></label>
-          <p class="system-muted-copy">Show engineering, diagnostics, configuration and administration tools.</p>
-          <label class="settings-row"><span>Appearance</span><select :value="preferences.themeMode" @change="preferences.setThemeMode(($event.target as HTMLSelectElement).value as 'light' | 'dark' | 'auto')"><option value="dark">Dark</option><option value="light">Light</option><option value="auto">Automatic</option></select></label>
-          <label class="settings-row"><span>Reading font</span><select :value="preferences.readingFont" @change="preferences.setReadingFont(($event.target as HTMLSelectElement).value as ReadingFont)"><option value="serif">Serif</option><option value="sans">Sans</option><option value="mono">Mono</option></select></label>
-          <label class="settings-row">
-            <span>Terminology pack</span>
-            <select v-model="preferences.terminologyPack">
-              <option v-for="(label, pack) in terminologyPacks" :key="pack" :value="pack">{{ label }}</option>
-            </select>
-          </label>
-          <label class="settings-row"><span>Text size</span><input type="number" min="12" max="24" :value="preferences.fontSize" @change="preferences.setFontSize(Number(($event.target as HTMLInputElement).value))" /></label>
+      <div v-if="currentTab === 'preferences'" class="settings-grid">
+        <section class="system-panel system-tab-shell">
+          <div class="settings-heading"><h2>Settings</h2><button class="usx-btn" @click="router.push('/setup')">User Setup Story</button></div>
+          <div class="system-settings-form">
+            <label class="settings-row"><span>Show Advanced</span><input type="checkbox" :checked="preferences.advancedView" @change="preferences.setAdvancedView(($event.target as HTMLInputElement).checked)" /></label>
+            <p class="system-muted-copy">Show engineering, diagnostics, configuration and administration tools.</p>
+            <label class="settings-row"><span>Appearance</span><select :value="preferences.themeMode" @change="preferences.setThemeMode(($event.target as HTMLSelectElement).value as 'light' | 'dark' | 'auto')"><option value="dark">Dark</option><option value="light">Light</option><option value="auto">Automatic</option></select></label>
+            <label class="settings-row"><span>Reading font</span><select :value="preferences.readingFont" @change="preferences.setReadingFont(($event.target as HTMLSelectElement).value as ReadingFont)"><option value="serif">Serif</option><option value="sans">Sans</option><option value="mono">Mono</option></select></label>
+            <label class="settings-row">
+              <span>Terminology pack</span>
+              <select v-model="preferences.terminologyPack">
+                <option v-for="(label, pack) in terminologyPacks" :key="pack" :value="pack">{{ label }}</option>
+              </select>
+            </label>
+            <label class="settings-row"><span>Text size</span><input type="number" min="12" max="24" :value="preferences.fontSize" @change="preferences.setFontSize(Number(($event.target as HTMLInputElement).value))" /></label>
+          </div>
+          <p v-if="preferences.syncError" role="status">{{ preferences.syncError }} · Settings are kept on this device.</p>
+        </section>
+        <div class="system-panel system-tab-shell">
+          <LocalAssistantPanel settings-only />
         </div>
-        <p v-if="preferences.syncError" role="status">{{ preferences.syncError }} · Settings are kept on this device.</p>
-      </section>
-      <AppsManagerPanel v-if="currentTab === 'apps'" />
-      <GitHubCIPanel v-if="currentTab === 'github'" />
+        <template v-if="showAdvancedSettings">
+          <section class="system-panel system-tab-shell">
+            <h3 class="surface__panel-title">Device</h3>
+            <p v-if="installVariablesError" class="system-muted-copy" role="status">{{ installVariablesError }}</p>
+            <button v-if="installVariablesError" type="button" class="usx-btn" :disabled="loadingInstallVariables" @click="fetchVariables">
+              <UIcon name="refresh" /> Retry device details
+            </button>
+            <div class="system-settings-form">
+              <div v-if="installVariables.hostname" class="settings-row"><span>Hostname</span><output>{{ installVariables.hostname }}</output></div>
+              <div v-if="installVariables.platform" class="settings-row"><span>Platform</span><output>{{ installVariables.platform }}</output></div>
+              <div class="settings-row"><span>Timezone</span><output>{{ deviceTimezone }}</output></div>
+            </div>
+            <button type="button" class="usx-btn" @click="activeTab = 'identity'"><UIcon name="person" />Profiles</button>
+
+            <h3 class="surface__panel-title">Ollama</h3>
+            <p class="system-muted-copy" role="status">{{ checkingOllama ? 'Checking Ollama…' : ollama?.online ? 'Running locally' : 'Ollama is unavailable' }}</p>
+            <p v-if="ollama?.online" class="system-muted-copy">{{ ollama.models.length }} models installed</p>
+            <a class="usx-btn" href="#ollama-model-library">Manage local models</a>
+            <button type="button" class="usx-btn" :disabled="checkingOllama" @click="fetchOllamaStatus"><UIcon name="refresh" />Check Ollama</button>
+          </section>
+
+          <!-- Secrets -->
+          <div class="system-panel system-tab-shell">
+            <OAuthSettingsPanel />
+            <h2 class="secret-store-title">Secret Store</h2>
+            <p class="system-muted-copy">
+              Encrypted secret storage. Values are masked by default.
+            </p>
+            <h4 class="system-section-title">GitHub integration token</h4>
+            <p class="system-muted-copy">{{ loadingSecrets ? 'Loading credentials…' : secrets.some(secret => secret.key === 'GITHUB_TOKEN') ? 'GitHub token stored. Connection status is unverified.' : 'Add a token for uCore integrations.' }}</p>
+            <p class="system-muted-copy">Git pushes use the credentials configured in your development environment.</p>
+            <p v-if="secretSaveError" class="system-muted-copy" role="alert">{{ secretSaveError }}</p>
+            <p v-if="secretSaved" class="system-muted-copy" role="status">{{ secretSaved }}</p>
+            <button type="button" class="usx-btn" @click="newSecretKey = 'GITHUB_TOKEN'; newSecretValue = ''; showAddSecret = true"><UIcon name="key" />Set GitHub token</button>
+            <p class="system-muted-copy">GitHub Actions uses the uCore host’s GitHub CLI session. Check it on the host with <code>gh auth status</code>.</p>
+            <button
+              type="button"
+              class="usx-btn"
+              :aria-expanded="showGitHubActions"
+              aria-controls="github-actions-settings"
+              @click="toggleGitHubActions"
+            >
+              {{ showGitHubActions ? 'Hide GitHub Actions' : 'Show GitHub Actions' }}
+            </button>
+            <div id="github-actions-settings" v-show="showGitHubActions">
+              <GitHubCIPanel v-if="showGitHubActions" />
+            </div>
+            <div class="system-secrets-actions">
+              <button class="system-action-btn" @click="showAddSecret = true">
+                + Add Secret
+              </button>
+              <button class="system-action-btn" @click="importSecretsFromEnv">
+                ↳ Import from Env
+              </button>
+            </div>
+            <div v-if="showAddSecret" class="system-add-secret-form">
+              <input
+                v-model="newSecretKey"
+                placeholder="SECRET_NAME"
+                class="system-var-input"
+              />
+              <input
+                v-model="newSecretValue"
+                placeholder="secret value"
+                type="password"
+                class="system-var-input"
+              />
+              <button class="system-save-btn" :disabled="savingSecret || !newSecretKey.trim() || !newSecretValue.trim()" @click="addSecret">{{ savingSecret ? 'Saving…' : 'Save' }}</button>
+              <button class="system-edit-btn" @click="showAddSecret = false">
+                Cancel
+              </button>
+            </div>
+            <div v-if="loadingSecrets" class="system-loading">
+              Loading secrets...
+            </div>
+            <div v-else class="system-table-wrap">
+              <table class="system-table">
+                <thead>
+                  <tr>
+                    <th>Key</th>
+                    <th>Value</th>
+                    <th>Scope</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="secret in secrets" :key="secret.key">
+                    <td>
+                      <span class="system-secret-key">{{ secret.key }}</span>
+                    </td>
+                    <td>
+                      <span class="system-secret-value">{{
+                        revealingSecret === secret.key ? secret.value : "••••••••"
+                      }}</span>
+                    </td>
+                    <td>
+                      <UBadge type="info" size="sm">{{ secret.scope }}</UBadge>
+                    </td>
+                    <td class="system-secret-actions">
+                      <button
+                        class="system-edit-btn"
+                        @click="toggleRevealSecret(secret.key)"
+                      >
+                        Reveal
+                      </button>
+                      <button
+                        class="system-delete-btn"
+                        @click="deleteSecret(secret.key)"
+                      >
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+        </template>
+      </div>
+      <div v-if="currentTab === 'skills'" class="system-panel system-tab-shell">
+        <SkillsSettingsPanel />
+      </div>
+      <ConnectionSettingsPanel v-if="currentTab === 'connections'" />
       <!-- Pages Browser -->
       <div v-if="currentTab === 'pages'" class="system-panel system-tab-shell">
         <h3 class="surface__panel-title">System Pages</h3>
@@ -121,18 +247,18 @@
         <div class="system-runtime-redirect surface__panel">
           <h4 class="system-section-title">Runtime Operations</h4>
           <p class="system-muted-copy">
-            Live runtime diagnostics have moved to Snackbar.
+            Check service health and logs in Server.
           </p>
           <div class="system-runtime-actions">
             <button
               class="usx-btn system-action-btn"
-              @click="goTo('/snackbar?tab=dashboard')"
+              @click="goTo('/server')"
             >
               Open Server Overview
             </button>
             <button
               class="usx-btn system-action-btn"
-              @click="goTo('/snackbar?tab=services')"
+              @click="goTo('/server?tab=services')"
             >
               Open Server Services
             </button>
@@ -140,120 +266,9 @@
               class="usx-btn system-action-btn"
               @click="goTo('/snackbar?tab=automation')"
             >
-              Open Server Automation
+              Open Snackbar Routines
             </button>
           </div>
-        </div>
-      </div>
-
-      <section v-if="currentTab === 'configuration'" class="system-panel system-tab-shell">
-        <h3 class="surface__panel-title">Device</h3>
-        <p v-if="installVariablesError" class="system-muted-copy" role="status">{{ installVariablesError }}</p>
-        <button v-if="installVariablesError" type="button" class="usx-btn" :disabled="loadingInstallVariables" @click="fetchVariables">
-          <UIcon name="refresh" /> Retry device details
-        </button>
-        <div class="system-settings-form">
-          <div v-if="installVariables.hostname" class="settings-row"><span>Hostname</span><output>{{ installVariables.hostname }}</output></div>
-          <div v-if="installVariables.platform" class="settings-row"><span>Platform</span><output>{{ installVariables.platform }}</output></div>
-          <div class="settings-row"><span>Timezone</span><output>{{ deviceTimezone }}</output></div>
-          <div class="settings-row"><span>Appearance</span><output>{{ preferences.themeMode === 'auto' ? 'Automatic' : preferences.themeMode }}</output></div>
-          <div class="settings-row"><span>Text size</span><output>{{ preferences.fontSize }} px</output></div>
-        </div>
-        <button type="button" class="usx-btn" @click="activeTab = 'identity'"><UIcon name="person" />Profiles</button>
-
-        <h3 class="surface__panel-title">Ollama</h3>
-        <p class="system-muted-copy" role="status">{{ checkingOllama ? 'Checking Ollama…' : ollama?.online ? 'Running locally' : 'Ollama is unavailable' }}</p>
-        <ul v-if="ollama?.models.length">
-          <li v-for="model in ollama.models" :key="model.name">{{ model.name }}</li>
-        </ul>
-        <p v-else-if="ollama?.online" class="system-muted-copy">No local models installed.</p>
-        <button type="button" class="usx-btn" :disabled="checkingOllama" @click="fetchOllamaStatus"><UIcon name="refresh" />Check Ollama</button>
-      </section>
-
-      <!-- Secrets -->
-      <div
-        v-if="currentTab === 'configuration'"
-        class="system-panel system-tab-shell"
-      >
-        <OAuthSettingsPanel />
-        <h3 class="surface__panel-title">Secret Store</h3>
-        <p class="system-muted-copy">
-          Encrypted secret storage. Values are masked by default.
-        </p>
-        <h4 class="system-section-title">GitHub integration token</h4>
-        <p class="system-muted-copy">{{ loadingSecrets ? 'Loading credentials…' : secrets.some(secret => secret.key === 'GITHUB_TOKEN') ? 'GitHub token stored. Connection status is unverified.' : 'Add a token for uCore integrations.' }}</p>
-        <p class="system-muted-copy">Git pushes use the credentials configured in your development environment.</p>
-        <p v-if="secretSaveError" class="system-muted-copy" role="alert">{{ secretSaveError }}</p>
-        <p v-if="secretSaved" class="system-muted-copy" role="status">{{ secretSaved }}</p>
-        <button type="button" class="usx-btn" @click="newSecretKey = 'GITHUB_TOKEN'; newSecretValue = ''; showAddSecret = true"><UIcon name="key" />Set GitHub token</button>
-        <div class="system-secrets-actions">
-          <button class="system-action-btn" @click="showAddSecret = true">
-            + Add Secret
-          </button>
-          <button class="system-action-btn" @click="importSecretsFromEnv">
-            ↳ Import from Env
-          </button>
-        </div>
-        <div v-if="showAddSecret" class="system-add-secret-form">
-          <input
-            v-model="newSecretKey"
-            placeholder="SECRET_NAME"
-            class="system-var-input"
-          />
-          <input
-            v-model="newSecretValue"
-            placeholder="secret value"
-            type="password"
-            class="system-var-input"
-          />
-          <button class="system-save-btn" :disabled="savingSecret || !newSecretKey.trim() || !newSecretValue.trim()" @click="addSecret">{{ savingSecret ? 'Saving…' : 'Save' }}</button>
-          <button class="system-edit-btn" @click="showAddSecret = false">
-            Cancel
-          </button>
-        </div>
-        <div v-if="loadingSecrets" class="system-loading">
-          Loading secrets...
-        </div>
-        <div v-else class="system-table-wrap">
-          <table class="system-table">
-            <thead>
-              <tr>
-                <th>Key</th>
-                <th>Value</th>
-                <th>Scope</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="secret in secrets" :key="secret.key">
-                <td>
-                  <span class="system-secret-key">{{ secret.key }}</span>
-                </td>
-                <td>
-                  <span class="system-secret-value">{{
-                    revealingSecret === secret.key ? secret.value : "••••••••"
-                  }}</span>
-                </td>
-                <td>
-                  <UBadge type="info" size="sm">{{ secret.scope }}</UBadge>
-                </td>
-                <td class="system-secret-actions">
-                  <button
-                    class="system-edit-btn"
-                    @click="toggleRevealSecret(secret.key)"
-                  >
-                    Reveal
-                  </button>
-                  <button
-                    class="system-delete-btn"
-                    @click="deleteSecret(secret.key)"
-                  >
-                    Delete
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
         </div>
       </div>
 
@@ -337,18 +352,19 @@ import type { TabDef } from "../../skills/molecules/SurfaceTabNav.vue";
 
 export const SYSTEM_TABS: TabDef[] = [
   { id: "preferences", label: "Settings", icon: "tune" },
-  { id: "apps", label: "Apps", icon: "apps" },
+  { id: "connections", label: "Connections", icon: "link" },
+  { id: "skills", label: "Skills", icon: "extension" },
   { id: "pages", label: "Pages", icon: "dashboard" },
-  { id: "github", label: "GitHub", icon: "code" },
-  { id: "configuration", label: "Configuration", icon: "tune" },
   { id: "identity", label: "Profiles", icon: "person" },
 ];
 </script>
 
 <script setup lang="ts">
 import { computed, ref, reactive, watch, onMounted } from "vue";
-import OAuthSettingsPanel from "./OAuthSettingsPanel.vue";
+import SkillsSettingsPanel from "./SkillsSettingsPanel.vue";
+import LocalAssistantPanel from "../snackbar/panels/LocalAssistantPanel.vue";
 import GitHubCIPanel from "./GitHubCIPanel.vue";
+import OAuthSettingsPanel from "./OAuthSettingsPanel.vue";
 import { useRouter, useRoute } from "vue-router";
 import { terminologyPacks, useSettingsStore, type ReadingFont } from "../../stores/settings";
 import { useShellStore } from "../../stores/shell";
@@ -359,7 +375,7 @@ import {
   type CapabilityReadinessSnapshot,
   type CapabilityPreflightResult,
 } from "../../api/preflight";
-import AppsManagerPanel from "./AppsManagerPanel.vue";
+import ConnectionSettingsPanel from "./ConnectionSettingsPanel.vue";
 import UIcon from "../../skills/atoms/UIcon.vue";
 import UBadge from "../../skills/atoms/UBadge.vue";
 import SurfaceTabNav from "../../skills/molecules/SurfaceTabNav.vue";
@@ -370,20 +386,35 @@ const router = useRouter();
 const shell = useShellStore();
 const identityStore = useIdentityStore();
 const preferences = useSettingsStore();
-const visibleSystemTabs = computed(() => SYSTEM_TABS.filter(tab => preferences.advancedView || ['preferences', 'apps', 'identity'].includes(tab.id)));
-const VALID_SYSTEM_TABS = new Set(SYSTEM_TABS.map((tab) => tab.id));
+const visibleSystemTabs = computed(() => SYSTEM_TABS.filter(tab => preferences.advancedView || ['preferences', 'connections', 'skills', 'identity'].includes(tab.id)));
 
-const routeTab = String(route.query.tab || "");
 const LEGACY_SYSTEM_TABS: Record<string, string> = {
-  connections: "apps",
-  variables: "configuration",
-  secrets: "configuration",
-  "global-settings": "configuration",
   "user-settings": "identity",
 };
-const initialTab = LEGACY_SYSTEM_TABS[routeTab] || routeTab;
-const activeTab = ref(visibleSystemTabs.value.some(tab => tab.id === initialTab) ? initialTab : "preferences");
-const currentTab = computed(() => activeTab.value);
+const currentTab = computed(() => {
+  const routeTab = String(route.query.tab || "");
+  const tab = LEGACY_SYSTEM_TABS[routeTab] || routeTab;
+  return visibleSystemTabs.value.some(item => item.id === tab) ? tab : "preferences";
+});
+const showAdvancedSettings = computed(() => currentTab.value === "preferences" && preferences.advancedView);
+const showGitHubActions = computed(() => route.query.provider === "github");
+function toggleGitHubActions() {
+  void router.replace({
+    query: { ...route.query, provider: showGitHubActions.value ? undefined : "github" },
+    hash: route.hash,
+  });
+}
+
+const activeTab = computed({
+  get: () => currentTab.value,
+  set: (tab) => {
+    if (route.query.tab === tab) return;
+    const query = { ...route.query };
+    if (tab !== "preferences" && query.provider === "github") delete query.provider;
+    void router.replace({ query: { ...query, tab } });
+
+  },
+});
 
 // ── Pages ────────────────────────────────────────────────────────
 const LOCAL_FALLBACK_PAGES = [
@@ -740,8 +771,8 @@ async function loadSettings() {
 function loadAdvancedSettings() {
   void fetchPages(); void fetchReadiness();
 }
-watch(currentTab, tab => {
-  if (tab !== "configuration") return;
+watch(showAdvancedSettings, visible => {
+  if (!visible) return;
   void fetchVariables();
   void fetchOllamaStatus();
   void fetchSecrets();
@@ -749,7 +780,7 @@ watch(currentTab, tab => {
 
 watch(() => preferences.advancedView, enabled => {
   if (enabled) loadAdvancedSettings();
-  if (!visibleSystemTabs.value.some(tab => tab.id === activeTab.value)) activeTab.value = "preferences";
+  if (!enabled && route.query.tab !== currentTab.value) activeTab.value = currentTab.value;
 });
 onMounted(async () => {
   if (String(route.query.tab || "") !== activeTab.value) {
@@ -762,11 +793,6 @@ onMounted(async () => {
 
 watch(() => identityStore.activeProfileId, () => {
   loadSettings();
-});
-
-watch(activeTab, (tab) => {
-  if (String(route.query.tab || "") === tab) return;
-  router.replace({ path: "/system", query: { ...route.query, tab } });
 });
 
 // Persist to localStorage as cache
@@ -784,6 +810,19 @@ watch(
 <style scoped>
 .surface__content {
   padding: clamp(var(--usx-spacing-md), 4vw, calc(var(--usx-spacing-xl) * 2));
+}
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+  align-items: start;
+  gap: var(--usx-spacing-lg);
+  max-width: 78rem;
+  margin-inline: auto;
+}
+.settings-grid > section.system-panel { padding-inline: 0; }
+.secret-store-title {
+  margin: var(--usx-spacing-lg) 0 var(--usx-spacing-sm);
+  font-size: var(--usx-font-size-xl);
 }
 .surface__panel-title {
   margin: 0 0 var(--usx-spacing-sm);
@@ -1068,9 +1107,16 @@ watch(
 .profile-auth-status--signed-in{color:var(--usx-color-success);}
 .profile-auth-status--signed-out{color:var(--usx-color-danger);}
 .profile-error{color:var(--usx-color-danger);font-size:var(--usx-font-size-sm);margin:var(--usx-spacing-xs) 0 0;}
-.system-settings-form>.settings-row>label{margin:0;min-width:0;}
 .system-settings-form>.settings-row>output{font-size:var(--usx-font-size-sm);color:var(--usx-color-on-surface);line-height:1.4;}
-.system-settings-form > .settings-row > label { align-self: center; line-height: 1.25; padding: 0; }
+.system-settings-form > .settings-row > label {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  line-height: 1.25;
+}
 .readiness-repair { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .readiness-repair input { flex: 1 1 12rem; min-width: 0; }
 </style>

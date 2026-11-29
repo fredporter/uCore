@@ -179,6 +179,103 @@ async def _check_maintenance_scheduler() -> HealthComponent:
         )
 
 
+async def _build_storage_snapshot(
+    *, projected_peak_bytes: int = 0, staging_bytes: int = 0
+) -> dict[str, Any]:
+    """One snapshot for surfaces and uFlow admission.
+
+    Host metrics stay in disk_space; this block owns Vault capacity,
+    preservation status and provider gaps.
+    """
+    from app.core.settings import settings
+    from app.services.storage_admission import StorageAdmission, fallback_plan
+
+    admission = StorageAdmission()
+    vault_used: int | None = None
+    recovery: dict[str, Any] = {}
+    unsupported: list[str] = []
+    try:
+        from app.services.vault_history import VaultHistoryStore
+
+        store = VaultHistoryStore()
+        if store.root.is_dir():
+            vault_used = int(store.usage()["total_bytes"])
+            recovery = store.verify_store()
+        else:
+            recovery = {"fixity_status": "unknown", "reason": "no history yet"}
+    except Exception as exc:  # noqa: BLE001 - report the gap, never guess
+        recovery = {"fixity_status": "unknown", "error": str(exc)}
+        unsupported.append("vault_history_status")
+
+    snapshot = admission.snapshot(
+        target=settings.vault_root,
+        staging=settings.udos_home,
+        projected_peak_bytes=projected_peak_bytes,
+        staging_bytes=staging_bytes,
+        vault_used_bytes=vault_used,
+        trash_path=settings.vault_root / "Trash",
+        recovery=recovery,
+        unsupported=unsupported,
+    )
+    payload = snapshot.to_dict()
+    payload["fallback"] = fallback_plan(snapshot)
+    return payload
+
+
+async def get_storage_snapshot(
+    *, projected_peak_bytes: int = 0, staging_bytes: int = 0
+) -> dict[str, Any]:
+    """Public snapshot contract used by /api/system/health/snapshot.
+
+    Callers about to write pass their projected unique bytes and staging peak;
+    the answer then blocks or constrains that specific write.
+    """
+    try:
+        storage = await _build_storage_snapshot(
+            projected_peak_bytes=projected_peak_bytes, staging_bytes=staging_bytes
+        )
+    except Exception as exc:  # noqa: BLE001 - an unreadable snapshot blocks writes
+        return {
+            "schema": "ucore.health.snapshot/1",
+            "status": "blocked",
+            "binding_constraint": "snapshot_error",
+            "error": str(exc),
+            "storage": {},
+            "preservation": {},
+        }
+    return {
+        "schema": "ucore.health.snapshot/1",
+        "status": storage.get("status"),
+        "binding_constraint": storage.get("binding_constraint"),
+        "storage": storage,
+        "preservation": storage.get("recovery") or {},
+    }
+
+
+async def _check_storage() -> HealthComponent:
+    t0 = time.perf_counter()
+    try:
+        storage = await _build_storage_snapshot()
+        status = storage.get("status", "blocked")
+        constraint = storage.get("binding_constraint")
+        return HealthComponent(
+            name="storage",
+            ok=status != "blocked",
+            message=(
+                f"Storage: {status}" + (f" ({constraint})" if constraint else "")
+            ),
+            detail=storage,
+            latency_ms=(time.perf_counter() - t0) * 1000,
+        )
+    except Exception as exc:  # noqa: BLE001
+        return HealthComponent(
+            name="storage",
+            ok=False,
+            message=f"Storage snapshot error: {exc}",
+            latency_ms=(time.perf_counter() - t0) * 1000,
+        )
+
+
 async def get_full_health() -> dict[str, Any]:
     """Run all health checks concurrently and return a unified report.
 
@@ -197,6 +294,7 @@ async def get_full_health() -> dict[str, Any]:
         _check_database(),
         _check_disk_space(),
         _check_maintenance_scheduler(),
+        _check_storage(),
     )
 
     components = [
@@ -220,6 +318,10 @@ async def get_full_health() -> dict[str, Any]:
     else:
         status = "unhealthy"
 
+    storage = next(
+        (component["detail"] for component in components if component["name"] == "storage"),
+        {},
+    )
     return {
         "status": status,
         "uptime_seconds": round(time.time() - _HEALTH_START_TIME, 1),
@@ -228,6 +330,8 @@ async def get_full_health() -> dict[str, Any]:
         "total_checks": len(checks),
         "passed_checks": passed,
         "failed_checks": failed,
+        "storage": storage,
+        "preservation": storage.get("recovery") or {},
     }
 
 

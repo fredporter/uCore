@@ -138,3 +138,5 @@ sidecar or timing adapter once its pending deliveries are recorded. Keep
 uFlow history, manual local execution, and Home Assistant's native controls
 available. Remove managed adapter state only after applying its retention and
 export policy.
+
+See [Vault preservation and platform sync sprint](VAULT_PRESERVATION_AND_SYNC_SPRINT_2026-11-29.md) for the planned platform Sync and Sync & Archive workflows under Gate A/B.

@@ -34,6 +34,17 @@ const ROUTES = [
   { name: 'workflow', path: '/workflow' },
   { name: 'snackbar', path: '/snackbar' },
   { name: 'system', path: '/system' },
+  // uCode tabs, in the approved product order. Tab ids are the live route
+  // query values used by UCodeSurface.vue, so a capture names the same tab a
+  // reviewer opens by hand.
+  { name: 'ucode-terminal', path: '/ucode/?tab=terminal' },
+  { name: 'ucode-teletext', path: '/ucode/?tab=teletext' },
+  { name: 'ucode-library', path: '/ucode/?tab=library' },
+  { name: 'ucode-glyphs', path: '/ucode/?tab=glyphs' },
+  { name: 'ucode-pixel', path: '/ucode/?tab=pixel' },
+  { name: 'ucode-grid', path: '/ucode/?tab=grid' },
+  { name: 'ucode-layer', path: '/ucode/?tab=layer' },
+  { name: 'ucode-tools', path: '/ucode/?tab=tools' },
 ];
 
 // The narrow viewport matches the e2e NARROW constant (390x844).
@@ -130,6 +141,8 @@ for (const viewport of VIEWPORTS) {
     viewport: { width: viewport.width, height: viewport.height },
     deviceScaleFactor: 1,
     reducedMotion: 'reduce',
+    // Review captures stay comparable when the host switches appearance.
+    colorScheme: 'light',
   });
   const page = await context.newPage();
   for (const route of routes) {

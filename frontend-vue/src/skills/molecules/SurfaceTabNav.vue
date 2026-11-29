@@ -30,6 +30,8 @@
         :key="tab.id"
         class="surface-tab-nav__link"
         :class="{ 'surface-tab-nav__link--active': modelValue === tab.id }"
+        :aria-label="tab.label"
+        :title="tab.label"
         :aria-current="modelValue === tab.id ? 'page' : undefined"
         href="#"
         @click.prevent="onTabClick(tab.id)"
@@ -187,6 +189,25 @@ function updateOverflow() {
   overflowEnd.value = remaining > 1 && offset < remaining - 1
 }
 
+function fitTabs() {
+  const root = scroller.value
+  if (!root) return
+
+  // Measure the labelled layout even when the strip is currently compact.
+  // Do both layout changes synchronously so the measurement never flashes.
+  const compactClass = 'surface-tab-nav__scroll--compact'
+  const previousOffset = root.scrollLeft
+  root.classList.remove(compactClass)
+  if (props.orientation === 'horizontal' && root.scrollWidth > root.clientWidth) {
+    root.classList.add(compactClass)
+    root.scrollLeft = previousOffset
+  }
+  const focusedIndex = links().findIndex(link => link === document.activeElement)
+  if (focusedIndex >= 0) revealIndex(focusedIndex)
+  else revealActive()
+  updateOverflow()
+}
+
 function onFocusIn(event: FocusEvent) {
   const target = event.target as HTMLElement | null
   if (!target?.classList?.contains('surface-tab-nav__link')) return
@@ -226,20 +247,11 @@ function toggleOrientation() {
 }
 
 onMounted(() => {
-  void nextTick(() => {
-    revealActive('auto')
-    updateOverflow()
-  })
-  // Fonts change tab widths after first paint, which moves the selected tab.
-  if (typeof document !== 'undefined' && document.fonts?.ready) {
-    void document.fonts.ready.then(() => revealActive('auto'))
-  }
+  void nextTick(fitTabs)
+  // Font metrics can change whether labels fit after first paint.
+  if (document.fonts?.ready) void document.fonts.ready.then(fitTabs)
   if (typeof ResizeObserver !== 'undefined' && scroller.value) {
-    resizeObserver = new ResizeObserver(() => {
-      updateOverflow()
-      // Re-reveal on resize, orientation change and the first non-zero layout.
-      revealActive('auto')
-    })
+    resizeObserver = new ResizeObserver(fitTabs)
     resizeObserver.observe(scroller.value)
   }
 })
@@ -260,10 +272,9 @@ watch(
 )
 
 watch(
-  () => props.tabs,
-  () => {
-    void nextTick(() => updateOverflow())
-  },
+  [() => props.tabs, () => props.orientation],
+  () => void nextTick(fitTabs),
+  { deep: true },
 )
 </script>
 
@@ -499,6 +510,39 @@ watch(
 
 .surface-tab-nav__label {
   line-height: var(--usx-line-height-tight);
+}
+
+.surface-tab-nav--horizontal .surface-tab-nav__link {
+  flex-shrink: 0;
+}
+
+.surface-tab-nav__scroll--compact .surface-tab-nav__label {
+  display: none;
+}
+
+.surface-tab-nav__scroll--compact .surface-tab-nav__link {
+  box-sizing: border-box;
+  justify-content: center;
+  min-width: var(--usx-touch-min);
+}
+
+/* Keep the content column usable with vertical navigation on narrow screens. */
+@media (max-width: 48rem) {
+  .surface-tab-nav.surface-tab-nav--vertical {
+    min-width: var(--usx-touch-min);
+    padding-inline: 0;
+  }
+
+  .surface-tab-nav.surface-tab-nav--vertical .surface-tab-nav__link {
+    display: flex;
+    justify-content: center;
+    min-height: var(--usx-touch-min);
+    padding: var(--usx-spacing-xs);
+  }
+
+  .surface-tab-nav--vertical .surface-tab-nav__label {
+    display: none;
+  }
 }
 
 /* Touch pointers need a full target; desktop keeps the calm 39px row. */

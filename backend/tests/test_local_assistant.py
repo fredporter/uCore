@@ -215,3 +215,39 @@ async def test_format_smith_missing_model_and_timeout_errors(monkeypatch):
     ))
     with pytest.raises(TimeoutError, match="timed out"):
         await service.chat(turns, specialist="format-smith")
+
+
+@pytest.mark.asyncio
+async def test_remove_requires_confirmation_and_clears_active_selection(monkeypatch):
+    from aiohttp import web
+    from aiohttp.test_utils import make_mocked_request
+
+    from app.api import local_assistant_api as api
+    from app.services import assistant_profile
+
+    preferences = {"model": "qwen3:4b", "chat_mode": "ollama", "verbose": True}
+    removed = []
+    monkeypatch.setattr(api, "active_assistant_profile", lambda request, capability: ("owner", {}))
+    monkeypatch.setattr(assistant_profile, "preferences", lambda owner: preferences)
+    monkeypatch.setattr(assistant_profile, "save_preferences", lambda owner, value: preferences.update(value))
+
+    async def remove_model(name):
+        removed.append(name)
+
+    monkeypatch.setattr(service, "remove_model", remove_model)
+    request = make_mocked_request("DELETE", "/api/assistant/models")
+    supplied = {"model": "qwen3:4b"}
+
+    async def read_body():
+        return supplied
+
+    request.json = read_body
+    with pytest.raises(web.HTTPBadRequest):
+        await api.remove(request)
+    assert removed == []
+
+    supplied["confirm"] = True
+    response = await api.remove(request)
+    assert response.status == 200
+    assert removed == ["qwen3:4b"]
+    assert preferences == {"model": "", "chat_mode": "offline", "verbose": True}

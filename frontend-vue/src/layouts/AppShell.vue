@@ -469,6 +469,12 @@ async function handleNewFile(binderId: string) {
   min-height: 0;
 }
 
+@media (max-width: 48rem) {
+  .app-sidebar {
+    width: calc(clamp(11rem, 40vw, var(--usx-sidebar-width)) * 0.6);
+  }
+}
+
 .app-body--tabs-top :deep(.surface-tab-nav) {
   grid-area: tabs;
   width: 100%;

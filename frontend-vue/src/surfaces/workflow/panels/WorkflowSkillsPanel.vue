@@ -1,6 +1,9 @@
 <template>
   <section class="workflow-skills wf-zen-surface">
     <h2>Skills</h2>
+    <RouterLink class="usx-btn" to="/system?tab=preferences#skills-settings">
+      <UIcon name="settings" aria-hidden="true" /> Skill catalogue in Settings
+    </RouterLink>
     <section>
       <h3>Format Markdown</h3>
       <p>Ask OK Assistant to structure a draft for review and preserve its links and metadata.</p>

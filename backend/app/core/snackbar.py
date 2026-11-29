@@ -360,6 +360,16 @@ async def full_health_handler(request: web.Request) -> web.Response:
         return web.json_response({"error": str(e)}, status=500)
 
 
+async def system_health_snapshot_handler(request: web.Request) -> web.Response:
+    """GET /api/system/health/snapshot — one storage/preservation snapshot."""
+    try:
+        from app.services.system_health import get_storage_snapshot
+
+        return web.json_response(await get_storage_snapshot())
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+
+
 async def system_repair_handler(request: web.Request) -> web.Response:
     """POST /api/system/repair — attempt automatic system repair."""
     try:
@@ -491,6 +501,7 @@ def create_app() -> web.Application:
 
     # ── Routes unique to core (not covered by any module) ──────
     app.router.add_get("/api/health/full", full_health_handler)
+    app.router.add_get("/api/system/health/snapshot", system_health_snapshot_handler)
     app.router.add_post("/api/system/repair", system_repair_handler)
 
     # uCode is a required product surface. Register its runtime routes directly
@@ -498,13 +509,14 @@ def create_app() -> web.Application:
     # Terminal PTY, Ceefax store, BBCSDL, or session protocol from existing.
     from app.api.routes import CEEFAX_STORE_KEY
     from app.extensions.adapters.ucode_runtime_adapter import (
-        register_routes as register_ucode_runtime_routes,
-    )
-    from app.extensions.adapters.ucode_runtime_adapter import (
+        register_depot_routes,
         register_runtime_info_routes,
         register_session_runtime_routes,
         register_software_library_routes,
         register_terminal_runtime_routes,
+    )
+    from app.extensions.adapters.ucode_runtime_adapter import (
+        register_routes as register_ucode_runtime_routes,
     )
 
     register_ucode_runtime_routes(app, CEEFAX_STORE_KEY)
@@ -512,6 +524,7 @@ def create_app() -> web.Application:
     register_session_runtime_routes(app)
     register_runtime_info_routes(app)
     register_software_library_routes(app)
+    register_depot_routes(app)
     log.info("uCode runtime routes registered")
 
     # Run database migration on startup

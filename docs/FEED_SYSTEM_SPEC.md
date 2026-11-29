@@ -143,3 +143,5 @@ Source configuration for:
 - [ ] FeedPanel.vue on Developer Surface (future)
 - [ ] Nugget runtime scripts (ingest_browser.py, ingest_email.py, etc.)
 - [ ] AI-powered binder suggestion engine (keyword-based placeholder in place)
+
+See [Vault preservation and platform sync sprint](plans/VAULT_PRESERVATION_AND_SYNC_SPRINT_2026-11-29.md) for the planned rebuildable archive catalogue, Nugget references and verified SPOOL receipts.

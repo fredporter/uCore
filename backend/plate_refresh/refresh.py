@@ -590,11 +590,89 @@ def _discover_vaults() -> dict[str, Any]:
     }
 
 
+def verify_archive_backup(archive_path: str, source_path: Path) -> dict[str, Any]:
+    """Read a backup archive back and compare every source file byte-for-byte.
+
+    Deletion is refused unless this returns ``ok``. An archive that was never
+    read back is not recovery evidence.
+    """
+    import hashlib
+    import tarfile
+
+    result: dict[str, Any] = {
+        "ok": False,
+        "checked": 0,
+        "missing": [],
+        "mismatched": [],
+        "extra": [],
+        "errors": [],
+    }
+    expected: dict[str, tuple[int, str]] = {}
+    try:
+        for current_root, dirs, files in os.walk(source_path, followlinks=False):
+            current = Path(current_root)
+            for name in list(dirs):
+                if (current / name).is_symlink():
+                    result["errors"].append(f"symbolic link in source: {current / name}")
+                    return result
+            for name in files:
+                path = current / name
+                if path.is_symlink():
+                    result["errors"].append(f"symbolic link in source: {path}")
+                    return result
+                digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                expected[path.relative_to(source_path).as_posix()] = (
+                    path.stat().st_size,
+                    digest,
+                )
+    except OSError as exc:
+        result["errors"].append(f"source unreadable: {exc}")
+        return result
+
+    if not os.path.isfile(archive_path):
+        result["errors"].append("backup archive is missing")
+        return result
+
+    seen: set[str] = set()
+    try:
+        with tarfile.open(archive_path, "r:gz") as tar:
+            for member in tar:
+                if not member.isfile():
+                    continue
+                name = member.name
+                if name == "Vault":
+                    continue
+                relative = name[6:] if name.startswith("Vault/") else name
+                seen.add(relative)
+                handle = tar.extractfile(member)
+                if handle is None:
+                    result["errors"].append(f"archive member unreadable: {relative}")
+                    continue
+                data = handle.read()
+                digest = hashlib.sha256(data).hexdigest()
+                expected_entry = expected.get(relative)
+                if expected_entry is None:
+                    result["extra"].append(relative)
+                elif expected_entry != (len(data), digest):
+                    result["mismatched"].append(relative)
+    except (tarfile.TarError, OSError) as exc:
+        result["errors"].append(f"backup unreadable: {exc}")
+        return result
+
+    result["checked"] = len(seen)
+    result["missing"] = sorted(set(expected) - seen)
+    result["ok"] = not (
+        result["errors"] or result["missing"] or result["mismatched"] or result["extra"]
+    )
+    return result
+
+
 def _destroy_user_vault() -> RebuildResult:
-    """Destroy user vault data (~/Vault/) with backup and SPOOL archive."""
-    vault_path = Path("~/Vault/").expanduser()
+    """Destroy user vault data with a verified backup and SPOOL archive."""
+    vault_path = Path(settings.vault_root).expanduser()
     errors: list[str] = []
     backup_path = ""
+    backup_verified: dict[str, Any] = {"ok": False, "reason": "not attempted"}
 
     if not vault_path.exists():
         return RebuildResult(
@@ -619,6 +697,18 @@ def _destroy_user_vault() -> RebuildResult:
     except Exception as exc:
         errors.append(f"Backup failed: {exc}")
 
+    # Read the backup back before deleting anything: an unverified archive is
+    # not recovery evidence.
+    if not errors:
+        backup_verified = verify_archive_backup(backup_path, vault_path)
+        if not backup_verified["ok"]:
+            errors.append(
+                "Backup did not verify; user vault retained "
+                f"(missing={len(backup_verified['missing'])}, "
+                f"mismatched={len(backup_verified['mismatched'])}, "
+                f"errors={len(backup_verified['errors'])})"
+            )
+
     # Write SPOOL archive
     spool_record = {
         "event": "vault.destroy.user",
@@ -628,6 +718,7 @@ def _destroy_user_vault() -> RebuildResult:
             "path": str(vault_path),
             "backup": backup_path,
         },
+        "backup_verified": backup_verified,
         "errors": errors,
     }
     spool_dir = settings.logs_dir
@@ -640,17 +731,18 @@ def _destroy_user_vault() -> RebuildResult:
     with gzip.open(spool_path, "wt", encoding="utf-8") as f:
         json.dump(spool_record, f, indent=2, default=str)
 
-    # Remove vault contents (keep directory)
-    import shutil
+    if backup_verified.get("ok"):
+        # Remove vault contents (keep directory)
+        import shutil
 
-    for item in vault_path.iterdir():
-        try:
-            if item.is_dir():
-                shutil.rmtree(item)
-            else:
-                item.unlink()
-        except Exception as exc:
-            errors.append(f"Failed to remove {item}: {exc}")
+        for item in vault_path.iterdir():
+            try:
+                if item.is_dir():
+                    shutil.rmtree(item)
+                else:
+                    item.unlink()
+            except Exception as exc:
+                errors.append(f"Failed to remove {item}: {exc}")
 
     success = len(errors) == 0
     return RebuildResult(
@@ -660,6 +752,11 @@ def _destroy_user_vault() -> RebuildResult:
         backup_path=backup_path,
         rebuild_output=(
             f"User vault destroyed. Backup at {backup_path}. SPOOL archive at {spool_path}."
+            if success
+            else (
+                f"User vault retained: backup at {backup_path} did not verify. "
+                f"SPOOL archive at {spool_path}."
+            )
         ),
     )
 

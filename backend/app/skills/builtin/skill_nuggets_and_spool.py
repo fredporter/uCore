@@ -215,6 +215,75 @@ def _compute_diff(source: str, target: str) -> dict[str, Any]:
     }
 
 
+# ─── Preservation helpers ──────────────────────────────────
+
+
+def _preservation_gate(source_path: Path, provider: str):
+    """Preserve exact bytes and verify recovery; never deletes.
+
+    Legacy SPOOL records only held a text excerpt, so removal is refused
+    unless this gate returns an explicit authorization.
+    """
+    try:
+        from app.services.preservation_gate import preserve_and_authorize
+
+        return preserve_and_authorize(source_path, provider=provider)
+    except Exception as exc:  # noqa: BLE001 - a failed gate must refuse removal
+        from app.services.preservation_gate import GateResult
+
+        log.warning("Preservation gate failed for %s: %s", source_path, exc)
+        return GateResult(
+            allowed=False,
+            reason="preservation_error",
+            detail={"error": str(exc)},
+            source_root=str(source_path),
+        )
+
+
+def _remove_source(source_path: Path, gate) -> dict[str, Any]:
+    """Remove only a source the gate authorized; report instead of raising."""
+    if gate is None or not gate.allowed:
+        return {
+            "removed": False,
+            "reason": (gate.reason if gate is not None else "gate_unavailable"),
+            "reclaimed_bytes": 0,
+        }
+    try:
+        from app.services.preservation_gate import remove_verified
+
+        return {"removed": True, **remove_verified(source_path, gate)}
+    except Exception as exc:  # noqa: BLE001 - a refused removal keeps the source
+        log.warning("Removal refused for %s: %s", source_path, exc)
+        return {
+            "removed": False,
+            "reason": getattr(exc, "reason", "removal_failed"),
+            "error": str(exc),
+            "reclaimed_bytes": 0,
+        }
+
+
+def _preservation_block(gate) -> dict[str, Any]:
+    """Copy the parts of a verified receipt a later UNFURL needs."""
+    if gate is None or not gate.receipt:
+        return {}
+    return {
+        key: gate.receipt.get(key)
+        for key in (
+            "schema",
+            "kind",
+            "receipt_id",
+            "store_root",
+            "source_id",
+            "commit_ids",
+            "covers",
+            "verified_restore",
+            "created_at",
+            "byte_accounting",
+        )
+        if gate.receipt.get(key) is not None
+    }
+
+
 # ─── Skill: spool_archive ──────────────────────────────────
 
 
@@ -326,6 +395,9 @@ class SpoolArchiveSkill(BaseSkill):
             **extra_metadata,
         }
 
+        # Exact-byte preservation and verified recovery must precede removal.
+        gate = _preservation_gate(src, "spool_archive") if remove_source else None
+
         # Build the SPOOL record
         record = _build_spool_record(
             event="archive",
@@ -337,26 +409,38 @@ class SpoolArchiveSkill(BaseSkill):
             lessons=lessons,
             schema=schema,
         )
+        preservation = _preservation_block(gate)
+        if preservation:
+            record["preservation"] = preservation
 
         spool_path = _write_spool_file(record)
 
-        # Optionally remove source
+        removal = {"removed": False, "reason": "not_requested", "reclaimed_bytes": 0}
         if remove_source:
-            if src.is_file():
-                src.unlink()
-                log.info("Removed source file: %s", src)
-            elif src.is_dir():
-                shutil.rmtree(src)
-                log.info("Removed source directory: %s", src)
+            removal = _remove_source(src, gate)
+            if removal["removed"]:
+                log.info("Removed source after verified preservation: %s", src)
 
+        blocked = remove_source and not removal["removed"]
         return {
-            "success": True,
-            "message": f"Archived {component_id} (v{version}) to SPOOL",
+            "success": not blocked,
+            "message": (
+                f"Archived {component_id} (v{version}) to SPOOL"
+                if not blocked
+                else (
+                    f"Archived {component_id} (v{version}); source retained because "
+                    f"removal was refused: {removal.get('reason')}"
+                )
+            ),
             "spool_path": spool_path,
             "component_id": component_id,
             "component_type": component_type,
             "version": version,
-            "source_removed": remove_source,
+            "source_removed": removal["removed"],
+            "source_intact": not removal["removed"],
+            "blocked_reason": removal.get("reason") if blocked else None,
+            "reclaimed_bytes": removal.get("reclaimed_bytes", 0),
+            "preservation_receipt": preservation or None,
             "lesson_count": len(lessons),
         }
 
@@ -682,7 +766,12 @@ class SpoolDestroySkill(BaseSkill):
             }
         )
 
-        # Step 3: ARCHIVE (write SPOOL record)
+        # Step 3: ARCHIVE (exact-byte preservation precedes any removal)
+        gate = None
+        if not dry_run and source_path:
+            candidate = Path(source_path).expanduser()
+            if candidate.exists():
+                gate = _preservation_gate(candidate, "spool_destroy")
         record = _build_spool_record(
             event="destroy",
             component_id=component_id,
@@ -698,6 +787,10 @@ class SpoolDestroySkill(BaseSkill):
             lessons=lessons,
             backup_path=backup_path,
         )
+        preservation = _preservation_block(gate)
+        if preservation:
+            record["preservation"] = preservation
+            record["metadata"]["preservation_receipt_id"] = preservation.get("receipt_id")
         spool_path = _write_spool_file(record)
 
         steps.append(
@@ -712,17 +805,28 @@ class SpoolDestroySkill(BaseSkill):
         if not dry_run and source_path:
             src = Path(source_path).expanduser()
             if src.exists():
-                if src.is_file():
-                    src.unlink()
-                elif src.is_dir():
-                    shutil.rmtree(src)
-                steps.append(
-                    {
-                        "step": "destroy",
-                        "status": "ok",
-                        "removed": str(src),
-                    }
-                )
+                removal = _remove_source(src, gate)
+                if removal["removed"]:
+                    steps.append(
+                        {
+                            "step": "destroy",
+                            "status": "ok",
+                            "removed": str(src),
+                            "reclaimed_bytes": removal.get("reclaimed_bytes", 0),
+                        }
+                    )
+                else:
+                    errors.append(
+                        f"Source retained; removal refused: {removal.get('reason')}"
+                    )
+                    steps.append(
+                        {
+                            "step": "destroy",
+                            "status": "blocked",
+                            "reason": removal.get("reason"),
+                            "source_intact": True,
+                        }
+                    )
             else:
                 steps.append(
                     {
@@ -800,6 +904,7 @@ class SpoolDestroySkill(BaseSkill):
             "spool_path": spool_path,
             "salvaged": salvaged,
             "backup_path": backup_path,
+            "preservation_receipt": preservation or None,
             "errors": errors,
         }
 
@@ -859,7 +964,6 @@ class SpoolUnfurlSkill(BaseSkill):
     async def run(self, **kwargs) -> dict:
         spool_path = kwargs.get("spool_path", "")
         target_path = kwargs.get("target_path", "")
-        use_plate = kwargs.get("use_plate", True)
         dry_run = kwargs.get("dry_run", False)
 
         if not spool_path:
@@ -880,99 +984,104 @@ class SpoolUnfurlSkill(BaseSkill):
         component_id = component.get("id", "unknown")
         component_type = component.get("type", "unknown")
         version = component.get("version", "0.0.0")
-        salvaged = record.get("salvaged", {})
-        lessons = record.get("lessons", [])
-        schema = record.get("schema", {})
         event = record.get("event", "unknown")
 
-        # Determine target path
+        preservation = record.get("preservation") or {}
+        commit_ids = preservation.get("commit_ids") or []
+        covers = preservation.get("covers") or []
+        store_root = preservation.get("store_root")
+        if (
+            preservation.get("kind") != "preservation.verified"
+            or not store_root
+            or not commit_ids
+            or len(commit_ids) != len(covers)
+        ):
+            return {
+                "success": False,
+                "message": (
+                    "UNFURL refused: this SPOOL record has no preserved payload. "
+                    "Legacy SPOOL entries recorded only a text excerpt or placeholder."
+                ),
+                "reason": "legacy_spool_has_no_payload",
+                "spool_path": spool_path,
+                "component_id": component_id,
+                "event": event,
+            }
+
+        from app.services.vault_history import VaultHistoryStore, sha256_bytes
+
+        store = VaultHistoryStore(root=store_root)
         if not target_path:
             target_path = f"./reconstructed_{component_id}"
-
         target = Path(target_path).expanduser()
-
-        # Try to find a plate
-        plate_found = False
-        plate_content = ""
-        if use_plate:
-            # Search plates/ for matching plate
-            for plate_file in PLATES_ROOT.rglob("*.yaml"):
-                try:
-                    import yaml as yl
-
-                    with open(plate_file) as f:
-                        data = yl.safe_load(f)
-                    if data and data.get("plate", {}).get("id") == component_id:
-                        plate_found = True
-                        plate_content = plate_file.read_text()
-                        break
-                except Exception:
-                    continue
-
-        # Build reconstruction plan
-        reconstruction = {
-            "component_id": component_id,
-            "component_type": component_type,
-            "version": version,
-            "event": event,
-            "timestamp": record.get("timestamp", ""),
-            "plate_found": plate_found,
-            "salvaged_keys": list(salvaged.keys()),
-            "lesson_count": len(lessons),
-            "has_schema": bool(schema),
-        }
+        plan = [
+            {"path": cover.get("path"), "sha256": cover.get("sha256"), "size": cover.get("size")}
+            for cover in covers
+        ]
 
         if dry_run:
             return {
                 "success": True,
-                "message": f"UNFURL simulation for {component_id} (from {event} SPOOL)",
+                "message": f"UNFURL preview for {component_id} ({len(plan)} file(s))",
                 "dry_run": True,
-                "reconstruction": reconstruction,
                 "spool_path": spool_path,
                 "target_path": str(target),
+                "source_id": preservation.get("source_id"),
+                "store_root": store_root,
+                "files": plan,
+                "reconstruction": {
+                    "component_id": component_id,
+                    "component_type": component_type,
+                    "version": version,
+                    "event": event,
+                    "timestamp": record.get("timestamp", ""),
+                    "verified_bytes": sum(int(item.get("size") or 0) for item in plan),
+                },
             }
 
-        # Perform reconstruction
-        output_lines: list[str] = []
-        output_lines.append(f"# Reconstructed: {component_id}")
-        output_lines.append(f"# Source SPOOL: {spool_path}")
-        output_lines.append(f"# Event: {event} @ {record.get('timestamp', '')}")
-        output_lines.append(f"# Version: {version}")
-        output_lines.append(f"# Type: {component_type}")
-        output_lines.append("")
-
-        if plate_found:
-            output_lines.append("# Plate found — using plate definition")
-            output_lines.append(plate_content)
-        else:
-            output_lines.append("# No plate found — reconstructing from SPOOL metadata")
-            output_lines.append(f"# Salvaged state: {json.dumps(salvaged, indent=2)}")
-            if schema:
-                output_lines.append(f"# Schema: {json.dumps(schema, indent=2)}")
-
-        output_lines.append("")
-        output_lines.append("# Lessons learned:")
-        for i, lesson in enumerate(lessons, 1):
-            output_lines.append(f"#   {i}. {lesson}")
-
-        output_lines.append("")
-        output_lines.append("# --- Reconstruction metadata ---")
-        output_lines.append("# To fully restore, run:")
-        if plate_found:
-            output_lines.append(f"#   python -m plate_refresh.refresh --destroy {component_id}")
-        output_lines.append("# Or use the plate directly from plates/")
-
-        # Write reconstruction
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text("\n".join(output_lines))
+        restored: list[dict[str, Any]] = []
+        single = len(plan) == 1
+        for commit_id, cover in zip(commit_ids, covers):
+            try:
+                data = store.payload_for(commit_id)
+            except Exception as exc:  # noqa: BLE001 - refuse an unverifiable restore
+                return {
+                    "success": False,
+                    "message": f"UNFURL refused: preserved payload unavailable ({exc})",
+                    "reason": "preserved_payload_unavailable",
+                    "spool_path": spool_path,
+                }
+            if sha256_bytes(data) != cover.get("sha256"):
+                return {
+                    "success": False,
+                    "message": "UNFURL refused: payload digest mismatch",
+                    "reason": "payload_digest_mismatch",
+                    "spool_path": spool_path,
+                }
+            destination = target if single else target / cover["path"]
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(data)
+            if sha256_bytes(destination.read_bytes()) != cover["sha256"]:
+                return {
+                    "success": False,
+                    "message": "UNFURL refused: restored bytes failed verification",
+                    "reason": "restore_verification_failed",
+                    "spool_path": spool_path,
+                }
+            restored.append(
+                {"path": str(destination), "sha256": cover["sha256"], "size": len(data)}
+            )
 
         return {
             "success": True,
-            "message": f"UNFURL completed for {component_id}",
-            "reconstruction": reconstruction,
+            "message": f"UNFURL restored {len(restored)} file(s) for {component_id}",
             "spool_path": spool_path,
             "target_path": str(target),
-            "output_lines": len(output_lines),
+            "source_id": preservation.get("source_id"),
+            "store_root": store_root,
+            "files": restored,
+            "verified_bytes": sum(item["size"] for item in restored),
+            "byte_exact": True,
         }
 
 
@@ -1606,18 +1715,26 @@ class NuggetCreateSkill(BaseSkill):
 
         nugget_path = _write_nugget_file(record)
 
-        # Optionally remove source
+        # Optionally remove source (only with verified exact-byte recovery)
+        gate = None
+        removal = {"removed": False, "reason": "not_requested", "reclaimed_bytes": 0}
         if remove_source:
-            if src.is_file():
-                src.unlink()
-                log.info("Removed source after nuggetizing: %s", src)
-            elif src.is_dir():
-                shutil.rmtree(src)
-                log.info("Removed source directory after nuggetizing: %s", src)
+            gate = _preservation_gate(src, "nugget_create")
+            removal = _remove_source(src, gate)
+            if removal["removed"]:
+                log.info("Removed source after verified preservation: %s", src)
 
+        blocked = remove_source and not removal["removed"]
         return {
-            "success": True,
-            "message": f"Nugget created: {component_id} (v{version})",
+            "success": not blocked,
+            "message": (
+                f"Nugget created: {component_id} (v{version})"
+                if not blocked
+                else (
+                    f"Nugget created: {component_id} (v{version}); source retained "
+                    f"because removal was refused: {removal.get('reason')}"
+                )
+            ),
             "nugget_path": nugget_path,
             "component_id": component_id,
             "component_type": component_type,
@@ -1625,7 +1742,11 @@ class NuggetCreateSkill(BaseSkill):
             "description": description,
             "created_by": created_by,
             "legacy": legacy,
-            "source_removed": remove_source,
+            "source_removed": removal["removed"],
+            "source_intact": not removal["removed"],
+            "blocked_reason": removal.get("reason") if blocked else None,
+            "reclaimed_bytes": removal.get("reclaimed_bytes", 0),
+            "preservation_receipt": _preservation_block(gate) or None,
             "lesson_count": len(lessons),
         }
 

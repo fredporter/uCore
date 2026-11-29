@@ -1,6 +1,9 @@
 """API routes for Snack queue and delivery."""
 from __future__ import annotations
 
+from functools import wraps
+from urllib.parse import urlsplit
+
 from aiohttp import web
 
 from app.clipboard.clipboard_buffer import (
@@ -39,6 +42,30 @@ async def list_snackmachine(request: web.Request) -> web.Response:
     })
 
 
+def _local_clipboard(handler):
+    """Keep the system clipboard off LAN connections and foreign web origins."""
+
+    @wraps(handler)
+    async def guarded(request: web.Request) -> web.Response:
+        loopback = {"localhost", "127.0.0.1", "::1"}
+        origin = request.headers.get("Origin")
+        try:
+            host = urlsplit(f"//{request.host}").hostname
+            origin_url = urlsplit(origin) if origin is not None else None
+        except ValueError:
+            raise web.HTTPForbidden(text="Clipboard is local to this Mac") from None
+        foreign_origin = origin_url is not None and (
+            origin_url.scheme not in {"http", "https"} or origin_url.hostname not in loopback
+        )
+        if request.remote not in {"127.0.0.1", "::1", "::ffff:127.0.0.1"} or host not in loopback or foreign_origin:
+            raise web.HTTPForbidden(text="Clipboard is local to this Mac")
+        response = await handler(request)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    return guarded
+
+
 def register_snack_routes(app: web.Application) -> None:
     app.router.add_get("/snackmachine", list_snackmachine)
     app.router.add_get("/api/snacks", list_queue)
@@ -51,15 +78,15 @@ def register_snack_routes(app: web.Application) -> None:
     app.router.add_get("/api/snacks/system", list_system)
     app.router.add_get("/api/snacks/system/badges", list_system_badges)
     app.router.add_post("/api/snacks/system/{snack_id}/run", run_system)
-    app.router.add_get("/api/snacks/clipboard", list_clipboard)
-    app.router.add_get("/api/snacks/clipboard/search", search_clipboard)
-    app.router.add_post("/api/snacks/clipboard/capture", capture_clipboard)
-    app.router.add_post("/api/snacks/clipboard/save", save_clipboard_item)
-    app.router.add_post("/api/snacks/clipboard/{item_id}/pin", pin_clipboard_item)
-    app.router.add_post("/api/snacks/clipboard/{item_id}/paste", paste_clipboard_item)
-    app.router.add_delete("/api/snacks/clipboard/{item_id}", delete_clipboard_item)
-    app.router.add_post("/api/snacks/clipboard/cleanup", cleanup_clipboard)
-    app.router.add_post("/api/snacks/clipboard/clear", clear_clipboard)
+    app.router.add_get("/api/snacks/clipboard", _local_clipboard(list_clipboard))
+    app.router.add_get("/api/snacks/clipboard/search", _local_clipboard(search_clipboard))
+    app.router.add_post("/api/snacks/clipboard/capture", _local_clipboard(capture_clipboard))
+    app.router.add_post("/api/snacks/clipboard/save", _local_clipboard(save_clipboard_item))
+    app.router.add_post("/api/snacks/clipboard/{item_id}/pin", _local_clipboard(pin_clipboard_item))
+    app.router.add_post("/api/snacks/clipboard/{item_id}/paste", _local_clipboard(paste_clipboard_item))
+    app.router.add_delete("/api/snacks/clipboard/{item_id}", _local_clipboard(delete_clipboard_item))
+    app.router.add_post("/api/snacks/clipboard/cleanup", _local_clipboard(cleanup_clipboard))
+    app.router.add_post("/api/snacks/clipboard/clear", _local_clipboard(clear_clipboard))
 
 
 async def list_queue(request: web.Request) -> web.Response:
@@ -192,7 +219,7 @@ async def list_clipboard(request: web.Request) -> web.Response:
     except ValueError:
         limit = 50
     include_pinned = request.query.get("include_pinned", "true").lower() != "false"
-    items = get_recent_items(limit=limit, include_pinned=include_pinned)
+    items = get_recent_items(limit=min(500, limit), include_pinned=include_pinned)
     return web.json_response({"items": items, "count": len(items)})
 
 
@@ -205,7 +232,7 @@ async def search_clipboard(request: web.Request) -> web.Response:
         limit = int(request.query.get("limit", "50"))
     except ValueError:
         limit = 50
-    items = search_items(q, limit=limit)
+    items = search_items(q, limit=min(500, limit))
     return web.json_response({"query": q, "items": items, "count": len(items)})
 
 

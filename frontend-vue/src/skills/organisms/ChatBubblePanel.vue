@@ -89,7 +89,7 @@
       </div>
 
       <div class="chat-panel__composer-actions">
-        <RouterLink class="usx-btn chat-panel__settings" :to="localAssistant ? '/workflow?tab=ai' : '/system?tab=preferences'" @click="shell.setChatMode('closed')"><UIcon name="settings" />{{ localAssistant ? "Local models" : "Settings" }}</RouterLink>
+        <RouterLink class="usx-btn chat-panel__settings" :to="localAssistant ? '/system?tab=preferences#assistant-settings' : '/system?tab=preferences'" @click="shell.setChatMode('closed')"><UIcon name="settings" />{{ localAssistant ? "Assistant settings" : "Settings" }}</RouterLink>
         <label v-if="localAssistant" class="chat-panel__specialist-select">
           <UIcon name="psychology" />
           <select

@@ -89,59 +89,31 @@ python3 ~/Code/uCore/scripts/ucmd.py --mode dev --select check-toolchain
 
 ## Standalone web app (Safari Add to Dock)
 
-Safari installs a web app only from a **secure origin**. Measured on this host:
-`File → Add to Dock…` is disabled on `http://localhost:5175` and enabled on
-`https://localhost:5176` for the same page and manifest. A manifest and an
-active service worker are necessary but not sufficient.
+On macOS Sonoma or later, run the installer from the uCore checkout:
 
 ```sh
-bash scripts/enable-engineering-https.sh start
-open -a Safari 'https://localhost:5176/engineering'
+bash scripts/enable-engineering-https.sh install
 ```
 
-Then in Safari: **File → Add to Dock…**, accept the name, and launch the app from
-`~/Applications`. The menu item is greyed out until the service worker controls
-the page, so load the route, wait a second, then **reload** before opening the
-menu. Verify inside the app, not in Safari:
+The installer checks certificate trust and confirms the install page, manifest,
+and PNG icon files respond over HTTPS before opening Safari at the app root.
+Choose **File → Add to Dock**, review the uCore diamond, then click **Add**.
+If an existing web app shows a stale icon, open its **Settings → General**,
+click its icon and choose `frontend-vue/public/icon-1024.png`.
+[Apple’s Safari web app guide](https://support.apple.com/en-ca/104996)
 
-- the window has no address bar or tab strip (standalone chrome);
-- it resizes to 390 px wide — Safari windows clamp at roughly 574 px, the web app
-  does not;
-- the same route renders and its navigation works.
-
-Stop and clean up when finished:
+The app uses the local HTTPS server at `https://localhost:5176`. Keep it running
+while using the app. Vite proxies uCore and SnackBar API requests to the local
+backend. Start the usual local backend for API-backed features.
 
 ```sh
-bash scripts/enable-engineering-https.sh status   # listener and certificate state
-bash scripts/enable-engineering-https.sh stop     # stops the HTTPS instance
-rm -rf ~/Applications/uCore.app                    # removes the installed app
+bash scripts/enable-engineering-https.sh status
+bash scripts/enable-engineering-https.sh stop
 ```
 
-Certificates live under `${UDOS_HOME:-$HOME/Code/.udos}/runtime/engineering-https`
-and are never committed. Delete that directory to force regeneration.
-
-Safari also records the origin as installed. Deleting the app bundle does not
-clear that record, and Add to Dock stays disabled for that origin afterwards —
-restarting Safari does not help. Install from a fresh port when reinstalling:
-
-```sh
-UCORE_HTTPS_PORT=5181 bash scripts/enable-engineering-https.sh start
-```
-
-Repeated install/remove cycles under the same app name eventually leave Add to
-Dock disabled even on a fresh port; Safari has been observed refusing new
-installs after several cycles. Remove the app through Finder or Launchpad rather
-than deleting the bundle, and reinstall only when the icons or manifest have
-actually changed.
-
-### Known limitation: mixed content
-
-The page is served over HTTPS while the uCore backend remains
-`http://localhost:8484`. Safari blocks those requests, so the app shows
-`Local backend unavailable — queued workspace saves will retry when it returns`.
-Layout, navigation and the tab strip are valid evidence in this mode; API-backed
-state is not. A permanent standalone install needs an HTTPS backend or a
-same-origin proxy, which is a separate change.
+Certificates live under `${UDOS_HOME:-$HOME/Code/.udos}/runtime/engineering-https`.
+If the certificate trust check fails, run `mkcert -install` and retry.
+To remove the app, move it to the Trash from `~/Applications` in Finder.
 
 ## Manifest and service worker
 
@@ -158,18 +130,66 @@ UCORE_PWA_DEV=1 bash scripts/enable-engineering-https.sh start
 Without the flag, `GET /manifest.webmanifest` returns the SPA HTML and Safari has
 nothing to install — that is expected, not a fault.
 
-- The manifest declares `display: "standalone"` and a 192/512/1024 icon set.
+- The manifest declares `id: "/"`, `display: "standalone"`, `scope: "/"` and a
+  180/192/512/1024 icon set. A stable `id` keeps the app identity stable when
+  `start_url` or the icon set changes.
 - The icon is a faceted brilliant-cut diamond: a flat table, angled crown, girdle
   and a four-facet pavilion converging on the culet, drawn in `#58a6ff`
   (dark-theme primary) on `#111318` (surface) with facet lines in the surface
   colour. `frontend-vue/public/icon.svg` is the vector source; the PNGs are
-  rendered from it, and `favicon.svg` plus `icon-180.png` serve the tab and the
-  pinned tile.
+  rendered from it. Every SVG declares an intrinsic `1024×1024` size — Safari
+  falls back to 150 px when an SVG only has percentage dimensions, which blurs
+  the favicon.
+- The 192 px PNG serves the tab, `icon-180.png` the pinned tile and Add to Dock,
+  and `mask-icon.svg` (monochrome silhouette, `color="#58a6ff"`) the Safari
+  pinned tab. `application-name`, `apple-mobile-web-app-title` and
+  `apple-mobile-web-app-capable` name the installed app.
 - No `maskable` variant is shipped: macOS applies its own squircle to web app
   icons, and a maskable icon (with its 80% safe zone) rendered noticeably small
   in the Dock.
 - If a reload looks stale during a standalone check, unregister the worker in
   Safari → Develop → Service Workers.
+
+### Installer behaviour
+
+`enable-engineering-https.sh status` always exits zero and reports the
+certificate, its expiry, CA trust and the live listener. `start` reissues a
+certificate that is expired, lacks the `localhost` SAN, or expires within
+`UCORE_CERT_MIN_SECONDS` (default one week) instead of serving a broken origin.
+`stop` only signals a Vite process that belongs to this checkout, so a stale pid
+file after a reboot cannot terminate an unrelated process.
+
+## Host launchd agents
+
+Two agents belong to this toolchain. Both are user LaunchAgents under
+`~/Library/LaunchAgents`, and neither is installed by these scripts.
+
+| Label | Program | Interval | Purpose |
+| --- | --- | --- | --- |
+| `com.udos.kanban-supervisor` | `scripts/kanban_supervisor.py --ensure` | 60 s | Start the loopback Cline board when it is down and refresh `kanban.json` |
+
+`kanban_supervisor.py` writes `$UDOS_HOME/logs/kanban-supervisor.log`. Check it
+with `launchctl print gui/$UID/com.udos.kanban-supervisor` or
+`python3 scripts/kanban_supervisor.py --status`. Remove it with
+`launchctl bootout gui/$UID/com.udos.kanban-supervisor` and delete the plist.
+
+### Retired agents (29 November 2026)
+
+Four agents were booted out because their programs no longer exist. Each plist
+is preserved under `$UDOS_HOME/runtime/retired-launchd` with a receipt; nothing
+in this repository recreates them.
+
+| Label | Observed failure |
+| --- | --- |
+| `com.udos.ucore-autonomy` | `backend/health/autonomy_engine.py` deleted in the repository split; exit 2 every 6 h; logged to the legacy `~/.ucore/logs` |
+| `com.udos.archive-maintenance` | `/Users/fredbook/Code/DevStudio/scripts/run-archive-maintenance.sh` missing; never completed a run |
+| `com.udos.driftguard` | `DevStudio/scripts/drift-watch.sh` missing; exit 78 `EX_CONFIG` every 300 s |
+| `com.udos.icloud-sync` | `DevStudio/snacks/icloud-sync/macos/icloud-sync.sh` missing; exit 78 `EX_CONFIG` every 900 s |
+
+Receipts: `com.udos.ucore-autonomy.retirement.json` and
+`retired-2026-11-29.json`. Restore a retired agent only with a program that
+exists and a `UDOS_HOME` log destination. `~/.ucore` and `~/.udos` remain as
+symlinks to `$UDOS_HOME`; no code should write through those names.
 
 ## Removal and rollback
 
