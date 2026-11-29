@@ -17,7 +17,7 @@ external user activity and internal developer workflow.
 |------|------------|---------|
 | **Feed** | Incoming user activity stream | SQLite (Activity Pod) |
 | **Pod** | SQLite database package | `.db` file + schema |
-| **Nugget** | Runtime + files | Directory with scripts, configs, assets |
+| **Nugget** | A compact extract with an exact source citation (a bounded byte span or a file inventory) pinned to a Vault-history revision | Nugget record + Vault history commit |
 | **Seed** | Initial data/structure | JSON schema, SQL DDL, or template |
 | **Slate** | Template system | Directory with manifests |
 | **Spool** | Feed in motion | In-memory + JSONL log |
@@ -140,8 +140,33 @@ Source configuration for:
 - [x] Frontend Pinia feed store
 - [x] Seed data for macOS sources
 - [x] .clinerules updated with Feed System rules
+- [x] Rebuildable reference catalogue (`services/reference_catalogue.py`)
+- [x] Nugget citations with an exact preserved revision (`nugget_create`, `nugget_list`)
 - [ ] FeedPanel.vue on Developer Surface (future)
 - [ ] Nugget runtime scripts (ingest_browser.py, ingest_email.py, etc.)
 - [ ] AI-powered binder suggestion engine (keyword-based placeholder in place)
 
-See [Vault preservation and platform sync sprint](plans/VAULT_PRESERVATION_AND_SYNC_SPRINT_2026-11-29.md) for the planned rebuildable archive catalogue, Nugget references and verified SPOOL receipts.
+## 12. Rebuildable reference catalogue
+
+`services/reference_catalogue.py` projects the feed index from archives instead of
+storing a second corpus. A rebuild reads Vault history commits, accepted Binder edition
+manifests, Nugget citations, publication receipts and verified SPOOL packages, then
+writes references and bounded extracts into `$UDOS_HOME/indices/references.db` (FTS5).
+Deleting that file loses only the index.
+
+Each row keeps the revision and digests it names. `search_references` filters by scope,
+kind and Binder before ranking, and `resolve_reference` checks the history or package and
+returns `pinned`, `revised`, `unavailable` or `missing`. It never substitutes a current
+file for a citation that cannot be verified.
+
+## 13. Recipes and output revisions
+
+Binder editions pin their sources and output at accept time: original bytes and
+normalized Markdown per attached source, plus the frozen edition, are committed to Vault
+history and recorded on an additive `ucore.binder.edition/2` manifest with a canonical
+`pin_digest`. Publication verifies that manifest and the edition bytes, exports each
+edition into its own `edition-<n>` directory and records the distributed edition, output
+and Markdown digests and the previous receipt. A later edition cannot overwrite or
+withdraw an earlier approved edition.
+
+See [Vault preservation and platform sync sprint](plans/VAULT_PRESERVATION_AND_SYNC_SPRINT_2026-11-29.md) for the contract and [AV-02 verification](plans/AV02_BINDER_FEED_NUGGETS_2026-11-29.md) for the round record.

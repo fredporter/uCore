@@ -1,0 +1,207 @@
+# AV-02 · Binder editions, Feed and Nuggets — round record
+
+29 November 2026 · Cline round (card 69a7d)
+
+Acceptance contract: [Vault preservation and platform sync sprint](VAULT_PRESERVATION_AND_SYNC_SPRINT_2026-11-29.md),
+SHA-256 `bd7dede0f625b6c39befa805783eb8abe81d75e04e42a8828f4926ad860b3c17`.
+Launch brief: `CLINE-SPRINT-2026-11-29.txt` (AV-02 follows the merged AV-01 round).
+
+## Base state
+
+| Item | Value |
+| --- | --- |
+| Branch | `sprint/av-02-reference-pins` (local only, no push, no merge) |
+| Base commit | `65c551d` — its parent is `b6705df`, the commit inspected when the round opened |
+| Adopted commit | `65c551d chore: tidy uCore imports and record the uFlow inbox sprint` was created in the shared checkout between the inspection and the branch; it changes imports and docs only, adds no tests |
+| Working tree at start | clean |
+| Baseline suite | 1042 passed (operator-stated; unchanged by the adopted commit) |
+
+## Delivered contracts
+
+- **Reference pin** (`services/reference_pins.py`): one exact revision per artifact —
+  source bytes, normalized Markdown, edition output, Nugget extract or publication — with
+  a fixed field projection, a canonical `pin_digest` over the sorted set, head-reusing
+  capture and fail-closed resolution (`pinned`, `revised`, `unavailable`).
+- **Edition manifest v2** (`flow/binder_engine.py`): additive `source_pins`, `output_pins`,
+  `recipe`, `pin_digest`, `pin_summary`, `pins_complete`, `draft_sha256`, `output_sha256`
+  and `schema_version`. Every attached source is committed at accept time; a missing or
+  post-intake-changed source refuses the accept. Edition numbers come from the highest
+  existing edition, and an unchanged draft plus unchanged sources reuses the accepted
+  edition instead of minting a duplicate.
+- **Publication** (`flow/binder_engine.py`): verifies the accepted manifest and the edition
+  bytes, refuses an edited pin set or unverifiable history, exports each edition into
+  `editions/<binder>/edition-<n>/` with its own receipt, keeps a binder-root pointer page,
+  and records `edition_pin`, `edition_source_id`, `source_pins_digest`, output and Markdown
+  digest and the previous receipt. Legacy manifests without pins still export and report
+  `pin_state: unavailable` instead of being rewritten.
+- **Nugget citation** (`skills/builtin/skill_nuggets_and_spool.py`): a file cites a bounded
+  byte span (offset, length, digest, text), a folder cites a canonical inventory digest.
+  Both are verified against the stored payload. An unciteable source refuses with
+  `reason: citation_unavailable` and writes no Nugget. `nugget_list` reports
+  `pinned`/`citation_revision` and accepts an optional `pinned_only` filter.
+- **Reference catalogue** (`services/reference_catalogue.py`): rebuildable FTS5 index at
+  `$UDOS_HOME/indices/references.db` projected from Vault history commits, accepted edition
+  manifests, Nugget citations, publication receipts and verified SPOOL packages. Scope,
+  kind and Binder filters apply before listing; `resolve_reference` verifies the named
+  revision (or package) and never substitutes a current file.
+
+## Changed paths
+
+```
+backend/app/services/reference_pins.py                      new
+backend/app/services/reference_catalogue.py                 new
+backend/app/flow/binder_engine.py                           accept, publish, manifest helpers
+backend/app/skills/builtin/skill_nuggets_and_spool.py       nugget citation + list filter
+backend/tests/test_reference_pins.py                        new  16 tests
+backend/tests/test_binder_edition_pins.py                   new   8 tests
+backend/tests/test_publication_preservation.py              new   8 tests
+backend/tests/test_nugget_citation.py                       new   6 tests
+backend/tests/test_reference_catalogue.py                   new   8 tests
+backend/tests/test_baby_shark_reproduction.py               new   5 tests
+backend/tests/baby_shark_fixture.py                         new  (test support)
+backend/tests/fixtures/baby_shark/**                        new  (derived fixtures + goldens)
+backend/tests/test_binder_engine.py                         inject a disposable history store
+backend/tests/test_notebook_milestone_p4.py                 inject a disposable history store
+backend/tests/test_legacy_spool_cleanup.py                  inject a citation store
+docs/FEED_SYSTEM_SPEC.md                                    Nugget definition, rebuild, pins
+```
+
+## Baby Shark reproduction (derived fixtures)
+
+`backend/tests/fixtures/baby_shark/MANIFEST.json` states explicitly that these are **derived
+fixtures, not recovered records**; no authoritative archive exists in the repository, the
+workspace, `~/Code/ARCHIVED`, `~/Code/Depot` or the Inbox `uCore archive prototype` folder
+(that prototype holds behaviour scripts only). The manifest records the mechanics and the
+SHA-256 of every file, and `expected.json` holds the goldens.
+
+| Figure | v1 | v2 (revised) |
+| --- | --- | --- |
+| Tickets | 12 (11 matched, 1 outside every window) | 15 (14 matched, 1 outside) |
+| Tickets per window | W1 4, W2 4, W3 3 | W1 6, W2 4, W3 4 |
+| Resolved / open | 9 / 3 | 11 / 4 |
+| Matched spend windows | W1, W2, W3 | W1, W2, W3 |
+| Spend / conversions | $4,000.00 / 256 | $4,300.00 / 270 |
+| eCPA (half-up cents) | $15.63 | $15.93 |
+| 75% plan | $4,500.00, 300 conversions, plan eCPA $15.00, ceiling $16.00 | same plan |
+| Spend attainment | 88.89% of plan | 95.56% of plan |
+
+The edition text in each fixture carries these figures; tests assert the derivation, the
+goldens and the archived text agree.
+
+## Verification
+
+| Check | Scope | Result |
+| --- | --- | --- |
+| Focused AV-02 suites | reference pins, edition pins, publication, nugget citation, catalogue, Baby Shark | **51 passed** (16/8/8/6/8/5) |
+| Targeted regressions | Binder engine/API, notebook lifecycle, publish, vault history, SPOOL, preservation gate, storage admission, legacy cleanup, spool prune, feed store/uFlow/rules, library index, dispatch feed | **133 passed** |
+| Earlier targeted pass | binder + vault + spool + preservation + admission + feed (mid-round) | **68 passed** |
+| Full backend suite | `pytest -q backend/tests` in foreground chunks (dirs, `test_[a-c]`, `[d-i]`, `[j-p]`, `[q-s]`, `t`, `u`, `v`, `w`/workflow) | **1092 passed, 1 skipped** (1093 collected) |
+| Delta vs baseline | 1093 − 1042 | **+51**, exactly the new tests; no regressions |
+| Ruff | every changed file | clean; the 52 repo-wide errors remain in untouched files |
+| Path policy | `python3 scripts/check_home_path_policy.py` before each commit | OK |
+| Whitespace | `git diff --check` | clean |
+
+Full-suite chunk counts: 38 (dirs) + 304 + 205 + 172 + 201 + 43 + 25 + 62 + 43 = 1093.
+The `test_uknowledge_search_integration.py` file alone takes ~25 s, so the suite was measured
+in foreground chunks rather than one wall-clock run.
+
+## Byte accounting (derived fixtures, disposable store)
+
+Capturing both fixture versions (3 sources × 2 revisions = 6 payloads):
+
+| Measure | Bytes |
+| --- | --- |
+| Original payload bytes | 3,957 |
+| Stored payload bytes (zlib, only where it saves) | 1,176 |
+| Unique payload bytes added | 993 (the unchanged `plan.json` was reused) |
+| Commit JSON (6 commits) | 2,733 |
+| Whole history tree (objects, commits, refs, receipts, dedup) | 9,633 |
+
+Catalogue for a v1 Binder with 3 sources, one edition and one publication: **16 rows**
+(12 `binder_source`, 3 `edition_output`, 1 `publication`), **16 verified**, `references.db`
+**65,536 bytes**. No corpus copy: the catalogue stores references and bounded extracts.
+
+## Example receipts
+
+Accepted edition (trimmed):
+
+```json
+{
+  "schema": "ucore.binder.edition/2",
+  "edition": 1,
+  "sha256": "686d2433d0d3b34c018ee27186194dde99fd2636e6838142c2b64222437b722b",
+  "source_pins": [
+    {"kind": "binder_source", "reference_id": "binder_source:baby-shark:src_tickets",
+     "source_id": "tickets-<digest>", "revision": "<uuid7>", "payload_sha256": "<sha256>"}
+  ],
+  "output_pins": [
+    {"kind": "edition_output", "reference_id": "edition_output:baby-shark:1",
+     "revision": "<uuid7>"}
+  ],
+  "pin_digest": "<sha256 of the sorted pin set>",
+  "pins_complete": true
+}
+```
+
+Publication receipt (trimmed):
+
+```json
+{
+  "schema": "ucore.binder.publication/1",
+  "receipt_id": "<sha256>",
+  "edition": 1,
+  "edition_sha256": "686d2433...",
+  "edition_pin": "<uuid7>",
+  "edition_source_id": "editions-<digest>",
+  "source_pins_digest": "<sha256>",
+  "pin_state": "pinned",
+  "output_sha256": "<sha256 of index.html>",
+  "markdown_sha256": "<sha256>",
+  "output_path": ".../editions/baby-shark/edition-1/index.html",
+  "previous_receipt_id": ""
+}
+```
+
+Nugget citation (trimmed):
+
+```json
+{
+  "schema": "ucore.citation/1",
+  "reference_id": "nugget:baby-shark-tickets:1.0.0",
+  "revision": "<uuid7>",
+  "payload_sha256": "<sha256>",
+  "extract": {"kind": "bytes", "byte_offset": 0, "byte_length": 34, "sha256": "<sha256>"}
+}
+```
+
+## Remaining gaps
+
+- No UI wiring: the catalogue and citations are backend contracts. A USX panel and the
+  additive read-only `/api/library/references/*` routes were the approved droppable tail and
+  were not needed to meet acceptance.
+- `POST /api/binder/<id>/intake` still mints a hash-derived `doc_id`, so a revised source
+  arrives as a new source unless a caller supplies a stable id. Pins handle either case, but
+  the API does not refresh `sources.json` for a reused `doc_id` (a connector concern for
+  AV-03).
+- `nugget_redeploy` remains a commentary writer; it is not a removal path and was out of
+  scope.
+- Pre-AV-02 edition manifests report `pins_complete: false` and `pin_state: unavailable`;
+  they are not rewritten (deliberate, to preserve what was actually accepted).
+- Catalogue package indexing covers the commits and digests a verified SPOOL manifest
+  lists; it does not re-derive incremental base requirements beyond that.
+- The adopted `65c551d` commit appears in this branch's history; it is not this round's work.
+
+## Rollback
+
+`git reset --hard 65c551d` on the sprint branch (or delete `sprint/av-02-reference-pins`)
+removes the round without touching `main`. Nothing was pushed or merged. All verification ran
+against disposable `UDOS_HOME`/`UDOS_VAULT_ROOT`/`UDOS_PUBLIC_ROOT` under pytest `tmp_path`;
+no writes reached `~/Vault`, `~/Public/editions` or `$UDOS_HOME/indices`. One empty
+`$UDOS_HOME/runtime/vault-history-staging` directory created by a pre-fix test run at 21:52
+was removed with `rmdir`; the test fixtures now inject a disposable store.
+
+## Next verified step
+
+Review this round, then start AV-03 (platform connector contract in the owning repos) once
+approved. AV-01 storage admission and this round's pins and catalogue are the contracts those
+connectors should reuse.
