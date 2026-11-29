@@ -80,3 +80,17 @@ def test_intake_binary_preservation(temp_vault):
     doc_id = receipt["doc_id"]
     saved_binary = (temp_vault / "Originals" / doc_id / "diagram.png").read_bytes()
     assert saved_binary == sample_binary
+
+
+def test_intake_roots_follow_the_configured_vault():
+    """Originals belong to the settings-resolved Vault, not ~/Vault hard-coded."""
+    from app.core.settings import settings
+
+    assert Path(intake_service.VAULT_ROOT) == Path(settings.vault_root)
+    assert Path(intake_service.ORIGINALS_ROOT) == Path(settings.vault_root) / (
+        "Memory/Intake/Originals"
+    )
+    assert Path(intake_service.DOCUMENTS_ROOT) == Path(settings.vault_root) / (
+        "Memory/Files/Documents"
+    )
+
