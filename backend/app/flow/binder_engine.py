@@ -32,6 +32,34 @@ EDITION_MANIFEST_SCHEMA = "ucore.binder.edition/2"
 #: resolving its own pins.
 HISTORY_STORE_FACTORY: Optional[Callable[[], Any]] = None
 
+#: Export destination override for tests and previews. Real runs resolve the configured
+#: Public root and fall back to the default Public vault location.
+PUBLIC_ROOT: Optional[Path] = None
+
+
+def _public_root() -> Path:
+    if PUBLIC_ROOT is not None:
+        return Path(PUBLIC_ROOT).expanduser()
+    configured = str(os.environ.get("UDOS_PUBLIC_ROOT") or "").strip()
+    if configured:
+        return Path(configured).expanduser()
+    return Path.home() / "Public"
+
+
+def _publication_targets(binder_id: str, edition_num: int) -> Dict[str, Path]:
+    """Per-edition export paths, so a later edition never overwrites an earlier one."""
+    binder_dir = _public_root() / "editions" / binder_id
+    edition_dir = binder_dir / f"edition-{edition_num}"
+    return {
+        "binder_dir": binder_dir,
+        "edition_dir": edition_dir,
+        "index_html": edition_dir / "index.html",
+        "markdown": edition_dir / f"edition_{edition_num}.md",
+        "receipt": edition_dir / "receipt.json",
+        "pointer": binder_dir / "index.html",
+        "pointer_receipt": binder_dir / "receipt.json",
+    }
+
 
 def _history_store() -> Any:
     from app.services.vault_history import VaultHistoryStore
@@ -1081,9 +1109,19 @@ def publish_edition(
     manifest_file = ed_dir / f"edition_{edition_num}.manifest.json"
     if not edition_file.exists():
         raise FileNotFoundError(f"Edition {edition_num} file not found.")
+    if not manifest_file.is_file():
+        raise ValueError(
+            f"Edition {edition_num} was not accepted; only an approved edition can be published."
+        )
 
     raw_md = edition_file.read_text(encoding="utf-8")
-    manifest = json.loads(manifest_file.read_text(encoding="utf-8")) if manifest_file.exists() else {}
+    manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    edition_sha = hashlib.sha256(raw_md.encode("utf-8")).hexdigest()
+    recorded_sha = manifest.get("sha256")
+    if not recorded_sha or recorded_sha != edition_sha:
+        raise ValueError(
+            f"Edition {edition_num} no longer matches its accepted manifest; re-accept it before publishing."
+        )
 
     # Sanitize draft: remove internal comment section markers while preserving content & citations
     clean_md = re.sub(r"<!--\s*section:\s*[\w\-]+\s*-->\n?", "", raw_md)
@@ -1228,35 +1266,99 @@ def publish_edition(
 </html>
 """
 
-    public_dir = Path.home() / "Public" / "editions" / binder_id
-    public_dir.mkdir(parents=True, exist_ok=True)
+    from app.services import reference_pins
 
-    index_html = public_dir / "index.html"
-    index_html.write_text(standalone_html, encoding="utf-8")
+    targets = _publication_targets(binder_id, edition_num)
+    targets["edition_dir"].mkdir(parents=True, exist_ok=True)
+    _write_text_file(targets["index_html"], standalone_html)
+    _write_text_file(targets["markdown"], clean_md)
 
-    clean_md_file = public_dir / f"edition_{edition_num}.md"
-    clean_md_file.write_text(clean_md, encoding="utf-8")
+    html_sha = hashlib.sha256(standalone_html.encode("utf-8")).hexdigest()
+    markdown_sha = hashlib.sha256(clean_md.encode("utf-8")).hexdigest()
+    source_pins = manifest.get("source_pins") or []
+    output_pins = manifest.get("output_pins") or []
+    pins = [*source_pins, *output_pins]
+    if pins and not reference_pins.pins_verified(pins, manifest.get("pin_digest")):
+        raise ValueError(
+            f"Edition {edition_num} has an inconsistent pin set; re-accept it before publishing."
+        )
+    pin_state = (
+        reference_pins.resolve_pins(pins, _history_store()) if pins else {"state": "unavailable"}
+    )
+    if pins and pin_state["state"] == reference_pins.STATE_UNAVAILABLE:
+        raise ValueError(
+            f"Edition {edition_num} cites history that is no longer verifiable; re-accept it before publishing."
+        )
+
+    previous_pointer = targets["pointer_receipt"]
+    previous_receipt: Dict[str, Any] = {}
+    if previous_pointer.is_file():
+        try:
+            previous_receipt = json.loads(previous_pointer.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            previous_receipt = {}
 
     pub_receipt = {
+        "schema": "ucore.binder.publication/1",
+        "receipt_id": reference_pins.sha256_bytes(
+            f"{binder_id}:{edition_num}:{html_sha}:{datetime.now(UTC).timestamp()}".encode("utf-8")
+        ),
         "binder_id": binder_id,
         "edition": edition_num,
-        "edition_sha256": manifest.get("sha256", hashlib.sha256(raw_md.encode("utf-8")).hexdigest()),
+        "edition_sha256": edition_sha,
+        "edition_pin_digest": manifest.get("pin_digest", ""),
+        "edition_pin": output_pins[0]["revision"] if output_pins else "",
+        "source_pins_digest": reference_pins.pin_digest(source_pins) if source_pins else "",
+        "source_pin_revisions": [
+            {"reference_id": pin["reference_id"], "revision": pin["revision"]} for pin in source_pins
+        ],
+        "pin_state": pin_state["state"],
+        "output_sha256": html_sha,
+        "markdown_sha256": markdown_sha,
         "target": target,
         "published_at": datetime.now(UTC).isoformat(),
-        "output_path": str(index_html),
-        "output_url": f"file://{index_html}",
-        "markdown_export": str(clean_md_file),
+        "output_path": str(targets["index_html"]),
+        "output_url": f"file://{targets['index_html']}",
+        "markdown_export": str(targets["markdown"]),
+        "previous_receipt_id": previous_receipt.get("receipt_id", ""),
+        "previous_edition": previous_receipt.get("edition"),
     }
 
-    (public_dir / "receipt.json").write_text(json.dumps(pub_receipt, indent=2), encoding="utf-8")
-    (ed_dir / f"edition_{edition_num}.pub_receipt.json").write_text(json.dumps(pub_receipt, indent=2), encoding="utf-8")
+    _write_json_file(targets["receipt"], pub_receipt)
+    _write_json_file(targets["pointer_receipt"], pub_receipt)
+    _write_text_file(
+        targets["pointer"],
+        _edition_pointer_html(binder_id, meta.get("title", binder_id), pub_receipt),
+    )
+    _write_json_file(
+        ed_dir / f"edition_{edition_num}.pub_receipt.{pub_receipt['receipt_id'][:16]}.json",
+        pub_receipt,
+    )
+    _write_json_file(ed_dir / f"edition_{edition_num}.pub_receipt.json", pub_receipt)
 
     meta["state"] = "published"
     meta["published_at"] = pub_receipt["published_at"]
     meta["latest_published_edition"] = edition_num
+    meta["latest_receipt_id"] = pub_receipt["receipt_id"]
     meta["updated_at"] = datetime.now(UTC).isoformat()
-    (bdir / "binder.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    _write_json_file(bdir / "binder.json", meta)
 
-    log.info("Published binder %s edition %s to %s", binder_id, edition_num, index_html)
+    log.info("Published binder %s edition %s to %s", binder_id, edition_num, targets["index_html"])
     return pub_receipt
+
+
+def _edition_pointer_html(binder_id: str, title: str, receipt: Dict[str, Any]) -> str:
+    """A stable landing page that points at the approved edition, never replaces it."""
+    return (
+        "<!DOCTYPE html>\n"
+        '<html lang="en">\n<head>\n  <meta charset="utf-8">\n'
+        '  <meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        f"  <title>{title}</title>\n</head>\n<body>\n"
+        f"  <h1>{title}</h1>\n"
+        f"  <p>Approved edition {receipt['edition']} of <code>{binder_id}</code>.</p>\n"
+        f"  <p><a href=\"edition-{receipt['edition']}/index.html\">Open the approved edition</a></p>\n"
+        f"  <p>SHA256: <code>{receipt['edition_sha256']}</code></p>\n"
+        f"  <p>Published: {receipt['published_at']}</p>\n"
+        "</body>\n</html>\n"
+    )
 
