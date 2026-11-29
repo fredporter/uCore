@@ -12,8 +12,8 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
-import sys
 import subprocess
+import sys
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path

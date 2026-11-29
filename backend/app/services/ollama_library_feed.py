@@ -1,6 +1,6 @@
 """Import the official Ollama catalogue into the local Feed Pod."""
-from html.parser import HTMLParser
 import re
+from html.parser import HTMLParser
 
 import httpx
 

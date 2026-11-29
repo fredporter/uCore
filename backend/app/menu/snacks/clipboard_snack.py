@@ -4,9 +4,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional
 
-from snackmachine.registry import SnackPlugin, SnackSpec, register_snack
-
 from app.core.settings import settings
+from snackmachine.registry import SnackPlugin, SnackSpec, register_snack
 
 log = logging.getLogger("clipboard-snack")
 

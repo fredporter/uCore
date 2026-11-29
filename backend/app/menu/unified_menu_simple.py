@@ -36,11 +36,10 @@ from PyObjCTools import AppHelper
 
 from app.clipboard.clipboard_buffer import (
     capture_current_clipboard,
+    copy_text_to_clipboard,
     get_item_by_id,
     get_recent_items,
-    copy_text_to_clipboard,
 )
-
 from app.clipboard.clipboard_watcher import ClipboardWatcher
 from app.core.settings import settings
 

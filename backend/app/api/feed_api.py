@@ -634,6 +634,7 @@ async def handle_feed_source_sync(request: web.Request) -> web.Response:
     source = request.match_info["source"]
     if source == "ollama-library":
         import httpx
+
         from app.api.connections_api import profile
         from app.services.ollama_library_feed import sync_library
 
