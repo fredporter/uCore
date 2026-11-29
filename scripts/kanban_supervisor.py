@@ -212,14 +212,18 @@ def readiness(board_name: str = "ucore") -> int:
 
     board = json.loads(board_file.read_text())
     columns = {column["id"]: column.get("cards", []) for column in board.get("columns", [])}
-    done = {card["id"] for card in columns.get("done", [])}
+    # The board has no "done" column: the CLI's done command moves a card to
+    # "trash" and only then releases its dependants, so both count as settled.
+    settled = {
+        card["id"] for column in ("done", "trash") for card in columns.get(column, [])
+    }
     blockers: dict[str, list[str]] = {}
     for link in board.get("dependencies", []):
         blockers.setdefault(link["fromTaskId"], []).append(link["toTaskId"])
 
     ready, unconfigured, blocked = [], [], []
     for card in columns.get("backlog", []):
-        waiting = sorted(set(blockers.get(card["id"], [])) - done)
+        waiting = sorted(set(blockers.get(card["id"], [])) - settled)
         entry = {
             "id": card["id"],
             "title": card.get("title", ""),
