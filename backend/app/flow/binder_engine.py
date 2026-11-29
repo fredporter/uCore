@@ -12,17 +12,159 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
-
-log = logging.getLogger("ucore.binder_engine")
+from typing import Any, Callable, Dict, List, Optional
 
 from app.core.settings import settings
 
+log = logging.getLogger("ucore.binder_engine")
+
 VAULT_ROOT = settings.vault_root
 BINDERS_ROOT = VAULT_ROOT / "Binders"
+
+EDITION_MANIFEST_SCHEMA = "ucore.binder.edition/2"
+
+#: Tests and embedded callers inject a store rooted in a disposable Vault. The default
+#: anchors history inside the same Vault boundary as the Binder, so a copied Vault keeps
+#: resolving its own pins.
+HISTORY_STORE_FACTORY: Optional[Callable[[], Any]] = None
+
+
+def _history_store() -> Any:
+    from app.services.vault_history import VaultHistoryStore
+
+    factory = HISTORY_STORE_FACTORY
+    if factory is not None:
+        return factory()
+    return VaultHistoryStore(root=VAULT_ROOT / "Memory" / "Archive" / "History")
+
+
+def _relative_pin_path(path: Path, binder_id: str, fallback: str) -> str:
+    """A Vault-relative path for a commit, falling back to a structural label."""
+    try:
+        return path.resolve().relative_to(VAULT_ROOT.resolve()).as_posix()
+    except (OSError, ValueError):
+        return fallback.replace("\\", "/").lstrip("/") or f"binder/{binder_id}/unknown"
+
+
+def _write_json_file(path: Path, value: Any) -> None:
+    """Replace a JSON record only once it is complete."""
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    temporary.write_text(json.dumps(value, indent=2), encoding="utf-8")
+    os.replace(temporary, path)
+
+
+def _edition_numbers(ed_dir: Path) -> list[int]:
+    numbers = []
+    for candidate in ed_dir.glob("edition_*.md"):
+        match = re.fullmatch(r"edition_(\d+)\.md", candidate.name)
+        if match:
+            numbers.append(int(match.group(1)))
+    return sorted(numbers)
+
+
+def _source_file_for(bdir: Path, source: Dict[str, Any]) -> Path:
+    """Resolve an attached source's original bytes without trusting a stale path."""
+    doc_id = str(source.get("doc_id") or "")
+    candidates = [Path(source.get("original_path") or "")]
+    if doc_id:
+        directory = bdir / "sources" / doc_id
+        candidates.append(directory / str(source.get("file_name") or ""))
+        if directory.is_dir():
+            candidates.extend(sorted(item for item in directory.iterdir() if item.is_file()))
+    for candidate in candidates:
+        if str(candidate) and candidate.is_file() and not candidate.is_symlink():
+            return candidate
+    raise ValueError(
+        f"Source {source.get('citation_tag') or doc_id or 'unknown'} is missing from the Binder; "
+        "re-intake it before accepting an edition."
+    )
+
+
+def _source_markdown_for(bdir: Path, source: Dict[str, Any]) -> Optional[Path]:
+    doc_id = str(source.get("doc_id") or "")
+    candidates = [Path(source.get("markdown_path") or "")]
+    if doc_id:
+        candidates.append(bdir / "sources" / doc_id / "document.md")
+    for candidate in candidates:
+        if str(candidate) and candidate.is_file() and not candidate.is_symlink():
+            return candidate
+    return None
+
+
+def pin_binder_sources(
+    binder_id: str,
+    bdir: Path,
+    sources: List[Dict[str, Any]],
+    store: Any,
+) -> List[Dict[str, Any]]:
+    """Pin every attached source's original bytes and normalized Markdown.
+
+    Refuses when a source cannot be read or no longer matches the digest recorded at
+    intake: an accepted edition must not claim a citation it cannot resolve.
+    """
+    from app.services import reference_pins
+
+    pins: List[Dict[str, Any]] = []
+    for source in sources:
+        doc_id = str(source.get("doc_id") or "")
+        path = _source_file_for(bdir, source)
+        data = path.read_bytes()
+        digest = reference_pins.sha256_bytes(data)
+        recorded = str(source.get("source_sha256") or "")
+        if recorded and recorded != digest:
+            raise ValueError(
+                f"Source {source.get('citation_tag') or doc_id} changed after intake; "
+                "re-intake it before accepting an edition."
+            )
+        markdown = _source_markdown_for(bdir, source)
+        markdown_bytes = markdown.read_bytes() if markdown is not None else b""
+        converter = ""
+        meta_file = bdir / "sources" / doc_id / "meta.json"
+        if meta_file.is_file():
+            try:
+                converter = str(json.loads(meta_file.read_text(encoding="utf-8")).get("converter_plugin_id") or "")
+            except (OSError, ValueError):
+                converter = ""
+        pins.append(
+            reference_pins.capture_pin(
+                store,
+                data,
+                kind="binder_source",
+                reference_id=reference_pins.binder_source_reference(binder_id, doc_id or path.name),
+                source_id=reference_pins.source_id_for(path, boundary="binder-source"),
+                path=_relative_pin_path(
+                    path, binder_id, f"{binder_id}/sources/{doc_id}/{path.name}"
+                ),
+                provider=converter,
+                output_sha256=reference_pins.sha256_bytes(markdown_bytes) if markdown_bytes else "",
+                recipe={"converter": converter} if converter else None,
+                note=f"binder source {source.get('citation_tag') or doc_id}",
+            )
+        )
+        if markdown_bytes:
+            pins.append(
+                reference_pins.capture_pin(
+                    store,
+                    markdown_bytes,
+                    kind="binder_source",
+                    reference_id=reference_pins.binder_source_reference(
+                        binder_id, f"{doc_id or path.name}:normalized"
+                    ),
+                    source_id=reference_pins.source_id_for(markdown, boundary="binder-markdown"),
+                    path=_relative_pin_path(
+                        markdown, binder_id, f"{binder_id}/sources/{doc_id}/document.md"
+                    ),
+                    provider=converter,
+                    recipe={"converter": converter} if converter else None,
+                    event="normalize",
+                    note=f"normalized markdown for {source.get('citation_tag') or doc_id}",
+                )
+            )
+    return pins
 
 
 class ConcurrencyConflictError(Exception):
@@ -448,7 +590,6 @@ def assemble_draft(
     reqs = json.loads((bdir / "requirements.json").read_text(encoding="utf-8"))
     sources = json.loads((bdir / "sources.json").read_text(encoding="utf-8"))
     plan = json.loads((bdir / "plan.json").read_text(encoding="utf-8"))
-    brief = (bdir / "brief.md").read_text(encoding="utf-8") if (bdir / "brief.md").exists() else ""
 
     meta["state"] = "running"
     (bdir / "binder.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
@@ -748,43 +889,139 @@ def export_obsidian_binder(binder_id: str) -> Dict[str, Any]:
     }
 
 
-def accept_edition(binder_id: str, reviewer_notes: str = "") -> Dict[str, Any]:
-    """Freeze current draft into an immutable approved edition snapshot."""
-    bdir = _existing_binder_dir(binder_id)
+def _write_text_file(path: Path, text: str) -> None:
+    """Replace a text artifact only once it is complete."""
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    temporary.write_text(text, encoding="utf-8")
+    os.replace(temporary, path)
 
+
+def renderer_identity() -> Dict[str, str]:
+    """Describe the Markdown renderer so an edition records what produced it."""
+    try:
+        import markdown
+
+        return {"id": "python-markdown", "version": str(getattr(markdown, "__version__", ""))}
+    except Exception:
+        return {"id": "ucore.docs_publish.markdown_to_html", "version": ""}
+
+
+def edition_manifest(binder_id: str, edition_num: int) -> Dict[str, Any]:
+    """Load one accepted edition manifest, refusing anything that is not an edition."""
+    if type(edition_num) is not int or edition_num < 1:
+        raise ValueError("Choose an accepted edition.")
+    bdir = _existing_binder_dir(binder_id)
+    manifest_file = bdir / "editions" / f"edition_{edition_num}.manifest.json"
+    if not manifest_file.is_file():
+        raise FileNotFoundError(f"Edition {edition_num} has no accepted manifest.")
+    return json.loads(manifest_file.read_text(encoding="utf-8"))
+
+
+def accept_edition(binder_id: str, reviewer_notes: str = "") -> Dict[str, Any]:
+    """Freeze the draft into an immutable edition pinned to its sources and output.
+
+    The working Binder stays as it is. Each source's original bytes and normalized
+    Markdown are committed to Vault history, and the frozen edition becomes one more
+    revision on the Binder's edition chain, so an earlier citation keeps resolving to the
+    bytes it was accepted with. A missing or changed source refuses the accept.
+    """
+    from app.services import reference_pins
+
+    bdir = _existing_binder_dir(binder_id)
     draft_text = (bdir / "draft.md").read_text(encoding="utf-8")
+    draft_bytes = draft_text.encode("utf-8")
+    draft_sha = hashlib.sha256(draft_bytes).hexdigest()
     ed_dir = bdir / "editions"
     ed_dir.mkdir(parents=True, exist_ok=True)
 
-    existing = list(ed_dir.glob("edition_*.md"))
-    edition_num = len(existing) + 1
+    sources: List[Dict[str, Any]] = json.loads(
+        (bdir / "sources.json").read_text(encoding="utf-8")
+    )
+    reqs: List[Dict[str, Any]] = json.loads(
+        (bdir / "requirements.json").read_text(encoding="utf-8")
+    )
 
+    store = _history_store()
+    source_pins = pin_binder_sources(binder_id, bdir, sources, store)
+
+    numbers = _edition_numbers(ed_dir)
+    previous_num = numbers[-1] if numbers else None
+    if previous_num is not None:
+        try:
+            previous = edition_manifest(binder_id, previous_num)
+        except (OSError, ValueError):
+            previous = {}
+        if (
+            previous.get("draft_sha256") == draft_sha
+            and previous.get("source_pins")
+            and reference_pins.pin_digest(previous["source_pins"])
+            == reference_pins.pin_digest(source_pins)
+        ):
+            reused = dict(previous)
+            reused["reused"] = True
+            log.info("Edition %s of %s reused; draft and sources are unchanged", previous_num, binder_id)
+            return reused
+
+    edition_num = (previous_num + 1) if previous_num is not None else 1
     edition_file = ed_dir / f"edition_{edition_num}.md"
-    edition_file.write_text(draft_text, encoding="utf-8")
 
-    ed_hash = hashlib.sha256(draft_text.encode("utf-8")).hexdigest()
-    sources = json.loads((bdir / "sources.json").read_text(encoding="utf-8"))
-    reqs = json.loads((bdir / "requirements.json").read_text(encoding="utf-8"))
+    recipe = {
+        "renderer": renderer_identity(),
+        "draft_sha256": draft_sha,
+        "converter": sorted(
+            {
+                str(pin.get("recipe", {}).get("converter") or "")
+                for pin in source_pins
+                if isinstance(pin.get("recipe"), dict)
+            }
+            - {""}
+        ),
+    }
+    output_pin = reference_pins.capture_pin(
+        store,
+        draft_bytes,
+        kind="edition_output",
+        reference_id=reference_pins.edition_reference(binder_id, edition_num),
+        source_id=reference_pins.source_id_for(ed_dir, boundary="binder-edition"),
+        path=f"{binder_id}/editions/edition_{edition_num}.md",
+        event="edition",
+        output_sha256=draft_sha,
+        recipe=recipe,
+        note=reviewer_notes or "Accepted for publishing",
+    )
+    _write_text_file(edition_file, draft_text)
 
+    all_pins = [*source_pins, output_pin]
     manifest = {
+        "schema": EDITION_MANIFEST_SCHEMA,
+        "schema_version": 2,
         "edition": edition_num,
         "binder_id": binder_id,
         "created_at": datetime.now(UTC).isoformat(),
-        "sha256": ed_hash,
+        "sha256": draft_sha,
+        "draft_sha256": draft_sha,
+        "output_sha256": draft_sha,
         "file_name": edition_file.name,
         "reviewer_notes": reviewer_notes or "Accepted for publishing",
         "sources_count": len(sources),
         "requirements_verified": all(r.get("status") == "verified" for r in reqs),
+        "source_pins": source_pins,
+        "output_pins": [output_pin],
+        "recipe": recipe,
+        "pin_digest": reference_pins.pin_digest(all_pins),
+        "pin_summary": reference_pins.summarize_pins(all_pins),
+        "pins_complete": reference_pins.pins_complete(all_pins),
+        "reused": False,
     }
 
-    manifest_file = ed_dir / f"edition_{edition_num}.manifest.json"
-    manifest_file.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    _write_json_file(ed_dir / f"edition_{edition_num}.manifest.json", manifest)
 
     meta = json.loads((bdir / "binder.json").read_text(encoding="utf-8"))
     meta["state"] = "accepted"
     meta["latest_edition"] = edition_num
+    meta["latest_edition_pin_digest"] = manifest["pin_digest"]
     meta["updated_at"] = datetime.now(UTC).isoformat()
-    (bdir / "binder.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    _write_json_file(bdir / "binder.json", meta)
 
     return manifest
 
