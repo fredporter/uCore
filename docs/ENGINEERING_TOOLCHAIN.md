@@ -158,18 +158,66 @@ UCORE_PWA_DEV=1 bash scripts/enable-engineering-https.sh start
 Without the flag, `GET /manifest.webmanifest` returns the SPA HTML and Safari has
 nothing to install — that is expected, not a fault.
 
-- The manifest declares `display: "standalone"` and a 192/512/1024 icon set.
+- The manifest declares `id: "/"`, `display: "standalone"`, `scope: "/"` and a
+  180/192/512/1024 icon set. A stable `id` keeps the installed app identity when
+  `start_url` or the icon set changes, so Safari updates the existing tile.
 - The icon is a faceted brilliant-cut diamond: a flat table, angled crown, girdle
   and a four-facet pavilion converging on the culet, drawn in `#58a6ff`
   (dark-theme primary) on `#111318` (surface) with facet lines in the surface
   colour. `frontend-vue/public/icon.svg` is the vector source; the PNGs are
-  rendered from it, and `favicon.svg` plus `icon-180.png` serve the tab and the
-  pinned tile.
+  rendered from it. Every SVG declares an intrinsic `1024×1024` size — Safari
+  falls back to 150 px when an SVG only has percentage dimensions, which blurs
+  the favicon.
+- `favicon.svg` serves the tab, `icon-180.png` the pinned tile and Add to Dock,
+  and `mask-icon.svg` (monochrome silhouette, `color="#58a6ff"`) the Safari
+  pinned tab. `application-name`, `apple-mobile-web-app-title` and
+  `apple-mobile-web-app-capable` name the installed app.
 - No `maskable` variant is shipped: macOS applies its own squircle to web app
   icons, and a maskable icon (with its 80% safe zone) rendered noticeably small
   in the Dock.
 - If a reload looks stale during a standalone check, unregister the worker in
   Safari → Develop → Service Workers.
+
+### Installer behaviour
+
+`enable-engineering-https.sh status` always exits zero and reports the
+certificate, its expiry, CA trust and the live listener. `start` reissues a
+certificate that is expired, lacks the `localhost` SAN, or expires within
+`UCORE_CERT_MIN_SECONDS` (default one week) instead of serving a broken origin.
+`stop` only signals a Vite process that belongs to this checkout, so a stale pid
+file after a reboot cannot terminate an unrelated process.
+
+## Host launchd agents
+
+Two agents belong to this toolchain. Both are user LaunchAgents under
+`~/Library/LaunchAgents`, and neither is installed by these scripts.
+
+| Label | Program | Interval | Purpose |
+| --- | --- | --- | --- |
+| `com.udos.kanban-supervisor` | `scripts/kanban_supervisor.py --ensure` | 60 s | Start the loopback Cline board when it is down and refresh `kanban.json` |
+
+`kanban_supervisor.py` writes `$UDOS_HOME/logs/kanban-supervisor.log`. Check it
+with `launchctl print gui/$UID/com.udos.kanban-supervisor` or
+`python3 scripts/kanban_supervisor.py --status`. Remove it with
+`launchctl bootout gui/$UID/com.udos.kanban-supervisor` and delete the plist.
+
+### Retired agents (29 November 2026)
+
+Four agents were booted out because their programs no longer exist. Each plist
+is preserved under `$UDOS_HOME/runtime/retired-launchd` with a receipt; nothing
+in this repository recreates them.
+
+| Label | Observed failure |
+| --- | --- |
+| `com.udos.ucore-autonomy` | `backend/health/autonomy_engine.py` deleted in the repository split; exit 2 every 6 h; logged to the legacy `~/.ucore/logs` |
+| `com.udos.archive-maintenance` | `/Users/fredbook/Code/DevStudio/scripts/run-archive-maintenance.sh` missing; never completed a run |
+| `com.udos.driftguard` | `DevStudio/scripts/drift-watch.sh` missing; exit 78 `EX_CONFIG` every 300 s |
+| `com.udos.icloud-sync` | `DevStudio/snacks/icloud-sync/macos/icloud-sync.sh` missing; exit 78 `EX_CONFIG` every 900 s |
+
+Receipts: `com.udos.ucore-autonomy.retirement.json` and
+`retired-2026-11-29.json`. Restore a retired agent only with a program that
+exists and a `UDOS_HOME` log destination. `~/.ucore` and `~/.udos` remain as
+symlinks to `$UDOS_HOME`; no code should write through those names.
 
 ## Removal and rollback
 
