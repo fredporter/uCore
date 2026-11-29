@@ -76,6 +76,18 @@ function visibleCanvasText(page: import("@playwright/test").Page) {
   });
 }
 
+/** Run one prompt action and wait for the console to present a NEW prompt. */
+async function awaitNewPrompt(
+  page: import("@playwright/test").Page,
+  action: () => Promise<void>,
+) {
+  const bar = page.locator(".terminal-commands-bar__meta");
+  const read = async () => Number((await bar.getAttribute("data-prompt-generation")) ?? "0");
+  const before = await read();
+  await action();
+  await expect.poll(read, { timeout: 20_000 }).toBeGreaterThan(before);
+}
+
 test("character catalogue renders the square terminal register", async ({ page }) => {
   await openGlyphsTab(page);
   // Default font is Terminal 8×8 (pressstart2p).
@@ -270,7 +282,7 @@ test("Terminal reconnects after an unexpected runtime disconnect and flushes que
   await expect.poll(() => page.evaluate(() => (window as any).__terminalSockets?.length)).toBeGreaterThan(0);
   const baselineSocketCount = await page.evaluate(() => (window as any).__terminalSockets.length);
   await page.evaluate(() => (window as any).__terminalSockets.at(-1).drop());
-  await page.getByRole("textbox", { name: "Terminal keyboard input" }).fill("queued while reconnecting");
+  await page.getByRole("textbox", { name: "uCode Commands" }).fill("queued while reconnecting");
   await expect.poll(() => page.evaluate(() => (window as any).__terminalSockets?.length))
     .toBe(baselineSocketCount + 1);
   await expect.poll(() => page.evaluate(() => (window as any).__terminalSends?.join("\n")))
@@ -282,11 +294,190 @@ test("Terminal reconnects after an unexpected runtime disconnect and flushes que
   const canvasText = () => canvas.evaluate((element: any) =>
     element.buffer.flat().map((cell: { char: string }) => cell.char).join(""));
   await expect.poll(canvasText).toContain("SCROLL-35");
-  const input = page.getByRole("textbox", { name: "Terminal keyboard input" });
+  const input = page.getByRole("textbox", { name: "uCode Commands" });
   await input.press("PageUp");
   await expect.poll(canvasText).toContain("SCROLL-05");
   await input.press("PageDown");
   await expect.poll(canvasText).toContain("SCROLL-35");
+});
+
+test("uCode opens one persistent interpreter and keeps a numbered program", async ({ page }) => {
+  await page.goto("/ucode/");
+
+  // One prompt: no runtime selector, and the commands bar names it.
+  await expect(page.getByLabel("Terminal mode")).toHaveCount(0);
+  await expect(page.getByText("uCode Commands", { exact: true })).toBeVisible();
+
+  const canvas = page.locator("gridui-canvas").filter({ visible: true }).first();
+  const canvasText = () => canvas.evaluate((element: any) =>
+    element.buffer.flat().map((cell: { char: string }) => cell.char).join(""));
+  const input = page.getByRole("textbox", { name: "uCode Commands" });
+
+  // The interpreter answers in the same viewport.
+  await expect.poll(canvasText, { timeout: 20_000 }).toContain(">");
+  const enter = (line: string) => awaitNewPrompt(page, async () => {
+    await input.fill(line);
+    await input.press("Enter");
+  });
+  await enter('10 PRINT "S1-PERSIST"');
+  await enter("20 PRINT 2+2");
+  await enter("RUN");
+  await expect.poll(canvasText, { timeout: 15_000 }).toContain("S1-PERSIST");
+
+  // A reload drops the transport; the session id survives and the program stays.
+  await page.reload();
+  await expect(page.locator(".terminal-commands-bar__meta")).toContainText("session resumed", { timeout: 20_000 });
+  await expect.poll(canvasText, { timeout: 20_000 }).toContain("S1-PERSIST");
+  // The view is rebuilt from the replayed backlog, not stacked on a snapshot.
+  const echoes = (await canvasText()).split('10 PRINT "S1-PERSIST"').length - 1;
+  expect(echoes).toBe(1);
+
+  // A tab switch keeps the same interpreter too.
+  await page.locator(".surface-tab-nav__link").filter({ hasText: "Glyphs" }).click();
+  await page.locator(".surface-tab-nav__link").filter({ hasText: "Terminal" }).click();
+  await expect.poll(canvasText, { timeout: 20_000 }).toContain("S1-PERSIST");
+
+  await enter("LIST");
+  await expect.poll(canvasText, { timeout: 15_000 }).toContain('10 PRINT "S1-PERSIST"');
+  await expect.poll(canvasText).toContain("20 PRINT 2+2");
+});
+
+test("uCode Commands routes host verbs and keeps BASIC verbs for the interpreter", async ({ page }) => {
+  await page.goto("/ucode/");
+  const canvas = page.locator("gridui-canvas").filter({ visible: true }).first();
+  const canvasText = () => canvas.evaluate((element: any) =>
+    element.buffer.flat().map((cell: { char: string }) => cell.char).join(""));
+  const input = page.getByRole("textbox", { name: "uCode Commands" });
+  // Every line is submitted like a person at the prompt: wait for the next one.
+  const enter = (line: string) => awaitNewPrompt(page, async () => {
+    await input.fill(line);
+    await input.press("Enter");
+  });
+
+  await expect.poll(canvasText, { timeout: 20_000 }).toContain(">");
+
+  // Host: depot status comes from /api/ucode/depot, the single status source.
+  await enter("SONIC DEPOT STATUS");
+  await expect.poll(canvasText, { timeout: 15_000 }).toContain("Depot:");
+  await expect.poll(canvasText).toContain("Artifacts:");
+
+  // Host: catalogue listing (count is data-driven, so assert content).
+  await enter("LIBRARY.LIST");
+  await expect.poll(canvasText, { timeout: 15_000 }).toContain("Library (");
+  await expect.poll(canvasText).toContain("nethack-basic-prototype");
+
+  // Interpreter: a numbered program is still accepted and runs.
+  await enter('10 PRINT "OWN-" + STR$(6*7)');
+  await enter("RUN");
+  await expect.poll(canvasText, { timeout: 15_000 }).toContain("OWN-42");
+
+  // Host: opening Teletext does not disturb the interpreter. The console line
+  // is already cancelled on submit, so the tab can switch immediately.
+  await input.fill("TELETEXT.OPEN 103");
+  await input.press("Enter");
+  await expect(page.getByRole("region", { name: /Teletext viewport/ })).toBeVisible({ timeout: 20_000 });
+  await page.locator(".surface-tab-nav__link").filter({ hasText: "Terminal" }).click();
+  await expect.poll(canvasText, { timeout: 20_000 }).toContain(">");
+
+  // OWN- only appears when the program runs, so this proves the program
+  // survived the Teletext round trip.
+  await enter("RUN");
+  await expect.poll(canvasText, { timeout: 15_000 }).toContain("OWN-42");
+  await enter("LIST");
+  await expect.poll(canvasText, { timeout: 15_000 }).toContain("10 PRINT");
+});
+
+test("a running program waiting on INPUT receives host verbs literally", async ({ page }) => {
+  await page.goto("/ucode/");
+  const canvas = page.locator("gridui-canvas").filter({ visible: true }).first();
+  const canvasText = () => canvas.evaluate((element: any) =>
+    element.buffer.flat().map((cell: { char: string }) => cell.char).join(""));
+  const input = page.getByRole("textbox", { name: "uCode Commands" });
+  const promptState = page.locator(".terminal-commands-bar__meta");
+
+  await expect.poll(canvasText, { timeout: 20_000 }).toContain(">");
+  await awaitNewPrompt(page, async () => {
+    await input.fill("10 INPUT A$");
+    await input.press("Enter");
+  });
+  await awaitNewPrompt(page, async () => {
+    await input.fill('20 PRINT "GOT[";A$;"]"');
+    await input.press("Enter");
+  });
+  await input.fill("RUN");
+  await input.press("Enter");
+  // The console prints its INPUT prompt when the program starts running.
+  await expect.poll(canvasText, { timeout: 15_000 }).toContain("?");
+
+  // The program is waiting on INPUT, so the host must not intercept this text.
+  await input.fill("SONIC DEPOT STATUS");
+  await input.press("Enter");
+  await expect.poll(canvasText, { timeout: 15_000 }).toContain("GOT[SONIC DEPOT STATUS]");
+  expect(await canvasText()).not.toContain("Artifacts:");
+});
+
+test("a launched title can be left, and a refused launch keeps the program", async ({ page }) => {
+  await page.goto("/ucode/");
+  const canvas = page.locator("gridui-canvas").filter({ visible: true }).first();
+  const canvasText = () => canvas.evaluate((element: any) =>
+    element.buffer.flat().map((cell: { char: string }) => cell.char).join(""));
+  const input = page.getByRole("textbox", { name: "uCode Commands" });
+  const promptState = page.locator(".terminal-commands-bar__meta");
+
+  await expect.poll(canvasText, { timeout: 20_000 }).toContain(">");
+  await awaitNewPrompt(page, async () => {
+    await input.fill('10 PRINT "KEPT"');
+    await input.press("Enter");
+  });
+
+  // Project media is not verified for launch: refused, interpreter untouched.
+  await awaitNewPrompt(page, async () => {
+    await input.fill("LIBRARY.RUN elite");
+    await input.press("Enter");
+  });
+  await expect.poll(canvasText, { timeout: 15_000 }).toContain("Launch refused");
+
+  // A verified edition launches, and returning resumes the same interpreter.
+  await input.fill("LIBRARY.RUN basic-lab");
+  await input.press("Enter");
+  const back = page.getByRole("button", { name: "Return to uCode Commands" });
+  await expect(back).toBeVisible({ timeout: 15_000 });
+  await back.click();
+  await expect(promptState).toContainText("session resumed", {
+    timeout: 20_000,
+  });
+
+  await input.fill("LIST");
+  await input.press("Enter");
+  await expect.poll(canvasText, { timeout: 15_000 }).toContain('10 PRINT "KEPT"');
+});
+
+test("the tab strip follows the approved order", async ({ page }) => {
+  await page.goto("/ucode/");
+  await expect(page.locator(".surface-tab-nav__link").first()).toBeVisible();
+  const labels = await page
+    .locator(".surface-tab-nav__link")
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label") ?? ""));
+  expect(labels).toEqual([
+    "Terminal",
+    "Teletext",
+    "Library",
+    "Glyphs",
+    "Pixel",
+    "Grid",
+    "Layer",
+    "Tools",
+  ]);
+});
+
+test("Terminal shows the read-only Depot status and no runtime selector", async ({ page }) => {
+  await page.goto("/ucode/?tab=terminal");
+
+  await expect(page.getByLabel("Terminal mode")).toHaveCount(0);
+  const depotChip = page.locator(".terminal-commands-bar__depot");
+  await expect(depotChip).toContainText(/Depot \d+ · /);
+  await expect(depotChip).not.toContainText("unavailable");
+  await expect(page.locator(".terminal-commands-bar__title")).toHaveText("uCode Commands");
 });
 
 const softwareCatalogueFixture = {
@@ -419,6 +610,6 @@ test("Software Library supports narrow pointer/touch-equivalent selection and un
   const terminalViewport = page.getByRole("region", { name: "uCode — Terminal viewport" });
   await expect(terminalViewport).toBeVisible();
   await terminalViewport.dispatchEvent("pointerdown", { pointerType: "touch", pointerId: 1 });
-  await expect(page.getByRole("textbox", { name: "Terminal keyboard input" })).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "uCode Commands" })).toBeFocused();
   await expect(page.locator("body")).toHaveJSProperty("scrollWidth", 430);
 });

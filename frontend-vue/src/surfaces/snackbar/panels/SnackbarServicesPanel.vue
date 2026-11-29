@@ -94,7 +94,7 @@
       </div>
     </div>
 
-    <RouterLink class="usx-btn" to="/system?tab=apps">Connected apps and sync</RouterLink>
+    <RouterLink class="usx-btn" to="/system?tab=connections">Connected apps and sync</RouterLink>
   </div>
 </template>
 

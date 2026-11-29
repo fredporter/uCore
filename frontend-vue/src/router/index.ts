@@ -92,13 +92,19 @@ const routes: RouteRecordRaw[] = [
     meta: { title: "System", icon: "settings" },
   },
   {
+    path: "/vault",
+    name: "vault-records",
+    component: () => import("../surfaces/system/VaultRecordsSurface.vue"),
+    meta: { title: "Vault", icon: "folder" },
+  },
+  {
     path: "/snackmachine/:pathMatch(.*)*",
     redirect: (to) => {
       const tab = String(to.query.tab || "snacks");
       if (tab === "workflows") return "/workflow?tab=publish";
       if (tab === "vault") return "/workflow?tab=binder";
       if (tab === "mcp") return "/engineering";
-      if (tab === "variables") return "/system?tab=configuration";
+      if (tab === "variables") return "/system?tab=preferences";
       if (tab === "scheduler") return "/snackbar?tab=dashboard";
       return "/snackbar?tab=automation";
     },
@@ -207,6 +213,35 @@ export const router = createRouter({
 });
 
 router.beforeEach((to) => {
+  if (to.name === "system" && ["configuration", "variables", "secrets", "global-settings"].includes(String(to.query.tab))) {
+    return { name: "system", query: { ...to.query, tab: "preferences" }, hash: to.hash, replace: true };
+  }
+
+  if (to.name === "system" && (
+    to.query.tab === "github" || (to.query.tab === "connections" && to.query.provider === "github")
+  )) {
+    return {
+      name: "system",
+      query: { ...to.query, tab: "preferences", provider: "github" },
+      hash: to.hash,
+      replace: true,
+    };
+  }
+
+  if (to.name === "system" && to.query.tab === "apps") {
+    const { tab, workspace, ...query } = to.query;
+    const providerSelected = workspace === "apple" || workspace === "google" || workspace === "linux";
+    if (!providerSelected && (workspace === "vault" || workspace === "local" || query.collection || query.record || query.account)) {
+      return { name: "vault-records", query, hash: to.hash, replace: true };
+    }
+    return {
+      name: "system",
+      query: { ...query, tab: "connections", ...(workspace ? { workspace } : {}) },
+      hash: to.hash,
+      replace: true,
+    };
+  }
+
   if (to.name === "documentation" && ["developer", "advanced"].includes(String(to.query.tab))) {
     const query = { ...to.query };
     delete query.tab;

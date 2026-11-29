@@ -26,6 +26,9 @@ export default defineConfig({
     baseURL: "http://localhost:5175",
     viewport: { width: 1280, height: 800 },
     deviceScaleFactor: 1,
+    // Golden baselines were captured in the light theme. Pinning the scheme
+    // keeps them independent of the host's appearance setting.
+    colorScheme: "light",
     channel: process.env.UCORE_PLAYWRIGHT_CHANNEL,
   },
   webServer: {

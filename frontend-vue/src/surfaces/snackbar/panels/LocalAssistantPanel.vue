@@ -1,18 +1,19 @@
 <template>
-  <section class="local-assistant">
+  <section class="local-assistant" :class="{ 'local-assistant--settings': settingsOnly }">
     <header>
       <div>
-        <h2>OK Assistant</h2>
-        <p>Use offline input for simple operations or a local model to draft from your notes.</p>
+        <h3 v-if="settingsOnly" id="assistant-settings">OK Assistant</h3>
+        <h2 v-else>OK Assistant</h2>
+        <p v-if="!settingsOnly">Use offline input for simple operations or a local model to draft from your notes.</p>
       </div>
-      <button v-if="capabilities.local_models" type="button" class="usx-btn" :disabled="busy || checking" @click="load">
+      <button v-if="settingsOnly && capabilities.local_models" type="button" class="usx-btn" :disabled="busy || checking" @click="load">
         <UIcon name="refresh" aria-hidden="true" /> {{ checking ? 'Checking…' : 'Refresh local models' }}
       </button>
     </header>
     <p v-if="availability" role="status">{{ availability }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
-    <form v-if="capabilities.edit_preferences" @submit.prevent="saveSettings">
+    <form v-if="settingsOnly && capabilities.edit_preferences" @submit.prevent="saveSettings">
       <label>Chat mode
         <select v-model="preferences.chat_mode" :disabled="saving">
           <option value="offline">Offline input</option>
@@ -34,7 +35,10 @@
         <UIcon name="save" aria-hidden="true" /> Save profile settings
       </button>
     </form>
-    <form v-if="capabilities.local_models" @submit.prevent="run" :aria-busy="busy">
+    <RouterLink v-if="!settingsOnly" class="usx-btn" to="/system?tab=preferences#assistant-settings">
+      <UIcon name="settings" aria-hidden="true" /> Assistant settings
+    </RouterLink>
+    <form v-if="!settingsOnly && capabilities.local_models" @submit.prevent="run" :aria-busy="busy">
       <div class="assistant-options">
         <label>What are we working on?
           <select v-model="purpose" :disabled="busy">
@@ -65,17 +69,27 @@
       </button>
     </form>
     <section v-if="result"><h3>Draft</h3><pre>{{ result.content }}</pre><button class="usx-btn" @click="download"><UIcon name="download" />Save Markdown copy</button><details><summary>Roundtable notes</summary><article v-for="output in result.outputs" :key="output.role"><h4>{{ output.name }}</h4><pre>{{ output.content }}</pre></article></details><p>Save accepted work in your Vault or Shared layer. Global Knowledge remains unchanged.</p></section>
-    <details v-if="capabilities.local_models">
+    <details v-if="settingsOnly && capabilities.local_models" id="ollama-model-library" open>
       <summary>Local model library · {{ models.length }}</summary>
       <article v-for="item in models" :key="item.name" class="model-entry">
         <strong>{{ item.name }}</strong>
         <span>{{ modelDescription(item) }}</span>
+        <small>{{ item.running === true ? 'Loaded in Ollama' : item.running === false ? 'Installed · not loaded' : 'Runtime status unknown' }} · {{ healthLabel(item.health) }}</small>
+        <div class="model-actions">
+          <button v-if="item.local_chat && capabilities.edit_preferences" type="button" class="usx-btn"
+            :disabled="busy || saving || !online || (preferences.model === item.name && preferences.chat_mode === 'ollama')"
+            @click="enableModel(item.name)">{{ preferences.model === item.name && preferences.chat_mode === 'ollama' ? 'Enabled for chat' : 'Enable for chat' }}</button>
+          <button v-if="capabilities.manage_models" type="button" class="usx-btn"
+            :disabled="busy || saving || !online" @click="removeModel(item.name)">Remove</button>
+        </div>
         <small v-if="item.modified_at">Last changed locally {{ new Date(item.modified_at).toLocaleDateString() }}</small>
         <button v-if="capabilities.manage_models && officialModelReference(item.name)" type="button" class="usx-btn"
           :disabled="busy || !online" @click="pull(item.name)">Check for an update</button>
       </article>
     </details>
-    <details v-if="capabilities.manage_models"><summary>Install an offline model</summary><p>Reviewed application packs will specify their model needs. For now, choose an explicit tagged model from the official library. Downloading does not make it a reviewed uDOS pack.</p><a href="https://ollama.com/library" target="_blank" rel="noopener noreferrer">Browse the official library</a><label for="model-reference">Official model reference</label><input id="model-reference" v-model="downloadModel" placeholder="model:tag" /><button class="usx-btn" :disabled="busy||!online||!downloadModel.trim()" @click="pull(downloadModel)">Download selected model</button><p>Check its licence, download size and device requirements first. Existing models are not deleted. Keep this view open for progress; disconnecting does not guarantee Ollama cancels its download.</p></details>
+    <details v-if="settingsOnly && capabilities.manage_models"><summary>Install an offline model</summary><p>Reviewed application packs will specify their model needs. For now, choose an explicit tagged model from the official library. Downloading does not make it a reviewed uDOS pack.</p><a href="https://ollama.com/library" target="_blank" rel="noopener noreferrer">Browse the official library</a>
+      <button type="button" class="usx-btn" :disabled="importingLibrary" @click="importLibrary">{{ importingLibrary ? 'Importing…' : 'Import library as a feed' }}</button>
+      <RouterLink class="usx-btn" to="/snackbar?tab=feeds&amp;source=ollama-library">Open Ollama Library feed</RouterLink><label for="model-reference">Official model reference</label><input id="model-reference" v-model="downloadModel" placeholder="model:tag" /><button class="usx-btn" :disabled="busy||!online||!downloadModel.trim()" @click="pull(downloadModel)">Download selected model</button><p>Check its licence, download size and device requirements first. Existing models are not deleted. Keep this view open for progress; disconnecting does not guarantee Ollama cancels its download.</p></details>
   </section>
 </template>
 <script setup lang="ts">
@@ -84,12 +98,16 @@ import { useRoute } from 'vue-router';
 import {UCORE_BASE} from '../../../api/base';
 import { useIdentityStore } from '../../../stores/identity';
 import UIcon from '../../../skills/atoms/UIcon.vue';
+const props = defineProps<{ settingsOnly?: boolean }>();
+
 interface LocalModel {
   name: string;
   size: number;
   local_chat: boolean;
   coding_focused: boolean;
   modified_at?: string;
+  running?: boolean | null;
+  health?: "verified" | "unavailable" | "unknown";
   details?: { family?: string; parameter_size?: string; quantization_level?: string };
 }
 const activities = [
@@ -101,6 +119,7 @@ const activities = [
   { id: "ucode", label: "Write uCode", skill: { id: "workflow_audit", label: "Workflow Audit" } },
 ];
 const models=ref<LocalModel[]>([]),online=ref(false),busy=ref(false),error=ref(''),message=ref(''),purpose=ref('project'),goal=ref(''),material=ref(''),downloadModel=ref(''),result=ref<any>(null);
+const importingLibrary = ref(false);
 const route = useRoute();
 watch(() => [route.query.purpose, route.query.goal], ([requestedPurpose, requestedGoal]) => {
   if (typeof requestedPurpose === "string" && activities.some(item => item.id === requestedPurpose)) {
@@ -211,7 +230,7 @@ async function load() {
   checking.value = true;
   availability.value = "";
   try {
-    const response = await fetch(`${UCORE_BASE}/api/assistant/library`, { signal: AbortSignal.timeout(8000) });
+    const response = await fetch(`${UCORE_BASE}/api/assistant/library${props.settingsOnly ? "?runtime=1" : ""}`, { signal: AbortSignal.timeout(15000) });
     const data = await response.json().catch(() => null);
     if (revision !== profileRevision) return;
     online.value = response.ok && data?.online === true;
@@ -231,6 +250,63 @@ async function load() {
     availability.value = "OK Assistant could not reach uCore. Check the backend and try again.";
   } finally {
     if (revision === profileRevision) checking.value = false;
+  }
+}
+
+function healthLabel(health: LocalModel["health"]) {
+  if (health === "verified") return "Model metadata verified";
+  if (health === "unavailable") return "Model check failed";
+  return "Model health unknown";
+}
+
+async function enableModel(name: string) {
+  const revision = profileRevision;
+  const previous = { ...preferences.value };
+  preferences.value = { ...previous, model: name, chat_mode: "ollama" };
+  await saveSettings();
+  if (revision === profileRevision && error.value) preferences.value = previous;
+}
+
+async function removeModel(name: string) {
+  if (!window.confirm(`Remove ${name} from Ollama on this Mac?`)) return;
+  const revision = profileRevision;
+  busy.value = true;
+  error.value = "";
+  message.value = "";
+  try {
+    const response = await fetch(`${UCORE_BASE}/api/assistant/models`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: name, confirm: true }),
+    });
+    if (!response.ok) throw new Error(await response.text());
+    if (revision !== profileRevision) return;
+    if (preferences.value.model === name) {
+      preferences.value = { ...preferences.value, model: "", chat_mode: "offline" };
+      modelOverride.value = "";
+    }
+    await load();
+    if (revision === profileRevision) message.value = `${name} was removed.`;
+  } catch (exc) {
+    if (revision === profileRevision) error.value = exc instanceof Error ? exc.message : "Model removal failed.";
+  } finally {
+    if (revision === profileRevision) busy.value = false;
+  }
+}
+
+async function importLibrary() {
+  importingLibrary.value = true;
+  error.value = "";
+  message.value = "";
+  try {
+    const response = await fetch(`${UCORE_BASE}/api/feed/sources/ollama-library/sync`, { method: "POST" });
+    if (!response.ok) throw new Error("Could not import the Ollama Library feed.");
+    const data = await response.json();
+    message.value = `Imported ${data.imported} listings into the Ollama Library feed.`;
+  } catch (exc) {
+    error.value = exc instanceof Error ? exc.message : "Library import failed.";
+  } finally {
+    importingLibrary.value = false;
   }
 }
 
@@ -259,15 +335,18 @@ async function run() {
     if (revision === profileRevision) busy.value = false;
   }
 }
-async function pull(reference: string){const name=reference.trim();if(!officialModelReference(name)){error.value="Enter a tagged model from the Ollama library.";return;}if(!window.confirm(`Get the latest available files for ${name} from the official Ollama library? This uses internet data and local disk space. Review its licence and requirements first.`))return;busy.value=true;error.value='';message.value='Starting download…';try{const response=await fetch(`${UCORE_BASE}/api/assistant/models/pull`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:name,confirm:true})});if(!response.ok||!response.body)throw Error((await response.text()).slice(0,240));const reader=response.body.getReader(),decoder=new TextDecoder();let pending='',success=false;while(true){const {done,value}=await reader.read();pending+=decoder.decode(value,{stream:!done});const lines=pending.split('\n');pending=lines.pop()||'';for(const line of lines){if(!line.trim())continue;const event=JSON.parse(line);if(event.error)throw Error(event.error);message.value=event.status+(event.total?` · ${Math.round(100*(event.completed||0)/event.total)}%`:'');if(event.status==='success')success=true;}if(done)break;}if(!success)throw Error('Download ended without a verified success response. Check installed models before retrying.');await load();message.value='Model downloaded. Choose it above to try a local draft.';}catch(e){error.value=e instanceof Error?e.message:'Download failed';}finally{busy.value=false;}}
+async function pull(reference: string){const name=reference.trim();if(!officialModelReference(name)){error.value="Enter a tagged model from the Ollama library.";return;}if(!window.confirm(`Get the latest available files for ${name} from the official Ollama library? This uses internet data and local disk space. Review its licence and requirements first.`))return;busy.value=true;error.value='';message.value='Starting download…';try{const response=await fetch(`${UCORE_BASE}/api/assistant/models/pull`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:name,confirm:true})});if(!response.ok||!response.body)throw Error((await response.text()).slice(0,240));const reader=response.body.getReader(),decoder=new TextDecoder();let pending='',success=false;while(true){const {done,value}=await reader.read();pending+=decoder.decode(value,{stream:!done});const lines=pending.split('\n');pending=lines.pop()||'';for(const line of lines){if(!line.trim())continue;const event=JSON.parse(line);if(event.error)throw Error(event.error);message.value=event.status+(event.total?` · ${Math.round(100*(event.completed||0)/event.total)}%`:'');if(event.status==='success')success=true;}if(done)break;}if(!success)throw Error('Download ended without a verified success response. Check installed models before retrying.');await load();message.value='Model downloaded. You can now select it as your preferred local model.';}catch(e){error.value=e instanceof Error?e.message:'Download failed';}finally{busy.value=false;}}
 function download(){const url=URL.createObjectURL(new Blob([result.value.content],{type:'text/markdown'}));const link=document.createElement('a');link.href=url;link.download=purpose.value==='ucode'?'ucode-draft.md':'roundtable-draft.md';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 </script>
 <style scoped>
-.assistant-checkbox input { width: auto; }
+.local-assistant form .assistant-checkbox { display: flex; align-items: center; gap: 8px; }
+.assistant-checkbox input { width: auto; height: auto; }
 .local-assistant{display:grid;gap:16px;text-align:left;max-width:64rem;margin:auto}.local-assistant header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.local-assistant header>div{flex:1}.local-assistant h2,.local-assistant h3,.local-assistant h4,.local-assistant p{margin:0 0 8px}.local-assistant p{font-size:var(--usx-font-size-sm);color:var(--usx-color-on-surface-muted)}form{display:grid;gap:8px}label{margin:0}input,select,textarea{box-sizing:border-box;width:100%;font:inherit;padding:8px;border:1px solid var(--usx-color-border);border-radius:var(--usx-radius-sm);background:var(--usx-color-surface);color:inherit;box-shadow:none}input,select{height:36px}.usx-btn{display:inline-flex;align-items:center;gap:6px;width:fit-content;min-height:32px;padding:4px 10px;margin:0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.6}article{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 0;border-bottom:1px solid var(--usx-color-border)}details{padding:12px 0;border-top:1px solid var(--usx-color-border)}summary{cursor:pointer;margin-bottom:8px}[role=alert]{color:var(--usx-color-danger)}
+.local-assistant--settings { padding-inline: 0; }
 header h2 { font-size: var(--usx-font-size-xl); }
 .local-assistant header > div { min-width: 12rem; }
 .assistant-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 8px; }
+.model-actions { display: flex; flex-wrap: wrap; gap: var(--usx-spacing-sm); }
 .model-entry { display: grid; justify-content: start; overflow-wrap: anywhere; }
 .local-assistant form label { display: grid; gap: 4px; min-width: 0; font-size: var(--usx-font-size-sm); }
 .local-assistant form :is(input, select, textarea) { margin: 0; min-width: 0; }

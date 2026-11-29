@@ -215,6 +215,7 @@
 
 
 <script setup lang="ts">
+import { SNACKBAR_BASE as API_BASE } from "../../api/base"
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import UInput from "../../skills/atoms/UInput.vue"
@@ -281,7 +282,6 @@ interface KnowledgeDocument {
   permissions?: string
 }
 
-const API_BASE = import.meta.env.VITE_SNACKBAR_URL || "http://localhost:8484"
 const SESSION_KEY = "browserui-session-v3"
 
 const router = useRouter()

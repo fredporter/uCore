@@ -104,7 +104,14 @@
     <article v-if="viewedRecord" class="feed-detail"><header><h3>{{ viewedRecord.data.title }}</h3><button class="usx-btn" @click="viewedRecord=null">Close details</button></header><p v-if="viewedRecord.data.sender">{{ viewedRecord.data.sender }}</p><p v-if="viewedRecord.data.start">{{ viewedRecord.data.start.dateTime || viewedRecord.data.start.date }}</p><p>{{ viewedRecord.data.body }}</p></article>
     <div class="wf-feed-list">
       <article v-for="item in activities" :key="item.id" class="wf-feed-row">
-        <button class="usx-btn wf-feed-row__main" :title="preview(item.content)" @click="openFeedRecord(item)">
+        <a v-if="libraryListingURL(item)" class="usx-btn wf-feed-row__main" :href="libraryListingURL(item)" target="_blank" rel="noopener noreferrer">
+          <span class="wf-feed-row__state" />
+          <div class="wf-feed-row__copy">
+            <h3>{{ item.title }}</h3>
+            <div class="wf-feed-card__meta">Ollama Library · {{ formatDate(item.timestamp) }}</div>
+          </div>
+        </a>
+        <button v-else class="usx-btn wf-feed-row__main" :title="preview(item.content)" @click="openFeedRecord(item)">
           <span class="wf-feed-row__state" />
           <div class="wf-feed-row__copy">
             <h3>{{ item.title || item.type }}</h3>
@@ -130,7 +137,7 @@ import { useRoute, useRouter } from "vue-router";
 import UIcon from "../../../skills/atoms/UIcon.vue";
 import UButton from "../../../skills/atoms/UButton.vue";
 
-interface Activity { metadata?: string | Record<string,any>; id: number; source: string; type: string; title: string; content: string; timestamp: string }
+interface Activity { url?: string; metadata?: string | Record<string,any>; id: number; source: string; type: string; title: string; content: string; timestamp: string }
 interface Source { id: string; label: string; state: string; available: boolean }
 
 const wf = useWorkflowStore();
@@ -140,7 +147,7 @@ const connections = ref<any[]>([]);
 const router = useRouter();
 const route = useRoute();
 const viewedRecord = ref<any>(null);
-const filter = ref("");
+const filter = ref(typeof route.query.source === "string" ? route.query.source : "");
 const loading = ref(false);
 const syncing = ref(false);
 const applyingRules = ref(false);
@@ -354,6 +361,10 @@ async function loadPromotedTask() {
   }
 }
 async function syncConnection(connection:any){syncing.value=true;try{const response=await fetch(`${UCORE_BASE}/api/connections/${connection.id}/sync`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});const result=await response.json();if(!response.ok||result.state==='error')throw new Error(result.error||'Connection sync failed');await load();}catch(exc){error.value=exc instanceof Error?exc.message:'Sync unavailable';}finally{syncing.value=false;}}
+
+function libraryListingURL(item: Activity) {
+  return item.source === "ollama-library" && /^https:\/\/ollama\.com\/library\/[a-z0-9][a-z0-9._-]{0,79}$/.test(item.url ?? "") ? item.url : undefined;
+}
 
 async function openFeedRecord(item:Activity){try{const meta=typeof item.metadata==='string'?JSON.parse(item.metadata):item.metadata||{};if(meta.collection_id){const response=await fetch(`${UCORE_BASE}/api/connections/records?id=${encodeURIComponent(meta.collection_id)}`);if(!response.ok)throw Error('Record unavailable');viewedRecord.value=(await response.json()).records[0];}else viewedRecord.value={data:{title:item.title,body:item.content}};}catch(exc){error.value=exc instanceof Error?exc.message:'Record unavailable';}}
 function preview(value: string) { return (value || "No preview").replace(/\s+/g, " ").slice(0, 220); }

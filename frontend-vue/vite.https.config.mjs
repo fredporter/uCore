@@ -20,11 +20,20 @@ if (!cert || !key) {
 
 export default {
   ...config,
+  define: {
+    ...config.define,
+    "import.meta.env.VITE_UCORE_SAME_ORIGIN": JSON.stringify("1"),
+  },
   server: {
     ...(config.server ?? {}),
     host: 'localhost',
     port: Number(process.env.UCORE_HTTPS_PORT ?? 5176),
     strictPort: true,
     https: { cert, key },
+    proxy: {
+      ...config.server.proxy,
+      "/health": { ...config.server.proxy["/api"], rewrite: () => "/api/health" },
+      "/v1/docker": config.server.proxy["/api"],
+    },
   },
 };

@@ -4,6 +4,7 @@
     <div id="workflow-editor-sidebar-context" />
     <WorkflowNavigator v-if="shell.sidebarMode !== 'vault'" :mission-mode="shell.sidebarMode === 'mission'" />
     <template v-else>
+      <div :id="`${vaultContentId}-public-actions`" class="filepicker-sidebar__public-actions" />
       <div class="filepicker-sidebar__actions filepicker-sidebar__toolbar" role="toolbar" aria-label="Vault actions">
         <button
           class="usx-btn filepicker-sidebar__action-btn"
@@ -69,7 +70,8 @@
           :aria-expanded="vaultExpanded" :aria-controls="vaultContentId"
           @click="vaultExpanded = !vaultExpanded">
           <UIcon :name="vaultExpanded ? 'expand_more' : 'chevron_right'" aria-hidden="true" />
-          User Vault
+          <span class="filepicker-sidebar__label-full">User Vault</span>
+          <span class="filepicker-sidebar__label-short">User</span>
         </button>
       </div>
     <div v-if="mirrorMessage" class="filepicker-sidebar__mirror-message">
@@ -183,31 +185,36 @@
             :aria-controls="`${vaultContentId}-${ws.source}`"
             @click="toggleSection(ws.source)">
             <UIcon :name="expandedSections.has(ws.source) ? 'expand_more' : 'chevron_right'" aria-hidden="true" />
-            {{ ws.label }}
+            <span :class="{ 'filepicker-sidebar__label-full': ws.shortLabel }">{{ ws.label }}</span>
+            <span v-if="ws.shortLabel" class="filepicker-sidebar__label-short">{{ ws.shortLabel }}</span>
           </button>
-          <div v-if="!ws.builtIn" class="filepicker-sidebar__actions">
-            <button
-              class="filepicker-sidebar__action-btn"
-              title="New file"
-              @click="handleWorkspaceNewFile(ws.source)"
-            >
-              <UIcon name="note_add" />
-            </button>
-            <button
-              class="filepicker-sidebar__action-btn"
-              title="New binder"
-              @click="handleWorkspaceNewBinder(ws.source)"
-            >
-              <UIcon name="create_new_folder" />
-            </button>
-            <button
-              class="filepicker-sidebar__action-btn"
-              title="Remove workspace"
-              @click="handleRemoveWorkspace(ws.source)"
-            >
-              <UIcon name="close" />
-            </button>
-          </div>
+          <Teleport v-if="!ws.builtIn" defer :to="`#${vaultContentId}-public-actions`" :disabled="ws.source !== 'public'">
+            <div class="filepicker-sidebar__actions"
+              :class="{ 'filepicker-sidebar__workspace-toolbar': ws.source === 'public' }"
+              role="group" :aria-label="`${ws.label} actions`">
+              <button
+                class="filepicker-sidebar__action-btn"
+                :title="`New file in ${ws.label}`"
+                @click="handleWorkspaceNewFile(ws.source)"
+              >
+                <UIcon name="note_add" />
+              </button>
+              <button
+                class="filepicker-sidebar__action-btn"
+                :title="`New binder in ${ws.label}`"
+                @click="handleWorkspaceNewBinder(ws.source)"
+              >
+                <UIcon name="create_new_folder" />
+              </button>
+              <button
+                class="filepicker-sidebar__action-btn"
+                :title="`Remove ${ws.label}`"
+                @click="handleRemoveWorkspace(ws.source)"
+              >
+                <UIcon name="close" />
+              </button>
+            </div>
+          </Teleport>
         </div>
         <div v-show="expandedSections.has(ws.source)" :id="`${vaultContentId}-${ws.source}`"
           class="filepicker-sidebar__workspace-body">
@@ -723,6 +730,7 @@ interface AddedWorkspace {
 }
 
 interface AddedSection {
+  shortLabel?: string;
   source: string;
   label: string;
   count: number;
@@ -961,9 +969,9 @@ const userRows = computed<TreeRow[]>(() =>
 );
 
 const defaultSections = [
-  { source: "shared", label: "Shared Vaults" },
-  { source: "global-knowledge", label: "Global Knowledge" },
-  { source: "udos-documentation", label: "uDOS Documentation" },
+  { source: "shared", label: "Shared Vaults", shortLabel: "Shared" },
+  { source: "global-knowledge", label: "Global Knowledge", shortLabel: "Global" },
+  { source: "udos-documentation", label: "uDOS Documentation", shortLabel: "Docs" },
 ];
 
 function publicSection(file: FileEntry) {
@@ -983,7 +991,7 @@ const addedSections = computed<AddedSection[]>(() => {
   );
   const sections = [
     ...defaultSections.map((section) => ({ ...section, builtIn: true })),
-    ...registered.map((workspace) => ({ source: workspace.source, label: workspace.source === "public" ? "Public Vaults" : workspace.name, builtIn: false })),
+    ...registered.map((workspace) => ({ source: workspace.source, label: workspace.source === "public" ? "Public Vaults" : workspace.name, shortLabel: workspace.source === "public" ? "Public" : undefined, builtIn: false })),
   ];
   return sections.map((section) => {
     const entries = files.value.filter((file) => {
@@ -1210,6 +1218,14 @@ function getFileIcon(ext: string, filename?: string): string {
   border-bottom: var(--usx-border-width) solid var(--usx-color-border);
 }
 .filepicker-sidebar__toolbar .usx-btn { margin: 0; }
+
+.filepicker-sidebar__public-actions:empty { display: none; }
+
+.filepicker-sidebar .filepicker-sidebar__workspace-toolbar {
+  justify-content: space-evenly;
+  padding: 2px 4px;
+  border-bottom: var(--usx-border-width) solid var(--usx-color-border);
+}
 .filepicker-sidebar__actions {
   display: flex;
   align-items: center;
@@ -1460,6 +1476,36 @@ function getFileIcon(ext: string, filename?: string): string {
 
 .filepicker-sidebar__error {
   color: var(--usx-color-danger);
+}
+
+.filepicker-sidebar__label-short,
+#workflow-editor-sidebar-context:empty {
+  display: none;
+}
+
+@media (max-width: 48rem) {
+  .filepicker-sidebar__label-full { display: none; }
+  .filepicker-sidebar__label-short { display: inline; }
+
+  .filepicker-sidebar .filepicker-sidebar__toolbar {
+    flex-wrap: wrap;
+    align-content: center;
+    justify-content: space-evenly;
+    margin-block: 0;
+    padding: 2px 4px;
+    gap: 2px;
+  }
+
+  .filepicker-sidebar__header {
+    flex-wrap: wrap;
+  }
+
+  .filepicker-sidebar .filepicker-sidebar__heading {
+    min-width: 0;
+    white-space: normal;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
 }
 
 @media (max-width: 880px) {
