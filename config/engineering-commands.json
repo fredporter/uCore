@@ -54,6 +54,18 @@
     "argv": ["python3", "scripts/kanban_supervisor.py", "--ensure"]
   },
   {
+    "id": "check-kanban",
+    "name": "Check Kanban export",
+    "description": "Compare kanban.json with the Cline boards (cards, columns, dependencies) and report any drift",
+    "argv": ["python3", "scripts/dev_kanban.py", "--verify"]
+  },
+  {
+    "id": "kanban-ready",
+    "name": "Report round readiness",
+    "description": "Report whether the board can run autonomous/background rounds: health, export sync, ready and blocked cards",
+    "argv": ["python3", "scripts/kanban_supervisor.py", "--readiness"]
+  },
+  {
     "id": "check-toolchain",
     "name": "Check engineering toolchain",
     "description": "Report Node, pnpm, Cline CLI, Kanban, fzf, Playwright browsers and mkcert without installing anything (Advanced Users / Engineering)",

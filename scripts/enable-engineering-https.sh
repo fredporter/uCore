@@ -37,7 +37,7 @@ warn() { echo -e "${YELLOW}[WARN]${NC}  $1"; }
 err()  { echo -e "${RED}[ERROR]${NC} $1"; }
 
 usage() {
-    cat <<'EOF'
+    cat <<EOF
 Local HTTPS for the standalone uCore web app — Advanced Users / Engineering
 
 Usage: bash scripts/enable-engineering-https.sh [start|stop|status]
@@ -50,6 +50,7 @@ Usage: bash scripts/enable-engineering-https.sh [start|stop|status]
 Environment:
   UCORE_HTTPS_PORT   HTTPS port (default 5176)
   UDOS_HOME          Mutable state root (default ~/Code/.udos)
+  UCORE_CERT_MIN_SECONDS  Reissue a certificate inside this window (default 604800)
 
 Prerequisite: mkcert installed and its CA trusted (see
 docs/ENGINEERING_TOOLCHAIN.md). The documented http runtime on :5175 is not
@@ -58,13 +59,45 @@ EOF
 }
 
 port_pid() {
-    lsof -nP -iTCP:"$PORT" -sTCP:LISTEN -t 2>/dev/null | head -1
+    # lsof exits 1 when nothing is listening; `set -o pipefail` would make the
+    # whole substitution fail, so the fallback is part of the helper contract.
+    lsof -nP -iTCP:"$PORT" -sTCP:LISTEN -t 2>/dev/null | head -1 || true
+}
+
+certificate_valid() {
+    [[ -s "$CERT_FILE" && -s "$KEY_FILE" ]] || return 1
+    # Reissue rather than serve a certificate that expires within a week.
+    openssl x509 -checkend "${UCORE_CERT_MIN_SECONDS:-604800}" -noout \
+        -in "$CERT_FILE" >/dev/null 2>&1 || return 1
+    # The installed app must be reachable as https://localhost:<port>. Capture
+    # the text first: piping into `grep -q` can SIGPIPE openssl under pipefail.
+    local text
+    text="$(openssl x509 -noout -text -in "$CERT_FILE" 2>/dev/null || true)"
+    [[ "$text" == *"DNS:localhost"* ]]
+}
+
+process_is_ours() {
+    # Guard against PID reuse: only signal a Vite process that runs in this
+    # checkout. Vite starts with a relative argv, so compare the working
+    # directory when the absolute path is not in the command line.
+    local pid="$1" command cwd
+    [[ -n "$pid" ]] || return 1
+    command="$(ps -p "$pid" -o command= 2>/dev/null || true)"
+    [[ -n "$command" && "$command" == *vite* ]] || return 1
+    if [[ "$command" == *"$FRONTEND_DIR"* ]]; then
+        return 0
+    fi
+    cwd="$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' || true)"
+    [[ "$cwd" == "$FRONTEND_DIR" ]]
 }
 
 ensure_certificate() {
-    if [[ -s "$CERT_FILE" && -s "$KEY_FILE" ]]; then
-        ok "Certificate present: $CERT_FILE"
+    if certificate_valid; then
+        ok "Certificate present and valid: $CERT_FILE"
         return 0
+    fi
+    if [[ -s "$CERT_FILE" || -s "$KEY_FILE" ]]; then
+        warn "Existing certificate is expired, incomplete or missing localhost SANs; reissuing"
     fi
     if ! command -v mkcert >/dev/null 2>&1; then
         err "mkcert is not installed. Run: bash scripts/install-engineering-toolchain.sh"
@@ -99,7 +132,16 @@ start_instance() {
     local existing
     existing="$(port_pid || true)"
     if [[ -n "$existing" ]]; then
-        ok "Port $PORT is already serving (PID $existing)"
+        if process_is_ours "$existing"; then
+            # Vite restarts itself when the config changes and the child inherits
+            # the port, so refresh the recorded pid instead of trusting a stale one.
+            mkdir -p "$STATE_DIR"
+            echo "$existing" >"$PID_FILE"
+            echo "$PORT" >"$PORT_FILE"
+            ok "Port $PORT is already serving this checkout (PID $existing); pid file refreshed"
+        else
+            warn "Port $PORT is already serving, but not from this checkout (PID $existing)"
+        fi
         echo "    https://localhost:$PORT/engineering"
         return 0
     fi
@@ -131,6 +173,8 @@ start_instance() {
     if ! curl -sk -o /dev/null "https://localhost:$PORT/"; then
         err "The instance did not answer on port $PORT. Log: $LOG_FILE"
         tail -20 "$LOG_FILE" 2>/dev/null || true
+        # Do not leave a pid file pointing at a process that never served.
+        rm -f "$PID_FILE" "$PORT_FILE"
         return 1
     fi
 
@@ -150,16 +194,24 @@ EOF
 stop_instance() {
     local pid
     pid="$(cat "$PID_FILE" 2>/dev/null || true)"
-    if [[ -z "$pid" ]] || ! kill -0 "$pid" 2>/dev/null; then
-        rm -f "$PID_FILE"
+    if [[ -z "$pid" ]] || ! kill -0 "$pid" 2>/dev/null || ! process_is_ours "$pid"; then
+        # The recorded pid may be stale (a reboot or a Vite config restart that
+        # re-parented the child). Reconcile with the live listener, but only
+        # signal a Vite process that belongs to this checkout.
         local other
         other="$(port_pid || true)"
-        if [[ -n "$other" ]]; then
-            warn "Port $PORT is held by PID $other, which this script did not start; leaving it alone"
+        if [[ -n "$other" ]] && process_is_ours "$other"; then
+            warn "PID file was stale; stopping this checkout's listener on port $PORT (PID $other)"
+            pid="$other"
         else
-            ok "No HTTPS instance running"
+            rm -f "$PID_FILE" "$PORT_FILE"
+            if [[ -n "$other" ]]; then
+                warn "Port $PORT is held by PID $other, which this script did not start; leaving it alone"
+            else
+                ok "No HTTPS instance running"
+            fi
+            return 0
         fi
-        return 0
     fi
 
     info "Stopping PID $pid"
@@ -179,9 +231,12 @@ stop_instance() {
 
 show_status() {
     info "Engineering HTTPS — status"
-    if [[ -s "$CERT_FILE" ]]; then
+    if certificate_valid; then
         ok "Certificate: $CERT_FILE"
-        warn "Expires: $(certificate_expiry || echo unknown)"
+        info "Expires: $(certificate_expiry || echo unknown)"
+    elif [[ -s "$CERT_FILE" ]]; then
+        warn "Certificate: $CERT_FILE (expired or missing localhost SANs)"
+        info "Expires: $(certificate_expiry || echo unknown)"
     else
         warn "Certificate: not issued yet ($STATE_DIR)"
     fi
@@ -193,15 +248,18 @@ show_status() {
     live_port="${live_port:-$PORT}"
 
     local pid
-    pid="$(lsof -nP -iTCP:"$live_port" -sTCP:LISTEN -t 2>/dev/null | head -1)"
+    # lsof exits 1 with no listener, so never let `set -o pipefail` abort status.
+    pid="$(lsof -nP -iTCP:"$live_port" -sTCP:LISTEN -t 2>/dev/null | head -1 || true)"
     if [[ -n "$pid" ]]; then
         ok "Listener: port $live_port (PID $pid)"
         echo "    https://localhost:$live_port/engineering"
     else
         warn "Listener: port $live_port is closed"
     fi
-    [[ -f "$LOG_FILE" ]] && info "Log: $LOG_FILE"
-    [[ -d "$HOME/Applications/uCore.app" ]] && info "Installed app: ~/Applications/uCore.app"
+    if [[ -f "$LOG_FILE" ]]; then info "Log: $LOG_FILE"; fi
+    if [[ -d "$HOME/Applications/uCore.app" ]]; then
+        info "Installed app: ~/Applications/uCore.app"
+    fi
     return 0
 }
 

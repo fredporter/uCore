@@ -8,9 +8,10 @@ Removal: unload ``com.udos.kanban-supervisor``, delete this script and its
 ``engineering-commands.json`` entry. Board data in ``~/.cline/kanban`` stays.
 
 Usage:
-    python3 scripts/kanban_supervisor.py --ensure   # heal, refresh, exit
-    python3 scripts/kanban_supervisor.py --status   # report, change nothing
-    python3 scripts/kanban_supervisor.py --open     # heal, then open the board
+    python3 scripts/kanban_supervisor.py --ensure      # heal, refresh, exit
+    python3 scripts/kanban_supervisor.py --status      # report, change nothing
+    python3 scripts/kanban_supervisor.py --readiness   # report round readiness
+    python3 scripts/kanban_supervisor.py --open        # heal, then open the board
 """
 from __future__ import annotations
 
@@ -112,8 +113,8 @@ def start_board() -> subprocess.Popen | None:
         log("kanban binary not found on PATH; cannot heal")
         return None
     argv = [binary] + BOARD_ARGS[1:]
-    handle = log_path().open("a", encoding="utf-8")
     log(f"starting board: {' '.join(argv)}")
+    handle = log_path().open("a", encoding="utf-8")
     try:
         return subprocess.Popen(
             argv,
@@ -126,6 +127,9 @@ def start_board() -> subprocess.Popen | None:
     except OSError as exc:
         log(f"failed to start board: {exc}")
         return None
+    finally:
+        # The child holds its own descriptor; do not leak the parent's copy.
+        handle.close()
 
 
 def wait_for_board(process: subprocess.Popen | None, timeout: float) -> bool:
@@ -180,14 +184,98 @@ def status() -> int:
     return 0 if running else 1
 
 
+def readiness(board_name: str = "ucore") -> int:
+    """Report whether the board can run autonomous/background rounds.
+
+    A card is ready when the board is running, the export is in sync, every
+    dependency is already done, and the card carries the reviewed round
+    settings (Plan mode start, Auto Review, agent). Nothing is changed.
+    """
+    sys.path.insert(0, str(HERE))
+    from dev_kanban import BOARDS, verify_boards
+
+    running = board_is_running()
+    issues = verify_boards()
+    report: dict = {
+        "board_running": running,
+        "url": BOARD_URL,
+        "export_in_sync": not issues,
+        "export_issues": issues,
+        "board": board_name,
+    }
+
+    board_file = BOARDS / board_name / "board.json"
+    if not board_file.is_file():
+        report["error"] = f"Cline board not found: {board_file}"
+        print(json.dumps(report, indent=2))
+        return 1
+
+    board = json.loads(board_file.read_text())
+    columns = {column["id"]: column.get("cards", []) for column in board.get("columns", [])}
+    done = {card["id"] for card in columns.get("done", [])}
+    blockers: dict[str, list[str]] = {}
+    for link in board.get("dependencies", []):
+        blockers.setdefault(link["fromTaskId"], []).append(link["toTaskId"])
+
+    ready, unconfigured, blocked = [], [], []
+    for card in columns.get("backlog", []):
+        waiting = sorted(set(blockers.get(card["id"], [])) - done)
+        entry = {
+            "id": card["id"],
+            "title": card.get("title", ""),
+            "plan_mode": bool(card.get("startInPlanMode")),
+            "auto_review": card.get("autoReviewEnabled"),
+            "auto_review_mode": card.get("autoReviewMode"),
+            "agent": card.get("agentId"),
+            "base_ref": card.get("baseRef"),
+        }
+        if waiting:
+            blocked.append({**entry, "waiting_on": waiting})
+            continue
+        missing = [
+            field
+            for field, ok in (
+                ("startInPlanMode", entry["plan_mode"]),
+                ("autoReviewEnabled", bool(entry["auto_review"])),
+                ("agentId", bool(entry["agent"])),
+            )
+            if not ok
+        ]
+        if missing:
+            unconfigured.append({**entry, "missing_round_settings": missing})
+        else:
+            ready.append(entry)
+
+    report["backlog"] = len(columns.get("backlog", []))
+    report["in_progress"] = [card["id"] for card in columns.get("in_progress", [])]
+    report["ready"] = ready
+    report["blocked"] = blocked
+    report["needs_round_settings"] = unconfigured
+    report["summary"] = {
+        "ready": len(ready),
+        "blocked": len(blocked),
+        "needs_round_settings": len(unconfigured),
+    }
+    print(json.dumps(report, indent=2))
+    return 0 if running and not issues else 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ensure", action="store_true", help="Heal the board and refresh the export (default).")
     parser.add_argument("--status", action="store_true", help="Report board state without changing anything.")
+    parser.add_argument(
+        "--readiness",
+        action="store_true",
+        help="Report whether a board can run autonomous/background rounds; changes nothing.",
+    )
+    parser.add_argument("--board", default="ucore", help="Board for --readiness (default: ucore).")
     parser.add_argument("--open", action="store_true", help="Heal the board, then open it in the browser.")
     parser.add_argument("--timeout", type=float, default=30.0, help="Seconds to wait for readiness.")
     args = parser.parse_args()
 
+    if args.readiness:
+        return readiness(args.board)
     if args.status:
         return status()
     result = ensure(args.timeout)
