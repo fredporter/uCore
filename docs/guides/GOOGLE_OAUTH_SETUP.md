@@ -29,7 +29,7 @@ Use `backend/.venv/bin/python scripts/check_backend_environment.py` to verify ow
 ## Save in Advanced
 
 1. Open Settings and enable Show Advanced.
-2. Open Configuration → Google OAuth.
+2. Open **Settings**, enable **Show Advanced**, and find **Google OAuth**.
 3. Paste the Desktop app Client ID and Client secret. Save credentials.
 4. Check configuration confirms encrypted storage and locally available credentials. This is **not** a network verification or proof that Google has accepted the client.
 5. Open Connections and follow the [first sync quickstart](QUICKSTART.md#connect-a-small-collection-first).

@@ -95,6 +95,41 @@ async def inventory() -> dict:
     }
 
 
+async def running_models() -> set[str]:
+    async with httpx.AsyncClient(timeout=3, trust_env=False) as client:
+        response = await client.get(f"{local_url()}/api/ps")
+        response.raise_for_status()
+        return {item["name"] for item in response.json()["models"]}
+
+
+async def model_health(models: list[dict]) -> None:
+    slots = asyncio.Semaphore(4)
+
+    async with httpx.AsyncClient(timeout=2, trust_env=False) as client:
+        async def check(model):
+            async with slots:
+                try:
+                    response = await client.post(f"{local_url()}/api/show", json={"model": model["name"]})
+                    model["health"] = "verified" if response.is_success else "unavailable"
+                except httpx.HTTPError:
+                    model["health"] = "unknown"
+
+        try:
+            async with asyncio.timeout(4):
+                await asyncio.gather(*(check(model) for model in models))
+        except TimeoutError:
+            pass
+
+
+async def remove_model(name: str) -> None:
+    async with _pull_lock:
+        if not any(item["name"] == name for item in (await inventory())["models"]):
+            raise ValueError("That model is no longer installed")
+        async with httpx.AsyncClient(timeout=15, trust_env=False) as client:
+            response = await client.request("DELETE", f"{local_url()}/api/delete", json={"model": name})
+            response.raise_for_status()
+
+
 def validate_model_reference(name: str) -> None:
     # Official library names only, not URLs, filesystem paths or remote registries.
     if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,79}:[a-z0-9][a-z0-9._-]{0,79}", name) or "cloud" in name.lower():

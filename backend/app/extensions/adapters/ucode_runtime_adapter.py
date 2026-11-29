@@ -21,6 +21,7 @@ DEFAULT_BBCSDL_REGISTRAR = "ucode_runtime.bbcsdl.register_bbcsdl_routes"
 DEFAULT_TERMINAL_WS_HANDLER = "ucode_runtime.terminal_runtime.handle_terminal_runtime_ws"
 DEFAULT_SESSION_WS_HANDLER = "ucode_runtime.session_runtime.handle_ucode_session_ws"
 DEFAULT_LIBRARY_REGISTRAR = "ucode_runtime.software_library.register_software_library_routes"
+DEFAULT_DEPOT_REGISTRAR = "ucode_runtime.depot_status.register_depot_routes"
 DEFAULT_INFO_REGISTRAR = "ucode_runtime.runtime_info.register_runtime_info_routes"
 DEFAULT_CEEFAX_STORE_FACTORY = "ucode_runtime.ceefax.CeefaxStore"
 
@@ -163,6 +164,22 @@ def register_software_library_routes(app: Any) -> None:
         )
     registrar(app)
     log.info("uCode Software Library routes registered")
+
+
+def register_depot_routes(app: Any) -> None:
+    """Register the uCode-owned read-only Sonic Depot status route."""
+    registrar_path = os.environ.get(
+        "UCORE_UCODE_DEPOT_REGISTRAR",
+        DEFAULT_DEPOT_REGISTRAR,
+    )
+    registrar = _resolve_callable(registrar_path)
+    if registrar is None:
+        raise RuntimeError(
+            "External uCode Depot status registrar is unavailable. "
+            "Set UCORE_UCODE_PATH or UCORE_UCODE_DEPOT_REGISTRAR."
+        )
+    registrar(app)
+    log.info("uCode Depot status route registered")
 
 
 def register_runtime_info_routes(app: Any) -> None:

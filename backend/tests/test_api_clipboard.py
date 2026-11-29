@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
@@ -20,15 +21,9 @@ class ClipboardAPITest(AioHTTPTestCase):
         import app.api.snacks as snacks_api
         import app.clipboard.clipboard_buffer as cb
 
-        self.tmp = Path("/tmp/ucore_clipboard_tests")
-        if self.tmp.exists():
-            for p in sorted(self.tmp.rglob("*"), reverse=True):
-                if p.is_file():
-                    p.unlink()
-                elif p.is_dir():
-                    p.rmdir()
-            self.tmp.rmdir()
-        self.tmp.mkdir(parents=True, exist_ok=True)
+        self._temp_dir = TemporaryDirectory(prefix="ucore-clipboard-tests-")
+        self.tmp = Path(self._temp_dir.name)
+        self._original_paths = (cb.BASE_DIR, cb.JSONL_PATH, cb.SQLITE_PATH, cb.IMAGES_DIR)
 
         cb.BASE_DIR = self.tmp
         cb.JSONL_PATH = self.tmp / "clipboard.jsonl"
@@ -58,13 +53,8 @@ class ClipboardAPITest(AioHTTPTestCase):
         cb.read_clipboard_text = self._orig_read
         snacks_api.copy_text_to_clipboard = self._orig_api_copy
 
-        if self.tmp.exists():
-            for p in sorted(self.tmp.rglob("*"), reverse=True):
-                if p.is_file():
-                    p.unlink()
-                elif p.is_dir():
-                    p.rmdir()
-            self.tmp.rmdir()
+        cb.BASE_DIR, cb.JSONL_PATH, cb.SQLITE_PATH, cb.IMAGES_DIR = self._original_paths
+        self._temp_dir.cleanup()
         await super().asyncTearDown()
 
     async def test_save_and_list(self):
@@ -183,3 +173,29 @@ class ClipboardAPITest(AioHTTPTestCase):
         self._clipboard_text = "auto captured"
         cap = await self.client.post("/api/snacks/clipboard/capture", json={})
         assert cap.status == 201
+
+
+    async def test_clipboard_rejects_foreign_origin_and_host(self):
+        response = await self.client.get(
+            "/api/snacks/clipboard", headers={"Origin": "https://example.com"},
+        )
+        assert response.status == 403
+        response = await self.client.get(
+            "/api/snacks/clipboard", headers={"Host": "example.com"},
+        )
+        assert response.status == 403
+        response = await self.client.get(
+            "/api/snacks/clipboard", headers={"Origin": "https://localhost:5176"},
+        )
+        assert response.status == 200
+        assert response.headers["Cache-Control"] == "no-store"
+
+    async def test_repeated_capture_preserves_text_and_reuses_latest_item(self):
+        self._clipboard_text = "\nline with spaces \n"
+        first = await self.client.post("/api/snacks/clipboard/capture")
+        second = await self.client.post("/api/snacks/clipboard/capture")
+        assert first.status == second.status == 201
+        first_item = await first.json()
+        assert first_item["content"] == self._clipboard_text
+        assert (await second.json())["id"] == first_item["id"]
+        assert self._clipboard_text.strip() not in (self.tmp / "clipboard.jsonl").read_text()

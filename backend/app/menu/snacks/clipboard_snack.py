@@ -6,6 +6,8 @@ from typing import Any, Optional
 
 from snackmachine.registry import SnackPlugin, SnackSpec, register_snack
 
+from app.core.settings import settings
+
 log = logging.getLogger("clipboard-snack")
 
 
@@ -26,8 +28,8 @@ class ClipboardSnack(SnackPlugin):
             kind="multi-action",
             category="clipboard",
             enabled=True,
-            actions=["open-panel", "search", "capture", "clear-history", "clear-all"],
-            shortcut="ctrl+cmd+v",
+            actions=["open-panel", "search", "capture"],
+            shortcut=settings.clipboard_shortcut,
             metadata={"description": "Manage clipboard history and saved items"},
         )
 
@@ -42,13 +44,9 @@ class ClipboardSnack(SnackPlugin):
         if action == "open-panel" or action is None:
             self._menu_delegate.showClipboardPopover_(None)
         elif action == "search":
-            self._menu_delegate.searchClipboard_(None)
+            self._menu_delegate.showClipboardPopover_(None)
         elif action == "capture":
             self._menu_delegate.captureClipboard_(None)
-        elif action == "clear-history":
-            self._menu_delegate.clearClipboardHistory_(None)
-        elif action == "clear-all":
-            self._menu_delegate.clearClipboardAll_(None)
         else:
             log.warning(f"Unknown clipboard action: {action}")
             return False

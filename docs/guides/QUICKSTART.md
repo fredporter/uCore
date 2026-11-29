@@ -1,6 +1,6 @@
 # First-time setup and quickstart
 
-Use this guide with an already running uCore installation. Open [User Setup](http://127.0.0.1:5175/setup). You can revisit it from Settings → User Setup Story.
+Use this guide with an already running uCore installation. Open [User Setup](http://127.0.0.1:5175/setup). You can revisit it from Settings → User Setup Story. For the Popcorn menu, Clipboard and Safari Dock app, see [Install Snackbar on macOS](SNACKBAR_MACOS.md).
 
 ## Make the workspace yours
 
@@ -9,14 +9,14 @@ Use this guide with an already running uCore installation. Open [User Setup](htt
 3. Confirm the device timezone and choose a date format. Your operating system remains responsible for time and timezone.
 4. Choose appearance and text size.
 5. Choose a starting workspace and, optionally, a calmer-day, focus or learning starter. Starters add four editable tasks; they do not schedule automations.
-6. Choose an installed local Ollama model, or continue without AI. Configure connections later in Settings → Apps.
+6. Choose an installed local Ollama model, or continue without AI. Configure connections later in Settings → Connections.
 7. Review and finish. Continue saves story progress; Do this later lets you return without completing the profile.
 
 Profiles and drafts are local. Selected connected data is exchanged only after you configure and run/enable its connection.
 
 ## Connect a small collection first
 
-For Google, complete [OAuth app setup](GOOGLE_OAUTH_SETUP.md) first. Then use Settings → Apps:
+For Google, complete [OAuth app setup](GOOGLE_OAUTH_SETUP.md) first. Then use Settings → Connections:
 
 1. Add Apple or Add Google account. New connections begin disabled, with Tasks selected and no lists chosen.
 2. Choose the collection types you want **before** Google sign-in. Adding types later may require signing in again to grant their scopes.
@@ -29,14 +29,17 @@ For Google, complete [OAuth app setup](GOOGLE_OAUTH_SETUP.md) first. Then use Se
 
 Do not test with an important contact, calendar event or note. Keep the initial test collection disposable and easily identifiable. Choosing both Apple and Google does not automatically copy every record between accounts: records retain source links, and new cross-account sharing requires an explicit destination.
 
+In **Settings**, enable **Show Advanced** and choose **Show GitHub Actions** under **Secret Store → GitHub integration token**. It uses the GitHub CLI session on the uCore host and shows Actions status for the selected repository and branch.
+
 ## Find your work
 
 | Surface | Purpose |
 | --- | --- |
 | Workflow | Daily overview and next actions |
 | Tasks | Local and imported tasks/reminders, organized into lists/groups |
-| Snackbar → Contacts | Combined contacts with linked sources and duplicate review |
-| Snackbar → Notes | Combined notes; open local Markdown in Editor |
+| Vault → Contacts | Combined contacts with linked sources and duplicate review |
+| Vault → Notes | Combined notes; open local Markdown in Editor |
+| Snackbar → Clipboard | Browse recent copies and choose text for the next paste |
 | Snackbar → Feeds | Monitored sources, directions and activity; promote actionable items to tasks |
 | Binder → Research | Gather findings and connect them to work |
 | Workflow → Queue | Workflow runs and research jobs; broader app/sync aggregation is planned |

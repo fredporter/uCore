@@ -26,7 +26,7 @@ from AppKit import (
     NSMenu,
     NSMenuItem,
 )
-from Foundation import NSObject
+from Foundation import NSObject, NSTimer
 
 try:
     from AppKit import NSEvent, NSEventMaskKeyDown
@@ -35,9 +35,14 @@ except Exception:
 from PyObjCTools import AppHelper
 
 from app.clipboard.clipboard_buffer import (
-    add_clipboard_item,
+    capture_current_clipboard,
+    get_item_by_id,
+    get_recent_items,
     copy_text_to_clipboard,
 )
+
+from app.clipboard.clipboard_watcher import ClipboardWatcher
+from app.core.settings import settings
 
 # Import modular components
 from app.menu.api_helpers import (
@@ -69,6 +74,7 @@ REFRESH_INTERVAL = 30.0  # seconds
 UCORE_LABEL = "com.udos.ucore-menu"
 UCORE_PLIST = os.path.expanduser(f"~/Library/LaunchAgents/{UCORE_LABEL}.plist")
 UDOS_HOME = Path(os.environ.get("UDOS_HOME", Path.home() / "Code" / ".udos")).expanduser()
+CLIPBOARD_CAPTURE_FLAG = settings.udos_home / "runtime" / "clipboard-capture-enabled"
 UCORE_LOCKFILE = str(UDOS_HOME / "ucore-menu.pid")
 UCORE_BACKEND_DIR = os.environ.get("UCORE_BACKEND_DIR", str(Path.home() / "Code" / "uCore" / "backend"))
 SNACKMACHINE_REPO_DIR = Path(
@@ -213,10 +219,8 @@ class UnifiedMenuDelegate(NSObject):
         self._status_item = None
         self._menu = None
         self._refresh_timer = None
-        self._clipboard_panel = None
-        self._clipboard_search_field = None
-        self._clipboard_table = None
-        self._clipboard_panel_items = []
+        self._clipboard_watcher = None
+        self._clipboard_timer = None
         self._global_shortcut_monitor = None
 
         self._registry = get_registry()
@@ -237,6 +241,8 @@ class UnifiedMenuDelegate(NSObject):
         self._start_at_login = is_launchd_installed()
         self._rebuild_menu()
         self._register_global_shortcut()
+        if CLIPBOARD_CAPTURE_FLAG.is_file():
+            self._start_clipboard_capture()
         self._start_refresh()
 
     def _register_global_shortcut(self):
@@ -244,15 +250,18 @@ class UnifiedMenuDelegate(NSObject):
         try:
             from AppKit import NSEvent, NSEventMaskKeyDown
 
-            from app.menu.shortcut_utils import MOD_ALL, MOD_COMMAND, MOD_CONTROL
+            from app.menu.shortcut_utils import MOD_ALL, parse_shortcut
 
-            wanted_mods = MOD_CONTROL | MOD_COMMAND
-            wanted_key = 9  # 'v' key code
+            shortcut = parse_shortcut(settings.clipboard_shortcut)
+            if shortcut is None:
+                log.warning("Invalid clipboard shortcut configuration")
+                return
+            wanted_mods, wanted_key = shortcut
 
             def _handler(event):
                 try:
                     actual = int(event.modifierFlags()) & MOD_ALL
-                    if actual == wanted_mods and int(event.keyCode()) == wanted_key:
+                    if actual == wanted_mods and int(event.keyCode()) == wanted_key and not event.isARepeat():
                         self.performSelectorOnMainThread_withObject_waitUntilDone_(
                             "showClipboardPopover:", None, False,
                         )
@@ -264,7 +273,10 @@ class UnifiedMenuDelegate(NSObject):
                     NSEventMaskKeyDown, _handler
                 )
             )
-            log.info("Global clipboard shortcut registered: Ctrl+Cmd+V")
+            if self._global_shortcut_monitor is None:
+                log.warning("Global clipboard shortcut unavailable; check macOS Input Monitoring")
+            else:
+                log.info("Global clipboard shortcut registered: %s", settings.clipboard_shortcut)
         except Exception as exc:
             log.warning("Failed to register global shortcut: %s", exc)
 
@@ -434,7 +446,8 @@ class UnifiedMenuDelegate(NSObject):
 
         recent: list[dict] = []
         if self._clipboard_snack:
-            recent, _saved = self._clipboard_snack.get_items()
+            recent, saved = self._clipboard_snack.get_items()
+            recent = recent[:8] + saved[:2]
 
         if recent:
             title_item = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
@@ -475,6 +488,17 @@ class UnifiedMenuDelegate(NSObject):
         )
         open_item.setTarget_(self)
         clipboard_submenu.addItem_(open_item)
+        capture_item = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
+            "Capture Current Text", "captureClipboard:", "",
+        )
+        capture_item.setTarget_(self)
+        clipboard_submenu.addItem_(capture_item)
+        toggle_item = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
+            "Pause Copy History" if self._clipboard_timer else "Record New Copies",
+            "toggleClipboardCapture:", "",
+        )
+        toggle_item.setTarget_(self)
+        clipboard_submenu.addItem_(toggle_item)
 
         item.setSubmenu_(clipboard_submenu)
         self._menu.addItem_(item)
@@ -565,15 +589,8 @@ class UnifiedMenuDelegate(NSObject):
             self._dev_connected = is_dev_alive()
             self._start_at_login = is_launchd_installed()
 
+            self._refresh_clipboard_items()
             if self._connected:
-                clip_data = api_get_sync("/api/snacks/clipboard?limit=24")
-                if clip_data:
-                    clip_items = clip_data.get("items", [])
-                    recent = [c for c in clip_items if not c.get("pinned")]
-                    saved = [c for c in clip_items if c.get("pinned")]
-                    if self._clipboard_snack:
-                        self._clipboard_snack.update_items(recent, saved)
-
                 services = api_get_sync("/api/server/services")
                 self._services = (
                     (services or {}).get("services", [])
@@ -649,46 +666,73 @@ class UnifiedMenuDelegate(NSObject):
         except Exception as exc:
             log.warning("Failed to open extension link: %s", exc)
 
+    def _refresh_clipboard_items(self):
+        if self._clipboard_snack:
+            items = get_recent_items(limit=50)
+            self._clipboard_snack.update_items(
+                [item for item in items if not item["pinned"]],
+                [item for item in items if item["pinned"]],
+            )
+
+    def _start_clipboard_capture(self):
+        self._clipboard_watcher = ClipboardWatcher()
+        self._clipboard_timer = NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
+            0.8, self, "pollClipboard:", None, True,
+        )
+
+    def _stop_clipboard_capture(self):
+        if self._clipboard_timer:
+            self._clipboard_timer.invalidate()
+        self._clipboard_timer = None
+        self._clipboard_watcher = None
+
+    def pollClipboard_(self, _timer):
+        try:
+            if self._clipboard_watcher and self._clipboard_watcher.poll():
+                self._refresh_clipboard_items()
+                self._rebuild_menu()
+        except Exception:
+            log.warning("Could not record a change to the macOS pasteboard")
+
+    def toggleClipboardCapture_(self, _sender):
+        try:
+            if self._clipboard_timer:
+                CLIPBOARD_CAPTURE_FLAG.unlink(missing_ok=True)
+                self._stop_clipboard_capture()
+            else:
+                self._start_clipboard_capture()
+                try:
+                    CLIPBOARD_CAPTURE_FLAG.parent.mkdir(parents=True, exist_ok=True)
+                    CLIPBOARD_CAPTURE_FLAG.touch(mode=0o600)
+                except OSError:
+                    self._stop_clipboard_capture()
+                    raise
+        except Exception:
+            log.warning("Could not change clipboard capture preference")
+        self._rebuild_menu()
+
+    def captureClipboard_(self, _sender):
+        try:
+            capture_current_clipboard()
+            self._refresh_clipboard_items()
+            self._rebuild_menu()
+        except Exception:
+            log.warning("Could not capture the current clipboard text")
+
     def showClipboardPopover_(self, _sender):
-        """Show the clipboard popover panel."""
-        _ensure_frontend_running()
-        # Open the canonical clipboard full-history surface page
-        open_url("http://localhost:5175/system/s310")
+        """Open the shared clipboard history with keyboard navigation ready."""
+        if _ensure_frontend_running():
+            open_url(f"{UI_HUB_URL}/snackbar?tab=clipboard&quick=1")
 
     def selectClipboardItem_(self, sender):
-        """Promote selected history item back into active system clipboard."""
-        item_id = str(sender.representedObject() or "").strip()
-        if not item_id:
-            return
-
-        recent: list[dict] = []
-        if self._clipboard_snack:
-            recent, _saved = self._clipboard_snack.get_items()
-
-        selected = next(
-            (item for item in recent if str(item.get("id") or "") == item_id),
-            None,
-        )
-        if not selected:
-            log.warning("Clipboard item not found in cached list: %s", item_id)
-            return
-
-        content = str(selected.get("content") or "")
+        """Use an existing entry for the next paste without adding a new copy."""
+        item_id = str(sender.representedObject() or "")
         try:
-            copy_text_to_clipboard(content)
-            add_clipboard_item(
-                source="menu-select",
-                type=str(selected.get("type") or "text"),
-                content=content,
-                metadata={"selected_item_id": item_id},
-            )
-            log.info("Clipboard item promoted: %s", item_id)
-        except Exception as exc:
-            log.warning(
-                "Failed to promote clipboard item %s: %s",
-                item_id,
-                exc,
-            )
+            item = get_item_by_id(item_id)
+            if item and isinstance(item["content"], str):
+                copy_text_to_clipboard(item["content"])
+        except Exception:
+            log.warning("Could not restore the selected clipboard item")
 
     def toggleStartAtLogin_(self, _sender):
         """Toggle start at login."""
@@ -784,6 +828,7 @@ class UnifiedMenuDelegate(NSObject):
         if self._global_shortcut_monitor:
             from AppKit import NSEvent
             NSEvent.removeMonitor_(self._global_shortcut_monitor)
+        self._stop_clipboard_capture()
         release_lock()
         NSApplication.sharedApplication().terminate_(self)
 

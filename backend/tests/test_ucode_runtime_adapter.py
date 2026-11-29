@@ -52,3 +52,28 @@ def test_register_routes_delegates_ceefax_and_bbcsdl_with_shared_store(monkeypat
         ("ceefax", app, store),
         ("bbcsdl", app, store),
     ]
+
+
+def test_register_depot_routes_delegates_to_the_runtime_registrar(monkeypatch):
+    registered: list[object] = []
+    app = object()
+
+    providers = {
+        adapter.DEFAULT_DEPOT_REGISTRAR: lambda received_app: registered.append(received_app)
+    }
+    monkeypatch.setattr(adapter, "_resolve_callable", providers.get)
+
+    adapter.register_depot_routes(app)
+
+    assert registered == [app]
+
+
+def test_register_depot_routes_fails_loudly_without_a_registrar(monkeypatch):
+    monkeypatch.setattr(adapter, "_resolve_callable", lambda _path: None)
+
+    try:
+        adapter.register_depot_routes(object())
+    except RuntimeError as exc:
+        assert "Depot status registrar" in str(exc)
+    else:  # pragma: no cover - the raise above is the contract
+        raise AssertionError("register_depot_routes must raise without a registrar")
