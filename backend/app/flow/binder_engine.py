@@ -1308,6 +1308,7 @@ def publish_edition(
         "edition_sha256": edition_sha,
         "edition_pin_digest": manifest.get("pin_digest", ""),
         "edition_pin": output_pins[0]["revision"] if output_pins else "",
+        "edition_source_id": output_pins[0]["source_id"] if output_pins else "",
         "source_pins_digest": reference_pins.pin_digest(source_pins) if source_pins else "",
         "source_pin_revisions": [
             {"reference_id": pin["reference_id"], "revision": pin["revision"]} for pin in source_pins

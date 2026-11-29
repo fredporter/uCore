@@ -288,7 +288,10 @@ def _binder_entries(
                     f"requirements verified: {bool(manifest.get('requirements_verified'))}"
                 ),
                 citation_text=f"{binder_id} edition {edition} @ {manifest.get('sha256', '')}",
-                source_id=f"edition:{binder_id}",
+                source_id=str(
+                    (manifest.get("output_pins") or [{}])[0].get("source_id")
+                    or f"edition:{binder_id}"
+                ),
                 revision=str((manifest.get("output_pins") or [{}])[0].get("revision") or ""),
                 payload_sha256=str(manifest.get("sha256") or ""),
                 output_sha256=str(manifest.get("sha256") or ""),
@@ -397,10 +400,16 @@ def _publication_entries(
         binder_id = str(receipt.get("binder_id") or receipt_file.parents[1].name)
         edition = receipt.get("edition")
         revision = str(receipt.get("edition_pin") or "")
+        source_id = str(receipt.get("edition_source_id") or "")
+        if not source_id and revision:
+            try:
+                source_id = str(store.read_commit(revision).get("source_id") or "")
+            except Exception:  # noqa: BLE001 - a missing commit reports unavailable below
+                source_id = ""
         pin = {
             "kind": "publication",
             "reference_id": f"publication:{binder_id}:{edition}:{receipt.get('receipt_id', '')}",
-            "source_id": f"edition:{binder_id}",
+            "source_id": source_id or f"edition:{binder_id}",
             "revision": revision,
             "payload_sha256": str(receipt.get("edition_sha256") or ""),
             "output_sha256": str(receipt.get("output_sha256") or ""),
