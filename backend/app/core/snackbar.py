@@ -360,6 +360,16 @@ async def full_health_handler(request: web.Request) -> web.Response:
         return web.json_response({"error": str(e)}, status=500)
 
 
+async def system_health_snapshot_handler(request: web.Request) -> web.Response:
+    """GET /api/system/health/snapshot — one storage/preservation snapshot."""
+    try:
+        from app.services.system_health import get_storage_snapshot
+
+        return web.json_response(await get_storage_snapshot())
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+
+
 async def system_repair_handler(request: web.Request) -> web.Response:
     """POST /api/system/repair — attempt automatic system repair."""
     try:
@@ -491,6 +501,7 @@ def create_app() -> web.Application:
 
     # ── Routes unique to core (not covered by any module) ──────
     app.router.add_get("/api/health/full", full_health_handler)
+    app.router.add_get("/api/system/health/snapshot", system_health_snapshot_handler)
     app.router.add_post("/api/system/repair", system_repair_handler)
 
     # uCode is a required product surface. Register its runtime routes directly
