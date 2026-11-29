@@ -150,3 +150,61 @@ async def test_resolve_requires_an_id(env):
     status, payload = await _call("GET", "/api/library/references/resolve")
     assert status == 400
     assert "id" in payload["error"]
+
+
+async def test_rebuild_is_repeatable_for_a_live_surface(env):
+    _seed(env)
+    status, first = await _call("POST", "/api/library/references/rebuild")
+    status_again, second = await _call("POST", "/api/library/references/rebuild")
+
+    assert status == status_again == 200
+    assert first["entries"] == second["entries"]
+    assert first["kinds"] == second["kinds"]
+    assert second["db_path"] == first["db_path"]
+
+
+async def test_search_without_a_query_lists_references(env):
+    _seed(env)
+    await _call("POST", "/api/library/references/rebuild")
+
+    status, listing = await _call("GET", "/api/library/references/search")
+    assert status == 200
+    assert listing["query"] == ""
+    assert listing["count"] == len(listing["results"]) > 0
+    assert all(row["reference_id"] for row in listing["results"])
+
+
+async def test_search_limit_is_clamped(env):
+    _seed(env)
+    await _call("POST", "/api/library/references/rebuild")
+
+    status, oversized = await _call(
+        "GET", "/api/library/references/search", "?q=&limit=9999"
+    )
+    assert status == 200
+    assert oversized["filters"]["limit"] == 500
+
+    status, undersized = await _call(
+        "GET", "/api/library/references/search", "?q=&limit=0"
+    )
+    assert status == 200
+    assert undersized["filters"]["limit"] == 1
+    assert undersized["count"] <= 1
+
+
+async def test_resolve_reports_unavailable_rather_than_missing(env):
+    _seed(env)
+    await _call("POST", "/api/library/references/rebuild")
+    _, listing = await _call("GET", "/api/library/references/search", "?q=baby")
+    target = next(
+        row for row in listing["results"] if row["reference_id"].startswith("edition:")
+    )
+    commit = env["history"].root / "commits" / f"{target['revision']}.json"
+    commit.unlink()
+
+    status, resolved = await _call(
+        "GET", "/api/library/references/resolve", f"?id={target['reference_id']}"
+    )
+    assert status == 200
+    assert resolved["state"] == "unavailable"
+    assert resolved["verified"] is False
