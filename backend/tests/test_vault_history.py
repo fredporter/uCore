@@ -34,11 +34,13 @@ def store(tmp_path: Path) -> VaultHistoryStore:
     )
 
 
-def test_uuid7_is_version_7_and_monotonic():
-    import time
+def test_uuid7_is_version_7_and_monotonic(monkeypatch):
+    from app.services import vault_history
 
-    # A timestamp ahead of real time avoids clamping to earlier process activity.
-    moment = int(time.time() * 1000) + 10_000_000
+    # The generator's monotonic tail is process-global by design; reset it so
+    # this test is deterministic regardless of which suite ran before it.
+    monkeypatch.setattr(vault_history, "_UUID_STATE", {"ms": 0, "seq": 0})
+    moment = 1_700_000_000_000
     values = [uuid7(moment) for _ in range(200)]
     assert len(set(values)) == len(values)
     assert all(uuid.UUID(value).version == 7 for value in values)
@@ -47,10 +49,15 @@ def test_uuid7_is_version_7_and_monotonic():
     assert uuid7_millis(values[0]) == moment
 
 
-def test_uuid7_never_regresses_when_the_clock_does():
+def test_uuid7_never_regresses_when_the_clock_does(monkeypatch):
+    from app.services import vault_history
+
+    monkeypatch.setattr(vault_history, "_UUID_STATE", {"ms": 0, "seq": 0})
     first = uuid7(1_700_000_000_500)
     second = uuid7(1_700_000_000_100)
-    assert uuid7_millis(second) >= uuid7_millis(first)
+    # The clamp keeps the later-generated value at the last millisecond.
+    assert uuid7_millis(first) == 1_700_000_000_500
+    assert uuid7_millis(second) == 1_700_000_000_500
     assert second > first
 
 
