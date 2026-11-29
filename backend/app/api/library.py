@@ -154,19 +154,28 @@ async def handle_library_search(request: web.Request) -> web.Response:
 
 
 async def handle_library_references_rebuild(request: web.Request) -> web.Response:
-    """POST /api/library/references/rebuild — rebuild the reference catalogue from archives."""
+    """POST /api/library/references/rebuild — rebuild the reference catalogue from archives.
+
+    The rebuild walks Vault history, edition manifests, Nugget records and receipts, so it
+    runs off the event loop: a live surface must stay responsive while the index is replaced.
+    """
     try:
+        import asyncio
+
         from app.services.reference_catalogue import rebuild_catalogue
 
-        result = rebuild_catalogue()
+        result = await asyncio.to_thread(rebuild_catalogue)
         return web.json_response(result)
     except Exception as e:
+        log.warning("Reference rebuild failed: %s", e)
         return web.json_response({"error": str(e)}, status=500)
 
 
 async def handle_library_references_search(request: web.Request) -> web.Response:
     """GET /api/library/references/search?q=...&kind=...&binder=...&scope=...&limit=..."""
     try:
+        import asyncio
+
         from app.services.reference_catalogue import search_references
 
         query = request.query.get("q", "")
@@ -175,8 +184,13 @@ async def handle_library_references_search(request: web.Request) -> web.Response
         binder = request.query.get("binder") or None
         limit = min(500, max(1, int(request.query.get("limit", 50))))
 
-        results = search_references(
-            query, kind=kind, scope=scope, binder_id=binder, limit=limit
+        results = await asyncio.to_thread(
+            search_references,
+            query,
+            kind=kind,
+            scope=scope,
+            binder_id=binder,
+            limit=limit,
         )
         return web.json_response({
             "query": query,
@@ -185,6 +199,7 @@ async def handle_library_references_search(request: web.Request) -> web.Response
             "results": results,
         })
     except Exception as e:
+        log.warning("Reference search failed: %s", e)
         return web.json_response({"error": str(e)}, status=500)
 
 
@@ -194,12 +209,15 @@ async def handle_library_reference_resolve(request: web.Request) -> web.Response
     if not reference_id:
         return web.json_response({"error": "Query parameter 'id' is required"}, status=400)
     try:
+        import asyncio
+
         from app.services.reference_catalogue import resolve_reference
 
-        resolved = resolve_reference(reference_id)
+        resolved = await asyncio.to_thread(resolve_reference, reference_id)
         status = 404 if resolved.get("state") == "missing" else 200
         return web.json_response(resolved, status=status)
     except Exception as e:
+        log.warning("Reference resolve failed: %s", e)
         return web.json_response({"error": str(e)}, status=500)
 
 
