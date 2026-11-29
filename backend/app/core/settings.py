@@ -127,6 +127,35 @@ class Settings:
         str(_UDOS_HOME / "surfaces.json"),
     )
 
+    # ── Storage admission / preservation ─────────────────────
+    # Operator-configurable headroom and staging limits per Vault and host.
+    # Zero means "not configured" for quota; the free-space reserve is always
+    # applied and must cover metadata and recovery copies as well as payloads.
+    storage_reserve_bytes: int = int(
+        os.environ.get("UCORE_STORAGE_RESERVE_BYTES", str(2 * 1024 ** 3)),
+    )
+    storage_max_staging_bytes: int = int(
+        os.environ.get("UCORE_STORAGE_MAX_STAGING_BYTES", str(4 * 1024 ** 3)),
+    )
+    storage_max_concurrent_writes: int = int(
+        os.environ.get("UCORE_STORAGE_MAX_CONCURRENT_WRITES", "2"),
+    )
+    storage_metric_ttl_seconds: float = float(
+        os.environ.get("UCORE_STORAGE_METRIC_TTL_SECONDS", "30"),
+    )
+    storage_reservation_ttl_seconds: float = float(
+        os.environ.get("UCORE_STORAGE_RESERVATION_TTL_SECONDS", "900"),
+    )
+    vault_quota_bytes: int = int(
+        os.environ.get("UCORE_VAULT_QUOTA_BYTES", "0"),
+    )
+    history_compression_min_saving_bytes: int = int(
+        os.environ.get("UCORE_HISTORY_MIN_COMPRESSION_SAVING", "64"),
+    )
+    preservation_max_recovery_age_seconds: int = int(
+        os.environ.get("UCORE_PRESERVATION_MAX_RECOVERY_AGE", str(24 * 60 * 60)),
+    )
+
     # ── Security ─────────────────────────────────────────────
     require_auth: bool = os.environ.get(
         "UCORE_REQUIRE_AUTH",
