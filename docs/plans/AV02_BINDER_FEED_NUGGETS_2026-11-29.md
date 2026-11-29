@@ -208,7 +208,11 @@ removes the round without touching `main`. Nothing was pushed or merged. All ver
 against disposable `UDOS_HOME`/`UDOS_VAULT_ROOT`/`UDOS_PUBLIC_ROOT` under pytest `tmp_path`;
 no writes reached `~/Vault`, `~/Public/editions` or `$UDOS_HOME/indices`. One empty
 `$UDOS_HOME/runtime/vault-history-staging` directory created by a pre-fix test run at 21:52
-was removed with `rmdir`; the test fixtures now inject a disposable store.
+was removed with `rmdir`; the test fixtures now inject a disposable store. The full-suite run
+also rendered `plates/.rendered/` into the checkout (the same class of side effect AV-01
+recorded); it was never staged and was removed, leaving a clean tree. Verified absent
+afterwards: `~/Public/editions`, `~/Vault/Memory/Archive/History` and
+`$UDOS_HOME/indices/references.db`.
 
 ## Next verified step
 
