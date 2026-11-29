@@ -7,13 +7,13 @@ import SnackbarSurface from './SnackbarSurface.vue';
 beforeEach(() => { localStorage.clear(); setActivePinia(createPinia()); });
 it.each(['tasks', 'contacts', 'notes'])('redirects legacy %s links to Vault with record/account context', async kind => {
   const router = createRouter({ history: createMemoryHistory(), routes: [
-    { path: '/snackbar', component: SnackbarSurface }, { path: '/system', component: { template: '<div />' } },
+    { path: '/snackbar', component: SnackbarSurface }, { path: '/vault', component: { template: '<div />' } },
   ] });
   await router.push({ path: '/snackbar', query: { tab: kind, record: 'record-7', account: 'account-2' } });
   await router.isReady();
   const wrapper = shallowMount(SnackbarSurface, { global: { plugins: [router] } });
   await flushPromises();
-  expect(router.currentRoute.value.path).toBe('/system');
-  expect(router.currentRoute.value.query).toEqual({ tab: 'apps', workspace: 'vault', collection: kind, record: 'record-7', account: 'account-2' });
+  expect(router.currentRoute.value.path).toBe('/vault');
+  expect(router.currentRoute.value.query).toEqual({ collection: kind, record: 'record-7', account: 'account-2' });
   wrapper.unmount();
 });

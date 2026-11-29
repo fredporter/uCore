@@ -39,9 +39,7 @@ export default defineConfig({
         navigateFallback: "index.html",
       },
       manifest: {
-        // A stable manifest id keeps the installed app identity when start_url
-        // or the icon set changes, so Safari updates the existing tile instead
-        // of registering a second app for the same origin.
+        // Keep the app identity stable when its launch route or icon set changes.
         id: "/",
         name: "uCore",
         short_name: "uCore",

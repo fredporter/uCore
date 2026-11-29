@@ -2,7 +2,13 @@
   <div class="surface" :class="{'surface--tab-nav-vertical':shell.tabOrientation==='vertical'}">
     <SurfaceTabNav :model-value="tab" :tabs="tabs" :orientation="shell.tabOrientation" @update:model-value="router.replace({query:{tab:$event}})" @toggle-orientation="shell.toggleTabOrientation()" />
     <div class="surface__content snackbar-content">
-      <template v-if="tab==='dashboard'"><header><h2>Snackbar</h2><p>Review feeds, run Snacks and check scheduled maintenance.</p></header><SnackbarSyncPanel /><RouterLink class="usx-btn" to="/snackbar?tab=automation">View routines</RouterLink><RouterLink class="usx-btn" to="/workflow">Open Workflow</RouterLink></template>
+      <template v-if="tab==='dashboard'">
+        <header><h2>Snackbar</h2></header>
+        <SnackbarMenu />
+        <SnackbarSyncPanel />
+      </template>
+      <ClipboardPanel v-else-if="tab==='clipboard'" :quick="route.query.quick === '1'" />
+      <SnackbarInstall v-else-if="tab==='install'" />
       <FeedsPanel v-else-if="tab==='feeds'" />
       <SnackbarSnacksPanel v-else-if="tab==='snacks'" />
       <SnackbarRoutinesPanel v-else-if="tab==='automation'" />
@@ -16,19 +22,28 @@ import { useRoute, useRouter } from 'vue-router';
 import { useShellStore } from '../../stores/shell';
 import { useSnackbarOpsStore } from '../../stores/snackbarOps';
 import SurfaceTabNav from '../../skills/molecules/SurfaceTabNav.vue';
+import ClipboardPanel from './panels/ClipboardPanel.vue';
+import SnackbarInstall from './panels/SnackbarInstall.vue';
+import SnackbarMenu from './panels/SnackbarMenu.vue';
 import SnackbarSyncPanel from '../../skills/molecules/SnackbarSyncPanel.vue';
 import FeedsPanel from '../workflow/panels/FeedsPanel.vue';
 import SnackbarSnacksPanel from './panels/SnackbarSnacksPanel.vue';
 import SnackbarRoutinesPanel from './panels/SnackbarRoutinesPanel.vue';
 import SnackbarLogsPanel from './panels/SnackbarLogsPanel.vue';
 const shell=useShellStore(),srv=useSnackbarOpsStore(),route=useRoute(),router=useRouter();
-const tabs=[{id:'dashboard',label:'Snackbar',icon:'storefront'},{id:'feeds',label:'Feeds',icon:'rss_feed'},{id:'snacks',label:'Snacks',icon:'restaurant_menu'},{id:'automation',label:'Routines',icon:'auto_mode'}];
+const tabs = [
+  { id: 'dashboard', label: 'Snackbar', icon: 'storefront' },
+  { id: 'feeds', label: 'Feeds', icon: 'rss_feed' },
+  { id: 'clipboard', label: 'Clipboard', icon: 'content_paste' },
+  { id: 'snacks', label: 'Snacks', icon: 'restaurant_menu' },
+  { id: 'automation', label: 'Routines', icon: 'auto_mode' },
+  { id: 'install', label: 'Install', icon: 'install_desktop' },
+];
 const tab=computed(()=>tabs.some(t=>t.id===route.query.tab)?String(route.query.tab):route.query.tab==='logs'?'logs':'dashboard');
-watch(()=>route.query.tab,value=>{if(['tasks','contacts','notes'].includes(String(value)))void router.replace({path:'/system',query:{...route.query,tab:'apps',workspace:'vault',collection:String(value)}});if(value==='services')void router.replace('/server?tab=services');if(value==='skills'||value==='ai')void router.replace({path:'/workflow',query:{...route.query,tab:String(value)}});if(value==='extensions')void router.replace('/snackbar?tab=snacks');},{immediate:true});
+watch(()=>route.query.tab,value=>{if(['tasks','contacts','notes'].includes(String(value)))void router.replace({path:'/vault',query:{...route.query,tab:undefined,collection:String(value)}});if(value==='services')void router.replace('/server?tab=services');if(value==='skills'||value==='ai')void router.replace({path:'/workflow',query:{...route.query,tab:String(value)}});if(value==='extensions')void router.replace('/snackbar?tab=snacks');},{immediate:true});
 watch(tab,value=>{if(value==='snacks')void srv.fetchExecutables();if(value==='logs')void srv.fetchLogs();},{immediate:true});
 </script>
 <style scoped>
 .snackbar-content { padding:var(--usx-spacing-md); }
 h2 { font-size:var(--usx-font-size-xl); }
-header p { color:var(--usx-color-on-surface-muted); }
 </style>

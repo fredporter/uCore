@@ -348,6 +348,19 @@ export class GridUICanvasElement extends HTMLElement {
     this._render();
   }
 
+  /**
+   * Discard rasterised glyph caches and redraw.
+   *
+   * Codepoints outside the baked atlas are rasterised from the webfont, so a
+   * cache built before the font finished loading keeps fallback glyphs for the
+   * life of the page. Call this once `document.fonts.ready` resolves.
+   */
+  invalidateGlyphCaches(): void {
+    bedsteadRenderer.clearCache();
+    terminalRenderer.clearCache();
+    this.refit();
+  }
+
   /* ─── Dot-lattice (Grid Cell Algebra) ───────────────────────────── */
 
   /** Lattice cell register for the active font (square 8×8 / tall 12×20). */

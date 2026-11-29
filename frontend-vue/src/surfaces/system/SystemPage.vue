@@ -8,104 +8,7 @@
       </div>
 
       <div class="system-page-body">
-        <template v-if="isClipboardPage">
-          <p class="system-page-note">
-            Full clipboard history. Select an item to promote it to the active
-            system clipboard.
-          </p>
-
-          <div class="clipboard-toolbar">
-            <button
-              class="system-page-action"
-              @click="loadClipboardHistory"
-              :disabled="clipboardLoading"
-            >
-              {{ clipboardLoading ? "Refreshing…" : "Refresh" }}
-            </button>
-            <button
-              class="system-page-action"
-              @click="captureClipboard"
-              :disabled="clipboardLoading"
-            >
-              Capture Current Clipboard
-            </button>
-            <button
-              class="system-page-action"
-              @click="clearClipboardHistory"
-              :disabled="clipboardLoading || clipboardItems.length === 0"
-            >
-              Clear History
-            </button>
-          </div>
-
-          <p v-if="clipboardMessage" class="clipboard-message">
-            {{ clipboardMessage }}
-          </p>
-
-          <section class="system-fallback-block clipboard-block">
-            <div v-if="clipboardLoading" class="clipboard-state">
-              Loading clipboard history…
-            </div>
-            <div
-              v-else-if="clipboardItems.length === 0"
-              class="clipboard-state"
-            >
-              No clipboard history yet.
-            </div>
-            <ul v-else class="clipboard-list">
-              <li
-                v-for="item in clipboardItems"
-                :key="item.id"
-                class="clipboard-list-item"
-              >
-                <div class="clipboard-item-main">
-                  <div class="clipboard-item-header">
-                    <span class="clipboard-item-source">{{
-                      item.source || "clipboard"
-                    }}</span>
-                    <span class="clipboard-item-time">{{
-                      item.timestamp || "pending"
-                    }}</span>
-                  </div>
-                  <p class="clipboard-item-content">
-                    {{ summarizeClipboard(item.content) }}
-                  </p>
-                </div>
-                <div class="clipboard-item-actions">
-                  <button
-                    class="system-page-action"
-                    @click="promoteClipboardItem(item.id)"
-                  >
-                    Use Next Paste
-                  </button>
-                  <button
-                    class="system-page-action"
-                    @click="pinClipboardItem(item)"
-                  >
-                    {{ item.pinned ? "Unpin" : "Pin" }}
-                  </button>
-                  <button
-                    class="system-page-action"
-                    @click="deleteClipboardItem(item.id)"
-                  >
-                    Delete
-                  </button>
-                </div>
-              </li>
-            </ul>
-          </section>
-
-          <div class="system-actions-row">
-            <button class="system-page-action" @click="goBack">Go Back</button>
-            <button class="system-page-action" @click="goHome">Home</button>
-            <button
-              class="system-page-action"
-              @click="goTo('/snackbar?tab=snacks')"
-            >
-              Open SnackMachine
-            </button>
-          </div>
-        </template>
+        <ClipboardPanel v-if="isClipboardPage" />
 
         <!-- S500: Service Crash Recovery — live health + restart/repair/destroy -->
         <template v-else-if="isCrashRecoveryPage">
@@ -268,6 +171,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import ClipboardPanel from "../snackbar/panels/ClipboardPanel.vue";
 import UIcon from "../../skills/atoms/UIcon.vue";
 import UBadge from "../../skills/atoms/UBadge.vue";
 import { SNACKBAR_BASE } from "../../api/base";
@@ -289,14 +193,6 @@ interface FallbackModel {
   steps: string[];
   suggestions: SuggestionLink[];
   footnote: string;
-}
-
-interface ClipboardItem {
-  id: string;
-  content: string;
-  source: string;
-  timestamp?: string;
-  pinned?: boolean;
 }
 
 const route = useRoute();
@@ -428,157 +324,6 @@ const pageMeta = computed<PageMeta>(() => {
 const displayTitle = computed(() => pageMeta.value.title);
 const displayIcon = computed(() => pageMeta.value.icon);
 const isClipboardPage = computed(() => resolvedPageCode.value === "S310");
-
-const clipboardItems = ref<ClipboardItem[]>([]);
-const clipboardLoading = ref(false);
-const clipboardMessage = ref("");
-
-function summarizeClipboard(content: string) {
-  const compact = String(content || "")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!compact) return "(empty clipboard item)";
-  return compact.length > 120 ? `${compact.slice(0, 120)}...` : compact;
-}
-
-async function loadClipboardHistory() {
-  clipboardLoading.value = true;
-  clipboardMessage.value = "";
-  try {
-    const response = await fetch(
-      `${SNACKBAR_BASE}/api/snacks/clipboard?limit=100`,
-    );
-    if (!response.ok) {
-      clipboardMessage.value = `Failed to load clipboard history (${response.status}).`;
-      clipboardItems.value = [];
-      return;
-    }
-    const payload = await response.json();
-    clipboardItems.value = (payload.items || []) as ClipboardItem[];
-  } catch {
-    clipboardMessage.value = "Clipboard history is currently unavailable.";
-    clipboardItems.value = [];
-  } finally {
-    clipboardLoading.value = false;
-  }
-}
-
-async function promoteClipboardItem(itemId: string) {
-  clipboardMessage.value = "";
-  try {
-    const response = await fetch(
-      `${SNACKBAR_BASE}/api/snacks/clipboard/${itemId}/paste`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      },
-    );
-    if (!response.ok) {
-      clipboardMessage.value = `Failed to set clipboard item (${response.status}).`;
-      return;
-    }
-    clipboardMessage.value = "Clipboard item set for next paste.";
-    await loadClipboardHistory();
-  } catch {
-    clipboardMessage.value = "Failed to set clipboard item.";
-  }
-}
-
-async function pinClipboardItem(item: ClipboardItem) {
-  clipboardMessage.value = "";
-  const desiredPinned = !Boolean(item.pinned);
-  try {
-    const response = await fetch(
-      `${SNACKBAR_BASE}/api/snacks/clipboard/${item.id}/pin`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pinned: desiredPinned }),
-      },
-    );
-    if (!response.ok) {
-      clipboardMessage.value = `Failed to update pin state (${response.status}).`;
-      return;
-    }
-    await loadClipboardHistory();
-  } catch {
-    clipboardMessage.value = "Failed to update pin state.";
-  }
-}
-
-async function deleteClipboardItem(itemId: string) {
-  clipboardMessage.value = "";
-  try {
-    const response = await fetch(
-      `${SNACKBAR_BASE}/api/snacks/clipboard/${itemId}`,
-      {
-        method: "DELETE",
-      },
-    );
-    if (!response.ok) {
-      clipboardMessage.value = `Failed to delete clipboard item (${response.status}).`;
-      return;
-    }
-    await loadClipboardHistory();
-  } catch {
-    clipboardMessage.value = "Failed to delete clipboard item.";
-  }
-}
-
-async function captureClipboard() {
-  clipboardMessage.value = "";
-  try {
-    const response = await fetch(
-      `${SNACKBAR_BASE}/api/snacks/clipboard/capture`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source: "system-s310" }),
-      },
-    );
-    if (!response.ok) {
-      clipboardMessage.value = `Failed to capture clipboard (${response.status}).`;
-      return;
-    }
-    clipboardMessage.value = "Captured current clipboard item.";
-    await loadClipboardHistory();
-  } catch {
-    clipboardMessage.value = "Failed to capture current clipboard.";
-  }
-}
-
-async function clearClipboardHistory() {
-  clipboardMessage.value = "";
-  try {
-    const response = await fetch(
-      `${SNACKBAR_BASE}/api/snacks/clipboard/clear`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ include_pinned: false }),
-      },
-    );
-    if (!response.ok) {
-      clipboardMessage.value = `Failed to clear clipboard history (${response.status}).`;
-      return;
-    }
-    clipboardMessage.value = "Clipboard history cleared.";
-    await loadClipboardHistory();
-  } catch {
-    clipboardMessage.value = "Failed to clear clipboard history.";
-  }
-}
-
-watch(
-  () => resolvedPageCode.value,
-  (code) => {
-    if (code === "S310") {
-      void loadClipboardHistory();
-    }
-  },
-  { immediate: true },
-);
 
 const fallbackModel = computed<FallbackModel>(() => {
   const title = pageMeta.value.title;
