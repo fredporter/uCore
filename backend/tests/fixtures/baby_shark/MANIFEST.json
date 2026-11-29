@@ -1,0 +1,36 @@
+{
+  "schema": "baby_shark.fixture/1",
+  "purpose": "Reproduce the documented campaign mechanics for AV-02: ticket counts, matched spend windows, eCPA and the 75% plan, then prove that an older reference survives a revision and that publishing only exposes the approved edition.",
+  "provenance": "Derived fixtures authored for this sprint. These are NOT recovered records and must not be presented as the original Baby Shark numbers. No authoritative archive exists in the repository, the workspace, ~/Code/ARCHIVED, ~/Code/Depot or the Inbox 'uCore archive prototype' folder; that prototype holds behaviour scripts only.",
+  "mechanics": {
+    "ticket_count": "Every ticket row in tickets.jsonl.",
+    "matched_window": "A ticket matches the window whose inclusive start..end range contains opened_on. Tickets outside every window are counted separately and excluded from spend matching.",
+    "matched_windows": "Only windows that contain at least one ticket are listed, in fixture order.",
+    "spend": "Sum of spend_cents over matched windows.",
+    "conversions": "Sum of conversions over matched windows.",
+    "ecpa": "spend_cents / conversions, rounded half-up to the nearest cent. Reported in cents.",
+    "plan": "budget_cents * spend_share_bp / 10000 is the planned spend; planned_conversions is declared; plan eCPA is planned spend / planned conversions; the ceiling is declared.",
+    "attainment": "matched spend / planned spend, rounded half-up to basis points."
+  },
+  "rounding": {
+    "ecpa": "half-up at the cent",
+    "attainment_bp": "half-up at the basis point"
+  },
+  "derived_from": "backend/tests/baby_shark_fixture.py",
+  "files": {
+    "v1/edition.md": "686d2433d0d3b34c018ee27186194dde99fd2636e6838142c2b64222437b722b",
+    "v1/plan.json": "ba21770e189daf9ac6d3d0ce5692bcca998a06877d6f1a3f8970f7fd7ad2cb2c",
+    "v1/spend_windows.json": "7e3c1853a76ea9b4e07eae4e24087ceee7900f803252b5edba0158fa3ea695f9",
+    "v1/tickets.jsonl": "7a033131e1de20d317a2aa87a73e282cd386c87132afd53cdcd3cd829a64c91c",
+    "v2/edition.md": "b8753f8741f8548e4829f12342b8041c48cb917cdf1ba16549a65ad37423a5ce",
+    "v2/plan.json": "ba21770e189daf9ac6d3d0ce5692bcca998a06877d6f1a3f8970f7fd7ad2cb2c",
+    "v2/spend_windows.json": "9f1799d665922338dd294b72fd68da99e446396bbedaafa5396bde0dcb522074",
+    "v2/tickets.jsonl": "9b19ee4f8fda837853a7387dcf77444a0f8f92bbd7b0f4c6c8b803d46e2a9d08",
+    "expected.json": "41de3fbe882f571160b8c18b25d3cf2012f9ef89651e1c34efe0281dbc539fb5"
+  },
+  "expected": "expected.json",
+  "edition_text": {
+    "v1": "v1/edition.md",
+    "v2": "v2/edition.md"
+  }
+}
