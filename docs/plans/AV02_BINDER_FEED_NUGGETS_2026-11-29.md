@@ -67,7 +67,9 @@ backend/tests/fixtures/baby_shark/**                        new  (derived fixtur
 backend/tests/test_binder_engine.py                         inject a disposable history store
 backend/tests/test_notebook_milestone_p4.py                 inject a disposable history store
 backend/tests/test_legacy_spool_cleanup.py                  inject a citation store
+scripts/verify_reference_routes.sh                          live HTTP proof (free port only)
 docs/FEED_SYSTEM_SPEC.md                                    Nugget definition, rebuild, pins
+docs/plans/AV02_BINDER_FEED_NUGGETS_2026-11-29.md           this record
 ```
 
 ## Baby Shark reproduction (derived fixtures)
@@ -96,19 +98,19 @@ goldens and the archived text agree.
 
 | Check | Scope | Result |
 | --- | --- | --- |
-| Focused AV-02 suites | reference pins, edition pins, publication, nugget citation, catalogue, Baby Shark, reference routes | **55 passed** (16/8/8/6/8/5/4) |
+| Focused AV-02 suites | reference pins, edition pins, publication, nugget citation, catalogue, Baby Shark, reference routes | **59 passed** (16/8/8/6/8/5/8) |
 | Targeted regressions | Binder engine/API, notebook lifecycle, publish, vault history, SPOOL, preservation gate, storage admission, legacy cleanup, spool prune, feed store/uFlow/rules, library index, dispatch feed | **133 passed** |
 | Earlier targeted pass | binder + vault + spool + preservation + admission + feed (mid-round) | **68 passed** |
-| Full backend suite | `pytest -q backend/tests` in foreground chunks (dirs, `test_[a-c]`, `[d-i]`, `[j-p]`, `[q-s]`, `t`, `u`, `v`, `w`/workflow) | **1096 passed, 1 skipped** (1097 collected) |
-| Delta vs baseline | 1097 − 1042 | **+55**, exactly the new tests; no regressions |
+| Full backend suite | `pytest -q backend/tests` in foreground chunks (dirs, `test_[a-c]`, `[d-i]`, `[j-p]`, `[q-s]`, `t`, `u`, `v`, `w`/workflow) | **1100 passed, 1 skipped** (1101 collected) |
+| Delta vs baseline | 1101 − 1042 | **+59**, exactly the new tests; no regressions |
 | Ruff | every changed file | clean; the 52 repo-wide errors remain in untouched files |
 | Path policy | `python3 scripts/check_home_path_policy.py` before each commit | OK |
 | Whitespace | `git diff --check` | clean |
 
-Full-suite chunk counts on this branch: 38 (dirs) + 308 + 205 + 172 + 201 + 43 + 25 + 62 + 43
-= 1097. The same chunks at `65c551d` give 38 + 291 + 205 + 158 + 177 (176 + 1 skipped) + 43 +
-25 + 62 + 43 = **1042**, and the branch differs only in the new files (`[a-c]` +17, `[j-p]`
-+14, `[q-s]` +24), which is the +55 above.
+Full-suite chunk counts on this branch: 38 (dirs) + 312 + 205 + 172 + 201 + 56 + 105 + 12
+(uknowledge) = 1101. The same chunks at `65c551d` give 38 + 291 + 205 + 158 + 177 (176 + 1
+skipped) + 43 + 25 + 62 + 43 = **1042**; the branch differs only in the new files (`[a-c]`
++21, `[j-p]` +14, `[q-s]` +24), which is the +59 above.
 
 Two measurement notes so the numbers are reproducible:
 
@@ -116,9 +118,12 @@ Two measurement notes so the numbers are reproducible:
   `FileNotFoundError: 'ruff'` because that skill shells out to a bare `ruff` command. With
   the virtualenv's `bin` on `PATH` (how this round ran, via `./.venv/bin/python`) they pass;
   the baseline figure above is the `PATH`-correct one.
-- `test_uknowledge_search_integration.py` alone takes ~25 s, which is why the suite was
-  measured in foreground chunks rather than one wall-clock run. The file is identical at
-  `65c551d` and on this branch (`git diff` empty).
+- `test_uknowledge_search_integration.py` mixes fast and host-dependent tests. Eleven of its
+  twelve pass in well under a second each; `test_knowledge_index_rebuild_endpoint` rebuilds
+  through the real `build_index` (settings are bound at import, so its fixture cannot redirect
+  the vault paths) and can exceed the command limit on this host. It passed in this round's
+  earlier full-file run (12 passed in 25.19 s), the file is identical at `65c551d` and on this
+  branch, and no AV-02 code is on that path.
 
 ## Byte accounting (derived fixtures, disposable store)
 
@@ -197,11 +202,45 @@ GET  /api/library/references/search?q=&kind=&binder=&scope=&limit=
 GET  /api/library/references/resolve?id=        → pinned / revised / unavailable / missing
 ```
 
+## Live HTTP proof (acceptance gate)
+
+The two reference routes are acceptance-required because the operator checks the result in
+the running webapp. They are registered by `register_library_routes` (called from
+`api/routes.py`) and their handlers run the file and SQLite work through
+`asyncio.to_thread`, so a surface stays responsive while the catalogue is replaced.
+
+`scripts/verify_reference_routes.sh [port]` reproduces this proof: it seeds a Binder,
+accepts and publishes an edition through the owning services, then starts the real backend
+on a free port with disposable `UDOS_HOME`, `UDOS_VAULT_ROOT`, `UDOS_SHARED_ROOT` and
+`UDOS_PUBLIC_ROOT`. It refuses to start if the port is already listening, so it can never
+attach to the operator's harness.
+
+Measured transcript (disposable root, port 8486, real `python -m app`):
+
+```
+health: 200
+rebuild=200
+search=200
+filtered=200
+resolve=200
+rebuild: {"entries": 12, "kinds": {"binder_source": 8, "edition_output": 3, "publication": 1},
+          "states": {"pinned": 12}, "db_bytes": 53248}
+search: 12 results; first: binder_source:baby-shark:src_spend | pinned
+filtered: 3 of kind edition_output
+resolve: binder_source:baby-shark:src_spend -> pinned verified: True
+```
+
+**Action for the harness:** the backend already listening on `127.0.0.1:8485` (PID 66124 at
+22:16) answers `/api/health` with 200 but answers both reference routes with **404**, so it
+was started before these routes existed. It needs restarting against this branch; I did not
+touch that process or the two `--port 8484 --auto-start` daemons. The frontend was not run
+or built from this worktree (its `vite.config.ts` resolves `CODE_ROOT` to the worktree parent
+and looks for `packages/gridcore` there).
+
 ## Remaining gaps
 
-- No UI wiring: the catalogue and citations are backend contracts. The additive read-only
-  routes exist (`POST /api/library/references/rebuild`, `GET .../search`, `GET .../resolve`),
-  but no USX panel consumes them yet.
+- No USX panel consumes the reference routes yet; the backend contract and the read-only
+  routes are in place, which is what this round gates on.
 - `POST /api/binder/<id>/intake` still mints a hash-derived `doc_id`, so a revised source
   arrives as a new source unless a caller supplies a stable id. Pins handle either case, but
   the API does not refresh `sources.json` for a reused `doc_id` (a connector concern for
