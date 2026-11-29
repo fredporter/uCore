@@ -21,12 +21,23 @@ def runtime(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "vault_root", vault)
     monkeypatch.setattr(settings, "data_dir", home / "data")
 
+    from app.services.vault_history import VaultHistoryStore
     from app.skills.builtin import skill_nuggets_and_spool as module
 
     monkeypatch.setattr(module, "SPOOL_DIR", home / "logs")
     monkeypatch.setattr(module, "BACKUP_DIR", home / "backups")
     monkeypatch.setattr(module, "NUGGET_DIR", home / "nuggets")
-    return {"home": home, "vault": vault, "module": module}
+
+    # Nugget citations use an injected store so a test that makes the Vault root
+    # unusable still exercises the removal gate rather than the citation path.
+    citation_store = VaultHistoryStore(
+        root=vault / "Memory" / "Archive" / "History",
+        staging_root=home / "staging",
+        index_path=home / "history.sqlite3",
+        min_saving_bytes=32,
+    )
+    monkeypatch.setattr(module, "CITATION_STORE_FACTORY", lambda: citation_store)
+    return {"home": home, "vault": vault, "module": module, "citation_store": citation_store}
 
 
 @pytest.fixture
