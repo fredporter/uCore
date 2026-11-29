@@ -82,15 +82,35 @@ def test_intake_binary_preservation(temp_vault):
     assert saved_binary == sample_binary
 
 
-def test_intake_roots_follow_the_configured_vault():
+def test_intake_roots_follow_the_configured_vault(tmp_path):
     """Originals belong to the settings-resolved Vault, not ~/Vault hard-coded."""
-    from app.core.settings import settings
+    import os
+    import subprocess
+    import sys
 
-    assert Path(intake_service.VAULT_ROOT) == Path(settings.vault_root)
-    assert Path(intake_service.ORIGINALS_ROOT) == Path(settings.vault_root) / (
-        "Memory/Intake/Originals"
+    repo_root = Path(__file__).resolve().parents[2]
+    vault = tmp_path / "ConfiguredVault"
+    env = {
+        **os.environ,
+        "PYTHONPATH": str(repo_root / "backend"),
+        "UDOS_HOME": str(tmp_path / "runtime"),
+        "UDOS_VAULT_ROOT": str(vault),
+    }
+    code = """
+from pathlib import Path
+from app.core.settings import settings
+from app.services import intake_service
+assert Path(intake_service.VAULT_ROOT) == settings.vault_root == Path(%r)
+assert intake_service.ORIGINALS_ROOT == settings.vault_root / "Memory/Intake/Originals"
+assert intake_service.DOCUMENTS_ROOT == settings.vault_root / "Memory/Files/Documents"
+""" % (str(vault),)
+    subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=repo_root,
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
     )
-    assert Path(intake_service.DOCUMENTS_ROOT) == Path(settings.vault_root) / (
-        "Memory/Files/Documents"
-    )
+    assert not vault.exists()
 
