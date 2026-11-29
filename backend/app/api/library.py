@@ -153,6 +153,56 @@ async def handle_library_search(request: web.Request) -> web.Response:
         return web.json_response({"error": str(e)}, status=500)
 
 
+async def handle_library_references_rebuild(request: web.Request) -> web.Response:
+    """POST /api/library/references/rebuild — rebuild the reference catalogue from archives."""
+    try:
+        from app.services.reference_catalogue import rebuild_catalogue
+
+        result = rebuild_catalogue()
+        return web.json_response(result)
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+
+
+async def handle_library_references_search(request: web.Request) -> web.Response:
+    """GET /api/library/references/search?q=...&kind=...&binder=...&scope=...&limit=..."""
+    try:
+        from app.services.reference_catalogue import search_references
+
+        query = request.query.get("q", "")
+        kind = request.query.get("kind") or None
+        scope = request.query.get("scope") or None
+        binder = request.query.get("binder") or None
+        limit = min(500, max(1, int(request.query.get("limit", 50))))
+
+        results = search_references(
+            query, kind=kind, scope=scope, binder_id=binder, limit=limit
+        )
+        return web.json_response({
+            "query": query,
+            "filters": {"kind": kind, "scope": scope, "binder": binder, "limit": limit},
+            "count": len(results),
+            "results": results,
+        })
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+
+
+async def handle_library_reference_resolve(request: web.Request) -> web.Response:
+    """GET /api/library/references/resolve?id=... — verify a stored reference."""
+    reference_id = request.query.get("id", "").strip()
+    if not reference_id:
+        return web.json_response({"error": "Query parameter 'id' is required"}, status=400)
+    try:
+        from app.services.reference_catalogue import resolve_reference
+
+        resolved = resolve_reference(reference_id)
+        status = 404 if resolved.get("state") == "missing" else 200
+        return web.json_response(resolved, status=status)
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+
+
 async def handle_library_file(request: web.Request) -> web.Response:
     """GET /api/library/file?path=... — read an indexed vault file."""
     path_value = request.query.get("path", "").strip()
@@ -199,6 +249,15 @@ def register_library_routes(app: web.Application) -> None:
     """Register library index routes."""
     app.router.add_post("/api/library/build", handle_library_build)
     app.router.add_get("/api/library/search", handle_library_search)
+    app.router.add_post(
+        "/api/library/references/rebuild", handle_library_references_rebuild
+    )
+    app.router.add_get(
+        "/api/library/references/search", handle_library_references_search
+    )
+    app.router.add_get(
+        "/api/library/references/resolve", handle_library_reference_resolve
+    )
     app.router.add_get("/api/library/file", handle_library_file)
     app.router.add_get("/api/library/stats", handle_library_stats)
     app.router.add_get("/api/library/workspaces", handle_library_workspaces)
