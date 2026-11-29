@@ -52,12 +52,14 @@ backend/app/services/reference_pins.py                      new
 backend/app/services/reference_catalogue.py                 new
 backend/app/flow/binder_engine.py                           accept, publish, manifest helpers
 backend/app/skills/builtin/skill_nuggets_and_spool.py       nugget citation + list filter
+backend/app/api/library.py                                  read-only reference routes
 backend/tests/test_reference_pins.py                        new  16 tests
 backend/tests/test_binder_edition_pins.py                   new   8 tests
 backend/tests/test_publication_preservation.py              new   8 tests
 backend/tests/test_nugget_citation.py                       new   6 tests
 backend/tests/test_reference_catalogue.py                   new   8 tests
 backend/tests/test_baby_shark_reproduction.py               new   5 tests
+backend/tests/test_api_library_references.py                 new   4 tests
 backend/tests/baby_shark_fixture.py                         new  (test support)
 backend/tests/fixtures/baby_shark/**                        new  (derived fixtures + goldens)
 backend/tests/test_binder_engine.py                         inject a disposable history store
@@ -92,16 +94,16 @@ goldens and the archived text agree.
 
 | Check | Scope | Result |
 | --- | --- | --- |
-| Focused AV-02 suites | reference pins, edition pins, publication, nugget citation, catalogue, Baby Shark | **51 passed** (16/8/8/6/8/5) |
+| Focused AV-02 suites | reference pins, edition pins, publication, nugget citation, catalogue, Baby Shark, reference routes | **55 passed** (16/8/8/6/8/5/4) |
 | Targeted regressions | Binder engine/API, notebook lifecycle, publish, vault history, SPOOL, preservation gate, storage admission, legacy cleanup, spool prune, feed store/uFlow/rules, library index, dispatch feed | **133 passed** |
 | Earlier targeted pass | binder + vault + spool + preservation + admission + feed (mid-round) | **68 passed** |
-| Full backend suite | `pytest -q backend/tests` in foreground chunks (dirs, `test_[a-c]`, `[d-i]`, `[j-p]`, `[q-s]`, `t`, `u`, `v`, `w`/workflow) | **1092 passed, 1 skipped** (1093 collected) |
-| Delta vs baseline | 1093 − 1042 | **+51**, exactly the new tests; no regressions |
+| Full backend suite | `pytest -q backend/tests` in foreground chunks (dirs, `test_[a-c]`, `[d-i]`, `[j-p]`, `[q-s]`, `t`, `u`, `v`, `w`/workflow) | **1096 passed, 1 skipped** (1097 collected) |
+| Delta vs baseline | 1097 − 1042 | **+55**, exactly the new tests; no regressions |
 | Ruff | every changed file | clean; the 52 repo-wide errors remain in untouched files |
 | Path policy | `python3 scripts/check_home_path_policy.py` before each commit | OK |
 | Whitespace | `git diff --check` | clean |
 
-Full-suite chunk counts: 38 (dirs) + 304 + 205 + 172 + 201 + 43 + 25 + 62 + 43 = 1093.
+Full-suite chunk counts: 38 (dirs) + 308 + 205 + 172 + 201 + 43 + 25 + 62 + 43 = 1097.
 The `test_uknowledge_search_integration.py` file alone takes ~25 s, so the suite was measured
 in foreground chunks rather than one wall-clock run.
 
@@ -174,11 +176,19 @@ Nugget citation (trimmed):
 }
 ```
 
+Reference routes (read-only):
+
+```
+POST /api/library/references/rebuild            → catalogue counts, db path and size
+GET  /api/library/references/search?q=&kind=&binder=&scope=&limit=
+GET  /api/library/references/resolve?id=        → pinned / revised / unavailable / missing
+```
+
 ## Remaining gaps
 
-- No UI wiring: the catalogue and citations are backend contracts. A USX panel and the
-  additive read-only `/api/library/references/*` routes were the approved droppable tail and
-  were not needed to meet acceptance.
+- No UI wiring: the catalogue and citations are backend contracts. The additive read-only
+  routes exist (`POST /api/library/references/rebuild`, `GET .../search`, `GET .../resolve`),
+  but no USX panel consumes them yet.
 - `POST /api/binder/<id>/intake` still mints a hash-derived `doc_id`, so a revised source
   arrives as a new source unless a caller supplies a stable id. Pins handle either case, but
   the API does not refresh `sources.json` for a reused `doc_id` (a connector concern for
