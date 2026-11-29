@@ -119,6 +119,42 @@ def test_incremental_package_restores_when_the_base_is_present(store, packages, 
     assert (destination / "doc.md").read_bytes() == b"v2"
 
 
+def test_incremental_package_omits_base_covered_payloads(store, packages, tmp_path):
+    first = store.capture("spool-08", b"v1", path="doc.md")
+    store.capture("spool-08", b"v2", path="doc.md")
+    receipt = export_package(
+        store, "spool-08", packages, kind="incremental", since_commit=first["commit_id"]
+    )
+    manifest = load_manifest(receipt["package"])
+    assert manifest["totals"]["object_count"] == 1
+    assert [entry["sha256"] for entry in manifest["objects"]] == [
+        sha256_bytes(b"v2")
+    ]
+    with pytest.raises(MissingBase):
+        restore(receipt["package"], tmp_path / "without-base")
+    restore(receipt["package"], tmp_path / "with-base", store=store)
+    assert (tmp_path / "with-base" / "doc.md").read_bytes() == b"v2"
+
+
+def test_incremental_package_carries_no_payload_when_base_covers_it(
+    store, packages, tmp_path
+):
+    first = store.capture("spool-09", b"v1", path="doc.md")
+    store.revert("spool-09", first["commit_id"], reason="same bytes")
+    receipt = export_package(
+        store,
+        "spool-09",
+        packages,
+        kind="incremental",
+        since_commit=first["commit_id"],
+    )
+    manifest = load_manifest(receipt["package"])
+    assert manifest["totals"]["object_count"] == 0
+    assert manifest["totals"]["stored_bytes"] == 0
+    restore(receipt["package"], tmp_path / "restored", store=store)
+    assert (tmp_path / "restored" / "doc.md").read_bytes() == b"v1"
+
+
 def test_tampered_object_is_refused_before_writing(store, packages, tmp_path):
     _capture(store)
     receipt = export_package(store, "spool-01", packages)

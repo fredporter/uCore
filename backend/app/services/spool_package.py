@@ -119,10 +119,16 @@ def build_manifest(
         if not commits:
             raise PackageError("incremental package would be empty")
 
+    base_payloads: set[str] = set()
+    if kind == "incremental":
+        for base_commit in store.commits(source_id, from_head=since_commit):
+            base_payloads.add(base_commit["payload_sha256"])
+
     objects: dict[str, dict[str, Any]] = {}
     for commit in commits:
         sha = commit["payload_sha256"]
-        if sha in objects:
+        if sha in objects or sha in base_payloads:
+            # An incremental package carries only payloads the base lacks.
             continue
         object_path = store._object_path(sha)
         if not object_path.is_file():
@@ -313,6 +319,15 @@ def verify_package(
                 continue
             if sha256_bytes(canonical_json(base_commit)) != base.get("commit_sha256"):
                 errors.append(f"base commit digest mismatch: {commit_id}")
+                continue
+            for base_entry in store.commits(base["source_id"], from_head=commit_id):
+                try:
+                    store.payload_for(base_entry["id"])
+                except HistoryCorrupt:
+                    errors.append(
+                        f"base payload unavailable: {base_entry['payload_sha256']}"
+                    )
+                    break
 
     if errors:
         raise CorruptPackage("; ".join(errors[:10]))
@@ -419,9 +434,20 @@ def restore(
         for item in preview["files"]:
             entry = objects.get(item["sha256"])
             if entry is None:
-                raise CorruptPackage(f"object not listed: {item['sha256']}")
-            blob = (root / entry["file"]).read_bytes()
-            data, _codec = decode_object(blob)
+                # Incremental package: this payload lives in the verified base.
+                if store is None:
+                    raise MissingBase(
+                        [
+                            {
+                                "commit_id": item["commit_id"],
+                                "payload_sha256": item["sha256"],
+                            }
+                        ]
+                    )
+                data = store.payload_for(item["commit_id"])
+            else:
+                blob = (root / entry["file"]).read_bytes()
+                data, _codec = decode_object(blob)
             if sha256_bytes(data) != item["sha256"]:
                 raise CorruptPackage(f"payload digest mismatch: {item['sha256']}")
             out = _safe_destination_path(stage, item["path"])
@@ -497,6 +523,18 @@ def import_package(
             continue
         store._write_commit(commit)
         added_commits += 1
+
+    for entry in manifest["commits"]:
+        commit = entry["commit"]
+        if not store._object_path(commit["payload_sha256"]).is_file():
+            raise MissingBase(
+                [
+                    {
+                        "commit_id": commit["id"],
+                        "payload_sha256": commit["payload_sha256"],
+                    }
+                ]
+            )
 
     current = store.head(source_id)
     current_head = current["head"] if current else None
