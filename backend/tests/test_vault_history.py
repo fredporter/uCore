@@ -35,12 +35,16 @@ def store(tmp_path: Path) -> VaultHistoryStore:
 
 
 def test_uuid7_is_version_7_and_monotonic():
-    values = [uuid7(1_700_000_000_000) for _ in range(200)]
+    import time
+
+    # A timestamp ahead of real time avoids clamping to earlier process activity.
+    moment = int(time.time() * 1000) + 10_000_000
+    values = [uuid7(moment) for _ in range(200)]
     assert len(set(values)) == len(values)
     assert all(uuid.UUID(value).version == 7 for value in values)
     assert all(uuid.UUID(value).variant == uuid.RFC_4122 for value in values)
     assert values == sorted(values)
-    assert uuid7_millis(values[0]) == 1_700_000_000_000
+    assert uuid7_millis(values[0]) == moment
 
 
 def test_uuid7_never_regresses_when_the_clock_does():
