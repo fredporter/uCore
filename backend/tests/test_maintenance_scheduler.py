@@ -176,6 +176,10 @@ def test_every_unattended_write_job_holds_a_standing_grant():
         "tasker_sync",
         "brain_sync",
         "clipboard_maintenance",
+        # Reviewed 30 November 2026: duplicate collapse for uFlow tasks and Feed
+        # activities. It only merges identical content and archives every removal
+        # under $UDOS_HOME/flow/archive before deleting the duplicate row.
+        "flow_dedupe",
     }
 
 
