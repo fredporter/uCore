@@ -90,6 +90,12 @@
     "argv": ["python3", "scripts/flow_prune.py", "--check"]
   },
   {
+    "id": "contacts-dedupe",
+    "name": "Report duplicate contacts",
+    "description": "Report duplicate Apple Contacts and uCore contacts without changing anything; take --snapshot before merging, then --apply-apple with that snapshot manifest",
+    "argv": ["python3", "scripts/contacts_dedupe.py", "--check"]
+  },
+  {
     "id": "check-toolchain",
     "name": "Check engineering toolchain",
     "description": "Report Node, pnpm, Cline CLI, Kanban, fzf, Playwright browsers and mkcert without installing anything (Advanced Users / Engineering)",
