@@ -190,5 +190,9 @@ The `summarise_excerpt` uFlow step supports the manual Ollama pilot. It
 takes an explicitly supplied excerpt and uses the run owner's selected local
 model. The workflow result contains the proposal for review. Use synthetic
 or intentionally retained text for this pilot because workflow definitions
-and run results are durable. The recurring Binder recipe still needs
-authorised index lookup and revision pins before scheduling.
+and run results are durable. The same step accepts a Binder ID and an
+edition-specific reference ID for one indexed Markdown source. This pilot
+requires the active host owner because the personal catalogue is host-scoped.
+It reads the verified preserved revision and returns its citation beside the
+proposal. Recurring discovery of new revisions and schedule activation
+remain separate acceptance steps.

@@ -156,6 +156,7 @@ def test_binder_source_citations_keep_both_edition_revisions_after_rebuild(env):
     _rebuild(env)
 
     revisions = []
+    markdown.unlink()
     for manifest in (first, second):
         pin = next(
             pin for pin in manifest["source_pins"] if pin["reference_id"].endswith(":normalized")
@@ -170,6 +171,15 @@ def test_binder_source_citations_keep_both_edition_revisions_after_rebuild(env):
         assert resolved["verified"] is True
         assert resolved["revision"] == pin["revision"]
         assert resolved["payload_sha256"] == pin["payload_sha256"]
+        excerpt, citation = reference_catalogue.read_binder_source_excerpt(
+            "baby-shark", reference_id, store=env["history"], db_path=env["db"]
+        )
+        assert excerpt.encode("utf-8") == env["history"].payload_for(pin["revision"])
+        assert citation["revision"] == pin["revision"]
+        with pytest.raises(ValueError, match="specified Binder"):
+            reference_catalogue.read_binder_source_excerpt(
+                "another-binder", reference_id, store=env["history"], db_path=env["db"]
+            )
         revisions.append(resolved["revision"])
     assert revisions[0] != revisions[1]
 
