@@ -18,7 +18,7 @@ uCore core remains cross-platform. Platform-native features live in
 dedicated addons:
 
 - macOS: ``uCoreMac`` (Apple PIM, Shortcuts, Apple Intelligence bridge)
-- Linux: ``uCoreLin`` (Zen/Firefox, notify-send, spd-say)
+- Linux: ``uCoreLinux`` (Zen/Firefox, notify-send, spd-say)
 
 This uCore module remains for backward compatibility during the transition.
 New platform-specific code should be added to the appropriate addon, not here.

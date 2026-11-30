@@ -18,7 +18,7 @@ Each surface shows source scope, Sync or Sync & Archive, run now, schedule, paus
 | Owner | Initial sources and constraints |
 | --- | --- |
 | uCoreMac | Apple Mail full message and attachments, Notes exports and separate assets, Contacts explicit merge, Reminders update in place, Safari bookmarks and Reading List, hydrated iCloud folder trees. Rich or incomplete Notes remain on hold. |
-| uCoreLin | Local recursive folders and Firefox/Zen bookmark exports first. Expose capability gaps explicitly. |
+| uCoreLinux | Local recursive folders and Firefox/Zen bookmark exports first. Expose capability gaps explicitly. |
 | uCoreGoo | Drive trees including Google-native exports, Gmail, Contacts and Tasks through scoped adapters. Google/Android surface stages share captures until acknowledged and retries offline with stable IDs. Confirm native platform capabilities before exposing them. |
 
 ## Delivery and acceptance
