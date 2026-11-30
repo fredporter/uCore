@@ -238,3 +238,7 @@ pilots used a disposable owner and synthetic content. The Apple helper must
 be built and configured in the installed service before production use.
 Host sleep and wake and live schedule pause or revocation require
 qualification with the selected production Binder and schedule.
+
+Use the [scheduled workflow seed demo](VAULT_SEED_TEMPLATE_NOTES.md#scheduled-workflow-seed-demo)
+to reproduce catalogue refresh, scheduled proposals and unchanged revision
+handling with either provider on synthetic data.
