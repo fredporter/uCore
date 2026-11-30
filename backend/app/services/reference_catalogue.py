@@ -785,6 +785,50 @@ def resolve_reference(
     return resolved
 
 
+def read_binder_source_excerpt(
+    binder_id: str,
+    reference_id: str,
+    *,
+    store: VaultHistoryStore | None = None,
+    db_path: Path | str | None = None,
+) -> tuple[str, dict[str, Any]]:
+    """Read a bounded, exact Markdown revision from a personal Binder edition."""
+    entry = get_reference(reference_id, db_path=db_path)
+    if (
+        not entry
+        or not reference_id.startswith("edition-source:")
+        or entry["scope"] != "user"
+        or entry["kind"] != "binder_source"
+        or not entry["edition"]
+        or entry["binder_id"] != binder_id
+        or entry["package"]
+        or Path(entry["path"]).suffix.lower() != ".md"
+    ):
+        raise ValueError("Choose an indexed Markdown source from the specified Binder edition.")
+
+    history = store or VaultHistoryStore()
+    pin = reference_pins.resolve_pin(_pin_from_entry(entry), history, verify_payload=False)
+    if not pin["verified"]:
+        raise ValueError("The pinned Binder source revision is unavailable.")
+    commit = history.read_commit(pin["revision"])
+    if not 0 < commit["original_bytes"] <= 32_000:
+        raise ValueError("The pinned source is outside the excerpt size limit.")
+    try:
+        excerpt = history.payload_for(pin["revision"]).decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError("The pinned source is not UTF-8 Markdown.") from exc
+    if not excerpt.strip() or len(excerpt) > 8000:
+        raise ValueError("The pinned source must contain 1 to 8,000 characters.")
+
+    return excerpt, {
+        "binder_id": binder_id,
+        "edition": entry["edition"],
+        "reference_id": reference_id,
+        "revision": pin["revision"],
+        "payload_sha256": pin["payload_sha256"],
+    }
+
+
 def catalogue_stats(*, db_path: Path | str | None = None) -> dict[str, Any]:
     """Counts by kind and state plus the on-disk size, for receipts and health."""
     path = Path(db_path) if db_path is not None else catalogue_path()

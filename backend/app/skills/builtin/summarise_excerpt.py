@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import httpx
 
 from app.core.execution_context import ExecutionContextError
-from app.services import assistant_profile, local_assistant
+from app.services import assistant_profile, identity, local_assistant, reference_catalogue
+from app.services.vault_history import VaultHistoryError
 from app.skills.base import BaseSkill, SkillMeta, SkillParam
 
 
@@ -17,25 +20,60 @@ class SummariseExcerpt(BaseSkill):
         description="Draft a local summary for review from explicitly supplied text",
         category="general",
         timeout=60,
-        params=[SkillParam(name="excerpt", required=True)],
+        params=[
+            SkillParam(name="excerpt", description="Text for the manual capture pilot"),
+            SkillParam(name="binder_id", description="Personal Binder containing the pinned source"),
+            SkillParam(name="reference_id", description="Edition-specific Markdown source ID"),
+        ],
     )
 
-    async def run(self, *, context=None, excerpt=None, **kwargs) -> dict:
-        if not isinstance(excerpt, str) or not excerpt.strip() or len(excerpt) > 8000:
+    async def run(
+        self, *, context=None, excerpt=None, binder_id=None, reference_id=None, **kwargs
+    ) -> dict:
+        pinned = binder_id is not None or reference_id is not None
+        if pinned:
+            if excerpt is not None or not all(
+                isinstance(value, str) and value.strip() and len(value) <= 512
+                for value in (binder_id, reference_id)
+            ):
+                return {"success": False, "error": "Supply a Binder ID and a source reference ID."}
+        elif not isinstance(excerpt, str) or not excerpt.strip() or len(excerpt) > 8000:
             return {"success": False, "error": "Supply an excerpt of 1 to 8,000 characters."}
         metadata = context.metadata if context else {}
         owner = metadata.get("profile")
         if not owner or metadata.get("role") not in assistant_profile.MODEL_ROLES:
             return {"success": False, "error": "Local model access requires an eligible profile."}
+        # The personal Vault catalogue is currently host-scoped, not profile-scoped.
+        if pinned:
+            active = identity.get_full_identity()
+            active_role = (active.get("active_profile") or {}).get("role")
+            if (
+                metadata.get("role") != "owner"
+                or active.get("active_profile_id") != owner
+                or str(active_role or "").lower() != "owner"
+            ):
+                return {
+                    "success": False,
+                    "error": "Pinned personal Vault sources require the active host owner.",
+                }
+        citation = None
         try:
             context.validate_provider("ollama")
             context.validate_network(local_assistant.local_url())
             model = assistant_profile.preferences(owner)["model"]
             if not model:
                 return {"success": False, "error": "Select an installed Ollama model in OK Assistant."}
+            if pinned:
+                excerpt, citation = await asyncio.to_thread(
+                    reference_catalogue.read_binder_source_excerpt, binder_id, reference_id
+                )
             result = await local_assistant.summarise_excerpt(excerpt, model)
         except (ExecutionContextError, ValueError) as exc:
             return {"success": False, "error": str(exc)}
         except httpx.HTTPError:
             return {"success": False, "error": "The local Ollama model request failed."}
+        except (OSError, VaultHistoryError):
+            return {"success": False, "error": "The pinned Binder source could not be read."}
+        if citation:
+            result = {**result, "sources": [citation]}
         return {"success": True, "status": "review_pending", "provider": "ollama", **result}

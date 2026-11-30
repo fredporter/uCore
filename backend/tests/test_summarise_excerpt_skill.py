@@ -1,4 +1,4 @@
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -44,3 +44,32 @@ async def test_summarise_excerpt_denies_unpermitted_model_use(monkeypatch, role,
     result = await run_skill_by_id("summarise_excerpt", context=context, excerpt="Example.")
     assert result["success"] is False
     generate.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_pinned_summary_requires_active_owner_and_retains_citation(monkeypatch):
+    citation = {"revision": "test-revision", "reference_id": "edition-source:1:demo"}
+    read = Mock(return_value=("Pinned text", citation))
+    generate = AsyncMock(return_value={"content": "Summary", "model": "chosen:4b"})
+    monkeypatch.setattr(summarise_excerpt.reference_catalogue, "read_binder_source_excerpt", read)
+    monkeypatch.setattr(summarise_excerpt.local_assistant, "summarise_excerpt", generate)
+    monkeypatch.setattr(
+        summarise_excerpt.assistant_profile, "preferences", lambda owner: {"model": "chosen:4b"}
+    )
+    active = {"active_profile_id": "another-profile", "active_profile": {"role": "owner"}}
+    monkeypatch.setattr(summarise_excerpt.identity, "get_full_identity", lambda: active)
+    context = ExecutionContext(
+        task_id="workflow-test", metadata={"profile": "test-owner", "role": "owner"}
+    )
+    params = {"binder_id": "demo", "reference_id": citation["reference_id"]}
+
+    denied = await run_skill_by_id("summarise_excerpt", context=context, **params)
+    assert denied["success"] is False
+    read.assert_not_called()
+    generate.assert_not_awaited()
+
+    active["active_profile_id"] = "test-owner"
+    proposal = await run_skill_by_id("summarise_excerpt", context=context, **params)
+    assert proposal["status"] == "review_pending"
+    assert proposal["sources"] == [citation]
+    generate.assert_awaited_once_with("Pinned text", "chosen:4b")
