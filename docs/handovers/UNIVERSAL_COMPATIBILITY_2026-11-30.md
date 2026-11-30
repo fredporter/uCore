@@ -200,6 +200,12 @@ Removal: drop `--tick` from the launchd program arguments and reload, or delete
 `config/kanban-advance.json`; the service refuses to run without its allowlist.
 Deleting a single marker holds that phase without affecting the others.
 
+Each phase card carries the marker instruction in its own prompt: on completion it
+writes `status: complete` with its commit and evidence, and on a block it writes
+`status: blocked` and stays in review. That keeps the chain honest — a phase that
+did not finish cannot advance, and a phase that did is not waiting on a human
+copy-and-paste.
+
 ### First advance
 
 Phase 1 (`25e5e`) was the first card through the gate. The marker recorded
