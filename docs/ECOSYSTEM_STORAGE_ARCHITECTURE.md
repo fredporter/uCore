@@ -2,7 +2,7 @@
 # Ecosystem Storage Architecture
 
 **Status:** Canonical
-**Updated:** 2026-11-17
+**Updated:** 2026-11-30
 
 ## Ownership boundary
 
@@ -11,9 +11,9 @@
 | `~/Code/<repo>` | Git repositories | Clone, develop, archive independently |
 | `~/Code/.udos` | uDOS runtime | Detachable and destructible as one unit |
 | `~/Code/Depot` | SonicScrewdriver | Retained delivery artifacts only; hash-verified, self-cleaning, receipt per removal |
-| `~/Vault` | User | Primary private document vault |
-| `~/Shared` | User/workspaces | Shared and add-on vaults |
-| `~/Public` | User/publishing | Public and publishable documents |
+| `~/Vault` | Sovereign user | One private Git-backed User Vault |
+| `~/Shared/<vault>` | Workspace owners | Zero or more independent Shared Git repositories |
+| `~/Public/<vault>` | Publishers or Wizard | Zero or more independent Public Git repositories |
 | Standard credential paths | User and owning applications | Survive uDOS removal |
 
 `UDOS_HOME` defaults to `~/Code/.udos`. It owns application configuration,
@@ -47,6 +47,40 @@ on purpose, and it is owned by SonicScrewdriver, not by uDOS runtime state.
   `~/Public/global-knowledge/datasets/distribution_catalogue.json`, authored in
   the `global-knowledge` repository. The local instance (retention state,
   verification results, receipts) stays in the Depot and is never committed.
+
+## Vault Git and remote contract
+
+The User Vault is one repository. Each Shared and Public vault is its own
+repository under its collection directory. Global knowledge is one canonical
+Layer 0 repository, authored in the Code checkout and installed under Public.
+The Wizard controls canon changes. Shared and personal knowledge overlays live
+in their respective vaults. Global knowledge owns the shared seed data,
+standards and Sonic device catalogue. The distribution catalogue records
+upstream provenance and Depot retains verified delivery artifacts.
+
+Product and learning documentation lives in the owning source repositories.
+uCore indexes the documentation roots in uCore, uCode and uCodePlus and
+displays them in the separate **Documentation** library. Its index is
+rebuildable from those repositories.
+
+Onboarding requires one free Gmail account and one free GitHub account. Use a
+user-owned private GitHub remote for the personal archive index and authorized
+Git history. GitHub is required to complete archiving and publishing. A local
+checkpoint or export can be staged offline. Publishing distributes an explicitly
+approved edition from the authorized GitHub destination and records the
+published commit. Shared and Public visibility follows the destination grant.
+
+Keep active Git checkouts local. On Mac, offer visible iCloud Drive storage
+using the signed-in Apple Account, including iCloud+ when available. Google
+Drive is another archive payload destination. Store sealed, losslessly
+compressed payloads with hashes and restore locators in the Git-backed index.
+GitHub Actions can validate the index and run authorized publication or upload
+jobs. uFlow owns grants, scheduling, checkpoints and recovery receipts. Verify
+the remote Git checkpoint and restore the exact payload from its destination
+before making it eligible for authorized local offload.
+
+See the [vault preservation and sync spec](plans/VAULT_PRESERVATION_AND_SYNC_SPRINT_2026-11-29.md)
+for implementation and acceptance details.
 
 ## Private document layout
 

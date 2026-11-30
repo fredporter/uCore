@@ -52,7 +52,20 @@ Defined in `backend/app/api/vault_api.py` and seeded via `plates/vault/*.yaml`:
 |------|------|---------|-------------|
 | **User** | `~/Vault/` | Personal workspace — **the single source of truth**. All your binders, documents, notes, missions, tasks, daily, journals. | Read/Write |
 | **Shared** | `~/Shared/[vault-name]/` | Collaborative vaults for team projects. Each shared vault is a separate directory. | Read/Write (permission check) |
-| **Public** | `~/Public/[vault-name]/` | Published, system-provided, or community-contributed vaults. Includes `global-knowledge/` and `udos-docs/docs/`, including the uCode and Learning binders. | Read-only |
+| **Public** | `~/Public/[vault-name]/` | Published, system-provided, or community-contributed vaults, including the installed `global-knowledge/` collection. | Read-only |
+
+The personal User Vault is one Git repository. Shared and Public are
+collections that can each hold multiple independent Git-backed vaults.
+Global knowledge is one Wizard-maintained canonical repository under Public.
+Binder editions point to accepted Git commits. Archiving and publishing
+require an authorized GitHub destination. See the
+[storage architecture](ECOSYSTEM_STORAGE_ARCHITECTURE.md) for onboarding,
+archive payload destinations and restore.
+
+Use the **Documentation** library for product guides and uCode learning
+material. uCore indexes these from the uCore, uCode and uCodePlus source
+repositories. Shared seed data and the Sonic device catalogue belong to
+global knowledge.
 
 ### User Vault Directory Structure
 

@@ -27,6 +27,18 @@ selector behind `uc`/`ucdev`/`ucusr`, Playwright is the capture/test harness, an
 `mkcert` only exists so the installed runtime can be reviewed over HTTPS. None of
 them edits source on its own or holds state that belongs to uFlow.
 
+## Documentation maintenance
+
+Use [document organisation](maintainer/udos-document-organisation/SKILL.md)
+for source ownership and moves, and [Documentation indexing](maintainer/udos-documentation-index/SKILL.md)
+for discovery, search and reader checks. Workspace Cline entry points live
+under `.cline/skills/`. Cards `c68be`, `1a80a` and `3e852` use these checks.
+
+Engineering card `2081d` tracks pinning and verifying the original upstream
+Kanban package through Depot and qualifying the install, updates and rollback.
+The npm global install remains the current setup. The native board owns card
+and session data. The workspace export is generated from the native boards.
+
 ## What the toolchain provides
 
 | Tool | Purpose | Floor | Verify | Removal |
