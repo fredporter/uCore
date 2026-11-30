@@ -1,3 +1,4 @@
+<!-- path-policy: allow-literals -->
 # Engineering toolchain — installation and standalone app guide
 
 **Tag: Advanced Users / Engineering.** Entries under this tag install
