@@ -497,6 +497,33 @@ class WorkflowManager:
             "steps": steps,
         }
 
+    def has_binder_summary(
+        self, owner: str, workflow_id: str, step_index: int, citation: dict[str, Any], provider: str
+    ) -> bool:
+        """Check successful proposal receipts for this workflow step and exact revision."""
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT 1
+                FROM workflow_runs AS runs, json_each(runs.steps) AS step,
+                     json_each(step.value, '$.result.sources') AS source
+                WHERE runs.owner = ? AND runs.workflow_id = ? AND runs.status = 'completed'
+                  AND json_extract(step.value, '$.index') = ?
+                  AND json_extract(step.value, '$.skill_id') = 'summarise_excerpt'
+                  AND json_extract(step.value, '$.result.status') = 'review_pending'
+                  AND json_extract(step.value, '$.result.provider') = ?
+                  AND json_extract(source.value, '$.binder_id') = ?
+                  AND json_extract(source.value, '$.revision') = ?
+                  AND json_extract(source.value, '$.payload_sha256') = ?
+                LIMIT 1
+                """,
+                (
+                    owner, workflow_id, step_index, provider, citation["binder_id"],
+                    citation["revision"], citation["payload_sha256"],
+                ),
+            ).fetchone()
+        return row is not None
+
     def get_run_history(
         self,
         workflow_id: str,

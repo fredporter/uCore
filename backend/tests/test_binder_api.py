@@ -45,7 +45,6 @@ class BinderAPITest(AioHTTPTestCase):
         binders = vault / "Binders"
         orig = vault / "Originals"
         docs = vault / "Documents"
-        pub = self._temp_dir / "Public"
 
         binder_engine.VAULT_ROOT = vault
         binder_engine.BINDERS_ROOT = binders
@@ -240,6 +239,7 @@ class BinderAPITest(AioHTTPTestCase):
         assert resp.status == 200
         accept_res = await resp.json()
         assert accept_res["accepted"] is True
+        assert accept_res["references_indexed"] is True
         assert accept_res["edition"]["edition"] == 1
 
         preview_response = await self.client.post(path, json={"edition": 1, "preview": True})

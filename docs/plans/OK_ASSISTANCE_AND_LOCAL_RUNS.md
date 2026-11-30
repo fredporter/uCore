@@ -224,7 +224,17 @@ The background pilot also passed using a Binder ID and stable source ID.
 The skill discovers the normalized source in the latest indexed accepted
 edition and attaches its exact citation. A Binder ID alone works when that
 edition has one normalized source. Multiple sources require selection.
-After accepting an edition, rebuild the reference catalogue to make its
-sources discoverable. Production launch, sleep and wake, automatic catalogue
-refresh and suppressing unchanged revisions across occurrences still need
-qualification before recurring schedules are enabled.
+Accepting an edition through the Binder API refreshes its reference rows
+and reports whether indexing succeeded. The discovering workflow step
+checks completed proposals for the same owner, workflow step, provider and
+verified source revision. A distinct occurrence for an unchanged source
+returns an unchanged receipt. A failed run leaves the source eligible.
+
+The isolated uCore HTTP service completed a scheduled Ollama summary, skipped
+the unchanged revision on a distinct occurrence, and summarised the next
+indexed edition. The same pilot passed with `provider: apple_on_device`
+and the uCoreMac Swift helper in a temporary macOS GUI launchd job. Both
+pilots used a disposable owner and synthetic content. The Apple helper must
+be built and configured in the installed service before production use.
+Host sleep and wake and live schedule pause or revocation require
+qualification with the selected production Binder and schedule.

@@ -312,12 +312,23 @@ async def handle_binder_accept(request: web.Request) -> web.Response:
 
     try:
         manifest = binder_engine.accept_edition(binder_id, reviewer_notes=notes)
-        return web.json_response({"accepted": True, "edition": manifest})
     except FileNotFoundError:
         return web.json_response({"error": f"Binder '{binder_id}' not found"}, status=404)
     except Exception as e:
         log.exception("Error accepting edition for binder %s: %s", binder_id, e)
         return web.json_response({"error": str(e)}, status=500)
+
+    from app.services.reference_catalogue import refresh_binder_edition
+
+    indexed = True
+    try:
+        directory = binder_engine._existing_binder_dir(binder_id)
+        manifest_path = directory / "editions" / f"edition_{manifest['edition']}.manifest.json"
+        await asyncio.to_thread(refresh_binder_edition, manifest_path)
+    except Exception:
+        indexed = False
+        log.exception("Edition accepted but reference indexing failed for Binder %s", binder_id)
+    return web.json_response({"accepted": True, "edition": manifest, "references_indexed": indexed})
 
 
 async def handle_binder_publish(request: web.Request) -> web.Response:
