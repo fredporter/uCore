@@ -2,14 +2,6 @@
   "version": 1,
   "modules": [
     {
-      "module": "summarise_excerpt.py",
-      "owner": "uCore",
-      "lifecycle": "active",
-      "risk": "read",
-      "lane": "assist",
-      "allowed_roots": []
-    },
-    {
       "module": "ask_vault.py",
       "owner": "uKnowledge",
       "lifecycle": "active",
@@ -99,6 +91,16 @@
       ]
     },
     {
+      "module": "flow_dedupe.py",
+      "owner": "uFlow",
+      "lifecycle": "split",
+      "risk": "destructive",
+      "lane": "workflow",
+      "allowed_roots": [
+        "UDOS_HOME"
+      ]
+    },
+    {
       "module": "git_maintenance.py",
       "owner": "uCore",
       "lifecycle": "active",
@@ -150,6 +152,14 @@
         "Shared",
         "Public"
       ]
+    },
+    {
+      "module": "summarise_excerpt.py",
+      "owner": "uCore",
+      "lifecycle": "active",
+      "risk": "read",
+      "lane": "assist",
+      "allowed_roots": []
     },
     {
       "module": "tasker_sync.py",

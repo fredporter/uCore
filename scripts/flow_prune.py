@@ -100,11 +100,51 @@ def main() -> int:
         help="With --reset-seed, do not restore manual tasks.",
     )
     parser.add_argument("--reason", default="duplicate prune", help="Reason recorded in the archive.")
+    parser.add_argument(
+        "--activities",
+        action="store_true",
+        help="Sweep duplicate Feed activities instead of task records.",
+    )
+    parser.add_argument("--window-hours", type=int, default=24, help="Activity dedupe window (default 24).")
+    parser.add_argument(
+        "--all-time",
+        action="store_true",
+        help="With --activities, ignore the window and collapse across all history.",
+    )
     parser.add_argument("--json", action="store_true", help="Print the full report as JSON.")
     args = parser.parse_args()
 
     from app.flow.task_store import default_tasker_dir
-    from app.services import flow_prune
+    from app.services import activity_prune, flow_prune
+
+    if args.activities:
+        try:
+            report = (
+                activity_prune.apply(
+                    window_hours=args.window_hours, all_time=args.all_time, reason=args.reason
+                )
+                if args.apply
+                else activity_prune.plan(window_hours=args.window_hours, all_time=args.all_time)
+            )
+        except (activity_prune.ActivityPruneError, OSError) as exc:
+            print(f"activity prune unavailable: {exc}", file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps(report, indent=2))
+        elif args.apply:
+            print(
+                f"collapsed {report['before']} -> {report['after']} activity(ies), "
+                f"removed {report['removed']}"
+            )
+            if report["receipt"]:
+                print(f"  archive {report['archive']}")
+                print(f"  receipt {report['receipt']}")
+        else:
+            print(
+                f"{report['activities']} activity(ies) · {report['groups']} duplicate group(s) · "
+                f"{report['duplicates']} redundant row(s)"
+            )
+        return 0
 
     base = default_tasker_dir()
     result: dict = {}
