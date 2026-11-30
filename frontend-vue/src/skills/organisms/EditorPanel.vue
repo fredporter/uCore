@@ -89,7 +89,7 @@
           class="editor-panel__prose"
         >
           <MarkdownPreview
-            :content="previewDocument.body"
+            :content="currentFilename.endsWith('.marp.md') ? props.content : previewDocument.body"
             :filename="currentFilename"
             class="editor-panel__preview"
           >

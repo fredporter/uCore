@@ -21,6 +21,8 @@
       </div>
     </div>
 
+    <OfficeFileActions v-if="officeFile && destination" :key="officeFile.path" :path="officeFile.path"
+      :filename="officeFile.name" :editor="destination" @imported="openImported" />
     <!-- Breadcrumb when file is selected -->
     <div v-if="ws.breadcrumb.length > 0" class="workspace-tree__breadcrumb">
       <span
@@ -48,7 +50,7 @@
         :depth="0"
         :selected-id="ws.selectedId"
         :expanded-ids="ws.expandedIds"
-        @select="ws.selectFile"
+        @select="openFile"
         @toggle="ws.toggleFolder"
         @delete="ws.deleteNode"
         @rename="handleRename"
@@ -79,10 +81,25 @@
 <script setup lang="ts">
 import { computed, ref, nextTick } from "vue";
 import { useWorkspaceStore, type FileNode } from "../../../stores/workspace";
+import OfficeFileActions from "./OfficeFileActions.vue";
+import { officeEditor } from "../../../utils/officeFiles";
 import WorkspaceTreeNode from "./WorkspaceTreeNode.vue";
 import UIcon from "../../atoms/UIcon.vue";
 
 const ws = useWorkspaceStore();
+const officeFile = ref<FileNode | null>(null);
+const destination = computed(() => officeFile.value && officeEditor(officeFile.value.name));
+
+async function openFile(node: FileNode) {
+  officeFile.value = officeEditor(node.name) ? node : null;
+  if (!officeFile.value) await ws.selectFile(node);
+}
+
+async function openImported(file: { path: string; name: string }) {
+  await ws.loadTree();
+  await openFile({ ...file, id: file.path, type: "file", extension: "md" });
+}
+
 const createInputEl = ref<HTMLInputElement | null>(null);
 const query = ref("");
 const filteredTree = computed(() => filterNodes(ws.tree, query.value.trim().toLowerCase()));

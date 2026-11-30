@@ -384,6 +384,17 @@ def register_routes(app: web.Application) -> None:
     app.router.add_post("/api/editor/files", handle_workspace_file)
     app.router.add_put("/api/editor/files", handle_workspace_file)
     app.router.add_delete("/api/editor/files", handle_workspace_file)
+    import asyncio
+
+    from .office_api import handle_office_action, handle_office_download, handle_office_handoff
+
+    app.router.add_get("/api/editor/office/download", handle_office_download)
+
+    app["office_handoff_lock"] = asyncio.Lock()
+    app.router.add_get("/api/editor/office-handoff", handle_office_handoff)
+    app.router.add_post("/api/editor/office-handoff", handle_office_handoff)
+
+    app.router.add_post("/api/editor/office", handle_office_action)
     # ── Research Queue (BrowserUI) ──────────────────────────────
     from .research_api import (
         handle_binder_search,

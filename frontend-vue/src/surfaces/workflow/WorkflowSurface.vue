@@ -90,6 +90,10 @@
           class="workflow-panel workflow-panel--editor"
           @click="openBinderNotebookLink"
         >
+          <details v-if="activeWorkflowFile && !editorReadOnly && officeEditor(activeWorkflowFile.filename, true) === 'document'">
+            <summary>External editor</summary>
+            <OfficeFileActions :key="activeWorkflowFile.path" :path="activeWorkflowFile.path" :filename="activeWorkflowFile.filename" editor="document" />
+          </details>
           <EditorPanel
             v-if="activeEditorItem"
             :content="editorContent"
@@ -163,6 +167,8 @@
 import { computed, defineAsyncComponent, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useShellStore } from "../../stores/shell";
+import OfficeFileActions from "../../skills/molecules/editor/OfficeFileActions.vue";
+import { officeEditor } from "../../utils/officeFiles";
 import ConnectionsPanel from "../system/ConnectionsPanel.vue";
 import FeedsPanel from "./panels/FeedsPanel.vue";
 import WorkflowQueuePanel from "./panels/WorkflowQueuePanel.vue";
