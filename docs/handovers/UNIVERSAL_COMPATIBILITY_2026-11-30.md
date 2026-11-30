@@ -149,6 +149,57 @@ Coverage actually executed in this phase, from uCore `main` `5333ab08c2`:
    tests -v` runs 5 tests and passes. Adding `-t .` fails because `tests/` is not
    a package, so the Phase 2 card command must stay as written without `-t`.
 
+## Auto-advancement on completion
+
+A phase moves itself from review to done only when every one of these holds:
+
+1. its card is listed in `config/kanban-advance.json` for chain `b229c`;
+2. `$UDOS_HOME/runtime/rounds/b229c/<card>.json` exists with schema
+   `ucore.phase.result/1`, the same card id and `status: complete`;
+3. it records a commit that exists in uCore and is an ancestor of `HEAD`;
+4. it records a non-empty `evidence` list;
+5. the uCore working tree is clean;
+6. no live board session is attached to the card;
+7. the card is still in review when the write lands, checked with the board's
+   `expectedRevision`, so a concurrent move conflicts instead of being lost.
+
+A result marker looks like this:
+
+```json
+{
+  "schema": "ucore.phase.result/1",
+  "chain": "b229c",
+  "card": "25e5e",
+  "status": "complete",
+  "sha": "5fd6284",
+  "evidence": ["docs/handovers/UNIVERSAL_COMPATIBILITY_2026-11-30.md"]
+}
+```
+
+On success the service writes `ucore.round.receipt/1` under
+`$UDOS_HOME/runtime/approvals/<card>/rounds/` with `intent: advance` and
+`actor: kanban-advance`, and appends a line to
+`$UDOS_HOME/logs/kanban-supervisor.log`. It moves at most five cards per run and
+reports the rest as deferred. It never approves a commit, never pushes, never
+deletes a branch or worktree, and never touches a card outside the allowlist.
+A blocked or incomplete phase, a dirty tree, a missing commit or a live session
+simply leaves the card in review with the reason recorded.
+
+Surface and lifecycle:
+
+| Entry point | Effect |
+| --- | --- |
+| `python3 scripts/kanban_advance.py --check` | Report every decision; changes nothing |
+| `python3 scripts/kanban_advance.py --apply` | Advance the cards that pass; write receipts |
+| `python3 scripts/kanban_supervisor.py --advance` | Same as `--apply`, logged |
+| `python3 scripts/kanban_supervisor.py --tick` | Heal, refresh `kanban.json`, then advance |
+| Engineering → `kanban-advance` | Runs `--check` |
+| `com.udos.kanban-supervisor` (launchd, 60 s) | Now calls `--tick` |
+
+Removal: drop `--tick` from the launchd program arguments and reload, or delete
+`config/kanban-advance.json`; the service refuses to run without its allowlist.
+Deleting a single marker holds that phase without affecting the others.
+
 ## Scheduled phases
 
 The round is scheduled on the `ucore` board at revision 221 as six cards, each
