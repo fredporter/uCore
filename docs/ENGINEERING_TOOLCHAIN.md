@@ -270,3 +270,23 @@ Engineering Plan runner uses the pinned standalone CLI and validates
 the effective provider and model in its result. Provider smoke evidence belongs
 with `2081d` / `b8c39`; platform qualification can reuse the fixture evidence in
 `b1ecd` and the storage umbrella `6d717`.
+
+### Recurring standalone Plan dispatch
+
+Run `scripts/kanban_cli_round.py --tick` from the owning uCore checkout on a
+dedicated Engineering LaunchAgent. Set `UCORE_KANBAN_TOOLCHAIN` to the verified
+managed prefix for both the scheduler and the operator. Keep the board supervisor
+on heal and export. Five-minute ticks use no model budget while idle.
+
+Use `--next` to inspect eligibility and `--arm CARD` to select one card
+explicitly. A tick rechecks board eligibility, consumes the selection, and runs
+one Plan in an isolated worktree. The scheduled and manual Plan entry points
+share the executor lock under `UDOS_HOME/runtime/rounds/cli`. Historical cards and
+the manual holds on `ac963`, `f919b` and `b8c39` are excluded. The runner stops
+at Plan review and records the usual receipt and trace. Review failures before
+arming a retry.
+
+The local job is `com.udos.kanban-plan-dispatch`. Inspect it with
+`launchctl print gui/$UID/com.udos.kanban-plan-dispatch`. Unload that job before
+removing its plist from `~/Library/LaunchAgents`. Preserve run receipts and logs
+under `UDOS_HOME`.

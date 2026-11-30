@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
+import os
 import json
 import subprocess
 import sys
@@ -10,7 +12,7 @@ import uuid
 from pathlib import Path
 
 from dev_kanban import export_boards
-from kanban_toolchain import tool_command
+from kanban_toolchain import SELECTION, tool_command
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "backend"))
@@ -26,6 +28,7 @@ from app.services.round_advance import load_config, open_chain, read_result
 PROVIDER = "cline-pass"
 MODEL = "cline-pass/deepseek-v4.1-flash-1017"
 PLAN_TIMEOUT = 180
+MANUAL_DISPATCH = {"ac963", "b8c39", "f919b"}
 
 
 def chain_for_card(config: dict, card_id: str) -> dict | None:
@@ -49,7 +52,7 @@ def eligible(state: dict, config: dict) -> list[dict]:
     sessions = state.get("sessions") or {}
     available = []
     for card_id, card in backlog.items():
-        if chain_for_card(config, card_id) is None:
+        if card_id in MANUAL_DISPATCH or chain_for_card(config, card_id) is None:
             continue
         if not card.get("startInPlanMode") or not card.get("autoReviewEnabled"):
             continue
@@ -189,28 +192,69 @@ def submit(card_id: str, state: dict, config: dict) -> None:
     print(f"{card_id} moved to Review at board revision {saved.get('revision')}.")
 
 
+def run_selected(args: argparse.Namespace) -> int:
+    runtime = settings.udos_home / "runtime" / "rounds" / "cli"
+    runtime.mkdir(parents=True, exist_ok=True)
+    request = runtime / "scheduled-plan.json"
+    with (runtime / "executor.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            if args.tick:
+                return 0
+            raise RuntimeError("Another standalone Plan executor holds the lock.") from None
+
+        if args.tick and not request.exists():
+            return 0
+        if args.arm and request.exists():
+            raise RuntimeError("A Plan is already selected for a scheduled tick.")
+        if args.plan and request.exists():
+            raise RuntimeError("A scheduled Plan already holds the selection.")
+
+        card_id = args.arm or args.plan
+        if args.tick:
+            card_id = json.loads(request.read_text())["card"]
+        if (args.tick or args.arm) and not os.environ.get(SELECTION):
+            raise RuntimeError(f"Scheduled Plans require a verified {SELECTION} prefix.")
+
+        state = _board_state()
+        card = next((item for item in eligible(state, load_config()) if item["id"] == card_id), None)
+        if args.tick:
+            # Consume the selection before attempting execution. A new selection
+            # requires an operator after a failure or change in eligibility.
+            request.unlink()
+        if card is None:
+            raise RuntimeError(f"{card_id} is not eligible. Check dependencies and current column.")
+        if args.arm:
+            tool_command("cline")
+            pending = request.with_suffix(".tmp")
+            pending.write_text(json.dumps({"card": card_id}) + "\n")
+            pending.replace(request)
+            print(f"Selected {card_id} for one scheduled Plan.")
+            return 0
+        return plan(card, state)
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_mutually_exclusive_group(required=True)
     actions.add_argument("--next", action="store_true", help="List eligible cards without changing the board.")
     actions.add_argument("--plan", metavar="CARD", help="Claim and plan an eligible card.")
     actions.add_argument("--submit", metavar="CARD", help="Submit an In Progress card with phase evidence.")
+    actions.add_argument("--arm", metavar="CARD", help="Select one eligible card for the next tick.")
+    actions.add_argument("--tick", action="store_true", help="Run one selected Plan, or exit when idle.")
     args = parser.parse_args()
     try:
+        if args.plan or args.arm or args.tick:
+            return run_selected(args)
         state = _board_state()
         config = load_config()
         if args.submit:
             submit(args.submit, state, config)
             return 0
         cards = eligible(state, config)
-        if args.next:
-            print(json.dumps([{"id": card["id"], "title": card["title"]} for card in cards], indent=2))
-            return 0
-        card = next((item for item in cards if item["id"] == args.plan), None)
-        if card is None:
-            raise RuntimeError(f"{args.plan} is not eligible. Check dependencies and current column.")
-        return plan(card, state)
-    except (OSError, RuntimeError, TypeError, subprocess.SubprocessError) as exc:
+        print(json.dumps([{"id": card["id"], "title": card["title"]} for card in cards], indent=2))
+        return 0
+    except (OSError, RuntimeError, TypeError, ValueError, KeyError, subprocess.SubprocessError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
 
