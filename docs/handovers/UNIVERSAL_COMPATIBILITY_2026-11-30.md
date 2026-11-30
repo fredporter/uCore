@@ -149,6 +149,12 @@ Coverage actually executed in this phase, from uCore `main` `5333ab08c2`:
    tests -v` runs 5 tests and passes. Adding `-t .` fails because `tests/` is not
    a package, so the Phase 2 card command must stay as written without `-t`.
 
+6. **`pnpm lint` is already red before this round.** It reports 50 ruff errors
+   in files last touched in July 2026, for example `E741` in
+   `backend/app/api/spool.py` and `W293` in `backend/app/menu/api_helpers.py`.
+   The files added by this round pass `ruff check`, so Phase 2 must record the
+   baseline and must not report these 50 as a regression.
+
 ## Auto-advancement on completion
 
 A phase moves itself from review to done only when every one of these holds:
