@@ -113,7 +113,27 @@ Still open: A5 (contradiction notifications with deep links), A6 (optional board
 tab), the Safari Add to Dock hand check, and `3f238`, which sits in Review with no
 commits — it needs a decision, not a reconcile.
 
-## Next checkpoint
+## 30 November 2026 — previews repaired for non-uCore repositories
+
+Two cards could not preview at all, for two different reasons, and one of those
+reasons was a real path bug rather than a missing file.
+
+| Symptom | Cause | Repair |
+| --- | --- | --- |
+| `3f238` "no built frontend found (worktree or shared dist)" | discovery only knew `frontend-vue/dist`; Groovebox builds `groovebox-vue` into `app/static` and serves it from FastAPI | `resolve_frontend` finds a Vite app in `frontend-vue`, `groovebox-vue`, `frontend`, `web`, `ui`, builds it into the preview runtime, and falls back to an existing build or a `demo/` page |
+| `3f238` "No module named uvicorn" | the backend ran under uCore's venv, which has no `uvicorn`, and the launchd PATH has no Homebrew | `pick_python` prefers the repository's `.venv`, then the uCore venv, then `python3`, then `/opt/homebrew/bin/python3`, and checks the framework imports |
+| `5dd99` "no backend directory" | uCode is a runtime/CLI repository: no `backend/`, no app shell | previews may be static: `--api` is optional and `/api/*` answers 404 with a reason; its `packages/viewport-renderer/demo` page is the surface |
+| `5dd99` demo "Bundles not found" then `Unexpected token '<'` | `packages/*/dist` is a pnpm **symlink**; the host resolved it outside the root, failed its containment check and served `index.html` as JavaScript | traversal written as `..` is still refused, symlinked build output inside the tree is served |
+
+Both previews are live and were checked in WebKit, not only by HTTP:
+`3f238` on `http://127.0.0.1:5300/` (worktree build + uvicorn on 5400, `/api` proxied
+to FastAPI, zero console errors) and `5dd99` on `http://127.0.0.1:5301/`
+(`demo-static`, bundle 133 KB as `application/javascript`, terminal prompt
+rendering, zero console errors). WebKit itself was healthy throughout — the
+Playwright WebKit build launched and captured pages on the first try, so nothing
+in the browser was repaired.
+
+Suites: backend 1142 passed (preview tests 6 → 20).
 
 AV-01 (`bf1e6`) in Plan mode with commit-mode Auto Review, four active hours,
 disposable `UDOS_HOME` and fixtures; stop for review before AV-02 (`69a7d`).

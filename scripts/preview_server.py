@@ -8,6 +8,14 @@ Spawned by ``services/preview_registry.py`` for one card at a time:
 It binds 127.0.0.1 only, serves the built SPA with an index.html fallback, and
 forwards ``/api/*`` unchanged so the app talks to the card's own backend on this
 origin. Read-only: it never writes to the served tree.
+
+Not every repository is a uCore-shaped app. Two knobs keep the host honest for
+the others:
+
+* ``--api`` may be omitted, for a repository with no web backend. ``/api/*`` then
+  answers 404 with a JSON reason instead of proxying.
+* ``--index`` names the entry document relative to ``--dist`` (``demo/index.html``
+  for a bundle demo that loads ``../dist/index.global.js``). ``/`` redirects there.
 """
 from __future__ import annotations
 
@@ -26,35 +34,55 @@ HOP_BY_HOP = {
 }
 
 
-def build_app(dist: Path, api: str) -> web.Application:
+def build_app(dist: Path, api: str = "", index: str = "index.html") -> web.Application:
     root = dist.resolve()
     base = api.rstrip("/")
+    entry = index.strip("/") or "index.html"
 
     async def proxy(request: web.Request) -> web.Response:
+        if not base:
+            return web.json_response(
+                {"error": "this preview has no card backend"}, status=404
+            )
         data = await request.read()
         headers = {k: v for k, v in request.headers.items() if k.lower() not in HOP_BY_HOP}
         try:
-            async with ClientSession() as session:
-                async with session.request(
+            async with (
+                ClientSession() as session,
+                session.request(
                     request.method, f"{base}{request.path_qs}", data=data, headers=headers
-                ) as upstream:
-                    body = await upstream.read()
-                    forwarded = {
-                        k: v for k, v in upstream.headers.items() if k.lower() not in HOP_BY_HOP
-                    }
-                    return web.Response(status=upstream.status, body=body, headers=forwarded)
+                ) as upstream,
+            ):
+                body = await upstream.read()
+                forwarded = {
+                    k: v for k, v in upstream.headers.items() if k.lower() not in HOP_BY_HOP
+                }
+                return web.Response(status=upstream.status, body=body, headers=forwarded)
         except OSError as exc:
             return web.json_response({"error": f"card backend unreachable: {exc}"}, status=502)
 
+    async def root_redirect(request: web.Request) -> web.StreamResponse:
+        if entry == "index.html":
+            return web.FileResponse(root / "index.html")
+        raise web.HTTPFound(f"/{entry}")
+
     async def spa(request: web.Request) -> web.StreamResponse:
         tail = request.match_info.get("tail", "")
-        candidate = (root / tail).resolve()
-        if candidate.is_file() and str(candidate).startswith(str(root)):
+        candidate = root / tail
+        # Reject traversal written as "..". Symlinks inside the tree are the
+        # repository's own build output (pnpm style dist links), so they are
+        # served rather than mistaken for an escape.
+        try:
+            candidate.relative_to(root)
+        except ValueError:
+            raise web.HTTPNotFound() from None
+        if candidate.is_file():
             return web.FileResponse(candidate)
-        return web.FileResponse(root / "index.html")
+        return web.FileResponse(root / entry)
 
     app = web.Application()
     app.router.add_route("*", "/api/{tail:.*}", proxy)
+    app.router.add_get("/", root_redirect)
     app.router.add_get("/{tail:.*}", spa)
     return app
 
@@ -63,10 +91,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--dist", required=True)
-    parser.add_argument("--api", required=True)
+    parser.add_argument("--api", default="", help="card backend origin; omit for a static preview")
+    parser.add_argument("--index", default="index.html", help="entry document under --dist")
     args = parser.parse_args()
     web.run_app(
-        build_app(Path(args.dist), args.api),
+        build_app(Path(args.dist), args.api, args.index),
         host="127.0.0.1",
         port=args.port,
         print=None,

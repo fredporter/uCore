@@ -123,6 +123,10 @@ def _wait_http(url: str, timeout: int = READY_TIMEOUT_SECONDS) -> bool:
             with urllib.request.urlopen(url, timeout=2) as response:
                 if response.status < 500:
                     return True
+        except urllib.error.HTTPError as exc:
+            # A 404 still proves the process is serving; only 5xx means not yet.
+            if exc.code < 500:
+                return True
         except (urllib.error.URLError, OSError):
             pass
         time.sleep(0.5)
@@ -130,7 +134,7 @@ def _wait_http(url: str, timeout: int = READY_TIMEOUT_SECONDS) -> bool:
 
 
 def pick_dist(worktree: Path | None, repo: Path) -> tuple[Path, str]:
-    """Prefer the card's own build; fall back to the shared build."""
+    """Deprecated shim: uCore-shaped builds only. Use resolve_frontend."""
     if worktree is not None:
         built = worktree / "frontend-vue" / "dist" / "index.html"
         if built.is_file():
@@ -139,6 +143,201 @@ def pick_dist(worktree: Path | None, repo: Path) -> tuple[Path, str]:
     if shared.is_file():
         return shared.parent, "shared-build"
     raise PreviewError("no built frontend found (worktree or shared dist)")
+
+
+FRONTEND_DIRS = ("frontend-vue", "groovebox-vue", "frontend", "web", "ui", "app/web")
+STATIC_OUTPUTS = (
+    "frontend-vue/dist",
+    "dist",
+    "build",
+    "app/static",
+    "frontend/dist",
+    "web/dist",
+)
+BUILD_TIMEOUT_SECONDS = 240
+# The launchd service inherits a minimal PATH, so Homebrew pythons are named
+# explicitly rather than hoped for through ``which``.
+HOST_PYTHONS = ("/opt/homebrew/bin/python3", "/usr/local/bin/python3")
+
+
+def _vite_app(root: Path) -> Path | None:
+    for name in FRONTEND_DIRS:
+        candidate = root / name
+        if not (candidate / "index.html").is_file():
+            continue
+        if any(candidate.glob("vite.config.*")):
+            return candidate
+    return None
+
+
+def _static_output(root: Path) -> Path | None:
+    for name in STATIC_OUTPUTS:
+        candidate = root / name
+        if (candidate / "index.html").is_file():
+            return candidate
+    return None
+
+
+def _demo_page(root: Path) -> tuple[Path, str] | None:
+    """A bundle demo page (``demo/index.html`` loading ``../dist``) is a surface."""
+    pages = sorted(
+        path
+        for path in list(root.glob("*/demo/index.html")) + list(root.glob("*/*/demo/index.html"))
+        if "node_modules" not in path.parts
+    )
+    if not pages:
+        return None
+    page = pages[0]
+    return page.parent.parent, f"{page.parent.name}/index.html"
+
+
+def build_frontend(source: Path, out: Path) -> None:
+    """Build the card's own Vite app into the preview runtime, never into the repo."""
+    npx = shutil.which("npx")
+    if not npx:
+        raise PreviewError("npx not found; install the engineering Node toolchain")
+    out.mkdir(parents=True, exist_ok=True)
+    try:
+        result = subprocess.run(
+            [npx, "vite", "build", "--outDir", str(out), "--emptyOutDir"],
+            cwd=str(source),
+            capture_output=True,
+            text=True,
+            timeout=BUILD_TIMEOUT_SECONDS,
+            env={**os.environ, "CI": "1"},
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise PreviewError(f"frontend build could not run: {exc}") from exc
+    if result.returncode != 0 or not (out / "index.html").is_file():
+        detail = (result.stderr or result.stdout or "").strip()[-400:]
+        raise PreviewError(f"frontend build failed: {detail}")
+
+
+def resolve_frontend(worktree: Path | None, repo: Path, root: Path) -> dict[str, Any]:
+    """Find the surface to serve: the card's Vite app, its build, or a demo page."""
+    for where, base, label in (
+        ("worktree", worktree, "worktree"),
+        ("repo", repo, "repo"),
+    ):
+        if base is None:
+            continue
+        app = _vite_app(base)
+        if app is not None:
+            out = root / "dist"
+            build_frontend(app, out)
+            return {
+                "dist": out,
+                "index": "index.html",
+                "strategy": f"{label}-build",
+                "warning": (
+                    f"built {app.name} from the {where} into the preview runtime; "
+                    "uncommitted frontend edits are included"
+                ),
+            }
+        static = _static_output(base)
+        if static is not None:
+            return {
+                "dist": static,
+                "index": "index.html",
+                "strategy": f"{label}-static",
+                "warning": (
+                    f"serves the {where}'s existing build at {static.name}; "
+                    "rebuild it to see frontend edits"
+                ),
+            }
+
+    demo = _demo_page(worktree or repo)
+    if demo is not None:
+        dist, index = demo
+        return {
+            "dist": dist,
+            "index": index,
+            "strategy": "demo-static",
+            "warning": (
+                "bundle demo page only: this repository has no app shell, "
+                "so the preview shows its demo surface"
+            ),
+        }
+
+    raise PreviewError(
+        "no web surface in this repository (no Vite app, built index.html or demo page)"
+    )
+
+
+def pick_python(base: Path, need: str | None = None) -> str:
+    """Choose an interpreter that can run this repository's backend.
+
+    A card repository may carry its own ``.venv``; a FastAPI app may need a
+    framework the host uCore venv does not have. ``need`` names a module the
+    interpreter must be able to import.
+    """
+    candidates: list[Path] = [
+        base / ".venv" / "bin" / "python",
+        base / ".venv" / "bin" / "python3",
+        base / "venv" / "bin" / "python",
+        Path(sys.executable),
+    ]
+    system = shutil.which("python3")
+    if system:
+        candidates.append(Path(system))
+    candidates.extend(Path(path) for path in HOST_PYTHONS)
+
+    seen: set[str] = set()
+    for candidate in candidates:
+        if str(candidate) in seen:
+            continue
+        seen.add(str(candidate))
+        if not candidate.is_file():
+            continue
+        if need is None:
+            return str(candidate)
+        try:
+            check = subprocess.run(
+                [str(candidate), "-c", f"import {need}"],
+                capture_output=True,
+                timeout=20,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if check.returncode == 0:
+            return str(candidate)
+    raise PreviewError(f"no Python interpreter on this host can import {need}")
+
+
+def resolve_backend(base: Path) -> dict[str, Any] | None:
+    """Find how to run the card's own web backend, or None for a static preview."""
+    for module_root, cwd in (("backend/app", "backend"), ("app", ".")):
+        package = base / module_root
+        if (package / "__main__.py").is_file():
+            directory = base / cwd
+            return {
+                "kind": "module",
+                "cwd": directory,
+                "pythonpath": directory,
+                "args": ["-m", "app"],
+                "health": "/api/health",
+            }
+
+    for relative, module in (("app/main.py", "app.main:app"), ("backend/main.py", "main:app")):
+        entry = base / relative
+        if not entry.is_file():
+            continue
+        try:
+            text = entry.read_text(errors="ignore")
+        except OSError:
+            continue
+        if "FastAPI(" in text:
+            directory = base / "backend" if relative.startswith("backend/") else base
+            return {
+                "kind": "uvicorn",
+                "cwd": directory,
+                "pythonpath": directory,
+                "args": ["-m", "uvicorn", module, "--host", "127.0.0.1"],
+                "health": "/",
+            }
+    return None
 
 
 def preview_script() -> Path:
@@ -199,6 +398,9 @@ def _public(entry: dict[str, Any]) -> dict[str, Any]:
         "status": "running" if _alive(entry.get("preview_pid", 0)) else "stopped",
         "strategy": entry.get("strategy"),
         "dist": entry.get("dist"),
+        "index": entry.get("index", "index.html"),
+        "static_only": entry.get("static_only", False),
+        "backend_kind": entry.get("backend_kind"),
         "backend_port": entry.get("backend_port"),
         "preview_port": entry.get("preview_port"),
         "started_at": entry.get("started_at"),
@@ -257,23 +459,24 @@ def start_preview(card: str, repo: Path, worktree: Path | None) -> dict[str, Any
         for port in (item.get("backend_port"), item.get("preview_port"))
         if port
     }
-    backend_port = _allocate(BACKEND_PORTS, taken)
     preview_port = _allocate(PREVIEW_PORTS, taken)
 
     repo = Path(repo).resolve()
     worktree = Path(worktree).resolve() if worktree else None
+    base = worktree or repo
     root = _preview_root(card)
     for name in ("udos", "Vault", "Shared", "Public"):
         (root / name).mkdir(parents=True, exist_ok=True)
     seeded = _seed_state(root)
+    for name in ("backend.log", "preview.log"):
+        (root / name).unlink(missing_ok=True)
 
-    backend_dir = (worktree or repo) / "backend"
-    if not backend_dir.is_dir():
-        raise PreviewError(f"no backend directory in {backend_dir}")
+    frontend = resolve_frontend(worktree, repo, root)
+    backend_spec = resolve_backend(base)
 
     env = {
         **os.environ,
-        "PYTHONPATH": str(backend_dir),
+        "PYTHONPATH": str(backend_spec["pythonpath"] if backend_spec else base),
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONUNBUFFERED": "1",
         "UDOS_HOME": str(root / "udos"),
@@ -282,43 +485,52 @@ def start_preview(card: str, repo: Path, worktree: Path | None) -> dict[str, Any
         "UDOS_PUBLIC_ROOT": str(root / "Public"),
     }
 
-    backend = _spawn(
-        [sys.executable, "-m", "app", "--port", str(backend_port)],
-        backend_dir,
-        env,
-        root / "backend.log",
-    )
+    warning = frontend["warning"]
+    backend = None
+    backend_port = None
     preview = None
     try:
-        if not _wait_http(f"http://127.0.0.1:{backend_port}/api/health"):
-            raise PreviewError(f"card backend did not become ready; see {root / 'backend.log'}")
-        dist, strategy = pick_dist(worktree, repo)
-        warning = ""
-        if strategy == "shared-build":
-            warning = (
-                "shared build: the current UI shell is served against the card's "
-                "backend, so newer frontend routes can 404. Rebuild the card "
-                "worktree's frontend for exact fidelity."
+        if backend_spec is not None:
+            backend_port = _allocate(BACKEND_PORTS, taken)
+            python = pick_python(
+                base, "uvicorn" if backend_spec["kind"] == "uvicorn" else None
             )
-        preview = _spawn(
-            [
-                sys.executable,
-                str(preview_script()),
-                "--port",
-                str(preview_port),
-                "--dist",
-                str(dist),
-                "--api",
-                f"http://127.0.0.1:{backend_port}",
-            ],
-            repo,
-            env,
-            root / "preview.log",
-        )
+            backend = _spawn(
+                [python, *backend_spec["args"], "--port", str(backend_port)],
+                backend_spec["cwd"],
+                env,
+                root / "backend.log",
+            )
+            health = f"http://127.0.0.1:{backend_port}{backend_spec['health']}"
+            if not _wait_http(health):
+                raise PreviewError(
+                    f"card backend did not become ready; see {root / 'backend.log'}"
+                )
+        else:
+            warning = "; ".join(
+                part
+                for part in (warning, "no card backend, so /api answers 404 in this preview")
+                if part
+            )
+
+        args = [
+            sys.executable,
+            str(preview_script()),
+            "--port",
+            str(preview_port),
+            "--dist",
+            str(frontend["dist"]),
+            "--index",
+            frontend["index"],
+        ]
+        if backend_port is not None:
+            args += ["--api", f"http://127.0.0.1:{backend_port}"]
+        preview = _spawn(args, repo, env, root / "preview.log")
         if not _wait_http(f"http://127.0.0.1:{preview_port}/"):
             raise PreviewError(f"preview host did not become ready; see {root / 'preview.log'}")
     except Exception:
-        _stop_pid(backend.pid, f"app --port {backend_port}", "backend")
+        if backend is not None:
+            _stop_pid(backend.pid, f"--port {backend_port}", "backend")
         if preview is not None:
             _stop_pid(preview.pid, f"preview_server.py --port {preview_port}", "preview")
         raise
@@ -327,11 +539,14 @@ def start_preview(card: str, repo: Path, worktree: Path | None) -> dict[str, Any
         "card": card,
         "repo": str(repo),
         "worktree": str(worktree) if worktree else None,
-        "dist": str(dist),
-        "strategy": strategy,
+        "dist": str(frontend["dist"]),
+        "index": frontend["index"],
+        "strategy": frontend["strategy"],
+        "static_only": backend_spec is None,
+        "backend_kind": backend_spec["kind"] if backend_spec else None,
         "backend_port": backend_port,
         "preview_port": preview_port,
-        "backend_pid": backend.pid,
+        "backend_pid": backend.pid if backend is not None else None,
         "preview_pid": preview.pid,
         "url": f"http://127.0.0.1:{preview_port}/",
         "started_at": datetime.now(tz=UTC).isoformat(),
@@ -355,7 +570,7 @@ def stop_preview(card: str) -> dict[str, Any]:
     )
     _stop_pid(
         entry.get("backend_pid", 0),
-        f"app --port {entry.get('backend_port')}",
+        f"--port {entry.get('backend_port')}",
         "backend",
     )
     _save(data)
