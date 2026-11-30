@@ -170,3 +170,18 @@ execution, an unavailable Mac session, stopped Ollama or missing model,
 sleep and restart, overlap, revoked grants and replay without duplicate
 proposals. Verify that a citation still resolves after a source edit or
 rename and that an accepted proposal has a single checkpoint receipt.
+
+#### Mac pilot baseline
+
+On macOS 27.2.1, a foreground Swift probe generated a summary from
+synthetic text with `SystemLanguageModel.default` outside the development
+sandbox. The same native model reported available inside the sandbox,
+where generation returned ModelManager error 1008. Validate generation
+from the actual uFlow launch context before advertising this capability.
+
+Local Ollama generated a summary with the installed `qwen3:4b` model.
+The CLI emitted reasoning and changed an agreement into a statement of
+future action. Use the response content instead of CLI output and include
+decision status and source fidelity in the recipe acceptance checks.
+The existing timing, schedule administration and durable workflow suites
+passed 25 checks. Provider-to-workflow integration remains to be verified.
