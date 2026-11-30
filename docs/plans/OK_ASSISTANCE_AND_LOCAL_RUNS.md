@@ -210,3 +210,15 @@ receipt. The selected `qwen3:4b` model reached the output limit in this
 workflow and returned a failed run. The pilot used synthetic content, a
 disposable owner profile, and an explicit Gate B tick without a recurring
 host registration.
+
+A second disposable pilot used the maintenance scheduler's background loop
+with a reviewed delay schedule and the same local model. No explicit timing
+tick was needed. The first draft omitted the agreed day, so the summarisation
+prompt now explicitly retains dates, deadlines and quantities alongside
+action status. The repeat returned one review-pending proposal that retained
+the Friday agreement and pending status, with the exact citation and the
+working source untouched. Restarting the scheduler with a simulated
+unacknowledged claim reused the same receipt. This qualifies the background
+loop for one pinned-source occurrence in an isolated owner session.
+Production launch, sleep and wake, source discovery and recurrence still
+need qualification.
