@@ -82,3 +82,9 @@ with the Friday decision and its exact citation. The second records the
 unchanged revision. The third follows the newly accepted Monday edition.
 The command prints the receipts and removes the disposable state on exit.
 The live profile, Vault, and schedule registrations remain separate.
+
+Add `--keep` to retain the demo in its temporary directory after the command
+exits. Open `results.json` for the Sandbox board's lanes and task paths,
+the Binder edition manifests, and the three workflow receipts. Paths inside
+the report are relative to the displayed demo directory. The retained
+`Vault/` and `runtime/` are disposable and can be removed after inspection.
