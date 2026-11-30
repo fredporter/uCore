@@ -1,3 +1,4 @@
+<!-- path-policy: allow-literals -->
 # Safari web app and round tooling repair — 29 November 2026
 
 Owner: uCore Engineering tooling. Lifecycle: one repair round; no deployment,
