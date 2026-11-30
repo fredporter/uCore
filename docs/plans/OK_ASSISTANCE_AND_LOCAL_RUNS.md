@@ -220,5 +220,11 @@ the Friday agreement and pending status, with the exact citation and the
 working source untouched. Restarting the scheduler with a simulated
 unacknowledged claim reused the same receipt. This qualifies the background
 loop for one pinned-source occurrence in an isolated owner session.
-Production launch, sleep and wake, source discovery and recurrence still
-need qualification.
+The background pilot also passed using a Binder ID and stable source ID.
+The skill discovers the normalized source in the latest indexed accepted
+edition and attaches its exact citation. A Binder ID alone works when that
+edition has one normalized source. Multiple sources require selection.
+After accepting an edition, rebuild the reference catalogue to make its
+sources discoverable. Production launch, sleep and wake, automatic catalogue
+refresh and suppressing unchanged revisions across occurrences still need
+qualification before recurring schedules are enabled.

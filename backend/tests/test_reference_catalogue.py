@@ -155,6 +155,19 @@ def test_binder_source_citations_keep_both_edition_revisions_after_rebuild(env):
     second = binder_engine.accept_edition("baby-shark")
     _rebuild(env)
 
+    latest_pin = next(
+        pin for pin in second["source_pins"] if pin["reference_id"].endswith(":normalized")
+    )
+    latest_reference = f"edition-source:{second['edition']}:{latest_pin['reference_id']}"
+    for source_id in (None, latest_pin["source_id"]):
+        assert reference_catalogue.latest_binder_source_reference(
+            "baby-shark", source_id, db_path=env["db"]
+        ) == latest_reference
+    with pytest.raises(ValueError, match="No matching Markdown source"):
+        reference_catalogue.latest_binder_source_reference(
+            "baby-shark", "another-source", db_path=env["db"]
+        )
+
     revisions = []
     markdown.unlink()
     for manifest in (first, second):

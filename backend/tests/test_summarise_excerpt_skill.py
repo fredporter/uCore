@@ -73,3 +73,11 @@ async def test_pinned_summary_requires_active_owner_and_retains_citation(monkeyp
     assert proposal["status"] == "review_pending"
     assert proposal["sources"] == [citation]
     generate.assert_awaited_once_with("Pinned text", "chosen:4b")
+
+    latest = Mock(return_value=citation["reference_id"])
+    monkeypatch.setattr(summarise_excerpt.reference_catalogue, "latest_binder_source_reference", latest)
+    discovered = await run_skill_by_id(
+        "summarise_excerpt", context=context, binder_id="demo", source_id="stable-source"
+    )
+    latest.assert_called_once_with("demo", "stable-source")
+    assert discovered["sources"] == [citation]

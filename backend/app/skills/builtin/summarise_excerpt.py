@@ -17,26 +17,32 @@ class SummariseExcerpt(BaseSkill):
     meta = SkillMeta(
         id="summarise_excerpt",
         name="Summarise Excerpt",
-        description="Draft a local summary for review from explicitly supplied text",
+        description="Draft a local summary for review from text or a Binder source",
         category="general",
         timeout=60,
         params=[
             SkillParam(name="excerpt", description="Text for the manual capture pilot"),
             SkillParam(name="binder_id", description="Personal Binder containing the pinned source"),
             SkillParam(name="reference_id", description="Edition-specific Markdown source ID"),
+            SkillParam(name="source_id", description="Stable source ID to find in the latest edition"),
         ],
     )
 
     async def run(
-        self, *, context=None, excerpt=None, binder_id=None, reference_id=None, **kwargs
+        self, *, context=None, excerpt=None, binder_id=None, reference_id=None,
+        source_id=None, **kwargs
     ) -> dict:
-        pinned = binder_id is not None or reference_id is not None
+        pinned = any(value is not None for value in (binder_id, reference_id, source_id))
         if pinned:
-            if excerpt is not None or not all(
-                isinstance(value, str) and value.strip() and len(value) <= 512
-                for value in (binder_id, reference_id)
+            identifiers = [binder_id]
+            identifiers.extend(value for value in (reference_id, source_id) if value is not None)
+            if excerpt is not None or len(identifiers) > 2 or not all(
+                isinstance(value, str) and value.strip() and len(value) <= 512 for value in identifiers
             ):
-                return {"success": False, "error": "Supply a Binder ID and a source reference ID."}
+                return {
+                    "success": False,
+                    "error": "Supply a Binder ID with at most one reference ID or stable source ID.",
+                }
         elif not isinstance(excerpt, str) or not excerpt.strip() or len(excerpt) > 8000:
             return {"success": False, "error": "Supply an excerpt of 1 to 8,000 characters."}
         metadata = context.metadata if context else {}
@@ -64,6 +70,10 @@ class SummariseExcerpt(BaseSkill):
             if not model:
                 return {"success": False, "error": "Select an installed Ollama model in OK Assistant."}
             if pinned:
+                if reference_id is None:
+                    reference_id = await asyncio.to_thread(
+                        reference_catalogue.latest_binder_source_reference, binder_id, source_id
+                    )
                 excerpt, citation = await asyncio.to_thread(
                     reference_catalogue.read_binder_source_excerpt, binder_id, reference_id
                 )
