@@ -227,6 +227,58 @@ passed its tests. The previous plist is kept at
 `$UDOS_HOME/runtime/backups/com.udos.kanban-supervisor.plist.20261130T170434.bak`,
 so restoring the old behaviour is a file copy plus a `launchctl` reload.
 
+## Phase 2 · Mac monitor fixtures and fixes
+
+Branch `sprint/b229c-monitor-fixtures` in both repositories. The monitor now
+re-baselines after an outage instead of inventing removals, distinguishes iCloud
+eviction from deletion, treats bundles as single packages, and keeps its state
+inside a byte budget.
+
+| Review finding | Change | Proof |
+| --- | --- | --- |
+| A stale baseline could report removals after an outage | A failed scan keeps the old snapshot but marks `baseline: stale`; the next successful scan records no differences | `test_recovery_after_an_unavailable_scan_does_not_infer_removals` |
+| iCloud eviction looked like deletion | `.<name>.icloud` placeholders are collected per folder; `evicted` and `restored` events replace `disappeared` | `test_an_evicted_file_is_not_reported_as_disappeared`, `test_evicted_count_is_reported` |
+| State was unbounded in bytes | `bounded()` drops per-file detail from the largest folder until the payload fits the 8 MiB budget, marking it `oversized` | `test_oversized_state_stays_bounded`, `test_bounded_state_drops_detail_from_the_largest_folder` |
+| Bundles were recursed as folders | `.app`, `.key`, `.pages`, `.numbers`, `.pkg`, `.photoslibrary`, `.rtfd`, `.scriv`, `.sparsebundle`, `.framework` and `.xcodeproj` are recorded as one `package` entry and not descended | `test_records_a_bundle_as_a_package_without_descending` |
+| Shutdown could wait on an in-flight scan | Cleanup waits at most 5 s, then cancels the task and logs | reviewed only; the lifecycle has no automated test |
+| Raw states and no guidance | Panel maps states to readable labels, shows the eviction count and explains how to switch monitoring on | five panel tests |
+
+### Fixture measurement
+
+`/tmp/b229c/roots/measure`: 220 files across two levels, 4 KiB payloads.
+
+| Measure | Value |
+| --- | --- |
+| Scan time | 0.006 s |
+| State bytes, first and second scan | 36,369 / 36,369 |
+| Tracked allocated bytes | 983,040 |
+| `du -sk` for the same tree | 983,040 (exact match) |
+| Events on an unchanged rescan | 0 |
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| `python -m unittest discover -s tests` in uCoreMac | 33 passed (5 bridge, 28 monitor) |
+| `pytest backend/tests` | 1181 passed |
+| `vitest run` | 211 passed across 61 files |
+| `pnpm build` (vue-tsc + vite) | passes; precache 133 entries |
+| Route tests on a loopback `aiohttp` server | 200 for the owner, 404 for another profile, 403 for a foreign Origin, `configured: false` with no environment |
+| `check_home_path_policy.py` | OK |
+| `check_content_contract.py` | 13 errors, none in a changed file (baseline recorded) |
+| `ruff check backend` | 50 errors, unchanged from the Phase 1 baseline |
+| `ruff check` on changed Python | clean |
+
+### Unverified or blocked
+
+- The live launchd server on port 8484 still runs the pre-monitor code
+  (process started 16:00:28, addon sources written 16:19:00 and not restarted),
+  so the route is proven on a loopback test server, not on the live service.
+  Restarting it is a host action outside this round.
+- A real iCloud eviction was not exercised; that needs a live account and stays
+  contract-only.
+- Linux Drive, Firefox and Thunderbird live proof remains for a Linux host.
+
 ## Scheduled phases
 
 The round is scheduled on the `ucore` board at revision 221 as six cards, each
