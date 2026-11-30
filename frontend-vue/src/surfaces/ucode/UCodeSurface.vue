@@ -717,6 +717,11 @@
           <span v-if="selectedGlyphEntry" class="layer-map-selector__label">{{ selectedGlyphEntry.rendering }} · {{ selectedGlyphEntry.provenance }}</span>
         </aside>
         <div v-if="activeTab === 'teletext'" class="viewport-controls viewport-controls--teletext" aria-label="Teletext controls">
+          <RouterLink v-if="isSonicCataloguePage(teletextPage)" class="usx-btn" to="/sonic">
+            <UIcon name="usb" aria-hidden="true" /> SonicScrewdriver
+          </RouterLink>
+          <button v-if="isSonicCataloguePage(teletextPage) && sonicCatalogueState === 'unavailable'"
+            class="usx-btn" type="button" @click="loadSonicTeletextCatalogue">Retry catalogue</button>
           <button
             class="layer-map-selector__btn"
             :class="{ active: teletextShowControls }"
@@ -802,6 +807,7 @@
                 </div>
               </section>
             </div>
+            <TeletextGenerationMatrix />
             <input
               ref="teletextImageInput"
               type="file"
@@ -875,6 +881,7 @@ import { useShellStore } from "../../stores/shell";
 import { useGridCoreSettingsStore } from "../../stores/gridcoreSettings";
 import SurfaceTabNav from "../../skills/molecules/SurfaceTabNav.vue";
 import type { TabDef } from "../../skills/molecules/SurfaceTabNav.vue";
+import TeletextGenerationMatrix from "./TeletextGenerationMatrix.vue";
 import UIcon from "../../skills/atoms/UIcon.vue";
 import {
   createGridUICanvas,
@@ -996,6 +1003,7 @@ import type { LayerMap } from "../../grid-core/seeds/layer-map";
 import worldMapSeed from "../../grid-core/seeds/layers/world-map.json";
 import moonMapSeed from "../../grid-core/seeds/layers/moon.json";
 import regionMapSeed from "../../grid-core/seeds/layers/region.json";
+import { TeletextPageProvider, type LibrarySnapshot } from "@udos/gridcore/teletext";
 import {
   type VaultDoc,
   type VaultLibrary,
@@ -2663,6 +2671,7 @@ function loadTabContent(tabId?: string) {
       break;
     case "teletext":
       renderTeletextPage();
+      if (isSonicCataloguePage(teletextPage.value)) void loadSonicTeletextCatalogue();
       if (!vaultLoaded.value) void loadVaultContent();
       break;
     case "layer":
@@ -2832,7 +2841,45 @@ function onImportFile(e: Event) {
 }
 
 /* ─── Teletext Tab ────────────────────────────────────────────────── */
-const teletextReader = ref(createTeletextReaderState(100));
+function linkedTeletextPage(value: unknown): number | null {
+  return typeof value === "string" && /^[1-8][0-9]{2}$/.test(value) ? Number(value) : null;
+}
+
+const teletextReader = ref(createTeletextReaderState(linkedTeletextPage(route.query.page) ?? 100));
+const sonicTeletextProvider = ref<TeletextPageProvider | null>(null);
+const sonicCatalogueState = ref<"idle" | "loading" | "ready" | "unavailable">("idle");
+
+function isSonicCataloguePage(page: number) {
+  return page >= 600 && page <= 609;
+}
+
+async function loadSonicTeletextCatalogue() {
+  if (sonicCatalogueState.value === "loading" || sonicCatalogueState.value === "ready") return;
+  sonicCatalogueState.value = "loading";
+  renderTeletextPage();
+  try {
+    const response = await fetch(`${UCORE_API}/api/runtime/sonic/catalogue`, {
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) throw new Error("Sonic catalogue unavailable");
+    const catalogue = await response.json() as LibrarySnapshot;
+    if (catalogue.schema !== "ucode-library/1" || !Array.isArray(catalogue.titles)) {
+      throw new Error("Unsupported Sonic catalogue");
+    }
+    sonicTeletextProvider.value = new TeletextPageProvider(undefined, undefined, catalogue);
+    sonicCatalogueState.value = "ready";
+  } catch {
+    sonicCatalogueState.value = "unavailable";
+  }
+  if (activeTab.value === "teletext" && isSonicCataloguePage(teletextPage.value)) renderTeletextPage();
+}
+
+watch(() => [route.query.tab, route.query.page], ([tab, value]) => {
+  const page = linkedTeletextPage(value);
+  if (tab !== "teletext" || page === null) return;
+  setTeletextMode("reader");
+  if (page !== teletextPage.value) void teletextNavigate(page);
+});
 const teletextShowControls = ref(false);
 const teletextShowKeypad = ref(false);
 const teletextPage = computed({
@@ -3338,13 +3385,24 @@ function renderTeletextPage() {
   const page = teletextPage.value;
   const clock = gridcoreCeefaxClock();
 
-  const content = gridcoreTeletextContent(page, {
+  const libraryPage = isSonicCataloguePage(page);
+  const sonicPage = libraryPage ? sonicTeletextProvider.value?.resolvePage(page) : undefined;
+  const content = libraryPage ? {
+    title: sonicPage?.title ?? "Software Library",
+    colour: 6,
+    lines: sonicPage?.content ?? [
+      sonicCatalogueState.value === "unavailable" ? "  Sonic catalogue unavailable" : "  Loading Sonic catalogue",
+      ...(page === 600 ? [] : ["  Software Library ........ 600"]),
+      "  Main index .............. 100",
+    ],
+  } : gridcoreTeletextContent(page, {
     vaultLibraries: vaultLibraries.value,
     vaultLoaded: vaultLoaded.value,
     vaultError: vaultError.value,
     vaultDocCache,
     teletextSubpage: teletextSubpage.value,
   });
+  if (page === 100) content.lines = [...content.lines, "  Software Library ........ 600"];
   teletextRegions = teletextReaderRegions(
     content.lines,
     c,
@@ -3584,7 +3642,8 @@ async function teletextNavigate(page: number) {
   teletextReader.value = navigateTeletext(teletextReader.value, page);
   teletextTick = 0;
   renderTeletextPage();
-  await fetchDocContentForPage(page);
+  if (isSonicCataloguePage(page)) await loadSonicTeletextCatalogue();
+  else await fetchDocContentForPage(page);
 }
 
 async function teletextGoBack() {
@@ -3593,7 +3652,9 @@ async function teletextGoBack() {
   if (teletextReader.value.page === previousPage) return;
   teletextTick = 0;
   renderTeletextPage();
-  await fetchDocContentForPage(teletextReader.value.page);
+  const page = teletextReader.value.page;
+  if (isSonicCataloguePage(page)) await loadSonicTeletextCatalogue();
+  else await fetchDocContentForPage(page);
 }
 
 /** Fetch a doc-content page's full file body (cached, once per path). */
