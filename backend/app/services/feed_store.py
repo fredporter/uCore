@@ -24,6 +24,8 @@ log = logging.getLogger("ucore.services.feed_store")
 DEFAULT_POD_PATH = settings.udos_home / "pods" / "activity.db"
 HERE = Path(__file__).resolve().parent
 SCHEMA_PATH = HERE.parents[1] / "schemas" / "activity.schema.sql"
+# Identical content inside this window is one activity, not a new event.
+ACTIVITY_DEDUPE_HOURS = 24
 
 
 def profile_feed_path(profile: str | None = None) -> Path:
@@ -93,6 +95,19 @@ class FeedServer:
         external_id: str | None = None,
     ) -> dict[str, Any]:
         """Insert a user activity event synchronously into the Feed Pod."""
+        if not external_id:
+            existing = self._conn.execute(
+                """SELECT id FROM user_activity
+                   WHERE source = ? AND type = ? AND title = ? AND content = ?
+                     AND timestamp >= datetime('now', ?)
+                   ORDER BY id LIMIT 1""",
+                (source, type, title, content, f"-{ACTIVITY_DEDUPE_HOURS} hours"),
+            ).fetchone()
+            if existing:
+                log.info(
+                    "Feed ingest deduplicated: id=%s source=%s type=%s", existing["id"], source, type
+                )
+                return {"id": existing["id"], "deduplicated": True, "message": "Activity already recorded"}
         cursor = self._conn.cursor()
         cursor.execute(
             """INSERT INTO user_activity

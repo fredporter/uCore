@@ -63,6 +63,12 @@ DEFAULT_JOBS = (
         "04:35",
         {"max_age_days": 14, "archive_completed_tasks": True},
     ),
+    MaintenanceJob(
+        "flow_dedupe",
+        "04:40",
+        {"tasks": True, "activities": True, "window_hours": 24},
+        authorized=True,
+    ),
 )
 
 
