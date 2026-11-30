@@ -123,7 +123,13 @@ async def test_run_derives_user_scope_from_profile_role(tmp_path, monkeypatch):
     assert response.status == 200
     assert seen["skill_id"] == "safe"
     assert seen["context"].scope == "user"
-    assert seen["context"].metadata == {"profile": "guest", "role": "guest", "surface": "workflow-run"}
+    assert seen["context"].metadata == {
+        "profile": "guest",
+        "role": "guest",
+        "surface": "workflow-run",
+        "workflow_id": "wf-guest",
+        "step_index": 1,
+    }
     assert seen["context"].provider_eligibility == ["ollama"]
 
 
