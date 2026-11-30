@@ -7,6 +7,7 @@
         <SnackbarMenu />
         <SnackbarSyncPanel />
         <CloudOfficeHandoff />
+        <MacFileMonitor />
         <ThunderbirdIntake />
       </template>
       <ClipboardPanel v-else-if="tab==='clipboard'" :quick="route.query.quick === '1'" />
@@ -30,6 +31,7 @@ import SurfaceTabNav from '../../skills/molecules/SurfaceTabNav.vue';
 import ClipboardPanel from './panels/ClipboardPanel.vue';
 import SnackbarInstall from './panels/SnackbarInstall.vue';
 import ThunderbirdIntake from "./panels/ThunderbirdIntake.vue";
+import MacFileMonitor from "./panels/MacFileMonitor.vue";
 import CloudOfficeHandoff from "./panels/CloudOfficeHandoff.vue";
 import SnackbarMenu from './panels/SnackbarMenu.vue';
 import SnackbarSyncPanel from '../../skills/molecules/SnackbarSyncPanel.vue';
