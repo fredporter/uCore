@@ -66,6 +66,39 @@ it("offers Open preview when a preview is running", async () => {
   expect(wrapper.text()).not.toContain("Start preview");
 });
 
+it("reconciles a landed review card through the board runtime", async () => {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  vi.stubGlobal('confirm', () => true);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url: String(url), init });
+      if (String(url).includes('/previews')) {
+        return { ok: true, status: 200, json: async () => ({ count: 0, items: {} }) };
+      }
+      if (String(url).endsWith('/round')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ id: 'r1', before: { column: 'review' }, after: { column: 'trash' } }),
+        };
+      }
+      return reply([landedItem]);
+    }),
+  );
+  const wrapper = mount(ApprovalsPanel);
+  await flushPromises();
+  const reconcile = wrapper.findAll('button').find((button) => button.text().includes('Reconcile'));
+  expect(reconcile).toBeTruthy();
+  await reconcile!.trigger('click');
+  await flushPromises();
+  const posted = calls.find((call) => call.url.endsWith('/round'));
+  expect(posted).toBeTruthy();
+  expect(posted!.init?.headers).toMatchObject({ 'x-ucore-confirm': 'yes' });
+  expect(JSON.parse(String(posted!.init?.body))).toEqual({ intent: 'reconcile', reason: '' });
+  expect(wrapper.text()).toContain('moved review → trash');
+});
+
 it("captures the preview when Annotate is clicked", async () => {
   const calls: string[] = [];
   vi.stubGlobal(
