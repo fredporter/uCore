@@ -41,12 +41,13 @@ Flags:
 
 ## Previews (A2)
 
-`services/preview_registry.py` starts two loopback processes per card on demand:
+`services/preview_registry.py` starts up to two loopback processes per card on
+demand:
 
 | Process | Purpose |
 | --- | --- |
-| `python -m app --port 54xx` | the card's backend, run from its worktree with a disposable `UDOS_HOME` under `$UDOS_HOME/runtime/previews/<card>/` |
-| `scripts/preview_server.py --port 53xx` | serves a built SPA and proxies `/api/*` to that backend |
+| the card's backend | `python -m app --port 54xx` for a uDOS-shaped repo, `python -m uvicorn app.main:app` for a FastAPI app, run from the worktree with a disposable `UDOS_HOME` under `$UDOS_HOME/runtime/previews/<card>/` |
+| `scripts/preview_server.py --port 53xx` | serves the frontend and proxies `/api/*` to that backend |
 
 `data/` and `identity/` (about 1 MB) are copied from the live home on first
 start so the preview boots as the current profile without touching live state.
@@ -54,12 +55,32 @@ Ports come from reserved ranges (53xx previews, 54xx backends), the registry is
 `$UDOS_HOME/runtime/previews/registry.json`, and `stop` only signals processes
 whose command line still matches the recorded port.
 
-Fidelity: the card's **own** build is preferred (`worktree-build`). When the
-worktree has no `dist`, the current shared build is served instead
-(`shared-build`) and the preview carries a warning, because a newer UI shell can
-call routes the card's older backend does not have. Worktrees cut before the
-`vite.config.ts` `CODE_ROOT` fix cannot build at all; rebuild them from a base
-that includes the fix, or accept the shared build plus its warning.
+Not every card is a uCore clone, so discovery is explicit rather than assumed:
+
+| Surface | Detected as | Strategy |
+| --- | --- | --- |
+| Vite app in the worktree (`frontend-vue`, `groovebox-vue`, `frontend`, `web`, `ui`) | `index.html` + `vite.config.*` | `worktree-build`: built into the preview runtime (`vite build --outDir <runtime>/dist`), never into the repository |
+| Existing build | `frontend-vue/dist`, `dist`, `build`, `app/static`, … | `worktree-static` / `repo-static` with a rebuild warning |
+| Bundle demo only (uCode's `packages/viewport-renderer/demo`) | `*/demo/index.html` | `demo-static`, served with `--index demo/index.html` so `../dist/*.js` resolves; no backend |
+| Nothing | — | refused with "no web surface in this repository" |
+
+The backend side matches the same reality: `backend/app/__main__.py` or
+`app/__main__.py` runs as a module, `app/main.py` containing `FastAPI(` runs under
+uvicorn, and a repository with no web backend still previews — `--api` is omitted
+and `/api/*` answers 404 with `{"error": "this preview has no card backend"}`.
+The interpreter is chosen from the repository's `.venv`, the uCore venv, the
+`python3` on `PATH` and the Homebrew pythons, and must be able to import the
+framework it is asked to run; the launchd service PATH alone is not trusted.
+
+Fidelity: the card's own build always wins, and the warning says which build is
+on screen. A worktree cut before the `vite.config.ts` `CODE_ROOT` fix cannot
+build; the preview then falls back to the committed build and says so.
+
+The preview host serves symlinked build outputs. pnpm links
+`packages/<pkg>/dist` to the real build, which used to fail the "must stay under
+the root" check and fall back to `index.html` — so a demo page fetched its
+bundle, received HTML and died with `Unexpected token '<'`. Traversal written as
+`..` is still refused; a symlink inside the tree is the repository's own output.
 
 Routes (read requires a local profile; start/stop require Owner or Wizard and
 `x-ucore-confirm: yes`):
@@ -130,9 +151,13 @@ board revision.
 
 `backend/tests/test_approvals.py` (six tests) covers replayed-commit equivalence,
 partial replay, foreign paths, a missing worktree, the backlog default and route
-registration. `backend/tests/test_previews.py` (six tests) covers dist selection,
-invalid card ids, idempotent start, refusing to stop processes the service does
-not own, and liveness. `backend/tests/test_annotations.py` (eight tests) covers
+registration. `backend/tests/test_previews.py` (twenty tests) covers dist
+selection, invalid card ids, idempotent start, refusing to stop processes the
+service does not own, liveness, a sibling Vite app that must be built, an existing
+backend-served build, a bundle demo page, a repository with no surface, the
+uCore-shaped and FastAPI backends, interpreter selection (repository venv, host
+fallback, refusal), a static preview with no backend, and the preview host serving
+a symlinked bundle. `backend/tests/test_annotations.py` (eight tests) covers
 storage and receipt hashes, the delivered message, the queue when no session
 exists, the refusal to post without a session, note and image validation, the
 shape cap and the capture script invocation. `backend/tests/test_round_accept.py`
