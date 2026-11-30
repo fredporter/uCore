@@ -2,6 +2,14 @@
   "version": 1,
   "modules": [
     {
+      "module": "summarise_excerpt.py",
+      "owner": "uCore",
+      "lifecycle": "active",
+      "risk": "read",
+      "lane": "assist",
+      "allowed_roots": []
+    },
+    {
       "module": "ask_vault.py",
       "owner": "uKnowledge",
       "lifecycle": "active",

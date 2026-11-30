@@ -17,6 +17,7 @@ class SkillMeta(BaseModel):
 
 class BaseSkill:
     meta: SkillMeta
+    uses_execution_context = False
     async def run(self, **kwargs) -> dict:
         raise NotImplementedError
     def validate(self, **kwargs) -> list[str]:
