@@ -20,7 +20,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -29,11 +28,12 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
 
+from kanban_toolchain import tool_command
+
 HERE = Path(__file__).resolve().parent
 WORKSPACE = HERE.parents[1]
 BOARD_URL = "http://127.0.0.1:3484/ucore"
 BOARD_ARGS = [
-    "kanban",
     "--host",
     "127.0.0.1",
     "--port",
@@ -90,31 +90,12 @@ def export_boards() -> bool:
         return False
 
 
-def find_binary() -> str | None:
-    """Locate `kanban`, including nvm installs that launchd's PATH omits."""
-    found = shutil.which("kanban")
-    if found:
-        return found
-    candidates = sorted(
-        (Path.home() / ".nvm" / "versions" / "node").glob("*/bin/kanban"),
-        reverse=True,
-    )
-    for candidate in candidates:
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return str(candidate)
-    for prefix in (Path("/opt/homebrew/bin"), Path("/usr/local/bin")):
-        candidate = prefix / "kanban"
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return str(candidate)
-    return None
-
-
 def start_board() -> subprocess.Popen | None:
-    binary = find_binary()
-    if binary is None:
-        log("kanban binary not found on PATH; cannot heal")
+    try:
+        argv = tool_command("kanban") + BOARD_ARGS
+    except RuntimeError as exc:
+        log(str(exc))
         return None
-    argv = [binary] + BOARD_ARGS[1:]
     log(f"starting board: {' '.join(argv)}")
     handle = log_path().open("a", encoding="utf-8")
     try:

@@ -144,11 +144,13 @@ fi
 
 # ─── Cline CLI and Kanban ────────────────────────────────────────────
 for tool in cline kanban; do
-    if have "$tool"; then
-        record "${tool} $($tool --version 2>/dev/null | head -1)" ok
+    if version="$(python3 "$REPO_ROOT/scripts/kanban_toolchain.py" --check "$tool")"; then
+        record "$tool $version" ok
     else
-        record "$tool" "not installed"
-        if ! $CHECK_ONLY; then run npm install -g "$tool"; fi
+        record "$tool" "managed toolchain required"
+        if ! $CHECK_ONLY; then
+            err "See docs/ENGINEERING_TOOLCHAIN.md for the verified Depot install."
+        fi
     fi
 done
 
