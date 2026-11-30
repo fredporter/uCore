@@ -6,7 +6,8 @@
         <h2>Approvals</h2>
         <p>
           Cards reconciled against git. A card is only done when its patches are in main;
-          replayed commits are matched by patch, not by hash. This view never writes.
+          replayed commits are matched by patch, not by hash. Approve, reconcile and park
+          move the card through the board runtime and leave a receipt.
         </p>
       </div>
       <div class="wf-approvals__actions">
@@ -73,6 +74,36 @@
             <UIcon name="error" /> {{ previewError }}
           </span>
         </div>
+        <div v-if="canApprove(item) || canPark(item) || actionNote[item.card]" class="wf-approvals__controls">
+          <button
+            v-if="canApprove(item)"
+            class="usx-btn"
+            type="button"
+            :disabled="actionBusy === item.card"
+            @click="settleRound(item, 'approve')"
+          >
+            <UIcon name="task_alt" /> Approve round
+          </button>
+          <button
+            v-if="canReconcile(item)"
+            class="usx-btn"
+            type="button"
+            :disabled="actionBusy === item.card"
+            @click="settleRound(item, 'reconcile')"
+          >
+            <UIcon name="sync_alt" /> Reconcile
+          </button>
+          <button
+            v-if="canPark(item)"
+            class="usx-btn"
+            type="button"
+            :disabled="actionBusy === item.card"
+            @click="settleRound(item, 'park')"
+          >
+            Park
+          </button>
+          <small v-if="actionNote[item.card]" class="wf-approvals__path">{{ actionNote[item.card] }}</small>
+        </div>
       </li>
     </ul>
     <dialog ref="dialogRef" class="wf-approvals__dialog" aria-label="Annotate card">
@@ -136,6 +167,8 @@ interface ApprovalItem {
   state: string;
   flags: ApprovalFlag[];
   worktree: string | null;
+  main_ref?: string;
+  main_head?: string;
 }
 
 interface PreviewState {
@@ -388,6 +421,63 @@ async function sendAnnotation(): Promise<void> {
     sendResult.value = cause instanceof Error ? cause.message : 'Send failed';
   } finally {
     sending.value = false;
+  }
+}
+
+const actionBusy = ref('');
+const actionNote = ref<Record<string, string>>({});
+
+function canApprove(item: ApprovalItem): boolean {
+  return item.state === 'landed' && item.column === 'review';
+}
+
+function canReconcile(item: ApprovalItem): boolean {
+  return canApprove(item) && item.flags.some((flag) => flag.code === 'landed_while_in_review');
+}
+
+function canPark(item: ApprovalItem): boolean {
+  return item.column === 'review' || item.column === 'in_progress';
+}
+
+async function settleRound(item: ApprovalItem, intent: 'approve' | 'reconcile' | 'park'): Promise<void> {
+  const card = item.card;
+  let reason = '';
+  if (intent === 'park') {
+    const answer = window.prompt('Why park this round?');
+    if (!answer) return;
+    reason = answer.trim();
+    if (reason.length < 8) {
+      actionNote.value = { ...actionNote.value, [card]: 'A park reason needs at least 8 characters.' };
+      return;
+    }
+  } else {
+    const verb = intent === 'reconcile' ? 'Reconcile' : 'Approve';
+    const confirmed = window.confirm(
+      `${verb} ${card}? ${item.applied} of ${item.commits} commits are already on ${item.main_ref || 'main'} (${item.main_head}). The branch is kept.`,
+    );
+    if (!confirmed) return;
+  }
+  actionBusy.value = card;
+  try {
+    const response = await fetch(`/api/approvals/${card}/round`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-ucore-confirm': 'yes' },
+      body: JSON.stringify({ intent, reason }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || `Settle failed (${response.status})`);
+    actionNote.value = {
+      ...actionNote.value,
+      [card]: `${intent}: moved ${payload.before.column} → ${payload.after.column} · receipt ${payload.id}`,
+    };
+    await load();
+  } catch (cause) {
+    actionNote.value = {
+      ...actionNote.value,
+      [card]: cause instanceof Error ? cause.message : 'Settle failed',
+    };
+  } finally {
+    actionBusy.value = '';
   }
 }
 
