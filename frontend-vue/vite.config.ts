@@ -1,4 +1,5 @@
 import vue from "@vitejs/plugin-vue";
+import fs from "node:fs";
 import path from "path";
 import { createRequire } from "node:module";
 import { defineConfig } from "vite";
@@ -6,7 +7,25 @@ import { VitePWA } from "vite-plugin-pwa";
 
 const PORT = parseInt(process.env.VITE_PORT || "5175", 10);
 const API_ORIGIN = process.env.VITE_API_ORIGIN || "http://localhost:8484";
-const CODE_ROOT = path.resolve(__dirname, "../..");
+
+/**
+ * Cross-repo aliases resolve against the workspace root that holds the sibling
+ * repositories (uCode, uConnect, …). A card worktree lives at
+ * ~/.cline/worktrees/<task>/<repo>, where "../.." is the worktrees directory
+ * rather than that root, so honour UCORE_CODE_ROOT and fall back to ~/Code
+ * whenever the sibling repository is not where the relative path expects it.
+ */
+function resolveCodeRoot(): string {
+  const explicit = process.env.UCORE_CODE_ROOT;
+  if (explicit) return path.resolve(explicit);
+  const sibling = path.resolve(__dirname, "../..");
+  if (fs.existsSync(path.join(sibling, "uCode/packages/gridcore"))) return sibling;
+  const home = process.env.HOME;
+  return home ? path.resolve(home, "Code") : sibling;
+}
+
+const CODE_ROOT = resolveCodeRoot();
+
 
 const require = createRequire(import.meta.url);
 const fontAssetRoots = [
