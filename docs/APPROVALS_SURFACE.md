@@ -21,7 +21,7 @@ and base drift, and never writes.
 | --- | --- |
 | `backend/app/services/round_state.py` | Bounded, read-only facts per live card: branch, commits, applied/pending patches, main ahead, dirty paths, foreign paths, flags |
 | `GET /api/approvals` | Authenticated local profile; `review` and `in_progress` by default; `?columns=review,in_progress,backlog` to include quiet rows |
-| Engineering → **Approvals** | The queue with git facts, flags and an **Open board** link-out; no approve, reconcile or annotate yet |
+| Engineering → **Approvals** | The queue with git facts, flags and an **Open board** link-out; previews and annotations follow in A2/A3 |
 
 Flags:
 
@@ -71,11 +71,35 @@ Routes (read requires a local profile; start/stop require Owner or Wizard and
 | `POST /api/approvals/{card}/preview` | start or reuse |
 | `DELETE /api/approvals/{card}/preview` | stop the processes this service started |
 
+## Annotations (A3)
+
+The panel captures the running preview with WebKit (`scripts/capture_preview.mjs`,
+1280×800, from the same Playwright install the golden tests use), shows it above a
+drawing canvas and a note field, and sends the composite PNG plus the note to
+Cline. The capture is written to `$UDOS_HOME/runtime/approvals/<card>/capture.png`;
+each annotation becomes `<id>.png` plus a `<id>.json` receipt with
+`ucore.approval.annotation/1`.
+
+Delivery is checked before it is claimed. `runtime.sendTaskSessionInput` answers
+`ok: true` even for a card with no session of its own — it reports another
+session's state — so the service reads `workspace.getState` first and only posts
+when `sessions[<card>].state` is `running`. Otherwise the annotation is stored
+with `delivery.ok: false`, `reason: "no live card session; queued"`, and the panel
+says so. An annotation is input, never approval: it cannot move a card.
+
+Routes (read requires a local profile; capture and annotate also require
+`x-ucore-confirm: yes`):
+
+| Route | Effect |
+| --- | --- |
+| `POST /api/approvals/{card}/capture` | screenshot the running preview into the card's runtime directory |
+| `GET /api/approvals/{card}/capture` | the latest capture as PNG, `no-store` |
+| `POST /api/approvals/{card}/annotate` | store note + markup + composite, deliver to the session, return the receipt |
+
 ## Next milestones
 
 | # | Deliverable |
 | --- | --- |
-| A3 | Annotation canvas → `POST /api/approvals/{card}/annotate` → session input + receipt |
 | A4 | `approve` / `reconcile` / `park` through `round_accept`, grant-gated, with a `ucore.round.receipt/1` |
 | A5 | Contradiction notifications on the System surface with deep links |
 | A6 | Optional board tab once framing is verified |
@@ -86,11 +110,19 @@ Routes (read requires a local profile; start/stop require Owner or Wizard and
 partial replay, foreign paths, a missing worktree, the backlog default and route
 registration. `backend/tests/test_previews.py` (seven tests) covers dist
 selection, invalid card ids, idempotent start, refusing to stop processes the
-service does not own, and liveness. `ApprovalsPanel.test.ts` covers the landed
-card, a running preview, the error state and the empty state.
+service does not own, and liveness. `backend/tests/test_annotations.py` (eight
+tests) covers storage and receipt hashes, the delivered message, the queue when no
+session exists, the refusal to post without a session, note and image validation,
+the shape cap and the capture script invocation. `ApprovalsPanel.test.ts` covers
+the landed card, a running preview, the capture request behind **Annotate**, the
+error state and the empty state.
 
 Live check: the route reported three live cards and flagged `69a7d` as
 `landed` with `landed_while_in_review` and `main_ahead`. A preview started for
 `69a7d` on `http://127.0.0.1:5300/` with the card backend on `5400`, proxied
 health and reference routes, and reported the shared-build warning because that
-worktree predates the `CODE_ROOT` fix.
+worktree predates the `CODE_ROOT` fix. Capturing that preview produced a 1280×800
+PNG (127 KB); the browser composite with one drawn region measured 129 KB with a
+different hash, and the annotation was stored with
+`delivery.ok: false` / `no live card session; queued` — the first smoke had
+reported `ok: true` from another session's state, which is why the guard exists.
