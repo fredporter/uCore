@@ -84,6 +84,71 @@ Keep a regression test for it instead of a fix.
 | `git status --short` in uCore and uCoreMac | clean after the baseline commits |
 | Board readiness | `in_progress: b229c`; ready `55528`; blocked `a7e78` |
 
+## Phase 1 · inventory and owners
+
+Round runtime tree: `/tmp/b229c` with `udos-home/`, `data/`, `logs/`, `Vault/`,
+`Depot/` and `roots/`, empty at the start (0 B). Every later phase runs with
+`UDOS_HOME`, `UCORE_DATA_DIR`, `UDOS_VAULT_ROOT` and `SONIC_DEPOT_ROOT` pointed
+inside that tree, so no live state is read or written.
+
+| Repository | HEAD | Branch | Working tree |
+| --- | --- | --- | --- |
+| uCore | `5333ab08c2` | `main` | clean |
+| uCoreMac | `2da4603bcb` | `main` | clean |
+| uCoreLinux | `852e2d7a8b` | `main` | clean |
+| uCoreGoo | `c130902c54` | `main` | clean |
+| SonicScrewdriver | `3a2aed5ae7` | `main` | clean |
+| uCode | `61231de70d` | `main` | clean |
+| global-knowledge | `5ce15f6c0c` | `main` | clean |
+
+### Entry points, owners and owning tests
+
+| Entry point | Owner at this revision | Owning test | Result |
+| --- | --- | --- | --- |
+| `GET /api/mac/files/monitor` | uCoreMac `udos_mac/src/file_monitor_routes.py:67`, called from `routes.py:330` | none | **unverified** — the live process returns 404 (see flag 1) |
+| Extension discovery and route registration | uCore `backend/app/extensions/registry.py` (`discover`, `register_routes`) | none direct | passing at runtime: log records `Routes registered for extension ucore-mac (path-discovered)` |
+| Snackbar monitor panel | uCore `frontend-vue/src/surfaces/snackbar/panels/MacFileMonitor.vue` | none | gap |
+| Thunderbird `.eml` intake | uCore `backend/app/api/apps_api.py:73`, route at `:111` | **none** | gap |
+| iCloud handoff root | uCoreMac `udos_mac/src/office.py:13` | none | gap |
+| Google Drive handoff root | uCoreLinux `udos_linux/src/office.py:12` | none (`test_linux_bridge.py` covers 3 service tests only) | gap |
+| Documents-to-Binders | uCore `backend/app/api/binder_api.py`, `backend/app/flow/binder_engine.py` | `test_binder_api.py`, `test_binder_engine.py` | covered — 57 passed with the Vault suites (see below) |
+| Vault history, SPOOL and restore | uCore `backend/app/services/spool_*`, `history_api.py` | `test_vault_history.py`, `test_spool_reader.py` | covered — same 57-test run |
+| Depot and Sonic catalogue | uCode `ucode_runtime/depot_status.py`; SonicScrewdriver `cli/` | `uCode/tests/test_depot_status.py` (7), `cli/tests/test_depot_serve.py` (12), `test_catalog.py` (5) | covered, not yet run this round |
+| Teletext P600–P609 | only a label at `frontend-vue/src/surfaces/sonic/SonicScrewdriverSurface.vue:11` | none | **blocked** — see flag 4 |
+
+Coverage actually executed in this phase, from uCore `main` `5333ab08c2`:
+
+```
+.venv/bin/python -m pytest -q backend/tests/test_binder_engine.py \
+  backend/tests/test_binder_api.py backend/tests/test_vault_history.py \
+  backend/tests/test_spool_reader.py
+57 passed in 0.40s
+```
+
+### Flags
+
+1. **The live route is stale, not missing.** The launchd server
+   (`com.udos.ucore-server`, port 8484) started at 16:00:28; the addon sources
+   were written at 16:19:00. The running process therefore has the addon but not
+   the monitor route: `/api/mac/capabilities` and `/api/mac/sync/status` return
+   200, while `/api/mac/files/monitor` returns 404. Phase 2 must start its own
+   server with the disposable environment instead of relying on the live
+   service, and the 404 must not be recorded as a code defect.
+2. **Addon resolution depends on case-insensitive `~/Code`.** `udos_mac` is not
+   installed in either venv, and the manifest copy under
+   `$UDOS_HOME/extensions/ucore-mac` contains no package. Import succeeds only
+   because the registry falls back to `~/Code/ucore-mac`, which APFS resolves to
+   `~/Code/uCoreMac`. On a case-sensitive volume the registrar would fail.
+3. **Two venvs, one of them not the addon.** `uCore/.venv` runs pytest and
+   `uCore/backend/.venv` runs the server; neither can import `udos_mac` on its
+   own. Evidence must state which interpreter produced it.
+4. **Teletext P600–P609 is a reservation, not an implementation.** Only a `P600`
+   label and doc claims exist; there is no P601–609 reader, catalogue adapter or
+   test at these revisions. This must be recorded as blocked, never as pass.
+5. **Test command corrected.** From `uCoreMac`, `python -m unittest discover -s
+   tests -v` runs 5 tests and passes. Adding `-t .` fails because `tests/` is not
+   a package, so the Phase 2 card command must stay as written without `-t`.
+
 ## Scheduled phases
 
 The round is scheduled on the `ucore` board at revision 221 as six cards, each
