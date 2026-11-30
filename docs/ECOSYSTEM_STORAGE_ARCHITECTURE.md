@@ -97,6 +97,10 @@ workflow runtime under `UDOS_HOME`.
 See the [User Vault layout](plans/USER_VAULT_LAYOUT.md) for the collection map
 and migration record.
 
+Use the [document history and provenance contract](plans/USER_VAULT_LAYOUT.md#document-history-and-provenance)
+for Binder and Notepad saves, research and planning citations, and index
+consumers.
+
 ## Compatibility links
 
 The current workstation temporarily retains zero-storage links at historical

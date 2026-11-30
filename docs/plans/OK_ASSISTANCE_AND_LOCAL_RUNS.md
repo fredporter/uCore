@@ -140,3 +140,33 @@ available. Remove managed adapter state only after applying its retention and
 export policy.
 
 See [Vault preservation and platform sync sprint](VAULT_PRESERVATION_AND_SYNC_SPRINT_2026-11-29.md) for the planned platform Sync and Sync & Archive workflows under Gate A/B.
+
+### Scheduled local model skills
+
+Use the existing Gate B schedule registrations and Gate A durable runs.
+Offer **Run now**, schedule, pause and resume through the existing uFlow
+controls. Each schedule is opt-in and binds a profile, a reviewed recipe,
+input scope, local provider, output destination and execution budget. Leave
+the cadence to the user.
+
+| Provider | First scheduled recipe | Admission |
+| --- | --- | --- |
+| Apple Intelligence | Summarise selected new Inbox captures into a proposed digest with action items and links to originals. | Use the native on-device Foundation Models adapter after an unattended run is verified on the eligible Mac. Check availability in the permitted session. Keep interactive Writing Tools and Shortcuts in the manual capture flow. |
+| Ollama | Summarise new or revised sources for one Binder into a proposed research note with pinned references. | Use the existing loopback integration and a locally installed model selected in the profile. Check service and model readiness before admitting the run. |
+
+Resolve only authorised inputs from the index and retain their revision
+pins in the proposal. Apply bounds for source count, input size and run time,
+and prevent overlapping model runs on the same host. Record provider and
+model, input revisions, outcome and draft locator in the uFlow receipt.
+Unavailable providers produce a visible deferred or skipped outcome under
+the schedule's retry window. Keep provider choice fixed for each occurrence
+and require explicit configuration for a different provider.
+
+Scheduled runs produce proposals for review. Accepted edits use the
+[Vault document save contract](USER_VAULT_LAYOUT.md#document-history-and-provenance)
+for conflict checks, Git checkpoints and index refresh. Verify a manual run
+for each provider before enabling recurring runs. Then test offline Apple
+execution, an unavailable Mac session, stopped Ollama or missing model,
+sleep and restart, overlap, revoked grants and replay without duplicate
+proposals. Verify that a citation still resolves after a source edit or
+rename and that an accepted proposal has a single checkpoint receipt.
