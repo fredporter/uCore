@@ -12,13 +12,21 @@ from pathlib import Path
 
 from aiohttp import web
 
+from app.services.annotations import (
+    AnnotationError,
+    capture_path,
+    capture_preview,
+    save_annotation,
+)
 from app.services.identity import get_full_identity
 from app.services.preview_registry import (
     PreviewError,
     list_previews,
     start_preview,
-    status as preview_status,
     stop_preview,
+)
+from app.services.preview_registry import (
+    status as preview_status,
 )
 from app.services.round_state import list_approval_items
 
@@ -46,6 +54,14 @@ def _require_owner(request: web.Request) -> str:
     if request.headers.get("x-ucore-confirm", "").lower() != "yes":
         raise web.HTTPForbidden(text="Add x-ucore-confirm: yes to start or stop a preview")
     return profile["id"]
+
+
+def _require_confirm(request: web.Request) -> str:
+    """Any authenticated profile, with an explicit confirm header."""
+    profile = _require_profile()
+    if request.headers.get("x-ucore-confirm", "").lower() != "yes":
+        raise web.HTTPForbidden(text="Add x-ucore-confirm: yes to capture or annotate")
+    return profile
 
 
 def _card_context(card: str) -> dict:
@@ -109,6 +125,56 @@ async def handle_preview_stop(request: web.Request) -> web.Response:
     return web.json_response(await asyncio.to_thread(stop_preview, card))
 
 
+async def handle_capture_start(request: web.Request) -> web.Response:
+    """POST /api/approvals/{card}/capture — screenshot the running preview."""
+    _require_confirm(request)
+    card = request.match_info["card"]
+    await asyncio.to_thread(_card_context, card)
+    preview = await asyncio.to_thread(preview_status, card)
+    url = (preview or {}).get("url")
+    if not url:
+        return web.json_response(
+            {"error": "Start a preview before capturing it"}, status=409
+        )
+    try:
+        result = await asyncio.to_thread(capture_preview, card, url)
+    except AnnotationError as exc:
+        return web.json_response({"error": str(exc)}, status=502)
+    return web.json_response(result)
+
+
+async def handle_capture_image(request: web.Request) -> web.StreamResponse:
+    """GET /api/approvals/{card}/capture — the latest capture as PNG."""
+    _require_profile()
+    path = capture_path(request.match_info["card"])
+    if not path.is_file():
+        raise web.HTTPNotFound(text="No capture yet")
+    return web.FileResponse(path, headers={"cache-control": "no-store"})
+
+
+async def handle_annotate(request: web.Request) -> web.Response:
+    """POST /api/approvals/{card}/annotate — store markup and deliver it to Cline."""
+    _require_confirm(request)
+    card = request.match_info["card"]
+    await asyncio.to_thread(_card_context, card)
+    try:
+        body = await request.json()
+    except ValueError:
+        return web.json_response({"error": "body must be JSON"}, status=400)
+    try:
+        result = await asyncio.to_thread(
+            save_annotation,
+            card,
+            body.get("note", ""),
+            body.get("shapes") or [],
+            body.get("image", ""),
+            body.get("surface", ""),
+        )
+    except AnnotationError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+    return web.json_response(result)
+
+
 def register_approvals_routes(app: web.Application) -> None:
     """Register the approvals surface routes."""
     app.router.add_get("/api/approvals", handle_approvals_list)
@@ -116,3 +182,6 @@ def register_approvals_routes(app: web.Application) -> None:
     app.router.add_get("/api/approvals/{card}/preview", handle_preview_status)
     app.router.add_post("/api/approvals/{card}/preview", handle_preview_start)
     app.router.add_delete("/api/approvals/{card}/preview", handle_preview_stop)
+    app.router.add_post("/api/approvals/{card}/capture", handle_capture_start)
+    app.router.add_get("/api/approvals/{card}/capture", handle_capture_image)
+    app.router.add_post("/api/approvals/{card}/annotate", handle_annotate)

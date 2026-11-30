@@ -66,6 +66,34 @@ it("offers Open preview when a preview is running", async () => {
   expect(wrapper.text()).not.toContain("Start preview");
 });
 
+it("captures the preview when Annotate is clicked", async () => {
+  const calls: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      calls.push(String(url));
+      if (String(url).includes('/previews')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ items: { "69a7d": { card: "69a7d", status: "running", url: "http://127.0.0.1:5300/" } } }),
+        };
+      }
+      if (String(url).endsWith('/capture')) {
+        return { ok: true, status: 200, json: async () => ({ bytes: 1 }) };
+      }
+      return reply([landedItem]);
+    }),
+  );
+  const wrapper = mount(ApprovalsPanel);
+  await flushPromises();
+  const annotate = wrapper.findAll('button').find((button) => button.text().includes('Annotate'));
+  expect(annotate).toBeTruthy();
+  await annotate!.trigger('click');
+  await flushPromises();
+  expect(calls.some((call) => call.endsWith('/capture'))).toBe(true);
+});
+
 it("shows an error with a retry when the read fails", async () => {
   stubFetch({ ok: false, status: 500, json: async () => ({}) });
   const wrapper = mount(ApprovalsPanel);

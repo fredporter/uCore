@@ -55,6 +55,9 @@
             <a class="usx-btn" :href="previewFor(item.card)!.url!" target="_blank" rel="noopener noreferrer">
               <UIcon name="open_in_new" /> Open preview
             </a>
+            <button class="usx-btn" type="button" :disabled="busy === item.card" @click="openAnnotate(item.card)">
+              <UIcon name="draw" /> Annotate
+            </button>
             <button class="usx-btn" type="button" :disabled="busy === item.card" @click="stopPreview(item.card)">
               Stop
             </button>
@@ -72,6 +75,39 @@
         </div>
       </li>
     </ul>
+    <dialog ref="dialogRef" class="wf-approvals__dialog" aria-label="Annotate card">
+      <form method="dialog" class="wf-approvals__dialog-body" @submit.prevent>
+        <header class="wf-approvals__head">
+          <strong>Annotate {{ annotating }}</strong>
+          <span class="wf-approvals__column">{{ note ? 'note ready' : 'draw a region, then write the note' }}</span>
+        </header>
+        <p v-if="captureError" class="wf-approvals__flag">{{ captureError }}</p>
+        <div class="wf-approvals__stage" v-show="captureUrl">
+          <div class="wf-approvals__frame">
+            <img ref="imgRef" :src="captureUrl" alt="Preview capture" @load="resetCanvas" />
+            <canvas
+              ref="canvasRef"
+              width="1280"
+              height="800"
+              @pointerdown="startShape"
+              @pointermove="moveShape"
+              @pointerup="endShape"
+            ></canvas>
+          </div>
+        </div>
+        <label class="wf-approvals__field">
+          <span>Note for Cline</span>
+          <textarea v-model="note" rows="4" maxlength="4000" placeholder="What should change on this surface?"></textarea>
+        </label>
+        <p v-if="sendResult" class="wf-approvals__path">{{ sendResult }}</p>
+        <footer class="wf-approvals__controls">
+          <button class="usx-btn" type="button" :disabled="sending || !note.trim()" @click="sendAnnotation">
+            {{ sending ? 'Sending…' : 'Send to Cline' }}
+          </button>
+          <button class="usx-btn" type="button" @click="closeAnnotate">Close</button>
+        </footer>
+      </form>
+    </dialog>
   </section>
 </template>
 
@@ -223,6 +259,138 @@ function formatAge(seconds: number): string {
   return `${Math.floor(hours / 24)}d ago`;
 }
 
+const dialogRef = ref<HTMLDialogElement | null>(null);
+const imgRef = ref<HTMLImageElement | null>(null);
+const canvasRef = ref<HTMLCanvasElement | null>(null);
+const annotating = ref('');
+const captureUrl = ref('');
+const note = ref('');
+const shapes = ref<{ x: number; y: number; w: number; h: number }[]>([]);
+const captureError = ref('');
+const sendResult = ref('');
+const sending = ref(false);
+let drawing: { x: number; y: number } | null = null;
+
+async function openAnnotate(card: string): Promise<void> {
+  annotating.value = card;
+  captureError.value = '';
+  sendResult.value = '';
+  note.value = '';
+  shapes.value = [];
+  captureUrl.value = '';
+  busy.value = card;
+  try {
+    const response = await fetch(`/api/approvals/${card}/capture`, {
+      method: 'POST',
+      headers: { 'x-ucore-confirm': 'yes' },
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || `Capture failed (${response.status})`);
+    captureUrl.value = `/api/approvals/${card}/capture?ts=${Date.now()}`;
+    dialogRef.value?.showModal?.();
+  } catch (cause) {
+    captureError.value = cause instanceof Error ? cause.message : 'Capture failed';
+    previewErrorCard.value = card;
+    previewError.value = captureError.value;
+  } finally {
+    busy.value = '';
+  }
+}
+
+function closeAnnotate(): void {
+  dialogRef.value?.close?.();
+  captureUrl.value = '';
+  shapes.value = [];
+  sendResult.value = '';
+}
+
+function point(event: PointerEvent) {
+  const canvas = canvasRef.value!;
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: Math.round(((event.clientX - rect.left) / Math.max(1, rect.width)) * canvas.width),
+    y: Math.round(((event.clientY - rect.top) / Math.max(1, rect.height)) * canvas.height),
+  };
+}
+
+function startShape(event: PointerEvent): void {
+  if (!canvasRef.value) return;
+  drawing = point(event);
+  canvasRef.value.setPointerCapture?.(event.pointerId);
+}
+
+function moveShape(event: PointerEvent): void {
+  if (!drawing) return;
+  drawShapes([...shapes.value, rectOf(drawing, point(event))]);
+}
+
+function endShape(event: PointerEvent): void {
+  if (!drawing) return;
+  const shape = rectOf(drawing, point(event));
+  drawing = null;
+  if (shape.w > 4 && shape.h > 4) shapes.value = [...shapes.value, shape];
+  drawShapes(shapes.value);
+}
+
+function rectOf(a: { x: number; y: number }, b: { x: number; y: number }) {
+  return {
+    x: Math.min(a.x, b.x),
+    y: Math.min(a.y, b.y),
+    w: Math.abs(a.x - b.x),
+    h: Math.abs(a.y - b.y),
+  };
+}
+
+function drawShapes(list: { x: number; y: number; w: number; h: number }[]): void {
+  const canvas = canvasRef.value;
+  const ctx = canvas?.getContext?.('2d');
+  if (!canvas || !ctx) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#f85149';
+  ctx.fillStyle = 'rgba(248, 81, 73, 0.12)';
+  for (const shape of list) {
+    ctx.fillRect(shape.x, shape.y, shape.w, shape.h);
+    ctx.strokeRect(shape.x, shape.y, shape.w, shape.h);
+  }
+}
+
+function resetCanvas(): void {
+  drawShapes(shapes.value);
+}
+
+async function sendAnnotation(): Promise<void> {
+  const img = imgRef.value;
+  const canvas = canvasRef.value;
+  if (!img || !canvas || !annotating.value) return;
+  sending.value = true;
+  try {
+    const composed = document.createElement('canvas');
+    composed.width = canvas.width;
+    composed.height = canvas.height;
+    const ctx = composed.getContext('2d');
+    if (!ctx) throw new Error('canvas unavailable');
+    ctx.drawImage(img, 0, 0, composed.width, composed.height);
+    ctx.drawImage(canvas, 0, 0);
+    const image = composed.toDataURL('image/png');
+    const surface = previewFor(annotating.value)?.url ?? '';
+    const response = await fetch(`/api/approvals/${annotating.value}/annotate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-ucore-confirm': 'yes' },
+      body: JSON.stringify({ note: note.value, shapes: shapes.value, image, surface }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || `Send failed (${response.status})`);
+    sendResult.value = payload.delivery?.ok
+      ? `Delivered to Cline (${payload.id}).`
+      : `Stored and queued (${payload.id}): ${payload.delivery?.reason ?? 'no live session'}`;
+  } catch (cause) {
+    sendResult.value = cause instanceof Error ? cause.message : 'Send failed';
+  } finally {
+    sending.value = false;
+  }
+}
+
 onMounted(() => {
   void load();
   void loadPreviews();
@@ -293,6 +461,50 @@ onMounted(() => {
   gap: var(--usx-spacing-sm);
   flex-wrap: wrap;
   margin-top: var(--usx-spacing-sm);
+}
+.wf-approvals__dialog {
+  width: min(1100px, 94vw);
+  max-height: 92vh;
+  overflow: auto;
+  border: var(--usx-border-width) solid var(--usx-color-border);
+  border-radius: var(--usx-radius-lg, 12px);
+  padding: var(--usx-spacing-lg);
+  background: var(--usx-color-surface, #fff);
+  color: var(--usx-color-on-surface);
+}
+.wf-approvals__dialog::backdrop { background: rgb(0 0 0 / 0.55); }
+.wf-approvals__dialog-body { display: grid; gap: var(--usx-spacing-md); }
+.wf-approvals__stage { display: flex; justify-content: center; }
+.wf-approvals__frame { position: relative; max-width: 100%; line-height: 0; }
+.wf-approvals__frame img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 52vh;
+  height: auto;
+  border-radius: 8px;
+}
+.wf-approvals__frame canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+.wf-approvals__field {
+  display: grid;
+  gap: var(--usx-spacing-xs);
+  font-size: var(--usx-font-size-sm);
+  color: var(--usx-color-on-surface-muted);
+}
+.wf-approvals__field textarea {
+  font: inherit;
+  padding: var(--usx-spacing-sm);
+  border: var(--usx-border-width) solid var(--usx-color-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--usx-color-on-surface);
 }
 </style>
 
