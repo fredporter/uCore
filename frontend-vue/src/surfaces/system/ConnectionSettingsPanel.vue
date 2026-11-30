@@ -1,15 +1,16 @@
 <template>
   <section class="connections-settings">
-    <header>
+    <header class="connections-heading">
       <h2>Connections</h2>
-      <RouterLink class="usx-btn" :to="{ name: 'vault-records', query: vaultQuery }"><UIcon name="folder_open" /> Open Vault records</RouterLink>
+      <RouterLink class="usx-btn" aria-label="Open Vault records" :to="{ name: 'vault-records', query: vaultQuery }"><UIcon name="folder_open" aria-hidden="true" /> Vault records</RouterLink>
     </header>
     <div v-if="providerMode !== 'all'">
       <RouterLink class="usx-btn" to="/system?tab=connections">Show all connections</RouterLink>
     </div>
     <ConnectionsPanel connections-only :provider-mode="providerMode" />
-    <DroneGrantsPanel v-if="providerMode !== 'local'" />
-    <details v-if="apps.length">
+    <div v-if="providerMode !== 'local' || apps.length" class="connection-extras">
+    <DroneGrantsPanel v-if="providerMode !== 'local'" class="connection-extra-card" />
+    <details v-if="apps.length" class="connection-extra-card">
       <summary>Recommended apps</summary>
       <ul>
         <li v-for="app in apps" :key="app.id">
@@ -20,6 +21,7 @@
         </li>
       </ul>
     </details>
+    </div>
   </section>
 </template>
 
@@ -55,6 +57,18 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.connections-settings { display: grid; gap: var(--usx-spacing-md); }
-.connections-settings header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--usx-spacing-sm); }
+.connections-settings { display: grid; gap: var(--usx-spacing-md); max-width: 78rem; margin-inline: auto; padding: 0; }
+.connections-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--usx-spacing-sm); }
+.connections-heading h2 { margin: 0; }
+.connections-heading .usx-btn { display: inline-flex; align-items: center; gap: var(--usx-spacing-xs); min-height: 32px; margin: 0; padding: 4px 8px; font-size: var(--usx-font-size-sm); }
+.connection-extras { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)); align-items: start; gap: var(--usx-spacing-md); }
+.connection-extras > .connection-extra-card {
+  min-width: 0;
+  margin: 0;
+  padding: var(--usx-spacing-md);
+  border: var(--usx-border-width) solid var(--usx-color-border);
+  border-radius: var(--usx-radius-lg);
+  background: var(--usx-color-surface);
+  overflow-wrap: anywhere;
+}
 </style>

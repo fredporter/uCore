@@ -162,6 +162,14 @@ async def test_oauth_settings_never_returns_credentials(store, monkeypatch):
         monkeypatch.delenv(key, raising=False)
     body = {"client_id": "example.apps.googleusercontent.com", "client_secret": "private-value"}
     response = await api.oauth_settings(request("POST", body))
+    gmail_body = {"client_id": "gmail.apps.googleusercontent.com", "client_secret": "gmail-private"}
+    gmail_request = request("POST", gmail_body)
+    gmail_request.query["purpose"] = "gmail"
+    gmail_response = await api.oauth_settings(gmail_request)
+    assert json.loads(gmail_response.text)["configured"]
+    assert gmail_body["client_secret"] not in gmail_response.text
+    assert auth.client("gmail") == gmail_body
+    assert auth.client() == body
     result = json.loads(response.text)
     assert result["configured"] and result["client_secret_present"]
     assert body["client_id"] not in response.text

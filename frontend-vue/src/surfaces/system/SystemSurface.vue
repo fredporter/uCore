@@ -13,29 +13,113 @@
     />
     <div class="surface__content">
       <div v-if="currentTab === 'preferences'" class="settings-grid">
-        <section class="system-panel system-tab-shell">
-          <div class="settings-heading"><h2>Settings</h2><button class="usx-btn" @click="router.push('/setup')">User Setup Story</button></div>
+        <section v-if="!showLocalModels" class="system-panel settings-card" aria-labelledby="preferences-heading">
+          <div class="settings-heading"><h2 id="preferences-heading" class="surface__panel-title">Settings</h2><button class="usx-btn" @click="router.push('/setup')">User Setup Story</button></div>
           <div class="system-settings-form">
             <label class="settings-row"><span>Show Advanced</span><input type="checkbox" :checked="preferences.advancedView" @change="preferences.setAdvancedView(($event.target as HTMLInputElement).checked)" /></label>
             <p class="system-muted-copy">Show engineering, diagnostics, configuration and administration tools.</p>
-            <label class="settings-row"><span>Appearance</span><select :value="preferences.themeMode" @change="preferences.setThemeMode(($event.target as HTMLSelectElement).value as 'light' | 'dark' | 'auto')"><option value="dark">Dark</option><option value="light">Light</option><option value="auto">Automatic</option></select></label>
-            <label class="settings-row"><span>Reading font</span><select :value="preferences.readingFont" @change="preferences.setReadingFont(($event.target as HTMLSelectElement).value as ReadingFont)"><option value="serif">Serif</option><option value="sans">Sans</option><option value="mono">Mono</option></select></label>
-            <label class="settings-row">
-              <span>Terminology pack</span>
-              <select v-model="preferences.terminologyPack">
-                <option v-for="(label, pack) in terminologyPacks" :key="pack" :value="pack">{{ label }}</option>
-              </select>
-            </label>
-            <label class="settings-row"><span>Text size</span><input type="number" min="12" max="24" :value="preferences.fontSize" @change="preferences.setFontSize(Number(($event.target as HTMLInputElement).value))" /></label>
+            <RouterLink class="usx-btn" to="/system?tab=preferences&section=ollama-models">
+              <UIcon name="storage" aria-hidden="true" /> Ollama model library
+            </RouterLink>
+            <div class="preferences-fields">
+              <label class="settings-row settings-row--stacked"><span>Appearance</span><select :value="preferences.themeMode" @change="preferences.setThemeMode(($event.target as HTMLSelectElement).value as 'light' | 'dark' | 'auto')"><option value="dark">Dark</option><option value="light">Light</option><option value="auto">Automatic</option></select></label>
+              <label class="settings-row settings-row--stacked"><span>Reading font</span><select :value="preferences.readingFont" @change="preferences.setReadingFont(($event.target as HTMLSelectElement).value as ReadingFont)"><option value="serif">Serif</option><option value="sans">Sans</option><option value="mono">Mono</option></select></label>
+              <label class="settings-row settings-row--stacked">
+                <span>Terminology pack</span>
+                <select v-model="preferences.terminologyPack">
+                  <option v-for="(label, pack) in terminologyPacks" :key="pack" :value="pack">{{ label }}</option>
+                </select>
+              </label>
+              <label class="settings-row settings-row--stacked"><span>Text size</span><input type="number" min="12" max="24" :value="preferences.fontSize" @change="preferences.setFontSize(Number(($event.target as HTMLInputElement).value))" /></label>
+            </div>
           </div>
           <p v-if="preferences.syncError" role="status">{{ preferences.syncError }} · Settings are kept on this device.</p>
         </section>
-        <div class="system-panel system-tab-shell">
-          <LocalAssistantPanel settings-only />
+        <div class="system-panel" :class="showLocalModels ? 'settings-card--wide' : 'settings-card'">
+          <LocalAssistantPanel settings-only :models-only="showLocalModels" />
         </div>
-        <template v-if="showAdvancedSettings">
-          <section class="system-panel system-tab-shell">
-            <h3 class="surface__panel-title">Device</h3>
+        <section v-if="!showLocalModels" class="system-readiness system-panel settings-card" aria-labelledby="readiness-heading">
+          <div class="system-readiness-head">
+            <h2 id="readiness-heading" class="surface__panel-title">Capability Readiness</h2>
+            <div class="readiness-status">
+              <UBadge v-if="readinessLoading" type="info" size="sm"
+                >checking</UBadge
+              >
+              <UBadge v-else-if="readinessError" type="warning" size="sm"
+                >unavailable</UBadge
+              >
+              <UBadge
+                v-else-if="readinessBlockedCount > 0"
+                type="warning"
+                size="sm"
+                >repair required</UBadge
+              >
+              <UBadge v-else type="info" size="sm">ready</UBadge>
+              <button type="button" class="usx-btn settings-icon-button" aria-label="Re-check readiness"
+                title="Re-check readiness" :disabled="readinessLoading || repairingOpenRouter" @click="refreshReadiness">
+                <UIcon name="refresh" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          <p class="system-muted-copy" v-if="readinessLoading">
+            Running startup preflight snapshot...
+          </p>
+          <p class="system-muted-copy" v-else-if="readinessError">
+            {{ readinessError }}
+          </p>
+
+          <div v-else-if="readinessSnapshot" class="system-readiness-summary">
+            <span>Checked: {{ readinessSnapshot.count }}</span>
+            <span>Blocked: {{ readinessBlockedCount }}</span>
+          </div>
+
+          <ul
+            v-if="!readinessLoading && blockedCapabilities.length > 0"
+            class="system-readiness-list"
+          >
+            <li
+              v-for="cap in blockedCapabilities.slice(0, 4)"
+              :key="cap.capability"
+              class="system-readiness-item"
+            >
+              <span class="system-readiness-cap">{{ cap.capability }}</span>
+              <span class="system-readiness-action">
+                {{
+                  cap.repair?.[0]?.action ||
+                  "Complete repair steps and re-check."
+                }}
+              </span>
+            </li>
+          </ul>
+
+          <div class="system-readiness-summary">
+            <span>Ollama: {{ checkingOllama ? "checking" : ollama?.online ? `online · ${ollama.models.length} installed models` : "unavailable" }}</span>
+            <span>OpenRouter (optional): {{ openRouterReadiness?.ready ? "configured" : openRouterReadiness ? "setup needed" : "not checked" }}</span>
+          </div>
+          <p class="system-muted-copy">Provider checks report host availability and configuration. They do not verify uCode+ inference.</p>
+          <form class="readiness-repair" @submit.prevent="saveOpenRouterModel">
+            <label for="openrouter-model">OpenRouter model</label>
+            <select id="openrouter-model" v-model="openRouterModel" :disabled="loadingOpenRouterModel || repairingOpenRouter">
+              <option :value="FREE_OPENROUTER_MODEL">Auto select · openrouter/free</option>
+              <option v-if="savedOpenRouterModel && savedOpenRouterModel !== FREE_OPENROUTER_MODEL && !openRouterModels.some(model => model.id === savedOpenRouterModel)" :value="savedOpenRouterModel">
+                {{ savedOpenRouterModel }} (saved)
+              </option>
+              <optgroup v-if="openRouterModels.length" label="Manual selection">
+                <option v-for="model in openRouterModels" :key="model.id" :value="model.id">{{ model.id }}{{ model.cost ? ` · ${model.cost}` : '' }}</option>
+              </optgroup>
+            </select>
+            <button class="usx-btn settings-icon-button" type="submit" aria-label="Save model and re-check readiness"
+              title="Save model and re-check readiness" :disabled="loadingOpenRouterModel || repairingOpenRouter">
+              <UIcon name="save" aria-hidden="true" />
+            </button>
+            <p v-if="openRouterModelsError" class="system-muted-copy" role="status">{{ openRouterModelsError }}</p>
+            <p v-if="openRouterRepairError" role="alert">{{ openRouterRepairError }}</p>
+          </form>
+        </section>
+        <template v-if="showAdvancedSettings && !showLocalModels">
+          <section class="system-panel settings-card" aria-labelledby="device-settings-heading">
+            <h2 id="device-settings-heading" class="surface__panel-title">Device</h2>
             <p v-if="installVariablesError" class="system-muted-copy" role="status">{{ installVariablesError }}</p>
             <button v-if="installVariablesError" type="button" class="usx-btn" :disabled="loadingInstallVariables" @click="fetchVariables">
               <UIcon name="refresh" /> Retry device details
@@ -47,17 +131,32 @@
             </div>
             <button type="button" class="usx-btn" @click="activeTab = 'identity'"><UIcon name="person" />Profiles</button>
 
-            <h3 class="surface__panel-title">Ollama</h3>
+          </section>
+          <section class="system-panel settings-card" aria-labelledby="ollama-status-heading">
+            <div class="settings-heading">
+              <h2 id="ollama-status-heading" class="surface__panel-title">Ollama</h2>
+              <button type="button" class="usx-btn settings-icon-button" aria-label="Check Ollama"
+                title="Check Ollama" :disabled="checkingOllama" @click="fetchOllamaStatus">
+                <UIcon name="refresh" aria-hidden="true" />
+              </button>
+            </div>
             <p class="system-muted-copy" role="status">{{ checkingOllama ? 'Checking Ollama…' : ollama?.online ? 'Running locally' : 'Ollama is unavailable' }}</p>
             <p v-if="ollama?.online" class="system-muted-copy">{{ ollama.models.length }} models installed</p>
-            <a class="usx-btn" href="#ollama-model-library">Manage local models</a>
-            <button type="button" class="usx-btn" :disabled="checkingOllama" @click="fetchOllamaStatus"><UIcon name="refresh" />Check Ollama</button>
+            <div class="ollama-model-field">
+              <label class="settings-row settings-row--stacked">
+                <span id="ollama-model-picker-label">Browse installed model</span>
+                <select aria-labelledby="ollama-model-picker-label"
+                  :disabled="checkingOllama || !ollama?.online || !ollama.models.length"
+                  @change="openOllamaModel(($event.target as HTMLSelectElement).value)">
+                  <option value="" selected disabled>Choose a model</option>
+                  <option v-for="model in ollama?.models" :key="model.name" :value="model.name">{{ model.name }}</option>
+                </select>
+              </label>
+            </div>
           </section>
 
-          <!-- Secrets -->
-          <div class="system-panel system-tab-shell">
-            <OAuthSettingsPanel />
-            <h2 class="secret-store-title">Secret Store</h2>
+          <section class="system-panel settings-card" aria-labelledby="secret-store-heading">
+            <h2 id="secret-store-heading" class="surface__panel-title">Secret Store</h2>
             <p class="system-muted-copy">
               Encrypted secret storage. Values are masked by default.
             </p>
@@ -149,7 +248,7 @@
                 </tbody>
               </table>
             </div>
-          </div>
+          </section>
 
         </template>
       </div>
@@ -161,71 +260,6 @@
       <div v-if="currentTab === 'pages'" class="system-panel system-tab-shell">
         <h3 class="surface__panel-title">System Pages</h3>
         <p class="system-muted-copy">Browse S-pages.</p>
-
-        <div class="system-readiness surface__panel">
-          <div class="system-readiness-head">
-            <h4 class="system-section-title">Capability Readiness</h4>
-            <UBadge v-if="readinessLoading" type="info" size="sm"
-              >checking</UBadge
-            >
-            <UBadge v-else-if="readinessError" type="warning" size="sm"
-              >unavailable</UBadge
-            >
-            <UBadge
-              v-else-if="readinessBlockedCount > 0"
-              type="warning"
-              size="sm"
-              >repair required</UBadge
-            >
-            <UBadge v-else type="info" size="sm">ready</UBadge>
-          </div>
-
-          <p class="system-muted-copy" v-if="readinessLoading">
-            Running startup preflight snapshot...
-          </p>
-          <p class="system-muted-copy" v-else-if="readinessError">
-            {{ readinessError }}
-          </p>
-
-          <div v-else-if="readinessSnapshot" class="system-readiness-summary">
-            <span>Checked: {{ readinessSnapshot.count }}</span>
-            <span>Blocked: {{ readinessBlockedCount }}</span>
-          </div>
-
-          <ul
-            v-if="!readinessLoading && blockedCapabilities.length > 0"
-            class="system-readiness-list"
-          >
-            <li
-              v-for="cap in blockedCapabilities.slice(0, 4)"
-              :key="cap.capability"
-              class="system-readiness-item"
-            >
-              <span class="system-readiness-cap">{{ cap.capability }}</span>
-              <span class="system-readiness-action">
-                {{
-                  cap.repair?.[0]?.action ||
-                  "Complete repair steps and re-check."
-                }}
-              </span>
-            </li>
-          </ul>
-
-          <div class="system-readiness-summary">
-            <span>Ollama: {{ checkingOllama ? "checking" : ollama?.online ? `online · ${ollama.models.length} installed models` : "unavailable" }}</span>
-            <span>OpenRouter (optional): {{ openRouterReadiness?.ready ? "configured" : openRouterReadiness ? "setup needed" : "not checked" }}</span>
-          </div>
-          <p class="system-muted-copy">Provider checks report host availability and configuration. They do not verify uCode+ inference.</p>
-          <form v-if="openRouterReadiness && !openRouterReadiness.ready" class="readiness-repair" @submit.prevent="saveOpenRouterModel">
-            <label for="openrouter-model">OpenRouter model</label>
-            <input id="openrouter-model" v-model="openRouterModel" placeholder="provider/model" required />
-            <button class="usx-btn" type="submit" :disabled="repairingOpenRouter">Save and re-check</button>
-            <p v-if="openRouterRepairError" role="alert">{{ openRouterRepairError }}</p>
-          </form>
-          <button class="usx-btn system-action-btn" @click="refreshReadiness">
-            Re-check readiness
-          </button>
-        </div>
 
         <div class="system-pages-grid">
           <button
@@ -275,61 +309,131 @@
       <!-- User Settings & Identity -->
       <div
         v-if="currentTab === 'identity'"
-        class="system-panel system-tab-shell"
+        class="settings-grid profile-grid"
       >
-        <h3 class="surface__panel-title">Profiles</h3>
-        <p class="system-muted-copy">
-          Your username, publishing role and Setup Story details.
-        </p>
-        <div class="system-settings-form">
-          <div class="settings-row"><label for="profile-name">Username</label><input id="profile-name" type="text" v-model="userSettings.displayName" /></div>
-          <div class="settings-row">
-            <label for="profile-role">Role</label>
-            <select id="profile-role" v-model="userSettings.publishingRole" :disabled="!identityStore.authenticated">
-              <option v-for="role in ROLE_OPTIONS" :key="role" :value="role.toLowerCase()">{{ role }}</option>
-            </select>
-          </div>
-          <div class="settings-row"><label>Location</label><output>{{ profileLocation || 'Set in Setup Story' }}</output></div>
-          <div class="settings-row"><label>Device timezone</label><output>{{ deviceTimezone }}</output></div>
-          <div v-if="identityStore.identity?.user_id" class="settings-row"><label>User UID</label><output class="profile-id">{{ identityStore.identity.user_id }}</output></div>
-          <div v-if="identityStore.identity?.install_id" class="settings-row"><label>Installation UID</label><output class="profile-id">{{ identityStore.identity.install_id }}</output></div>
-          <div v-if="identityStore.profiles.length>1" class="settings-row"><label for="profile-switch">Switch profile</label><select id="profile-switch" :value="identityStore.activeProfileId" @change="identityStore.switchProfile(($event.target as HTMLSelectElement).value)"><option v-for="profile in identityStore.profiles" :key="profile.id" :value="profile.id">{{ profile.name }}</option></select></div>
-          <div class="settings-row">
-            <label>Authentication</label>
-            <div class="profile-auth-row">
-              <span class="profile-auth-status" :class="identityStore.authenticated ? 'profile-auth-status--signed-in' : 'profile-auth-status--signed-out'">
-                {{ identityStore.authenticated ? 'Signed in' : 'Signed out' }}
-              </span>
-              <button
-                v-if="identityStore.authenticated"
-                type="button"
-                class="usx-btn usx-btn--secondary"
-                @click="identityStore.logout()"
-              >
-                Log Out
-              </button>
-              <button
-                v-else
-                type="button"
-                class="usx-btn usx-btn--primary"
-                @click="identityStore.login('default')"
-              >
-                Log In
-              </button>
+        <section class="system-panel settings-card" aria-labelledby="profile-card-heading">
+          <h2 id="profile-card-heading" class="surface__panel-title">Profile</h2>
+          <div class="system-settings-form">
+            <div class="settings-row"><label for="profile-name">Username</label><input id="profile-name" type="text" v-model="userSettings.displayName" /></div>
+            <div class="settings-row">
+              <label for="profile-role">Role</label>
+              <select id="profile-role" v-model="userSettings.publishingRole" :disabled="!identityStore.authenticated">
+                <option v-for="role in ROLE_OPTIONS" :key="role" :value="role.toLowerCase()">{{ role }}</option>
+              </select>
+            </div>
+            <div class="settings-row"><label>Location</label><output>{{ profileLocation || 'Set in Setup Story' }}</output></div>
+            <div v-if="identityStore.identity?.user_id" class="settings-row"><span>User UID</span><output class="profile-id">{{ identityStore.identity.user_id }}</output></div>
+            <div v-if="identityStore.profiles.length>1" class="settings-row"><label for="profile-switch">Switch profile</label><select id="profile-switch" :value="identityStore.activeProfileId" @change="identityStore.switchProfile(($event.target as HTMLSelectElement).value)"><option v-for="profile in identityStore.profiles" :key="profile.id" :value="profile.id">{{ profile.name }}</option></select></div>
+            <div class="settings-row">
+              <label>Authentication</label>
+              <div class="profile-auth-row">
+                <span class="profile-auth-status" :class="identityStore.authenticated ? 'profile-auth-status--signed-in' : 'profile-auth-status--signed-out'">
+                  {{ identityStore.authenticated ? 'Signed in' : 'Signed out' }}
+                </span>
+                <button
+                  v-if="identityStore.authenticated"
+                  type="button"
+                  class="usx-btn usx-btn--secondary"
+                  @click="identityStore.logout()"
+                >
+                  Log Out
+                </button>
+                <button
+                  v-else
+                  type="button"
+                  class="usx-btn usx-btn--primary"
+                  @click="identityStore.login('default')"
+                >
+                  Log In
+                </button>
+              </div>
+            </div>
+            <div class="settings-row">
+              <label for="profile-email">Email</label>
+              <input
+                id="profile-email"
+                type="email"
+                v-model="userSettings.email"
+                placeholder="user@example.com"
+              />
             </div>
           </div>
-          <div class="settings-row">
-            <label for="profile-email">Email</label>
-            <input
-              id="profile-email"
-              type="email"
-              v-model="userSettings.email"
-              placeholder="user@example.com"
-            />
+          <p v-if="profileError" role="alert" class="profile-error">{{ profileError }}</p>
+          <p v-if="profileSaved" role="status">Profile saved.</p>
+          <div class="profile-card-actions">
+            <button
+              class="usx-btn system-save-settings-btn"
+              :disabled="savingProfile || !identityStore.authenticated"
+              @click="saveUserSettings(false)"
+            >{{ savingProfile ? "Saving…" : "Save Profile" }}</button>
+            <button
+              class="usx-btn system-save-settings-btn"
+              :disabled="savingProfile || !identityStore.authenticated"
+              @click="saveUserSettings(true)"
+            >
+              <UIcon name="arrow_forward" />{{ savingProfile ? "Saving…" : "Save and Open Setup Story" }}
+            </button>
           </div>
-        </div>
-        <section v-if="identityStore.authenticated" class="system-settings-form" aria-label="Google editors">
-          <div class="settings-row"><span>Google editor account</span><output>{{ editorAccount || 'Connect a Google account' }}</output></div>
+        </section>
+        <section class="system-panel settings-card" aria-labelledby="installation-card-heading">
+          <div class="settings-heading">
+            <h2 id="installation-card-heading" class="surface__panel-title">Installation</h2>
+            <button type="button" class="usx-btn" :disabled="loadingMachineHealth" @click="refreshInstallation">
+              <UIcon name="refresh" aria-hidden="true" /> Refresh
+            </button>
+          </div>
+          <dl class="installation-details">
+            <dt>Devicename</dt><dd>{{ installationName || (loadingInstallVariables ? 'Loading…' : 'Unavailable') }}</dd>
+            <template v-if="identityStore.identity?.install_id">
+              <dt>Device UID:</dt><dd>{{ identityStore.identity.install_id }}</dd>
+            </template>
+            <dt>Device timezone</dt><dd>{{ deviceTimezone }}</dd>
+            <dt>Platform</dt><dd>{{ machineHealth?.platform || installVariables.platform || 'Unavailable' }} {{ installVariables.platform_release }}</dd>
+            <dt>Architecture</dt><dd>{{ machineHealth?.machine || installVariables.architecture || 'Unavailable' }}</dd>
+            <template v-if="machineHealth?.version">
+              <dt>uCore version</dt><dd>{{ machineHealth.version }}</dd>
+            </template>
+          </dl>
+          <h3 class="system-section-title">System health</h3>
+          <p v-if="loadingMachineHealth && !machineHealth" class="system-muted-copy" role="status">Checking system health…</p>
+          <p v-if="machineHealthError" class="system-muted-copy" role="status">{{ machineHealthError }}</p>
+          <dl v-if="machineHealth" class="installation-details">
+            <dt>uCore service</dt><dd>{{ machineHealth.services?.ucore === 'running' ? 'Running' : 'Unknown' }}</dd>
+            <dt>Ollama service</dt><dd>{{ machineHealth.services?.ollama === 'running' ? 'Running' : machineHealth.services?.ollama === 'stopped' ? 'Stopped' : 'Unknown' }}</dd>
+            <dt>CPU load</dt><dd>{{ cpuLoad }}</dd>
+            <dt>Active memory</dt><dd>{{ activeMemory }}</dd>
+            <dt>Disk available</dt><dd>{{ machineHealth.resources?.disk?.free || 'Unavailable' }}</dd>
+          </dl>
+        </section>
+        <template v-if="identityStore.authenticated">
+          <OAuthSettingsPanel purpose="gmail" class="system-panel settings-card settings-card--oauth" />
+          <OAuthSettingsPanel purpose="workspace" class="system-panel settings-card settings-card--oauth" />
+          <section class="system-panel settings-card" aria-labelledby="github-profile-heading">
+            <h2 id="github-profile-heading" class="surface__panel-title">GitHub</h2>
+            <a class="usx-btn" href="https://github.com/login" target="_blank" rel="noopener noreferrer">
+              <UIcon name="open_in_new" aria-hidden="true" /> Sign in to GitHub
+            </a>
+            <p class="system-muted-copy">For Git and Actions on this device, sign in on the host with <code>gh auth login</code>.</p>
+            <p class="system-muted-copy">{{ loadingSecrets ? 'Checking API token…' : secrets.some(secret => secret.key === 'GITHUB_TOKEN') ? 'API token stored in Secret Store.' : 'Add an API token for uCore integrations.' }}</p>
+            <form @submit.prevent="saveGitHubProfileToken">
+              <label for="profile-github-token">GitHub API token</label>
+              <div class="profile-card-actions">
+                <input id="profile-github-token" v-model="profileGitHubToken" type="password" autocomplete="new-password" />
+                <button type="submit" class="usx-btn" :disabled="savingSecret || !profileGitHubToken.trim()">
+                  <UIcon name="key" aria-hidden="true" /> Save token
+                </button>
+              </div>
+            </form>
+            <p v-if="secretSaveError" class="system-muted-copy" role="alert">{{ secretSaveError }}</p>
+            <p v-if="secretSaved" class="system-muted-copy" role="status">{{ secretSaved }}</p>
+            <a class="usx-btn" href="https://github.com/settings/keys" target="_blank" rel="noopener noreferrer">
+              <UIcon name="key" aria-hidden="true" /> Manage SSH keys
+            </a>
+          </section>
+        </template>
+        <section v-if="identityStore.authenticated" class="system-panel settings-card" aria-labelledby="google-editors-heading">
+          <h2 id="google-editors-heading" class="surface__panel-title">Google editors</h2>
+          <p class="system-muted-copy">{{ editorAccount || 'Connect a Google account' }}</p>
           <RouterLink class="usx-btn" to="/system?tab=connections"><UIcon name="link" /> Manage Google OAuth</RouterLink>
           <div>
             <p>Sign into your Google account in the browser. To install a web app, open it and use your browser’s install or add-to-dock command.</p>
@@ -338,20 +442,6 @@
               target="_blank" rel="noopener noreferrer"><UIcon name="open_in_new" /> {{ app.label }}</a>
           </div>
         </section>
-        <p v-if="profileError" role="alert" class="profile-error">{{ profileError }}</p>
-        <p v-if="profileSaved" role="status">Profile saved.</p>
-        <button
-          class="usx-btn system-save-settings-btn"
-          :disabled="savingProfile || !identityStore.authenticated"
-          @click="saveUserSettings(false)"
-        >{{ savingProfile ? "Saving…" : "Save Profile" }}</button>
-        <button
-          class="usx-btn system-save-settings-btn"
-          :disabled="savingProfile || !identityStore.authenticated"
-          @click="saveUserSettings(true)"
-        >
-          <UIcon name="arrow_forward" />{{ savingProfile ? "Saving…" : "Save and Open Setup Story" }}
-        </button>
       </div>
     </div>
   </div>
@@ -407,6 +497,12 @@ const currentTab = computed(() => {
   return visibleSystemTabs.value.some(item => item.id === tab) ? tab : "preferences";
 });
 const showAdvancedSettings = computed(() => currentTab.value === "preferences" && preferences.advancedView);
+const showLocalModels = computed(() =>
+  route.query.section === "ollama-models" || route.hash === "#ollama-model-library",
+);
+function openOllamaModel(model: string) {
+  if (model) void router.push({ path: "/system", query: { tab: "preferences", section: "ollama-models", model } });
+}
 const showGitHubActions = computed(() => route.query.provider === "github");
 function toggleGitHubActions() {
   void router.replace({
@@ -421,6 +517,10 @@ const activeTab = computed({
     if (route.query.tab === tab) return;
     const query = { ...route.query };
     if (tab !== "preferences" && query.provider === "github") delete query.provider;
+    if (tab !== "preferences" && query.section === "ollama-models") {
+      delete query.section;
+      delete query.model;
+    }
     void router.replace({ query: { ...query, tab } });
 
   },
@@ -463,6 +563,31 @@ function goTo(path: string) {
 
 // ── Variables ────────────────────────────────────────────────────
 const installVariables = ref<Record<string, string>>({});
+const installationName = computed(() => installVariables.value.hostname?.trim().replace(/\.local$/i, ""));
+interface MachineHealth {
+  platform?: string;
+  machine?: string;
+  version?: string;
+  services?: { ucore?: string; ollama?: string };
+  resources?: {
+    cpu_count?: number;
+    cpu_load_1m?: number;
+    memory_active_mb?: number;
+    disk?: { free?: string };
+  };
+}
+const machineHealth = ref<MachineHealth | null>(null);
+const machineHealthError = ref("");
+const loadingMachineHealth = ref(false);
+const cpuLoad = computed(() => {
+  const resources = machineHealth.value?.resources;
+  if (resources?.cpu_load_1m == null) return "Unavailable";
+  return `${resources.cpu_load_1m.toFixed(2)} (1 min)${resources.cpu_count ? ` · ${resources.cpu_count} logical cores` : ""}`;
+});
+const activeMemory = computed(() => {
+  const memory = machineHealth.value?.resources?.memory_active_mb;
+  return memory != null && memory > 0 ? `${(memory / 1024).toFixed(1)} GiB` : "Unavailable";
+});
 const installVariablesError = ref("");
 const loadingInstallVariables = ref(false);
 const ollama = ref<{ online: boolean; models: { name: string }[] } | null>(null);
@@ -521,6 +646,19 @@ async function addSecret() {
     secretSaveError.value = "The local secret service is unavailable. Check the connection and retry.";
   } finally {
     savingSecret.value = false;
+  }
+}
+
+const profileGitHubToken = ref("");
+async function saveGitHubProfileToken() {
+  newSecretKey.value = "GITHUB_TOKEN";
+  newSecretValue.value = profileGitHubToken.value;
+  profileGitHubToken.value = "";
+  try {
+    await addSecret();
+  } finally {
+    newSecretKey.value = "";
+    newSecretValue.value = "";
   }
 }
 
@@ -596,7 +734,7 @@ watch([currentTab, () => identityStore.activeProfileId], async ([tab, profile], 
     const state = await response.json();
     if (request.signal.aborted) return;
     const google = (state.connections || []).filter((connection: any) =>
-      connection.provider === "google" && connection.health?.account);
+      connection.provider === "google" && connection.config?.oauth_purpose !== "gmail" && connection.health?.account);
     editorAccount.value = google.length === 1 ? google[0].health.account : "";
     const story = state.setup_story?.responses || {};
     const variables = state.user_profile || {};
@@ -661,7 +799,52 @@ async function fetchPages() {
   allPages.value = LOCAL_FALLBACK_PAGES;
 }
 
-const openRouterModel = ref("");
+const FREE_OPENROUTER_MODEL = "openrouter/free";
+const openRouterModel = ref(FREE_OPENROUTER_MODEL);
+const savedOpenRouterModel = ref("");
+const openRouterModels = ref<{ id: string; cost?: string }[]>([]);
+const openRouterModelsError = ref("");
+const loadingOpenRouterModel = ref(false);
+
+async function loadOpenRouterModels(signal: AbortSignal) {
+  loadingOpenRouterModel.value = true;
+  openRouterModelsError.value = "";
+  openRouterModels.value = [];
+  savedOpenRouterModel.value = "";
+  openRouterModel.value = FREE_OPENROUTER_MODEL;
+  const load = async (path: string) => {
+    const response = await fetch(`${UCORE_BASE}${path}`, {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+    });
+    if (!response.ok) throw new Error(path);
+    return response.json();
+  };
+  const [preferences, catalog] = await Promise.allSettled([
+    load("/api/variables/user"),
+    load("/api/models/cloud"),
+  ]);
+  if (signal.aborted) return;
+  if (preferences.status === "fulfilled" && typeof preferences.value.openrouter_model === "string") {
+    savedOpenRouterModel.value = preferences.value.openrouter_model.trim();
+    openRouterModel.value = savedOpenRouterModel.value || FREE_OPENROUTER_MODEL;
+  }
+  if (catalog.status === "fulfilled" && Array.isArray(catalog.value.models) && !catalog.value.error) {
+    openRouterModels.value = catalog.value.models.filter(
+      (model: { id?: string }) => typeof model?.id === "string" && model.id !== FREE_OPENROUTER_MODEL,
+    );
+  }
+  if (!openRouterModels.value.length) openRouterModelsError.value = "Manual model list unavailable. Auto select is still available.";
+  loadingOpenRouterModel.value = false;
+}
+
+watch([currentTab, showLocalModels, () => identityStore.activeProfileId], ([tab, models], _previous, onCleanup) => {
+  if (tab !== "preferences" || models) return;
+  const request = new AbortController();
+  onCleanup(() => request.abort());
+  void loadOpenRouterModels(request.signal);
+  void fetchReadiness();
+  void fetchOllamaStatus();
+}, { immediate: true });
 const repairingOpenRouter = ref(false);
 const openRouterRepairError = ref("");
 
@@ -679,6 +862,7 @@ async function saveOpenRouterModel() {
     if (!response.ok || (await response.json()).variables?.openrouter_model !== model) {
       throw new Error("Could not save the OpenRouter model.");
     }
+    savedOpenRouterModel.value = model;
     await fetchReadiness();
   } catch (error) {
     openRouterRepairError.value = error instanceof Error ? error.message : "Could not save the OpenRouter model.";
@@ -714,6 +898,27 @@ async function fetchReadiness() {
   } finally {
     readinessLoading.value = false;
   }
+}
+
+async function fetchMachineHealth() {
+  if (loadingMachineHealth.value) return;
+  loadingMachineHealth.value = true;
+  machineHealthError.value = "";
+  try {
+    const response = await fetch(`${UCORE_BASE}/api/system`, { signal: AbortSignal.timeout(20000) });
+    if (!response.ok) throw new Error("System health unavailable");
+    machineHealth.value = await response.json();
+  } catch {
+    machineHealth.value = null;
+    machineHealthError.value = "System health is unavailable.";
+  } finally {
+    loadingMachineHealth.value = false;
+  }
+}
+
+function refreshInstallation() {
+  void fetchVariables();
+  void fetchMachineHealth();
 }
 
 async function fetchVariables() {
@@ -790,13 +995,18 @@ async function loadSettings() {
 }
 
 function loadAdvancedSettings() {
-  void fetchPages(); void fetchReadiness();
+  void fetchPages();
 }
 watch(showAdvancedSettings, visible => {
   if (!visible) return;
   void fetchVariables();
-  void fetchOllamaStatus();
   void fetchSecrets();
+}, { immediate: true });
+
+watch(currentTab, tab => {
+  if (tab !== "identity") return;
+  refreshInstallation();
+  if (identityStore.authenticated) void fetchSecrets();
 }, { immediate: true });
 
 watch(() => preferences.advancedView, enabled => {
@@ -810,6 +1020,10 @@ onMounted(async () => {
   await identityStore.load();
   if (preferences.advancedView) loadAdvancedSettings();
   loadSettings();
+});
+
+watch(() => identityStore.authenticated, authenticated => {
+  if (authenticated && currentTab.value === "identity") void fetchSecrets();
 });
 
 watch(() => identityStore.activeProfileId, () => {
@@ -840,10 +1054,46 @@ watch(
   max-width: 78rem;
   margin-inline: auto;
 }
-.settings-grid > section.system-panel { padding-inline: 0; }
-.secret-store-title {
-  margin: var(--usx-spacing-lg) 0 var(--usx-spacing-sm);
-  font-size: var(--usx-font-size-xl);
+.settings-card.system-panel {
+  min-width: 0;
+  max-width: none;
+  padding: clamp(var(--usx-spacing-md), 2vw, var(--usx-spacing-lg));
+  border: var(--usx-border-width) solid var(--usx-color-border);
+  border-radius: var(--usx-radius-lg);
+  background: var(--usx-color-surface);
+}
+.profile-grid .system-settings-form > .settings-row {
+  grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr);
+  gap: var(--usx-spacing-sm);
+}
+.profile-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--usx-spacing-sm);
+}
+.installation-details {
+  display: grid;
+  grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr);
+  gap: var(--usx-spacing-xs) var(--usx-spacing-sm);
+  margin: 0;
+  font-size: var(--usx-font-size-sm);
+}
+.installation-details dt { color: var(--usx-color-on-surface-muted); }
+.installation-details dd { margin: 0; overflow-wrap: anywhere; }
+.settings-card--wide {
+  grid-column: 1 / -1;
+}
+.settings-card--oauth {
+  margin-bottom: 0;
+}
+.settings-heading > h2 {
+  margin: 0;
+}
+.settings-heading {
+  margin-bottom: var(--usx-spacing-md);
+}
+.settings-card .system-settings-form > .settings-row > span {
+  white-space: normal;
 }
 .surface__panel-title {
   margin: 0 0 var(--usx-spacing-sm);
@@ -925,10 +1175,6 @@ watch(
   display: flex;
   flex-wrap: wrap;
   gap: var(--usx-spacing-sm);
-}
-
-.system-readiness {
-  margin-bottom: var(--usx-spacing-lg);
 }
 
 .system-readiness-head {
@@ -1114,11 +1360,35 @@ watch(
 /* One control edge and a shared label column for ordinary preferences. */
 .system-settings-form > .settings-row { display:grid; grid-template-columns:10rem minmax(0,24rem); align-items:center; gap:12px; min-height:32px; margin:0; padding:4px 0; font-size:var(--usx-font-size-sm); }
 .system-settings-form > .settings-row > span { white-space:nowrap; }
-.system-settings-form > .settings-row > :is(select,input:not([type=checkbox])) { box-sizing:border-box; width:100%; height:32px; min-height:32px; margin:0; padding:4px 8px; border:1px solid var(--usx-color-border); border-radius:var(--usx-radius-sm); background:var(--usx-color-surface); color:var(--usx-color-on-surface); box-shadow:none; outline:0; font:inherit; line-height:1.2; }
-.system-settings-form > .settings-row > :is(select,input:not([type=checkbox])):focus-visible { border-color:transparent; outline:2px solid var(--usx-color-primary); outline-offset:-2px; box-shadow:none; }
+:is(.system-settings-form, .preferences-fields, .ollama-model-field) > .settings-row > :is(select,input:not([type=checkbox])) { box-sizing:border-box; width:100%; height:32px; min-height:32px; margin:0; padding:4px 8px; border:1px solid var(--usx-color-border); border-radius:var(--usx-radius-sm); background:var(--usx-color-surface); color:var(--usx-color-on-surface); box-shadow:none; outline:0; font:inherit; line-height:1.2; }
+:is(.system-settings-form, .preferences-fields, .ollama-model-field) > .settings-row > :is(select,input:not([type=checkbox])):focus-visible { border-color:transparent; outline:2px solid var(--usx-color-primary); outline-offset:-2px; box-shadow:none; }
 .system-settings-form > .settings-row > input[type=checkbox] { justify-self:start; width:18px; height:18px; min-height:0; margin:0; accent-color:var(--usx-color-primary); box-shadow:none; }
 .system-settings-form > .system-muted-copy { margin:0 0 8px; font-size:var(--usx-font-size-sm); }
 @media(max-width:30rem){.system-settings-form > .settings-row {grid-template-columns:8rem minmax(0,1fr);gap:8px;}}
+.preferences-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--usx-spacing-sm);
+}
+:is(.preferences-fields, .ollama-model-field) > .settings-row--stacked {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 0;
+}
+:is(.preferences-fields, .ollama-model-field) > .settings-row--stacked > :is(select, input[type="number"]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+  height: 36px;
+  min-height: var(--usx-touch-min);
+  padding: 8px;
+}
+
+
 
 .settings-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}.settings-heading .usx-btn{min-height:32px;margin:0;padding:4px 8px;font-size:var(--usx-font-size-sm);}
 .profile-id{overflow-wrap:anywhere;}
@@ -1138,6 +1408,51 @@ watch(
   padding: 0;
   line-height: 1.25;
 }
-.readiness-repair { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.readiness-repair input { flex: 1 1 12rem; min-width: 0; }
+.system-readiness-head { flex-wrap: wrap; }
+.system-readiness-head h2 { margin: 0; }
+.readiness-status { display: flex; align-items: center; gap: var(--usx-spacing-xs); }
+.settings-card .settings-icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  margin: 0;
+  padding: 0;
+}
+.readiness-repair {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--usx-spacing-xs);
+}
+.readiness-repair label {
+  min-height: 0;
+  margin: 0;
+  font-size: var(--usx-font-size-sm);
+  line-height: 1.25;
+}
+.readiness-repair select {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  min-height: 36px;
+  margin: 0;
+  padding-block: 0;
+  padding-inline-start: var(--usx-spacing-sm);
+  font-size: var(--usx-font-size-sm);
+  box-shadow: none;
+}
+.readiness-repair select:focus-visible {
+  outline: 2px solid var(--usx-color-primary);
+  outline-offset: -2px;
+  border-color: transparent;
+  box-shadow: none;
+}
+.readiness-repair p { grid-column: 1 / -1; }
+@media (max-width: 24rem) {
+  .readiness-repair { grid-template-columns: minmax(0, 1fr) auto; }
+  .readiness-repair label { grid-column: 1 / -1; }
+}
 </style>

@@ -81,9 +81,22 @@ def token_data(connection):
     return json.loads(value) if value else {}
 
 
-def client():
+def oauth_keys(purpose="workspace"):
+    if purpose == "gmail":
+        return "GOOGLE_GMAIL_OAUTH_CLIENT_ID", "GOOGLE_GMAIL_OAUTH_CLIENT_SECRET"
+    return "GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET"
+
+
+def client(purpose="workspace"):
     store = get_store()
     import os
+
+    if purpose == "gmail":
+        id_key, secret_key_name = oauth_keys(purpose)
+        cid = store.get(id_key) or os.environ.get(id_key)
+        if not cid:
+            raise ValueError("Configure the Gmail OAuth desktop client in Profiles first")
+        return {"client_id": cid, "client_secret": store.get(secret_key_name) or os.environ.get(secret_key_name) or ""}
 
     cid = (
         store.get("GOOGLE_OAUTH_CLIENT_ID")
@@ -122,6 +135,8 @@ def start(connection, redirect):
     kinds = connection["config"]["collections"].keys() & SCOPES.keys()
     if not kinds:
         raise ValueError("Choose collections before signing in")
+    purpose = connection["config"].get("oauth_purpose", "workspace")
+    credentials = client(purpose) if purpose == "gmail" else client()
     with _CREDENTIAL_LOCK:
         current = time.time()
         for old in list(_PENDING):
@@ -130,6 +145,8 @@ def start(connection, redirect):
         state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
         _PENDING[state] = {
             "connection": connection,
+            "purpose": purpose,
+            "client_id": credentials["client_id"],
             "verifier": verifier,
             "redirect": redirect,
             "expires": current + 600,
@@ -139,7 +156,7 @@ def start(connection, redirect):
     )
     return "https://accounts.google.com/o/oauth2/v2/auth?" + urllib.parse.urlencode(
         {
-            "client_id": client()["client_id"],
+            "client_id": credentials["client_id"],
             "redirect_uri": redirect,
             "response_type": "code",
             "scope": "openid email " + " ".join(SCOPES[k] for k in sorted(kinds)),
@@ -162,12 +179,16 @@ def finish(state, code):
         pending["claimed"] = True
     connection = pending["connection"]
     require_direct_google(connection["profile"])
+    purpose = pending.get("purpose", "workspace")
+    credentials = client("gmail") if purpose == "gmail" else client()
+    if pending.get("client_id", credentials["client_id"]) != credentials["client_id"]:
+        raise ValueError("OAuth app changed during sign-in; start again from Connections")
     result = request_json(
         "https://oauth2.googleapis.com/token",
         method="POST",
         form=True,
         data={
-            **client(),
+            **credentials,
             "code": code,
             "code_verifier": pending["verifier"],
             "redirect_uri": pending["redirect"],
@@ -197,6 +218,7 @@ def finish(state, code):
             raise ValueError("Connection no longer exists")
         if latest["config"]["collections"].keys() != connection["config"]["collections"].keys():
             raise ValueError("Connection collections changed during sign-in")
+        result["oauth_purpose"] = purpose
         result["account_subject"] = account.get("sub", "")
         result["expires_at"] = time.time() + result.get("expires_in", 3600)
         credentials = get_store()
@@ -241,7 +263,7 @@ def access_token(connection):
             form=True,
             **options,
             data={
-                **client(),
+                **(client("gmail") if value.get("oauth_purpose") == "gmail" else client()),
                 "refresh_token": value["refresh_token"],
                 "grant_type": "refresh_token",
             },

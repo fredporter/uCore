@@ -57,6 +57,10 @@ async def state(request):
     except ValueError:
         google_configured = False
     try:
+        gmail_configured = bool(client("gmail")) and AESGCM is not None
+    except ValueError:
+        gmail_configured = False
+    try:
         require_direct_google(owner)
         google_direct_allowed = True
     except PermissionError:
@@ -88,6 +92,7 @@ async def state(request):
             "user_profile": identity_store.get_variables(),
             "setup_story": story,
             "google_auth_configured": google_configured,
+            "gmail_auth_configured": gmail_configured,
             "connections": store.connections(owner),
             "counts": {
                 kind: sum(r["kind"] == kind and not r["data"].get("merged_into") for r in records)
@@ -457,6 +462,13 @@ async def oauth_settings(request):
     from app.core.settings import settings
     from app.services.connections import google_auth
 
+    purpose = request.query.get("purpose", "workspace")
+    if purpose not in {"gmail", "workspace"}:
+        raise web.HTTPBadRequest(text="Choose Gmail or Google Workspace OAuth")
+    id_key, secret_key_name = google_auth.oauth_keys(purpose)
+    def configured_client():
+        return google_auth.client(purpose)
+
     if request.method == "POST":
         try:
             require_direct_google(owner, administrator=True)
@@ -477,19 +489,19 @@ async def oauth_settings(request):
             raise web.HTTPBadRequest(text="Client secret is too long")
         vault = google_auth.get_store()
         try:
-            previous = google_auth.client()
+            previous = configured_client()
         except ValueError:
             previous = {}
         if previous.get("client_id") and previous["client_id"] != cid:
             raise web.HTTPBadRequest(
                 text="A different OAuth app is already configured. Manage replacement in Advanced Secrets and reconnect accounts."
             )
-        vault.set("GOOGLE_OAUTH_CLIENT_ID", cid)
+        vault.set(id_key, cid)
         if secret:
-            vault.set("GOOGLE_OAUTH_CLIENT_SECRET", secret)
+            vault.set(secret_key_name, secret)
         vault.save()
     try:
-        configured = google_auth.client()
+        configured = configured_client()
     except ValueError:
         configured = {}
     return web.json_response(

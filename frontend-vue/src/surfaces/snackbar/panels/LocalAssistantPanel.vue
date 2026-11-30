@@ -2,19 +2,23 @@
   <section class="local-assistant" :class="{ 'local-assistant--settings': settingsOnly }">
     <header>
       <div>
-        <h3 v-if="settingsOnly" id="assistant-settings">OK Assistant</h3>
+        <h2 v-if="modelsOnly" id="ollama-model-library">Ollama models</h2>
+        <h3 v-else-if="settingsOnly" id="assistant-settings">OK Assistant</h3>
         <h2 v-else>OK Assistant</h2>
         <p v-if="!settingsOnly">Use offline input for simple operations or a local model to draft from your notes.</p>
       </div>
-      <button v-if="settingsOnly && capabilities.local_models" type="button" class="usx-btn" :disabled="busy || checking" @click="load">
+      <button v-if="modelsOnly && capabilities.local_models" type="button" class="usx-btn" :disabled="busy || checking" @click="load">
         <UIcon name="refresh" aria-hidden="true" /> {{ checking ? 'Checking…' : 'Refresh local models' }}
       </button>
+      <RouterLink v-if="modelsOnly" class="usx-btn" to="/system?tab=preferences">
+        <UIcon name="tune" aria-hidden="true" /> Settings
+      </RouterLink>
     </header>
     <p v-if="availability" role="status">{{ availability }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
-    <form v-if="settingsOnly && capabilities.edit_preferences" @submit.prevent="saveSettings">
-      <label>Chat mode
+    <form v-if="settingsOnly && !modelsOnly && capabilities.edit_preferences" @submit.prevent="saveSettings">
+      <label class="assistant-settings-field">Chat mode
         <select v-model="preferences.chat_mode" :disabled="saving">
           <option value="offline">Offline input</option>
           <option v-if="capabilities.local_models" value="ollama">Local model</option>
@@ -24,7 +28,7 @@
         <input v-model="preferences.verbose" type="checkbox" :disabled="saving" />
         Explain offline replies in chat and Terminal
       </label>
-      <label v-if="capabilities.local_models">Preferred local model
+      <label v-if="capabilities.local_models" class="assistant-settings-field">Preferred local model
         <select v-model="preferences.model" :disabled="saving || checking">
           <option value="">Automatically match the task</option>
           <option v-if="preferences.model && !chatModels.some(item => item.name === preferences.model)" :value="preferences.model">{{ preferences.model }} (unavailable)</option>
@@ -69,25 +73,57 @@
       </button>
     </form>
     <section v-if="result"><h3>Draft</h3><pre>{{ result.content }}</pre><button class="usx-btn" @click="download"><UIcon name="download" />Save Markdown copy</button><details><summary>Roundtable notes</summary><article v-for="output in result.outputs" :key="output.role"><h4>{{ output.name }}</h4><pre>{{ output.content }}</pre></article></details><p>Save accepted work in your Vault or Shared layer. Global Knowledge remains unchanged.</p></section>
-    <details v-if="settingsOnly && capabilities.local_models" id="ollama-model-library" open>
-      <summary>Local model library · {{ models.length }}</summary>
-      <article v-for="item in models" :key="item.name" class="model-entry">
-        <strong>{{ item.name }}</strong>
-        <span>{{ modelDescription(item) }}</span>
-        <small>{{ item.running === true ? 'Loaded in Ollama' : item.running === false ? 'Installed · not loaded' : 'Runtime status unknown' }} · {{ healthLabel(item.health) }}</small>
-        <div class="model-actions">
-          <button v-if="item.local_chat && capabilities.edit_preferences" type="button" class="usx-btn"
-            :disabled="busy || saving || !online || (preferences.model === item.name && preferences.chat_mode === 'ollama')"
-            @click="enableModel(item.name)">{{ preferences.model === item.name && preferences.chat_mode === 'ollama' ? 'Enabled for chat' : 'Enable for chat' }}</button>
-          <button v-if="capabilities.manage_models" type="button" class="usx-btn"
-            :disabled="busy || saving || !online" @click="removeModel(item.name)">Remove</button>
-        </div>
-        <small v-if="item.modified_at">Last changed locally {{ new Date(item.modified_at).toLocaleDateString() }}</small>
-        <button v-if="capabilities.manage_models && officialModelReference(item.name)" type="button" class="usx-btn"
-          :disabled="busy || !online" @click="pull(item.name)">Check for an update</button>
-      </article>
-    </details>
-    <details v-if="settingsOnly && capabilities.manage_models"><summary>Install an offline model</summary><p>Reviewed application packs will specify their model needs. For now, choose an explicit tagged model from the official library. Downloading does not make it a reviewed uDOS pack.</p><a href="https://ollama.com/library" target="_blank" rel="noopener noreferrer">Browse the official library</a>
+    <p v-if="modelsOnly && capabilities.local_models && checking" role="status">Checking installed models…</p>
+    <section v-if="modelsOnly && capabilities.local_models && online" class="model-library-section" aria-labelledby="installed-ollama-models">
+      <h3 id="installed-ollama-models">Installed models · {{ models.length }}</h3>
+      <p v-if="!models.length && !checking">No Ollama models are installed.</p>
+      <ul v-if="models.length" class="model-grid" role="list">
+        <li v-for="item in models" :id="`ollama-model-${item.name}`" :key="item.name" class="model-card" tabindex="-1">
+          <h4>{{ item.name }}</h4>
+          <p>{{ modelDescription(item) }}</p>
+          <p>{{ item.running === true ? 'Loaded in Ollama' : item.running === false ? 'Installed · not loaded' : 'Runtime status unknown' }} · {{ healthLabel(item.health) }}</p>
+          <small v-if="item.modified_at">Last changed locally {{ new Date(item.modified_at).toLocaleDateString() }}</small>
+          <div class="model-actions">
+            <button v-if="item.local_chat && capabilities.edit_preferences" type="button" class="usx-btn model-action"
+              :disabled="busy || saving || !online || isEnabledModel(item.name)"
+              :title="isEnabledModel(item.name) ? 'Enabled for chat' : 'Enable for chat'"
+              :aria-label="isEnabledModel(item.name) ? `${item.name} is enabled for chat` : `Enable ${item.name} for chat`"
+              @click="enableModel(item.name)">
+              <UIcon :name="isEnabledModel(item.name) ? 'check' : 'chat'" aria-hidden="true" />
+            </button>
+            <button v-if="capabilities.manage_models && officialModelReference(item.name)" type="button" class="usx-btn model-action"
+              :disabled="busy || !online" title="Check for an update" :aria-label="`Check for an update to ${item.name}`" @click="pull(item.name)">
+              <UIcon name="update" aria-hidden="true" />
+            </button>
+            <button v-if="capabilities.manage_models" type="button" class="usx-btn model-action"
+              :disabled="busy || saving || !online" title="Remove model" :aria-label="`Remove ${item.name}`" @click="removeModel(item.name)">
+              <UIcon name="delete" aria-hidden="true" />
+            </button>
+          </div>
+        </li>
+      </ul>
+    </section>
+    <section v-if="modelsOnly && capabilities.manage_models" class="model-library-section" aria-labelledby="available-ollama-models">
+      <h3 id="available-ollama-models">Available to download</h3>
+      <p v-if="!availableModels.length">All models in this selection are installed.</p>
+      <ul v-else class="model-grid" role="list">
+        <li v-for="item in availableModels" :key="item.name" class="model-card">
+          <h4>{{ item.name }}</h4>
+          <p>{{ item.description }} · {{ item.size }} download</p>
+          <div class="model-actions">
+            <button type="button" class="usx-btn" :disabled="busy || checking || !online"
+              :aria-label="`Download ${item.name}`" @click="pull(item.name)">
+              <UIcon name="download" aria-hidden="true" /> Download
+            </button>
+            <a class="usx-btn model-action" :href="`https://ollama.com/library/${item.name}`"
+              target="_blank" rel="noopener noreferrer" title="View Ollama listing" :aria-label="`View Ollama listing for ${item.name}`">
+              <UIcon name="open_in_new" aria-hidden="true" />
+            </a>
+          </div>
+        </li>
+      </ul>
+    </section>
+    <details v-if="modelsOnly && capabilities.manage_models"><summary>Download another model by tag</summary><p>Reviewed application packs will specify their model needs. For now, choose an explicit tagged model from the official library. Downloading does not make it a reviewed uDOS pack.</p><a href="https://ollama.com/library" target="_blank" rel="noopener noreferrer">Browse the official library</a>
       <button type="button" class="usx-btn" :disabled="importingLibrary" @click="importLibrary">{{ importingLibrary ? 'Importing…' : 'Import library as a feed' }}</button>
       <RouterLink class="usx-btn" to="/snackbar?tab=feeds&amp;source=ollama-library">Open Ollama Library feed</RouterLink><label for="model-reference">Official model reference</label><input id="model-reference" v-model="downloadModel" placeholder="model:tag" /><button class="usx-btn" :disabled="busy||!online||!downloadModel.trim()" @click="pull(downloadModel)">Download selected model</button><p>Check its licence, download size and device requirements first. Existing models are not deleted. Keep this view open for progress; disconnecting does not guarantee Ollama cancels its download.</p></details>
   </section>
@@ -98,7 +134,7 @@ import { useRoute } from 'vue-router';
 import {UCORE_BASE} from '../../../api/base';
 import { useIdentityStore } from '../../../stores/identity';
 import UIcon from '../../../skills/atoms/UIcon.vue';
-const props = defineProps<{ settingsOnly?: boolean }>();
+const props = defineProps<{ settingsOnly?: boolean; modelsOnly?: boolean }>();
 
 interface LocalModel {
   name: string;
@@ -127,6 +163,15 @@ watch(() => [route.query.purpose, route.query.goal], ([requestedPurpose, request
     if (typeof requestedGoal === "string") goal.value = requestedGoal.slice(0, 1000);
   }
 }, { immediate: true });
+const requestedModel = computed(() =>
+  props.modelsOnly && typeof route.query.model === "string" &&
+  models.value.some(item => item.name === route.query.model) ? route.query.model : "",
+);
+watch(requestedModel, name => {
+  if (!name) return;
+  const card = document.getElementById(`ollama-model-${name}`);
+  card?.focus();
+}, { flush: "post" });
 const identity = useIdentityStore();
 const capabilities = ref({ edit_preferences: false, local_models: false, manage_models: false });
 const preferences = ref({ chat_mode: "offline", verbose: false, model: "" });
@@ -194,6 +239,19 @@ async function saveSettings() {
     if (revision === profileRevision) saving.value = false;
   }
 }
+const downloadableModels = [
+  { name: "qwen3:0.6b", description: "Small general chat model", size: "523 MB" },
+  { name: "gemma3:1b", description: "Compact model for text tasks", size: "806 MB" },
+  { name: "llama3.2:1b", description: "Multilingual chat and rewriting", size: "1.3 GB" },
+];
+const availableModels = computed(() =>
+  downloadableModels.filter(item => !models.value.some(installed => installed.name === item.name)),
+);
+
+function isEnabledModel(name: string) {
+  return preferences.value.model === name && preferences.value.chat_mode === "ollama";
+}
+
 const chatModels=computed(()=>models.value.filter(item=>item.local_chat));
 const activitySkill = computed(() => (activities.find(activity => activity.id === purpose.value) ?? activities[0]).skill);
 const rankedModels = computed(() => {
@@ -347,9 +405,48 @@ header h2 { font-size: var(--usx-font-size-xl); }
 .local-assistant header > div { min-width: 12rem; }
 .assistant-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 8px; }
 .model-actions { display: flex; flex-wrap: wrap; gap: var(--usx-spacing-sm); }
-.model-entry { display: grid; justify-content: start; overflow-wrap: anywhere; }
+.model-library-section {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+.model-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: var(--usx-spacing-md);
+  padding: 0;
+  margin: var(--usx-spacing-sm) 0 0;
+  list-style: none;
+}
+.model-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--usx-spacing-xs);
+  min-width: 0;
+  padding: var(--usx-spacing-md);
+  border: var(--usx-border-width) solid var(--usx-color-border);
+  border-radius: var(--usx-radius-lg);
+  background: var(--usx-color-surface);
+  overflow-wrap: anywhere;
+}
+.local-assistant .model-card :is(h4, p) { margin: 0; }
+.model-card .model-actions { padding-top: var(--usx-spacing-xs); margin-top: auto; }
+.model-card .model-action { justify-content: center; min-width: 36px; padding-inline: 6px; }
 .local-assistant form label { display: grid; gap: 4px; min-width: 0; font-size: var(--usx-font-size-sm); }
 .local-assistant form :is(input, select, textarea) { margin: 0; min-width: 0; }
+.local-assistant .assistant-settings-field select {
+  min-height: var(--usx-touch-min);
+  line-height: 1.2;
+  outline: 0;
+}
+.local-assistant .assistant-settings-field select:focus-visible {
+  border-color: transparent;
+  outline: 2px solid var(--usx-color-primary);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+.model-card[tabindex="-1"] { scroll-margin-block-start: var(--usx-spacing-lg); }
 .local-assistant form textarea { resize: vertical; }
 @media (max-width: 420px) {
   .assistant-options { grid-template-columns: minmax(0, 1fr); }
