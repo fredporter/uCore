@@ -50,13 +50,32 @@ on purpose, and it is owned by SonicScrewdriver, not by uDOS runtime state.
 
 ## Vault Git and remote contract
 
-The User Vault is one repository. Each Shared and Public vault is its own
-repository under its collection directory. Global knowledge is one canonical
-Layer 0 repository, authored in the Code checkout and installed under Public.
-The Wizard controls canon changes. Shared and personal knowledge overlays live
-in their respective vaults. Global knowledge owns the shared seed data,
-standards and Sonic device catalogue. The distribution catalogue records
-upstream provenance and Depot retains verified delivery artifacts.
+### Repository visibility and authority
+
+| Boundary | Repository and owner | Access and content |
+| --- | --- | --- |
+| Personal Vault | One repository at `~/Vault`, owned by the sovereign user. Any archive remote is user-owned and private. | Personal notes, Binders, drafts, source captures, and Layer 2 overlays. Use the public [User Vault seed plate](../plates/vault/user_vault_seed.yaml) to initialise an independent private repository. |
+| Shared vaults | One repository per workspace at `~/Shared/<vault>`, owned by the workspace owners. | Read and write access follows explicit repository membership and grants. Keep collaborative material and Layer 1 overlays here. Use the public [Shared Workspace seed plate](../plates/vault/shared_workspace_seed.yaml) to initialise each workspace with its own history and access rules. |
+| Public vaults | Independent public repositories at `~/Public/<vault>`, owned by their maintainers. | Public reading and scoped maintainer writes. A public vault can expose an approved collection or an open collaboration source. Public directory listing and repository access are separate decisions. |
+| Published repositories | Publisher-owned distribution repositories or sites, with a local copy under Public where applicable. | Serve approved editions or selected exports. Record the edition, source commit, destination, and publication receipt. A Public vault may serve as the publishing source when the publisher explicitly selects it. |
+| Global knowledge | One Wizard-maintained canonical repository, authored in the Code checkout and installed at `~/Public/global-knowledge`. | Public Layer 0 reference material. The user runtime reads it as immutable. The Wizard reviews proposed changes and owns the canonical seed data, standards, Sonic device catalogue, and distribution catalogue. |
+
+Public seed templates carry reviewed starter content and a template version.
+Instantiation copies that content into the destination repository and records
+its template identity. Each instance owns its subsequent files, commits, and
+access grants. Template updates can be previewed and applied additively. Repair
+fills missing starter files while preserving user edits. Restore uses the
+instance's own history or verified recovery receipt.
+
+Moving material between boundaries requires an explicit selection and
+destination grant. Share selected material with a Shared workspace or publish
+an accepted edition through its approved destination. Keep restricted history,
+raw sources, and local paths inside the source boundary unless individually
+approved for release. Check outgoing Markdown links and citations against
+the recipient's access before publication and preserve provenance in the
+private receipt. Contributions to global knowledge enter Wizard review as
+proposed changes. Layer 1 and Layer 2 overlays resolve locally in their
+respective vaults.
 
 Product and learning documentation lives in the owning source repositories.
 uCore indexes the documentation roots in uCore, uCode and uCodePlus and
@@ -68,7 +87,8 @@ user-owned private GitHub remote for the personal archive index and authorized
 Git history. GitHub is required to complete archiving and publishing. A local
 checkpoint or export can be staged offline. Publishing distributes an explicitly
 approved edition from the authorized GitHub destination and records the
-published commit. Shared and Public visibility follows the destination grant.
+published commit. The destination grant controls writes and the destination
+repository's visibility controls who can read the result.
 
 Keep active Git checkouts local. On Mac, offer visible iCloud Drive storage
 using the signed-in Apple Account, including iCloud+ when available. Google

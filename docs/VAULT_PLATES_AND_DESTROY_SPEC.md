@@ -16,15 +16,18 @@ The DESTROY/REBUILD protocol must be able to:
 
 ## 2. Vault Topology
 
-From `vault_file_discovery.py` and `skill_vault_discovery.py`:
+The [storage architecture](ECOSYSTEM_STORAGE_ARCHITECTURE.md#repository-visibility-and-authority)
+defines ownership, visibility, and promotion between repositories. These
+are the corresponding Vault and distribution paths.
 
 | Layer | Path | Purpose | Permissions | Plate |
 |-------|------|---------|-------------|-------|
-| **user** | `~/Vault/` | Personal vault (one per user) | Read/Write | `vault.user_vault_seed` |
-| **shared** | `~/Shared/` | Shared vaults (team workspaces) | Read/Write (permission check) | `vault.shared_workspace_seed` |
-| **global** | `~/Public/global-knowledge/` | Global knowledge bank | Read-only | `vault.global_knowledge_seed` |
+| **user** | `~/Vault/` | One private Git-backed User Vault | Sovereign user | Public `vault.user_vault_seed` |
+| **shared** | `~/Shared/<vault>/` | Independent workspace repositories | Explicit membership and grants | Public `vault.shared_workspace_seed` |
+| **global** | `~/Public/global-knowledge/` | Canonical Layer 0 repository | Public read, Wizard maintains canon | `vault.global_knowledge_seed` |
 | **code** | `~/Code/` | Dev repos (uCore, uDocs, etc.) | Read/Write (dev) | (no plate — git-managed) |
-| **public** | `~/Public/doc-sites/` | Published doc sites | Publish-only | `vault.public_publishing_framework` |
+| **public** | `~/Public/<vault>/` | Independent public collections | Public read, maintainer write | Repository-specific |
+| **published** | `~/Public/doc-sites/` or an approved publishing remote | Distributed editions and exports | Public read, authorised publisher write | `vault.public_publishing_framework` |
 
 ### Additional Operational Paths
 
