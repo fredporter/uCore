@@ -275,6 +275,7 @@ def _binder_entries(
         edition = manifest.get("edition")
         edition_number = int(edition) if isinstance(edition, int) else None
         pins = [*(manifest.get("source_pins") or []), *(manifest.get("output_pins") or [])]
+        has_verified_manifest = reference_pins.pins_verified(pins, manifest.get("pin_digest"))
         resolved = (
             reference_pins.resolve_pins(pins, store) if pins else {"state": "unavailable"}
         )
@@ -303,20 +304,30 @@ def _binder_entries(
             )
         )
         for pin in pins:
-            entries.append(
-                _pin_entry(
-                    pin,
-                    state=resolved["state"],
-                    title=f"{binder_id} {pin.get('reference_id', '')}",
-                    extract=_excerpt(
-                        f"Pinned for {binder_id} edition {edition}; {pin.get('path', '')}"
-                    ),
-                    citation_text=f"{pin.get('reference_id', '')} @ {pin.get('revision', '')}",
-                    binder_id=binder_id,
-                    edition=edition_number,
-                    scope=scope,
-                )
+            entry = _pin_entry(
+                pin,
+                state=resolved["state"],
+                title=f"{binder_id} {pin.get('reference_id', '')}",
+                extract=_excerpt(
+                    f"Pinned for {binder_id} edition {edition}; {pin.get('path', '')}"
+                ),
+                citation_text=f"{pin.get('reference_id', '')} @ {pin.get('revision', '')}",
+                binder_id=binder_id,
+                edition=edition_number,
+                scope=scope,
             )
+            entries.append(entry)
+            if (
+                has_verified_manifest
+                and entry["kind"] == "binder_source"
+                and edition_number
+                and entry["reference_id"]
+            ):
+                # The same source label can point to different revisions across editions.
+                entries.append({
+                    **entry,
+                    "reference_id": f"edition-source:{edition_number}:{entry['reference_id']}",
+                })
     return entries
 
 
