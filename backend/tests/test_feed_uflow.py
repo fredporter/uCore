@@ -141,3 +141,47 @@ async def test_rule_rejection_case(monkeypatch, tmp_path):
     assert data["ok"] is True
     assert data["proposals"] == []
     assert data["promoted_task"] is None
+
+
+def test_identical_feed_content_is_promoted_once(monkeypatch, tmp_path):
+    from app.services.feed_workflow import promote_activity_to_task
+
+    monkeypatch.setattr("app.flow.task_store.default_tasker_dir", lambda: tmp_path / "tasks")
+    monkeypatch.setattr(
+        "app.services.identity.get_full_identity",
+        lambda: {"active_profile_id": "default"},
+    )
+    message = {
+        "source": "bitchat",
+        "title": "Action from Eve",
+        "content": "Please update the mesh transport docs before Monday.",
+    }
+
+    first = promote_activity_to_task({**message, "id": 1001})
+    second = promote_activity_to_task({**message, "id": 1002})
+
+    assert len(list((tmp_path / "tasks").glob("*/*.md"))) == 1
+    assert second["existing"] is True
+    assert second["deduplicated"] is True
+    assert second["path"] == first["path"]
+
+
+def test_different_feed_content_still_becomes_its_own_task(monkeypatch, tmp_path):
+    from app.services.feed_workflow import promote_activity_to_task
+
+    monkeypatch.setattr("app.flow.task_store.default_tasker_dir", lambda: tmp_path / "tasks")
+    monkeypatch.setattr(
+        "app.services.identity.get_full_identity",
+        lambda: {"active_profile_id": "default"},
+    )
+
+    promote_activity_to_task(
+        {"id": 1001, "source": "bitchat", "title": "Action from Eve", "content": "First subject."}
+    )
+    second = promote_activity_to_task(
+        {"id": 1002, "source": "bitchat", "title": "Action from Eve", "content": "Second subject."}
+    )
+
+    assert len(list((tmp_path / "tasks").glob("*/*.md"))) == 2
+    assert second.get("deduplicated") is not True
+
