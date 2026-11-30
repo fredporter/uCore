@@ -42,6 +42,7 @@ from app.clipboard.clipboard_buffer import (
 )
 from app.clipboard.clipboard_watcher import ClipboardWatcher
 from app.core.settings import settings
+from app.services.popcorn_menu import load as load_popcorn_menu
 
 # Import modular components
 from app.menu.api_helpers import (
@@ -305,11 +306,12 @@ class UnifiedMenuDelegate(NSObject):
         item.setEnabled_(False)
         self._menu.addItem_(item)
 
+        configurable_items = {}
         item = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
             "🍒 Open UI Hub", "openUIHub:", "o",
         )
         item.setTarget_(self)
-        self._menu.addItem_(item)
+        configurable_items["open-ucore"] = item
 
         # ── Services Health ─────────────────────────────────────
         down = [s for s in self._services if s.get("status") != "up"]
@@ -369,9 +371,7 @@ class UnifiedMenuDelegate(NSObject):
             srv_submenu.addItem_(services_item)
 
         item.setSubmenu_(srv_submenu)
-        self._menu.addItem_(item)
-
-        self._menu.addItem_(NSMenuItem.separatorItem())
+        configurable_items["services"] = item
 
         # ── Quick Actions ────────────────────────────────────────
         if _is_snackmachine_installed():
@@ -429,13 +429,13 @@ class UnifiedMenuDelegate(NSObject):
                 submenu.addItem_(none_item)
 
             item.setSubmenu_(submenu)
-            self._menu.addItem_(item)
+            configurable_items["snackmachine"] = item
         else:
             item = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
                 "🍟 Install SnackMachine", "installSnackMachine:", "s",
             )
             item.setTarget_(self)
-            self._menu.addItem_(item)
+            configurable_items["snackmachine"] = item
 
         item = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
             "🏝️ Clipboard", None, "v",
@@ -500,7 +500,15 @@ class UnifiedMenuDelegate(NSObject):
         clipboard_submenu.addItem_(toggle_item)
 
         item.setSubmenu_(clipboard_submenu)
-        self._menu.addItem_(item)
+        configurable_items["clipboard"] = item
+
+        for row in load_popcorn_menu():
+            if not row["visible"]:
+                continue
+            item = configurable_items[row["id"]]
+            if row["label"]:
+                item.setTitle_(row["label"])
+            self._menu.addItem_(item)
 
         # ── Vue Server ──────────────────────────────────────────
         frontend_dot = "💎" if self._uihub_connected else "😢"

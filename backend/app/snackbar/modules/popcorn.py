@@ -5,6 +5,10 @@ import platform as plat_module
 
 from aiohttp import web
 
+from app.api.connections_api import profile
+from app.services import popcorn_menu
+from app.services.identity import get_full_identity
+
 
 async def popcorn_status_handler(request: web.Request) -> web.Response:
     """GET /api/surfaces/popcorn/status — get Popcorn status."""
@@ -40,7 +44,26 @@ async def popcorn_action_handler(request: web.Request) -> web.Response:
         return web.json_response({"error": str(e)}, status=500)
 
 
+async def popcorn_menu_handler(request: web.Request) -> web.Response:
+    if plat_module.system() != "Darwin":
+        raise web.HTTPNotImplemented(text="Popcorn is macOS-only.")
+    if request.remote not in {"127.0.0.1", "::1", "::ffff:127.0.0.1"}:
+        raise web.HTTPForbidden(text="Popcorn settings are local to this Mac.")
+    identity = get_full_identity()
+    profile(request, identity=identity)
+    role = str((identity.get("active_profile") or {}).get("role", "")).casefold()
+    if role not in {"owner", "wizard"}:
+        raise web.HTTPForbidden(text="The Mac’s owner or wizard can edit the Popcorn menu.")
+    try:
+        items = popcorn_menu.save((await request.json())["items"]) if request.method == "PUT" else popcorn_menu.load()
+    except (KeyError, TypeError, ValueError):
+        raise web.HTTPBadRequest(text="Invalid Popcorn menu settings.") from None
+    return web.json_response({"fields": popcorn_menu.FIELDS, "items": items}, headers={"Cache-Control": "no-store"})
+
+
 def register(app: web.Application) -> None:
+    app.router.add_get("/api/surfaces/popcorn/menu", popcorn_menu_handler)
+    app.router.add_put("/api/surfaces/popcorn/menu", popcorn_menu_handler)
     app.router.add_get(
         "/api/surfaces/popcorn/status", popcorn_status_handler,
     )
