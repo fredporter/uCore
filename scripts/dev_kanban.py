@@ -11,6 +11,8 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
 
+from kanban_toolchain import tool_command
+
 WORKSPACE = Path(__file__).resolve().parents[2]
 BOARDS = Path.home() / ".cline" / "kanban" / "workspaces"
 EXPORT = WORKSPACE / "kanban.json"
@@ -150,9 +152,13 @@ def main() -> int:
 
     server = None
     if not board_is_running():
+        try:
+            command = tool_command("kanban")
+        except RuntimeError as exc:
+            parser.exit(1, f"{exc}\n")
         server = subprocess.Popen(
-            ["kanban", "--host", "127.0.0.1", "--port", "3484",
-             "--no-open", "--skip-shutdown-cleanup"],
+            command + ["--host", "127.0.0.1", "--port", "3484",
+                       "--no-open", "--skip-shutdown-cleanup"],
             cwd=WORKSPACE / "uCore",
         )
 

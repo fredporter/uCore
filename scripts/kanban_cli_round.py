@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import shutil
 import subprocess
 import sys
 import time
@@ -11,6 +10,7 @@ import uuid
 from pathlib import Path
 
 from dev_kanban import export_boards
+from kanban_toolchain import tool_command
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "backend"))
@@ -69,9 +69,7 @@ def eligible(state: dict, config: dict) -> list[dict]:
 
 
 def plan(card: dict, state: dict) -> int:
-    binary = shutil.which("cline")
-    if not binary:
-        raise RuntimeError("Standalone Cline CLI is missing from PATH.")
+    command = tool_command("cline")
     board = state["board"]
     revision = state.get("revision")
     if not isinstance(revision, int):
@@ -89,6 +87,7 @@ def plan(card: dict, state: dict) -> int:
         "card": card["id"],
         "base": base,
         "worktree": str(worktree),
+        "command": command,
         "provider": PROVIDER,
         "model": (card.get("clineSettings") or {}).get("modelId") or MODEL,
         "status": "prepared",
@@ -121,7 +120,7 @@ def plan(card: dict, state: dict) -> int:
     try:
         with trace.open("w") as output:
             run = subprocess.run(
-                [binary, "--plan", "--json", "--timeout", str(PLAN_TIMEOUT),
+                command + ["--plan", "--json", "--timeout", str(PLAN_TIMEOUT),
                  "--provider", PROVIDER, "--model", receipt["model"], "--cwd", str(worktree), prompt],
                 stdout=output, stderr=subprocess.STDOUT, timeout=PLAN_TIMEOUT + 15,
                 check=False,
@@ -137,9 +136,10 @@ def plan(card: dict, state: dict) -> int:
         model = result.get("model") or {}
         complete = (run.returncode == 0 and result.get("finishReason") == "completed"
                     and model.get("provider") == PROVIDER and model.get("id") == receipt["model"]
-                    and bool(result.get("text")))
+                    and bool((result.get("text") or "").strip()))
         receipt["status"] = "plan_ready_for_review" if complete else "plan_failed"
         receipt["exit_code"] = run.returncode
+        receipt["finish_reason"] = result.get("finishReason")
         return 0 if complete else 1
     except (OSError, subprocess.TimeoutExpired, KeyboardInterrupt):
         receipt["status"] = "plan_interrupted"

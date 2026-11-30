@@ -45,8 +45,8 @@ and session data. The workspace export is generated from the native boards.
 | --- | --- | --- | --- | --- |
 | Node.js | Vite, Playwright, CLI clients | 22 | `node -v` | Remove via nvm or `brew uninstall node` |
 | pnpm | Workspace install and scripts | 9 | `pnpm -v` | `corepack disable pnpm` or `npm uninstall -g pnpm` |
-| Cline CLI | Reviewed multi-step development rounds | 3.x | `cline --version` | `npm uninstall -g cline` |
-| Cline Kanban | Local board on `127.0.0.1:3484` | 0.1.x | `kanban --version` | `npm uninstall -g kanban` |
+| Cline CLI | Reviewed multi-step development rounds | 3.0.76 | `python3 scripts/kanban_toolchain.py --check cline` | Deselect the managed prefix |
+| Cline Kanban | Local board on `127.0.0.1:3484` | 0.1.70 managed pin | `python3 scripts/kanban_toolchain.py --check kanban` | Deselect the managed prefix |
 | fzf | Selector used by `ucmd.py` (`uc`, `ucdev`, `ucusr`) | 0.40 | `fzf --version` | `brew uninstall fzf` / `apt remove fzf` |
 | Playwright browsers | WebKit captures and Chromium e2e | matches `@playwright/test` | `pnpm exec playwright --version` | `pnpm exec playwright uninstall --all` |
 | mkcert + local CA | Trusted HTTPS for the standalone app | 1.4 | `mkcert -CAROOT` | `mkcert -uninstall`, then `brew uninstall mkcert` |
@@ -225,3 +225,48 @@ job.
 - [Gate C Matter pilot](plans/GATE_C_MATTER_PILOT.md) — hardware gate that stays queued
 - `frontend-vue/scripts/capture-surfaces.mjs` — the WebKit capture used as review evidence
 - `config/engineering-commands.json` — reviewed `ucdev` entries
+
+
+## Depot-managed Kanban and standalone Cline
+
+uCore Engineering owns launcher selection and rollback. SonicScrewdriver owns
+Depot registration and retention. Wizard review owns publication of distribution
+catalogue provenance. The npm lock lives in `config/kanban-toolchain`; the two
+upstream tarballs are retained through Sonic under the versioned IDs
+`kanban-0.1.70` and `cline-3.0.76`. Verify both with `sonic depot verify`.
+The install checks their pinned SHA-256 before it opens a new prefix.
+
+Using Node 22 and its matching npm, seed a cache in a disposable staging checkout
+of the two lock inputs with `npm ci --ignore-scripts --no-audit --no-fund --cache
+"$cache"`. The seed downloads the graph for the current platform. Retain this
+cache as a separate, platform-labelled Depot artifact if shipping an offline
+installation. Use the same Node and npm versions for seed and install.
+
+```sh
+python3 scripts/kanban_toolchain.py --depot "$depot" --cache "$cache" \
+  --destination "$prefix"
+export UCORE_KANBAN_TOOLCHAIN="$prefix"
+python3 scripts/kanban_toolchain.py --check kanban
+python3 scripts/kanban_toolchain.py --check cline
+```
+
+Use an absolute, new prefix under the settings-resolved `UDOS_HOME/toolchains`
+for the host install. `npm ci` runs offline with scripts disabled. A successful
+installation writes `install.json` with the Node path, lock and tarball digests,
+installed versions and entry-point digests. Changing the lock or a selected
+entry point causes the launchers to reject the selection.
+
+Set the same `UCORE_KANBAN_TOOLCHAIN` in the supervisor's environment at a reviewed
+cutover. An already-running board keeps its existing binary until restarted.
+Rollback by restoring the previous selection, or by unsetting the variable to
+use the prior local installation, then restarting the board through the existing
+supervisor. Keep the verified prior prefix and its receipt through qualification.
+Remove superseded prefixes after review and use Sonic's retention workflow and
+receipts for the corresponding Depot artifacts. Board and session data stay with
+Cline.
+
+Native Kanban 0.1.70 sessions remain unqualified for Cline Pass. The
+Engineering Plan runner uses the pinned standalone CLI and validates
+the effective provider and model in its result. Provider smoke evidence belongs
+with `2081d` / `b8c39`; platform qualification can reuse the fixture evidence in
+`b1ecd` and the storage umbrella `6d717`.
