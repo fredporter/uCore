@@ -68,8 +68,20 @@
   {
     "id": "kanban-advance",
     "name": "Advance completed phase cards",
-    "description": "Report which allowlisted phase cards are provably complete; add --apply to move them to done with a receipt",
+    "description": "Report which phase cards with a complete result marker can advance; add --apply to move them to done with a receipt",
     "argv": ["python3", "scripts/kanban_advance.py", "--check"]
+  },
+  {
+    "id": "kanban-round-settings",
+    "name": "Report missing round settings",
+    "description": "Report active cards missing plan mode, auto review, cline agent or cline-pass; add --apply to backfill them with receipts",
+    "argv": ["python3", "scripts/kanban_round_settings.py", "--check"]
+  },
+  {
+    "id": "kanban-round-next",
+    "name": "Next eligible Kanban round",
+    "description": "List backlog cards that may start a Plan round on the live board",
+    "argv": ["python3", "scripts/kanban_cli_round.py", "--next"]
   },
   {
     "id": "check-toolchain",

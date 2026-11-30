@@ -159,12 +159,20 @@ Coverage actually executed in this phase, from uCore `main` `5333ab08c2`:
 
 A phase moves itself from review to done only when every one of these holds:
 
-1. its card is listed in `config/kanban-advance.json` for chain `b229c`;
-2. `$UDOS_HOME/runtime/rounds/b229c/<card>.json` exists with schema
+1. its card is in review on a chain configured in `config/kanban-advance.json`
+   (chain `b229c` covers uCore). A chain that names `cards` narrows itself; with
+   `"cards": "*"`, `null` or no list at all it accepts every review card that has
+   a marker, so a new card needs no configuration edit;
+2. `$UDOS_HOME/runtime/rounds/<chain>/<card>.json` exists with schema
    `ucore.phase.result/1`, the same card id and `status: complete`;
-3. it records a commit that exists in uCore and is an ancestor of `HEAD`;
+3. it records a commit that exists in the chain's repository and is an ancestor
+   of `HEAD`;
 4. it records a non-empty `evidence` list;
-5. the uCore working tree is clean;
+5. none of its repository evidence paths carries an uncommitted tracked change.
+   Untracked files are ignored and a modification elsewhere in the checkout no
+   longer blocks the card. Evidence that names another repository
+   (`uCoreMac:b74af8c …`), an absolute path or a URL is not scoped; a marker with
+   no repository path falls back to the whole tracked tree;
 6. no live board session is attached to the card;
 7. the card is still in review when the write lands, checked with the board's
    `expectedRevision`, so a concurrent move conflicts instead of being lost.
@@ -187,9 +195,10 @@ On success the service writes `ucore.round.receipt/1` under
 `actor: kanban-advance`, and appends a line to
 `$UDOS_HOME/logs/kanban-supervisor.log`. It moves at most five cards per run and
 reports the rest as deferred. It never approves a commit, never pushes, never
-deletes a branch or worktree, and never touches a card outside the allowlist.
-A blocked or incomplete phase, a dirty tree, a missing commit or a live session
-simply leaves the card in review with the reason recorded.
+deletes a branch or worktree, and never touches a card that belongs to no
+configured chain. A blocked or incomplete phase, an uncommitted evidence path, a
+missing commit or a live session simply leaves the card in review with the reason
+recorded.
 
 Surface and lifecycle:
 
@@ -200,10 +209,28 @@ Surface and lifecycle:
 | `python3 scripts/kanban_supervisor.py --advance` | Same as `--apply`, logged |
 | `python3 scripts/kanban_supervisor.py --tick` | Heal, refresh `kanban.json`, then advance |
 | Engineering → `kanban-advance` | Runs `--check` |
+| `python3 scripts/kanban_round_settings.py --check` | Report active cards missing round settings; changes nothing |
+| `python3 scripts/kanban_round_settings.py --apply` | Backfill those settings once, with a receipt per card |
+| Engineering → `kanban-round-settings` | Runs `--check` |
+| `python3 scripts/kanban_cli_round.py --next` | List backlog cards a Plan round may start on |
 | `com.udos.kanban-supervisor` (launchd, 60 s) | Now calls `--tick` |
 
 Removal: drop `--tick` from the launchd program arguments and reload, or delete
-`config/kanban-advance.json`; the service refuses to run without its allowlist.
+`config/kanban-advance.json`; the service refuses to run without a configured
+chain. Delete `scripts/kanban_round_settings.py` and its service to end the
+settings backfill; card settings already written stay as ordinary card data.
+
+### Eligibility change · 30 November 2026
+
+The gate no longer treats a dirty checkout as a blocker: untracked files are
+ignored and the cleanliness check is scoped to the marker's repository evidence
+paths, so unrelated work in progress no longer stalls a proven phase. Chain
+`b229c` sets `"cards": "*"`, so any review card with a marker advances without a
+configuration edit. The same change added `scripts/kanban_round_settings.py`,
+which backfilled plan mode, auto review (`pr`), agent `cline` and the
+`cline-pass` provider on 65 active cards at board revision 255, writing one
+`ucore.round.receipt/1` receipt per card with `intent: configure`. Readiness
+moved from 5 ready to 66 ready with 0 cards missing round settings.
 Deleting a single marker holds that phase without affecting the others.
 
 Each phase card carries the marker instruction in its own prompt: on completion it
