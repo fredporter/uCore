@@ -4,6 +4,8 @@ import argparse
 import asyncio
 import json
 import os
+import sys
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -32,12 +34,18 @@ async def run_demo(root: Path, provider: str, model: str) -> dict:
         _seed_workflows,
     )
     from app.flow import binder_engine
+    from app.flow.task_store import (
+        default_tasker_dir,
+        read_task_markdown,
+        scan_tasker_boards,
+    )
     from app.services import (
         assistant_profile,
         identity,
         intake_service,
         reference_catalogue,
     )
+    from app.services.doclang_bridge import extract_frontmatter
     from app.services.maintenance_scheduler import MaintenanceScheduler
     from app.services.timing import Schedule, TimingStore, write_schedules
     from app.services.workflow_manager import WorkflowManager
@@ -139,6 +147,26 @@ async def run_demo(root: Path, provider: str, model: str) -> dict:
             raise RuntimeError("The seed summary did not cite the accepted revision.")
         receipts.append({"run_id": run["run_id"], "occurrence_id": occurrence, **result})
 
+    tasker_dir = default_tasker_dir()
+    boards = []
+    for board in scan_tasker_boards(tasker_dir)["boards"]:
+        lanes = Counter()
+        tasks = []
+        for name in board["items"]:
+            task = read_task_markdown(board=board["name"], task=name, tasker_dir=tasker_dir)
+            fields, _ = extract_frontmatter(task["content"])
+            lanes[fields["status"]] += 1
+            tasks.append({
+                "title": fields["task"],
+                "status": fields["status"],
+                "path": str(Path(task["path"]).relative_to(root)),
+            })
+        boards.append({
+            "name": board["name"],
+            "lanes": dict(lanes),
+            "tasks": tasks,
+        })
+
     return {
         "seed": {
             "vault_documents": vault_seed["created_count"],
@@ -146,6 +174,12 @@ async def run_demo(root: Path, provider: str, model: str) -> dict:
             "manual_workflows": workflow_seed["created_count"],
             "binder": binder_id,
             "edition": edition["edition"],
+            "edition_manifests": [
+                str(path.relative_to(root))
+                for path in sorted((binder / "editions").glob("edition_*.manifest.json"))
+            ],
+            "summary_workflow_id": workflow_id,
+            "kanban": boards,
         },
         "provider": provider,
         "receipts": receipts,
@@ -156,9 +190,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--provider", choices=("ollama", "apple_on_device"), default="ollama")
     parser.add_argument("--model", default="mistral:7b", help="Installed Ollama model for this demo")
+    parser.add_argument("--keep", action="store_true", help="Keep the disposable demo for inspection")
     args = parser.parse_args()
-    with TemporaryDirectory(prefix="udos-seed-workflow-") as directory:
-        result = asyncio.run(run_demo(Path(directory), args.provider, args.model))
+    with TemporaryDirectory(prefix="udos-seed-workflow-", delete=not args.keep) as directory:
+        root = Path(directory).resolve()
+        if args.keep:
+            print(f"Seed demo directory: {root}", file=sys.stderr)
+        result = asyncio.run(run_demo(root, args.provider, args.model))
+        if args.keep:
+            result["demo_directory"] = str(root)
+            (root / "results.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=2))
 
 
