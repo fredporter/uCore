@@ -618,7 +618,27 @@ async def handle_feed_sources(request: web.Request) -> web.Response:
     """Describe source availability without prompting for macOS permissions."""
     from app.services.apple_feed_sync import AppleFeedSync
 
-    sources = AppleFeedSync(_get_feed_server()).source_status()
+    sources = [
+        source for source in AppleFeedSync(_get_feed_server()).source_status()
+        if source["id"] not in {"reminders", "contacts-notes-rules", "notes"}
+    ]
+    from app.services.connections.store import CollectionStore
+    from app.services.identity import get_full_identity
+
+    owner = get_full_identity().get("active_profile_id")
+    connections = CollectionStore().connections(owner) if owner else []
+    for source in sources:
+        if source["id"] in {"calendar", "mail"}:
+            source["label"] = {"calendar": "Calendars", "mail": "Email"}[source["id"]]
+            source["available"] = any(
+                source["id"] in row["config"]["collections"]
+                for row in connections
+            )
+            source["state"] = "available" if source["available"] else "setup"
+    sources.append({
+        "id": "bookmarks", "label": "Bookmarks & favourites", "state": "available",
+        "available": bool(owner), "bidirectional": False,
+    })
     sources.append({
         "id": "ollama-library", "label": "Ollama Library", "app": "Ollama",
         "state": "available", "available": True, "requires_user_permission": False,
@@ -643,6 +663,15 @@ async def handle_feed_source_sync(request: web.Request) -> web.Response:
             return web.json_response(await sync_library(_get_feed_server(owner)))
         except (httpx.HTTPError, ValueError):
             return web.json_response({"error": "The Ollama library could not be imported."}, status=503)
+    if source == "bookmarks":
+        import asyncio
+
+        from app.api.connections_api import profile
+        from app.services.connections.engine import SyncEngine
+
+        owner = profile(request)
+        await asyncio.to_thread(SyncEngine().project_feed, owner)
+        return web.json_response({"ok": True})
     # Apple/Google connections share one intake and reconciliation path.
     kind = {'mail':'mail', 'calendar':'calendar', 'notes':'notes', 'reminders':'tasks', 'contacts-notes-rules':'contacts'}.get(source)
     if kind:
@@ -650,10 +679,10 @@ async def handle_feed_source_sync(request: web.Request) -> web.Response:
         from app.services.connections.engine import SyncEngine
         engine = SyncEngine()
         owner = profile(request)
-        matches = [c for c in engine.store.connections(owner) if c['provider'] == 'apple' and c['config']['enabled'] and kind in c['config']['collections']]
+        matches = [c for c in engine.store.connections(owner) if (source in {'mail', 'calendar'} or c['provider'] == 'apple') and kind in c['config']['collections']]
         if not matches:
-            return web.json_response({'ok':False, 'error':'Choose Apple sources and lists in Settings → Connections first.'}, status=409)
-        results = [await engine.sync(owner, c['id']) for c in matches]
+            return web.json_response({'ok':False, 'error':'Choose sources and lists in System → Connections first.'}, status=409)
+        results = [await engine.sync(owner, c['id'], manual=True) for c in matches]
         return web.json_response({'ok':all(r['state'] == 'connected' for r in results), 'results':results})
 
     try:

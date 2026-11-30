@@ -4,7 +4,7 @@ import platform
 
 
 def catalog():
-    host = {"Darwin": "macos", "Linux": "linux", "Windows": "windows"}.get(
+    host = {"Darwin": "macos", "Linux": "linux"}.get(
         platform.system(), "other"
     )
     apps = [
@@ -31,11 +31,11 @@ def catalog():
         {
             "id": "thunderbird",
             "name": "Thunderbird",
-            "platforms": ["linux", "windows", "macos"],
-            "points": ["Mail", "Contacts", "Calendar"],
-            "mode": "app-managed-sync",
-            "available": False,
-            "description": "Alternative local mail and calendar app. uDOS does not yet have a live Thunderbird bridge.",
+            "platforms": ["linux"],
+            "points": ["Mail"],
+            "mode": "eml-import",
+            "available": True,
+            "description": "Import a saved Thunderbird message (.eml) through Snackbar. Thunderbird owns account sync.",
             "url": "https://www.thunderbird.net/",
         },
         {
@@ -51,7 +51,7 @@ def catalog():
         {
             "id": "firefox",
             "name": "Firefox",
-            "platforms": ["linux", "windows", "macos"],
+            "platforms": ["linux", "macos"],
             "points": ["Bookmarks"],
             "mode": "html-import-export",
             "available": True,
@@ -61,7 +61,7 @@ def catalog():
         {
             "id": "chrome",
             "name": "Chrome",
-            "platforms": ["linux", "windows", "macos"],
+            "platforms": ["linux", "macos"],
             "points": ["Bookmarks"],
             "mode": "html-import-export",
             "available": True,
@@ -69,13 +69,23 @@ def catalog():
             "url": "https://www.google.com/chrome/",
         },
         {
+            "id": "drive-linux",
+            "name": "Google Apps & Drive folder",
+            "platforms": ["linux"],
+            "points": ["Docs", "Sheets", "Slides", "Files"],
+            "mode": "folder-workflow",
+            "available": True,
+            "description": "Open Google Apps in your browser. Configure a locally synced folder with uCoreLin to archive files in the Vault.",
+            "url": "https://drive.google.com/",
+        },
+        {
             "id": "drive",
             "name": "Google Drive for desktop",
-            "platforms": ["macos", "windows"],
+            "platforms": ["macos"],
             "points": ["Files"],
             "mode": "folder-workflow",
             "available": False,
-            "description": "Optional app-managed file mirroring. Choose files available offline; .gdoc/.gsheet shortcuts are not full document content. A dedicated folder connector is not implemented yet.",
+            "description": "Optional app-managed file mirroring. Choose files available offline; .gdoc/.gsheet shortcuts are not full document content. Use the local file handoff in Snackbar.",
             "url": "https://www.google.com/drive/download/",
         },
     ]

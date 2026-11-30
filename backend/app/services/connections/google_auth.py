@@ -17,7 +17,6 @@ from app.secret.store import AESGCM, get_store
 SCOPES = {
     "tasks": "https://www.googleapis.com/auth/tasks",
     "contacts": "https://www.googleapis.com/auth/contacts",
-    "notes": "https://www.googleapis.com/auth/drive.file",
     "calendar": "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly",
     "mail": "https://www.googleapis.com/auth/gmail.modify",
 }
@@ -120,7 +119,7 @@ def start(connection, redirect):
         raise ValueError("Encrypted credential storage is required")
     if not redirect.startswith("http://127.0.0.1:"):
         raise ValueError("Google sign-in requires a loopback callback")
-    kinds = connection["config"]["collections"]
+    kinds = connection["config"]["collections"].keys() & SCOPES.keys()
     if not kinds:
         raise ValueError("Choose collections before signing in")
     with _CREDENTIAL_LOCK:
@@ -143,7 +142,7 @@ def start(connection, redirect):
             "client_id": client()["client_id"],
             "redirect_uri": redirect,
             "response_type": "code",
-            "scope": "openid email " + " ".join(SCOPES[k] for k in kinds),
+            "scope": "openid email " + " ".join(SCOPES[k] for k in sorted(kinds)),
             "state": state,
             "code_challenge": challenge,
             "code_challenge_method": "S256",
@@ -175,7 +174,7 @@ def finish(state, code):
             "grant_type": "authorization_code",
         },
     )
-    required = {scope for k in connection["config"]["collections"] for scope in SCOPES[k].split()}
+    required = {scope for k in connection["config"]["collections"] if k in SCOPES for scope in SCOPES[k].split()}
     granted = set(result.get("scope", "").split())
     if not result.get("refresh_token") or not required <= granted:
         raise ValueError(
@@ -230,7 +229,7 @@ def access_token(connection):
     check = connection.get("_drone_check")
     if check:
         check()
-    required = {scope for k in connection["config"]["collections"] for scope in SCOPES[k].split()}
+    required = {scope for k in connection["config"]["collections"] if k in SCOPES for scope in SCOPES[k].split()}
     if not required <= set(value.get("scope", "").split()):
         raise RuntimeError("Reconnect Google to authorize the selected collections")
     if value.get("expires_at", 0) < time.time() + 60:

@@ -15,7 +15,6 @@ class GoogleAdapter:
     writable = {
         "tasks": {"title", "body", "status", "due"},
         "contacts": {"title", "body", "emails", "phones", "starred"},
-        "notes": {"title", "body", "starred"},
         "calendar": {"title", "body", "start", "end"},
         "mail": {"read", "starred", "flags"},
     }
@@ -54,41 +53,6 @@ class GoogleAdapter:
                 return rows
         raise RuntimeError("Collection exceeds 20 pages; choose a smaller sync scope")
 
-    def drive_text(self, connection, file_id, content=None, version=""):
-        import urllib.error
-
-        if time.monotonic() > connection.get("_deadline", float("inf")):
-            raise RuntimeError("Sync time budget reached")
-        import urllib.request
-
-        url = (
-            ("https://www.googleapis.com/drive/v3/files/" + quote(file_id) + "?alt=media")
-            if content is None
-            else (
-                "https://www.googleapis.com/upload/drive/v3/files/"
-                + quote(file_id)
-                + "?uploadType=media"
-            )
-        )
-        req = urllib.request.Request(
-            url,
-            data=content.encode() if content is not None else None,
-            method="PATCH" if content is not None else "GET",
-            headers={
-                "Authorization": "Bearer " + access_token(connection),
-                "Content-Type": "text/markdown; charset=utf-8",
-                **({"If-Match": version} if version else {}),
-            },
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=25) as response:
-                value = response.read(1_000_001)
-                if len(value) > 1_000_000:
-                    raise RuntimeError("Note exceeds the sync size budget")
-                return value.decode("utf-8") if content is None else ""
-        except urllib.error.HTTPError as exc:
-            raise RuntimeError(f"Drive note returned HTTP {exc.code}") from None
-
     def representation(self, kind, data, scope=None):
         result = {key: data[key] for key in self.writable.get(kind, set()) if key in data}
         if kind == "tasks":
@@ -114,8 +78,6 @@ class GoogleAdapter:
                         connection, "https://people.googleapis.com/v1/contactGroups?pageSize=1000"
                     ).get("contactGroups", [])
                 ]
-            elif kind == "notes":
-                result[kind] = [{"id": "app-files", "title": "uCore Markdown notes in Drive"}]
             elif kind == "mail":
                 result[kind] = [
                     {"id": r["id"], "title": r["name"], "type": r.get("type")}
@@ -145,6 +107,8 @@ class GoogleAdapter:
         return re.sub(r"\n*uCore record: [a-f0-9]+\s*$", "", body).strip()
 
     def pull(self, connection, kind, scope):
+        if kind == "notes":
+            raise ValueError("Use Snackbar file handoff for Drive notes")
         rows = []
         for collection in scope["lists"]:
             if kind == "tasks":
@@ -180,7 +144,7 @@ class GoogleAdapter:
             elif kind == "contacts":
                 values = self.pages(
                     connection,
-                    "https://people.googleapis.com/v1/people/me/connections?personFields=names,emailAddresses,phoneNumbers,biographies,memberships,metadata&pageSize=1000",
+                    "https://people.googleapis.com/v1/people/me/connections?personFields=names,emailAddresses,phoneNumbers,biographies,memberships,metadata,organizations&pageSize=1000",
                     "connections",
                 )
                 for item in values:
@@ -190,6 +154,8 @@ class GoogleAdapter:
                     }
                     if collection != "people/me" and collection not in groups:
                         continue
+                    name = next(iter(item.get("names", [])), {})
+                    employer = next(iter(item.get("organizations", [])), {})
                     rows.append(
                         {
                             "id": item["resourceName"],
@@ -203,6 +169,10 @@ class GoogleAdapter:
                                     ),
                                     "Unnamed contact",
                                 ),
+                                "firstname": name.get("givenName", ""),
+                                "lastname": name.get("familyName", ""),
+                                "company": employer.get("name", ""),
+                                "jobtitle": employer.get("title", ""),
                                 "emails": [v["value"] for v in item.get("emailAddresses", [])],
                                 "phones": [v["value"] for v in item.get("phoneNumbers", [])],
                                 "body": next(
@@ -215,37 +185,6 @@ class GoogleAdapter:
                                     == "contactGroups/starred"
                                     for m in item.get("memberships", [])
                                 ),
-                            },
-                        }
-                    )
-            elif kind == "notes":
-                query = "trashed=false and appProperties has { key='ucore' and value='note' }"
-                values = self.pages(
-                    connection,
-                    "https://www.googleapis.com/drive/v3/files?"
-                    + urllib.parse.urlencode(
-                        {
-                            "q": query,
-                            "fields": "nextPageToken,files(id,name,description,starred,version,appProperties)",
-                            "pageSize": 100,
-                        }
-                    ),
-                    "files",
-                )
-                for item in values:
-                    metadata = self.api(
-                        connection,
-                        f"https://www.googleapis.com/drive/v3/files/{quote(item['id'])}?fields=id,name,starred,version",
-                    )
-                    etag = metadata.get("_http_etag", "")
-                    rows.append(
-                        {
-                            "id": item["id"],
-                            "version": etag or str(metadata.get("version", "")),
-                            "data": {
-                                "title": metadata["name"],
-                                "body": self.drive_text(connection, item["id"], version=etag),
-                                "starred": metadata.get("starred", False),
                             },
                         }
                     )
@@ -308,6 +247,8 @@ class GoogleAdapter:
         return rows
 
     def push(self, connection, kind, scope, record, mapping):
+        if kind == "notes":
+            raise ValueError("Use Snackbar file handoff for Drive notes")
         data = record["data"]
         remote = mapping["remote"].split(":", 1)[1] if mapping else ""
         target = scope["target"]
@@ -399,62 +340,6 @@ class GoogleAdapter:
                     f"https://people.googleapis.com/v1/{result['resourceName']}?personFields=metadata",
                 )
             return {"id": result["resourceName"], "version": result.get("etag", "")}
-        if kind == "notes":
-            payload = {
-                "name": data["title"],
-                "starred": bool(data.get("starred")),
-                "appProperties": {"ucore": "note", "record": record["id"]},
-            }
-            if not remote:
-                query = (
-                    "trashed=false and appProperties has { key='record' and value='"
-                    + record["id"]
-                    + "' }"
-                )
-                existing = self.api(
-                    connection,
-                    "https://www.googleapis.com/drive/v3/files?"
-                    + urllib.parse.urlencode({"q": query, "fields": "files(id,version)"}),
-                ).get("files", [])
-                if existing:
-                    remote = existing[0]["id"]
-            if remote:
-                current = self.api(
-                    connection,
-                    f"https://www.googleapis.com/drive/v3/files/{quote(remote)}?fields=version",
-                )
-                if (
-                    version
-                    and (
-                        current.get("_http_etag")
-                        if version.startswith('"')
-                        else str(current.get("version"))
-                    )
-                    != version
-                ):
-                    raise RuntimeError("Drive note changed remotely; pull again before writing")
-            else:
-                payload["mimeType"] = "text/markdown"
-            result = self.api(
-                connection,
-                "https://www.googleapis.com/drive/v3/files"
-                + ("/" + quote(remote) if remote else "")
-                + "?fields=id,version",
-                method="PATCH" if remote else "POST",
-                data=payload,
-                version=current.get("_http_etag", "") if remote else "",
-            )
-            self.drive_text(
-                connection, result["id"], data.get("body", ""), version=result.get("_http_etag", "")
-            )
-            current = self.api(
-                connection,
-                f"https://www.googleapis.com/drive/v3/files/{quote(result['id'])}?fields=version",
-            )
-            return {
-                "id": result["id"],
-                "version": current.get("_http_etag") or str(current.get("version", "")),
-            }
         if kind == "calendar":
             collection, event = remote.split("/", 1) if remote else (target, "")
             if not data.get("start") or not data.get("end"):

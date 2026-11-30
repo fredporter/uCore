@@ -19,7 +19,7 @@
       </div>
     </header>
 
-    <section class="feed-monitor"><header><h3>Monitored connections</h3><button class="usx-btn" @click="router.push('/system?tab=connections')">Manage connections</button></header><p v-if="!connections.length">Choose source lists or groups in Connections. Flags and stars can then select items or trigger rules.</p><article v-for="connection in connections" :key="connection.id"><span>{{ connection.health.account || connection.provider }} · {{ connection.health.state }}</span><small v-for="(scope,kind) in connection.config.collections" :key="kind">{{ kind }}: {{ scope.lists.length }} lists · {{ scope.direction === 'both' ? 'in + out' : 'in' }} · {{ connection.config.enabled ? 'monitored' : 'paused' }}</small><button class="usx-btn" :disabled="syncing || !connection.config.enabled" @click="syncConnection(connection)">Sync</button></article></section>
+    <section class="feed-monitor"><header><h3>App connections</h3><button class="usx-btn" @click="router.push('/system?tab=connections')">Manage connections</button></header><p v-if="!connections.length">Choose source lists or groups in Connections. Flags and stars can then select items or trigger rules.</p><article v-for="connection in connections" :key="connection.id"><span>{{ connection.health.account || connection.provider }} · {{ connection.health.state }}</span><small v-for="(scope,kind) in connection.config.collections" :key="kind">{{ kind }}: {{ scope.lists.length }} lists · {{ scope.direction === 'both' ? 'in + out' : 'in' }} · {{ connection.provider === 'google' ? 'manual' : connection.config.enabled ? 'monitored locally' : 'paused' }}</small><button class="usx-btn" :disabled="syncing" @click="syncConnection(connection)">Sync</button></article></section>
     <div class="wf-feeds__sources" aria-label="Feed sources">
       <button
         v-for="source in sources"
@@ -104,11 +104,11 @@
     <article v-if="viewedRecord" class="feed-detail"><header><h3>{{ viewedRecord.data.title }}</h3><button class="usx-btn" @click="viewedRecord=null">Close details</button></header><p v-if="viewedRecord.data.sender">{{ viewedRecord.data.sender }}</p><p v-if="viewedRecord.data.start">{{ viewedRecord.data.start.dateTime || viewedRecord.data.start.date }}</p><p>{{ viewedRecord.data.body }}</p></article>
     <div class="wf-feed-list">
       <article v-for="item in activities" :key="item.id" class="wf-feed-row">
-        <a v-if="libraryListingURL(item)" class="usx-btn wf-feed-row__main" :href="libraryListingURL(item)" target="_blank" rel="noopener noreferrer">
+        <a v-if="feedLink(item)" class="usx-btn wf-feed-row__main" :href="feedLink(item)" target="_blank" rel="noopener noreferrer">
           <span class="wf-feed-row__state" />
           <div class="wf-feed-row__copy">
             <h3>{{ item.title }}</h3>
-            <div class="wf-feed-card__meta">Ollama Library · {{ formatDate(item.timestamp) }}</div>
+            <div class="wf-feed-card__meta">{{ item.source === "bookmarks" ? "Bookmarks" : "Ollama Library" }} · {{ formatDate(item.timestamp) }}</div>
           </div>
         </a>
         <button v-else class="usx-btn wf-feed-row__main" :title="preview(item.content)" @click="openFeedRecord(item)">
@@ -364,6 +364,14 @@ async function syncConnection(connection:any){syncing.value=true;try{const respo
 
 function libraryListingURL(item: Activity) {
   return item.source === "ollama-library" && /^https:\/\/ollama\.com\/library\/[a-z0-9][a-z0-9._-]{0,79}$/.test(item.url ?? "") ? item.url : undefined;
+}
+
+function feedLink(item: Activity) {
+  if (item.source !== "bookmarks") return libraryListingURL(item);
+  try {
+    const url = new URL(item.content || "");
+    return ["http:", "https:"].includes(url.protocol) ? url.href : "";
+  } catch { return ""; }
 }
 
 async function openFeedRecord(item:Activity){try{const meta=typeof item.metadata==='string'?JSON.parse(item.metadata):item.metadata||{};if(meta.collection_id){const response=await fetch(`${UCORE_BASE}/api/connections/records?id=${encodeURIComponent(meta.collection_id)}`);if(!response.ok)throw Error('Record unavailable');viewedRecord.value=(await response.json()).records[0];}else viewedRecord.value={data:{title:item.title,body:item.content}};}catch(exc){error.value=exc instanceof Error?exc.message:'Record unavailable';}}

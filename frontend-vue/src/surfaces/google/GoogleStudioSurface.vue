@@ -7,9 +7,9 @@
           <div class="google-title-wrap">
             <UIcon name="cloud" class="google-title-icon" />
             <div>
-              <h1 class="surface__panel-title">Google AI & Drive Studio</h1>
+              <h1 class="surface__panel-title">Google AI Studio</h1>
               <p class="surface__panel-description">
-                Gemini 2.0 Frontier Gateway, Drive Mirror Ledger, and Python Code Execution Sandbox.
+                Gemini grounding and a Python code sandbox.
               </p>
             </div>
           </div>
@@ -28,7 +28,7 @@
               :class="{ 'google-nav-pill--active': activeTab === 'drive' }"
               @click="activeTab = 'drive'"
             >
-              <UIcon name="folder" :size="24" /> Drive Mirror Ledger
+              <UIcon name="folder" :size="24" /> Local file handoff
             </button>
             <button
               type="button"
@@ -77,9 +77,9 @@
               <UIcon name="sync" />
             </div>
             <div class="google-card__info">
-              <div class="google-card__label">Vault Mirroring</div>
-              <div class="google-card__val">Offline Google Docs</div>
-              <div class="google-card__sub">Bi-directional Markdown sync ledger</div>
+              <div class="google-card__label">File Intake</div>
+              <div class="google-card__val">Local file handoff</div>
+              <div class="google-card__sub">Synced folders and Vault intake</div>
             </div>
           </div>
         </div>
@@ -149,91 +149,12 @@
         </div>
       </div>
 
-      <!-- Tab 2: Drive Mirror Ledger -->
-      <div v-if="activeTab === 'drive'" class="google-tab-body">
-        <div class="google-card google-drive-card">
-          <div class="google-card__header">
-            <div class="google-card__title">
-              <UIcon name="cloud_sync" />
-              <h3>Google Drive & Vault Ledger</h3>
-            </div>
-            <div class="google-card__actions">
-              <button
-                type="button"
-                class="google-btn google-btn--outline"
-                :disabled="isLoadingStatus"
-                @click="fetchDriveStatus"
-              >
-                <UIcon :name="isLoadingStatus ? 'hourglass_top' : 'refresh'" />
-                <span>Refresh</span>
-              </button>
-              <button
-                type="button"
-                class="google-btn google-btn--primary"
-                :disabled="isSyncing"
-                @click="handleDriveSync"
-              >
-                <UIcon :name="isSyncing ? 'hourglass_top' : 'sync'" />
-                <span>{{ isSyncing ? "Scanning..." : "Sync Vault Ledger" }}</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- Metrics summary -->
-          <div class="google-drive-stats">
-            <div class="google-stat-pill">
-              <span class="google-stat-val">{{ driveStatus?.total_files ?? 0 }}</span>
-              <span class="google-stat-lbl">Total Vault Files</span>
-            </div>
-            <div class="google-stat-pill google-stat-pill--green">
-              <span class="google-stat-val">{{ driveStatus?.mirrored_count ?? 0 }}</span>
-              <span class="google-stat-lbl">Mirrored</span>
-            </div>
-            <div class="google-stat-pill google-stat-pill--amber">
-              <span class="google-stat-val">{{ driveStatus?.modified_count ?? 0 }}</span>
-              <span class="google-stat-lbl">Modified Locally</span>
-            </div>
-            <div class="google-stat-pill google-stat-pill--purple">
-              <span class="google-stat-val">{{ driveStatus?.unmirrored_count ?? 0 }}</span>
-              <span class="google-stat-lbl">Unmirrored</span>
-            </div>
-          </div>
-
-          <!-- Files Table -->
-          <div class="google-ledger-table-wrap">
-            <table class="google-ledger-table">
-              <thead>
-                <tr>
-                  <th>File / Document</th>
-                  <th>Sync State</th>
-                  <th>Revision</th>
-                  <th>Checksum</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-if="!fileEntries.length">
-                  <td colspan="4" class="google-empty-row">
-                    No vault documents found. Click "Sync Vault Ledger" to scan <code>~/Vault</code>.
-                  </td>
-                </tr>
-                <tr v-for="[path, file] in fileEntries" :key="path">
-                  <td class="google-filename-cell">
-                    <UIcon :name="getFileIcon(path)" class="google-file-icon" />
-                    <span class="google-filename" :title="path">{{ path }}</span>
-                  </td>
-                  <td>
-                    <span class="google-sync-badge" :class="`google-sync-badge--${file.status}`">
-                      {{ file.status }}
-                    </span>
-                  </td>
-                  <td class="google-mono-cell">r{{ file.revision }}</td>
-                  <td class="google-mono-cell">{{ file.checksum ? file.checksum.slice(0, 10) + '...' : '—' }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+      <!-- Tab 2: Local file handoff -->
+      <section v-if="activeTab === 'drive'" class="surface__panel">
+        <h2>Local file handoff</h2>
+        <p>Intake files from your synced folder and publish Markdown companions through Snackbar.</p>
+        <RouterLink class="usx-btn" to="/snackbar"><UIcon name="folder_open" /> Open Snackbar</RouterLink>
+      </section>
 
       <!-- Tab 3: Python Code Sandbox -->
       <div v-if="activeTab === 'code'" class="google-tab-body">
@@ -305,15 +226,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue"
+import { ref } from "vue"
 import UIcon from "@/skills/atoms/UIcon.vue"
 import {
   searchGrounded,
-  getDriveSyncStatus,
-  syncGoogleDriveVault,
   executeGoogleCode,
   type GroundedSearchResult,
-  type DriveVaultStatusResult,
   type CodeExecutionResult,
 } from "../browserui/ApiBridge"
 
@@ -327,11 +245,6 @@ const noticeType = ref<"success" | "error" | "info">("info")
 const searchQuery = ref("Latest breakthroughs in Gemini 2.0 tool execution and grounding")
 const isSearching = ref(false)
 const searchResult = ref<GroundedSearchResult | null>(null)
-
-// Drive state
-const isLoadingStatus = ref(false)
-const isSyncing = ref(false)
-const driveStatus = ref<DriveVaultStatusResult | null>(null)
 
 // Code Execution state
 const isExecuting = ref(false)
@@ -354,15 +267,6 @@ const CODE_PRESETS = [
 
 const codeText = ref(CODE_PRESETS[0].code)
 
-const fileEntries = computed(() => {
-  if (!driveStatus.value?.files) return []
-  return Object.entries(driveStatus.value.files)
-})
-
-onMounted(() => {
-  void fetchDriveStatus()
-})
-
 async function handleGroundedSearch() {
   if (!searchQuery.value.trim() || isSearching.value) return
   isSearching.value = true
@@ -374,41 +278,6 @@ async function handleGroundedSearch() {
     noticeMessage.value = `Grounded search failed: ${err?.message || err}`
   } finally {
     isSearching.value = false
-  }
-}
-
-async function fetchDriveStatus() {
-  isLoadingStatus.value = true
-  try {
-    const res = await getDriveSyncStatus()
-    driveStatus.value = res
-  } catch {
-    // offline or not yet initialized
-    driveStatus.value = {
-      status: "ready",
-      total_files: 0,
-      mirrored_count: 0,
-      modified_count: 0,
-      unmirrored_count: 0,
-      files: {},
-    }
-  } finally {
-    isLoadingStatus.value = false
-  }
-}
-
-async function handleDriveSync() {
-  isSyncing.value = true
-  try {
-    const res = await syncGoogleDriveVault()
-    noticeType.value = "success"
-    noticeMessage.value = `Vault scan complete: ${res.scanned} scanned, ${res.updated} updated.`
-    await fetchDriveStatus()
-  } catch (err: any) {
-    noticeType.value = "error"
-    noticeMessage.value = `Vault sync failed: ${err?.message || err}`
-  } finally {
-    isSyncing.value = false
   }
 }
 

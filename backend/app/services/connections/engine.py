@@ -107,6 +107,8 @@ class SyncEngine:
         self.refresh_notes(profile)
         pulled = updated = pushed = unchanged = conflicts = automated = 0
         for kind, scope in connection["config"]["collections"].items():
+            if connection["provider"] == "google" and kind == "notes":
+                continue
             if time.monotonic() > connection["_deadline"]:
                 raise RuntimeError("Sync time budget reached; remaining sources will retry")
             if not scope.get("lists"):
@@ -274,7 +276,7 @@ class SyncEngine:
         feed = FeedServer(str(profile_feed_path(profile)))
         try:
             for record in self.store.records(profile):
-                if record["kind"] not in {"mail", "calendar"} or record["data"].get("merged_into"):
+                if record["kind"] not in {"mail", "calendar", "bookmarks"} or record["data"].get("merged_into"):
                     continue
                 data = record["data"]
                 feed.ingest_activity_sync(
@@ -282,13 +284,14 @@ class SyncEngine:
                     external_id=record["id"],
                     type=record["kind"],
                     title=data["title"],
-                    content=data.get("body", ""),
+                    content=data.get("body") or data.get("url", ""),
                     importance=0.85
                     if data.get("starred") or data.get("vip") or data.get("flags")
                     else 0.65,
                     metadata={
                         "profile": profile,
                         "collection_id": record["id"],
+                        "favourite": bool(data.get("favourite")),
                         "vip": bool(data.get("vip")),
                         "is_flagged": bool(data.get("starred") or data.get("flags")),
                         "flags": data.get("flags", []),
@@ -546,6 +549,8 @@ async def sync_due_connections():
     engine = SyncEngine()
     current = datetime.now(UTC)
     for connection in engine.store.connections():
+        if connection["provider"] != "apple":
+            continue
         health = connection["health"]
         retry = health.get("next_attempt") or health.get("last_attempt")
         if retry:
