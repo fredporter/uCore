@@ -785,6 +785,41 @@ def resolve_reference(
     return resolved
 
 
+def latest_binder_source_reference(
+    binder_id: str, source_id: str | None = None, *, db_path: Path | str | None = None
+) -> str:
+    """Find a normalized Markdown source in the latest indexed Binder edition."""
+    path = Path(db_path) if db_path is not None else catalogue_path()
+    if not path.is_file():
+        raise ValueError("The Binder reference catalogue needs to be built.")
+    conn = _connect(path)
+    try:
+        rows = conn.execute(
+            """
+            SELECT reference_id
+            FROM reference_entries
+            WHERE binder_id = :binder AND scope = 'user' AND kind = 'binder_source'
+              AND edition = (
+                  SELECT MAX(edition) FROM reference_entries
+                  WHERE binder_id = :binder AND scope = 'user' AND kind = 'edition_output'
+                    AND reference_id = 'edition:' || :binder || ':' || edition
+              )
+              AND reference_id GLOB 'edition-source:*:normalized' AND package = ''
+              AND (:source IS NULL OR source_id = :source)
+            ORDER BY reference_id
+            LIMIT 2
+            """,
+            {"binder": binder_id, "source": source_id},
+        ).fetchall()
+    finally:
+        conn.close()
+    if not rows:
+        raise ValueError("No matching Markdown source is indexed for the latest Binder edition.")
+    if len(rows) > 1:
+        raise ValueError("The latest Binder edition has multiple Markdown sources. Select a source ID.")
+    return rows[0]["reference_id"]
+
+
 def read_binder_source_excerpt(
     binder_id: str,
     reference_id: str,
