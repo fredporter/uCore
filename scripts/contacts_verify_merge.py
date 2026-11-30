@@ -28,6 +28,25 @@ def norm(values) -> set[str]:
     return {value.strip().casefold() for value in values if value and value.strip()}
 
 
+def explainable(missing: str, values: set[str]) -> bool:
+    """True when the missing value is a concatenation of values the keeper holds.
+
+    The first snapshot was taken before the dump's delimiter bug was fixed, so a
+    person with two emails was recorded as one joined string. A keeper that holds
+    those emails separately is correct, not lossy.
+    """
+    remaining = missing
+    ordered = sorted(values, key=len, reverse=True)
+    while remaining:
+        for value in ordered:
+            if value and remaining.startswith(value):
+                remaining = remaining[len(value) :]
+                break
+        else:
+            return False
+    return True
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", required=True, help="Merge run directory with receipts/.")
@@ -50,6 +69,7 @@ def main() -> int:
 
     receipts = [json.loads(path.read_text()) for path in (run / "receipts").glob("*.json")]
     problems = []
+    benign = 0
     checked = 0
     for receipt in receipts:
         keep = receipt["keep"]
@@ -59,34 +79,50 @@ def main() -> int:
             continue
         checked += 1
         members = [keep, *receipt["duplicates"]]
+        keep_emails, keep_phones, keep_groups = (
+            norm(keeper["emails"]),
+            norm(keeper["phones"]),
+            set(keeper["groups"]),
+        )
         missing_emails = sorted(
             set().union(*(norm(before[m]["emails"]) for m in members if m in before))
-            - norm(keeper["emails"])
+            - keep_emails
         )
         missing_phones = sorted(
             set().union(*(norm(before[m]["phones"]) for m in members if m in before))
-            - norm(keeper["phones"])
+            - keep_phones
         )
         missing_groups = sorted(
             set().union(*(set(before[m]["groups"]) for m in members if m in before))
-            - set(keeper["groups"])
+            - keep_groups
         )
+        unexplained_emails = [value for value in missing_emails if not explainable(value, keep_emails)]
+        unexplained_phones = [value for value in missing_phones if not explainable(value, keep_phones)]
+        unexplained_groups = [value for value in missing_groups if not explainable(value, keep_groups)]
         if missing_emails or missing_phones or missing_groups:
-            problems.append(
-                {
-                    "keep": keep,
-                    "name": keeper["name"],
-                    "missing_emails": missing_emails,
-                    "missing_phones": missing_phones,
-                    "missing_groups": missing_groups,
+            entry = {
+                "keep": keep,
+                "name": keeper["name"],
+                "missing_emails": missing_emails,
+                "missing_phones": missing_phones,
+                "missing_groups": missing_groups,
+            }
+            if unexplained_emails or unexplained_phones or unexplained_groups:
+                entry["unexplained"] = {
+                    "emails": unexplained_emails,
+                    "phones": unexplained_phones,
+                    "groups": unexplained_groups,
                 }
-            )
+                problems.append(entry)
+            else:
+                benign += 1
 
     report = {
         "checked": checked,
         "receipts": len(receipts),
         "contacts_before": len(before),
         "contacts_after": len(after),
+        "benign_baseline_format": benign,
         "problems": problems,
         "at": datetime.now(tz=UTC).isoformat(),
     }

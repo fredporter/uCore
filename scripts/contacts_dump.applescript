@@ -32,7 +32,13 @@ repeat with index from 1 to (count of theIDs)
 			set end of memberGroups to (item groupIndex of groupIDs)
 		end if
 	end repeat
-	set rowText to (item index of theIDs) & tab & nameText & tab & cleanNote & tab & (emailList as text) & tab & (phoneList as text) & tab & (memberGroups as text)
+	-- Delimiters must be reset here: the tidy handler above clears them.
+	set AppleScript's text item delimiters to listSeparator
+	set emailsText to emailList as text
+	set phonesText to phoneList as text
+	set groupsText to memberGroups as text
+	set AppleScript's text item delimiters to ""
+	set rowText to (item index of theIDs) & tab & nameText & tab & cleanNote & tab & emailsText & tab & phonesText & tab & groupsText
 	set end of rows to rowText
 end repeat
 set AppleScript's text item delimiters to linefeed
