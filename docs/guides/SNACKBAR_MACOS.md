@@ -46,10 +46,13 @@ Applications folder to remove it.
 
 ## Customize the Snackbar menu
 
-Open **Snackbar → Customize menu**. Each row maps to a uCore destination such
-as Services, SnackMachine, Clipboard, or Install. Rename, hide, or reorder
-rows. Reset menu restores the defaults. The browser or installed Safari app
-keeps its own menu preferences.
+Open **Snackbar → Customize Popcorn menu** as the Mac’s owner or wizard.
+Rename, hide, or reorder Open UI Hub, Services Health, SnackMachine, and
+Clipboard, then choose **Save menu**. Popcorn applies changes on its next
+refresh, within about 30 seconds. **Restore defaults** stages the original
+layout for your next save. The preferences are shared on this Mac and live
+in `$UDOS_HOME/runtime/popcorn-menu.json`. Removing that file restores the
+default menu at the next refresh.
 
 ## Browse and record copies
 
