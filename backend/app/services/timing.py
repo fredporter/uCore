@@ -380,13 +380,25 @@ async def admit_due(
             results.append({"occurrence_id": occurrence_id, "status": "skipped", "reason": "schedule-missing"})
             continue
 
+        run_id = "run-" + hashlib.sha256(occurrence_id.encode("utf-8")).hexdigest()[:10]
+        # A restart can return the claim to pending after Gate A persisted the run.
+        # Reattach the occurrence to that durable receipt without replaying its effects.
+        if manager.get_run(run_id, owner=schedule.owner) is not None:
+            store.complete(occurrence_id, run_id)
+            results.append({
+                "occurrence_id": occurrence_id,
+                "status": "admitted",
+                "run_id": run_id,
+                "deduplicated": True,
+            })
+            continue
+
         workflow = manager.get_workflow(schedule.workflow_id, owner=schedule.owner)
         if workflow is None:
             store.skip(occurrence_id, "workflow-not-found")
             results.append({"occurrence_id": occurrence_id, "status": "skipped", "reason": "workflow-not-found"})
             continue
 
-        run_id = "run-" + hashlib.sha256(occurrence_id.encode("utf-8")).hexdigest()[:10]
         try:
             await start_workflow_run(
                 manager,

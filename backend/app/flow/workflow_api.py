@@ -462,8 +462,7 @@ def _normalize_step(step: Any) -> dict[str, Any] | None:
     }
 
 
-def _append_workflow_log(workflow_id: str, event: dict[str, Any]) -> None:
-    manager = get_workflow_manager()
+def _append_workflow_log(manager, workflow_id: str, event: dict[str, Any]) -> None:
     manager.record_log(
         workflow_id=workflow_id,
         event=event.get("event", ""),
@@ -518,6 +517,7 @@ async def handle_create_workflow(request: web.Request) -> web.Response:
         owner=_active_owner(),
     )
     _append_workflow_log(
+        manager,
         workflow_id,
         {
             "level": "info",
@@ -580,6 +580,7 @@ async def _execute_steps(
             )
             manager.checkpoint_run(run_id=run_id, steps=rows, owner=owner)
             _append_workflow_log(
+                manager,
                 workflow_id,
                 {
                     "level": "info" if success else "error",
@@ -606,6 +607,7 @@ async def _execute_steps(
             )
             manager.checkpoint_run(run_id=run_id, steps=rows, owner=owner)
             _append_workflow_log(
+                manager,
                 workflow_id,
                 {
                     "level": "error",
@@ -645,6 +647,7 @@ async def _start_run(
     )
     detail = f", resumed from {resumed_from} at step {start_index}" if resumed_from else ""
     _append_workflow_log(
+        manager,
         workflow_id,
         {
             "level": "info",
@@ -676,6 +679,7 @@ async def _start_run(
     )
     run_control.clear(run_id)
     _append_workflow_log(
+        manager,
         workflow_id,
         {
             "level": "info" if status == "completed" else "error",

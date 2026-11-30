@@ -213,6 +213,12 @@ async def test_admission_is_deterministic_and_idempotent(tmp_path, monkeypatch):
     base = datetime(2026, 11, 27, 10, 0, tzinfo=UTC)
     occurrence = store.plan_delay(schedule, now=base)
 
+    from app.flow import workflow_api
+
+    def unexpected_manager():
+        pytest.fail("Scheduled runs must log through their admission manager")
+
+    monkeypatch.setattr(workflow_api, "get_workflow_manager", unexpected_manager)
     first = await admit_due(store, manager, now=base + timedelta(seconds=30))
 
     assert first[0]["status"] == "admitted"
@@ -224,12 +230,14 @@ async def test_admission_is_deterministic_and_idempotent(tmp_path, monkeypatch):
     # Emulate a crash after admission but before the occurrence was marked done.
     with sqlite3.connect(store._db_path) as conn:
         conn.execute(
-            "UPDATE occurrence SET status='pending', run_id=NULL WHERE occurrence_id=?",
+            "UPDATE occurrence SET status='claimed', run_id=NULL WHERE occurrence_id=?",
             (occurrence,),
         )
+    assert store.reconcile(now=base + timedelta(seconds=30)) == 1
     replay = await admit_due(store, manager, now=base + timedelta(seconds=30))
 
     assert replay[0]["run_id"] == run_id
+    assert replay[0]["deduplicated"] is True
     assert len(manager.get_all_runs(owner="alice")) == 1
 
 
