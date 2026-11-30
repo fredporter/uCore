@@ -75,7 +75,7 @@ def catalog():
             "points": ["Docs", "Sheets", "Slides", "Files"],
             "mode": "folder-workflow",
             "available": True,
-            "description": "Open Google Apps in your browser. Configure a locally synced folder with uCoreLin to archive files in the Vault.",
+            "description": "Open Google Apps in your browser. Configure a locally synced folder with uCoreLinux to archive files in the Vault.",
             "url": "https://drive.google.com/",
         },
         {

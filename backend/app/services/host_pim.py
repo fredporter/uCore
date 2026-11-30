@@ -16,7 +16,7 @@ macOS-specific features in this service are being migrated to the ``uCoreMac``
 platform addon repository (``/Users/fredbook/Code/uCoreMac``), following the
 same optional-plugin pattern as ``uCoreGoo`` for Google services.
 
-Linux equivalents live in ``uCoreLin`` (``/Users/fredbook/Code/uCoreLin``).
+Linux equivalents live in ``uCoreLinux`` (``~/Code/uCoreLinux``).
 
 This uCore module remains for backward compatibility during the transition.
 New platform-specific code should be added to the appropriate addon, not here.
