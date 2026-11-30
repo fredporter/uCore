@@ -67,6 +67,10 @@ access grants. Template updates can be previewed and applied additively. Repair
 fills missing starter files while preserving user edits. Restore uses the
 instance's own history or verified recovery receipt.
 
+Use [Vault seed template notes](plans/VAULT_SEED_TEMPLATE_NOTES.md) to develop
+the proposed contents in Notepad Markdown, link evidence to decisions, and
+track approved changes through Git.
+
 Moving material between boundaries requires an explicit selection and
 destination grant. Share selected material with a Shared workspace or publish
 an accepted edition through its approved destination. Keep restricted history,

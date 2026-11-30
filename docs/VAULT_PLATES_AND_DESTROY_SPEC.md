@@ -39,6 +39,9 @@ are the corresponding Vault and distribution paths.
 
 ## 3. Vault Plates
 
+Use the [template Notepad outline](plans/VAULT_SEED_TEMPLATE_NOTES.md#reusable-notepad-outline)
+to propose starter files and optional examples before changing a plate.
+
 Plate domain: `vault` (added to PlateMeta domain Literal)
 
 ### 3.1 User Vault Seed Plate — `vault.user_vault_seed`
