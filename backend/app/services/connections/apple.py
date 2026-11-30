@@ -66,8 +66,29 @@ class AppleAdapter:
                 result[kind] = [{"id": "inbox", "title": "Inbox"}]
         return result
 
+    CONTACT_PAGE = 800
+
     def pull(self, connection, kind, scope):
-        config = json.dumps({"lists": scope["lists"], "vip_group": scope.get("vip_group", "")})
+        if kind != "contacts":
+            return self._pull_page(connection, kind, scope)
+        rows: list[dict] = []
+        start = 0
+        while True:
+            page = self._pull_page(connection, kind, scope, start=start, page=self.CONTACT_PAGE)
+            rows.extend(page)
+            if len(page) < self.CONTACT_PAGE or start >= 20000:
+                return rows
+            start += len(page)
+
+    def _pull_page(self, connection, kind, scope, *, start: int = 0, page: int = 0):
+        config = json.dumps(
+            {
+                "lists": scope["lists"],
+                "vip_group": scope.get("vip_group", ""),
+                "start": start,
+                "page": page,
+            }
+        )
         common = f'const c={config}; const rows=[]; const str=x=>String(x||"");\n'
         scripts = {
             "tasks": """const a=Application("Reminders");
@@ -77,8 +98,10 @@ rows.push({id:str(r.id()),version:str(r.modificationDate()),data:{title:str(r.na
             "contacts": """const a=Application("Contacts"); const vip=new Set();
 if(c.vip_group){for(const g of a.groups()){if(str(g.id())===c.vip_group){for(const p of g.people())vip.add(str(p.id()));}}}
 let people=[]; if(c.lists.includes("all"))people=a.people();else for(const g of a.groups()){if(c.lists.includes(str(g.id())))people=people.concat(g.people());}
-const seen=new Set(); for(const p of people){const id=str(p.id());if(seen.has(id))continue;seen.add(id);
-rows.push({id:id,version:str(p.modificationDate()),data:{title:str(p.name())||"Contact",firstname:str(p.firstName()),lastname:str(p.lastName()),company:str(p.organization()),jobtitle:str(p.jobTitle()),body:str(p.note()),emails:p.emails().map(x=>str(x.value())),phones:p.phones().map(x=>str(x.value())),vip:vip.has(id)}});if(rows.length>1000)throw Error("Choose smaller groups");}""",
+const seen=new Set(); let index=0;
+for(const p of people){const id=str(p.id());if(seen.has(id))continue;seen.add(id);
+if(c.start&&index<c.start){index++;continue;}
+rows.push({id:id,version:str(p.modificationDate()),data:{title:str(p.name())||"Contact",firstname:str(p.firstName()),lastname:str(p.lastName()),company:str(p.organization()),jobtitle:str(p.jobTitle()),body:str(p.note()),emails:p.emails().map(x=>str(x.value())),phones:p.phones().map(x=>str(x.value())),vip:vip.has(id)}});index++;if(c.page&&rows.length>=c.page)break;}""",
             "notes": """const a=Application("Notes");for(const f of a.folders()){if(!c.lists.includes(str(f.id())))continue;for(const n of f.notes()){rows.push({id:str(n.id()),version:str(n.modificationDate()),data:{title:str(n.name())||"Note",body:str(n.plaintext())}});if(rows.length>1000)throw Error("Choose smaller folders");}}""",
             "calendar": """const a=Application("Calendar");for(const cal of a.calendars()){if(!c.lists.includes(str(cal.calendarIdentifier())))continue;for(const e of cal.events()){rows.push({id:str(cal.calendarIdentifier())+"/"+str(e.uid()),version:str(e.stampDate()),data:{title:str(e.summary())||"Event",body:str(e.description()),start:{dateTime:e.startDate().toISOString()},end:{dateTime:e.endDate().toISOString()}}});if(rows.length>1000)throw Error("Choose smaller calendars");}}""",
             "mail": """const a=Application("Mail");for(const m of a.inbox.messages()){let flag=-1;try{if(m.flaggedStatus())flag=m.flagIndex()}catch(e){};const colours=["red","orange","yellow","green","blue","purple","grey"];
