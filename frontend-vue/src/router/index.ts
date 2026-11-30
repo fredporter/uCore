@@ -178,7 +178,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: "/teletext/:pathMatch(.*)*",
-    redirect: "/ucode?tab=teletext",
+    redirect: (to) => ({ path: "/ucode", query: { ...to.query, tab: "teletext" } }),
   },
   {
     path: "/terminal/:pathMatch(.*)*",

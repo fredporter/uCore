@@ -8,6 +8,7 @@ Per uDOS Product Refactor Plan Section 11:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -31,6 +32,26 @@ def get_ucode_programs_dir() -> Path:
         return ucode_programs
     # Fallback to local capsules under UDOS_HOME
     return get_udos_home() / "capsules"
+
+
+def _load_sonic_catalogue():
+    from ucode_runtime.depot_status import resolve_depot_root
+
+    sonic_cli_path = Path.home() / "Code" / "SonicScrewdriver" / "cli"
+    if sonic_cli_path.is_dir() and str(sonic_cli_path) not in sys.path:
+        sys.path.insert(0, str(sonic_cli_path))
+    from sonic.lib.catalogue import build_snapshot, load_catalogue
+
+    return build_snapshot(load_catalogue(), depot_dir=resolve_depot_root())
+
+
+async def handle_sonic_catalogue(_request: web.Request) -> web.Response:
+    try:
+        snapshot = await asyncio.to_thread(_load_sonic_catalogue)
+    except Exception:
+        log.warning("Sonic catalogue unavailable", exc_info=True)
+        return web.json_response({"error": "Sonic catalogue unavailable"}, status=503)
+    return web.json_response(snapshot)
 
 
 def get_sonic_profiles() -> Dict[str, Any]:
@@ -94,16 +115,9 @@ async def handle_inspect_device(request: web.Request) -> web.Response:
     except Exception:
         body = {}
 
-    device_info = body.get("device", {})
-    if not device_info:
-        # Default fallback to host info
-        device_info = {
-            "vendor": "Generic",
-            "model": "Host",
-            "arch": "x86_64",
-            "ram_mb": 8192,
-            "storage_gb": 128,
-        }
+    device_info = body.get("device") if isinstance(body, dict) else None
+    if not isinstance(device_info, dict) or not device_info:
+        return web.json_response({"error": "Provide an observed hardware inventory"}, status=400)
 
     try:
         sonic_cli_path = (Path.home() / "Code" / "SonicScrewdriver" / "cli").resolve()
@@ -111,26 +125,11 @@ async def handle_inspect_device(request: web.Request) -> web.Response:
             sys.path.insert(0, str(sonic_cli_path))
         from sonic.lib.mint_profiler import inspect_hardware_compatibility
         report = inspect_hardware_compatibility(device_info)
-    except Exception as e:
-        log.warning("Falling back for inspect: %s", e)
-        ram = int(device_info.get("ram_mb", 0))
-        cinnamon_ok = ram >= 4096
-        xfce_ok = ram >= 2048
-        preferred = "cinnamon-full" if cinnamon_ok else ("xfce-light" if xfce_ok else None)
-        report = {
-            "device": device_info,
-            "hardware_tier": {
-                "id": "pc-x86_64",
-                "name": "Standard PC x86-64",
-            },
-            "safety_gate": "inspect (read-only, non-destructive)",
-            "profiles": {
-                "cinnamon-full": {"compatible": cinnamon_ok, "status": "COMPATIBLE" if cinnamon_ok else "INCOMPATIBLE"},
-                "xfce-light": {"compatible": xfce_ok, "status": "COMPATIBLE" if xfce_ok else "INCOMPATIBLE"},
-            },
-            "preferred_profile": preferred,
-            "warnings": [],
-        }
+    except (TypeError, ValueError):
+        return web.json_response({"error": "Invalid hardware inventory"}, status=400)
+    except Exception:
+        log.warning("Sonic hardware assessment unavailable", exc_info=True)
+        return web.json_response({"error": "Sonic hardware assessment unavailable"}, status=503)
 
     return web.json_response({"status": "ok", "assessment": report})
 
@@ -237,6 +236,7 @@ async def handle_revoke_capsule(request: web.Request) -> web.Response:
 
 def register_runtime_device_routes(app: web.Application) -> None:
     """Register runtime device delivery and capsule governance endpoints."""
+    app.router.add_get("/api/runtime/sonic/catalogue", handle_sonic_catalogue)
     app.router.add_get("/api/runtime/profiles", handle_get_profiles)
     app.router.add_post("/api/runtime/profiles/inspect", handle_inspect_device)
     app.router.add_get("/api/runtime/capsules", handle_list_capsules)
