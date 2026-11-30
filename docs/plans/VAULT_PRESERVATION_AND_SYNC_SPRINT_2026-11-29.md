@@ -46,6 +46,10 @@ Each surface shows source scope, Sync or Sync & Archive, run now, schedule, paus
 
 ## Delivery and acceptance
 
+The [document history and provenance contract](USER_VAULT_LAYOUT.md#document-history-and-provenance)
+carries the AV-02 reference model into Binder and Notepad saves, research
+and planning notes, and authorised tool updates.
+
 1. **AV-01 · Vault history, SPOOL and UNFURL.** Fail closed on legacy cleanup first. Test exact dedup, selective compression, changed revision, revert, divergence, safe complete/incremental restore, missing bases, corruption and crash recovery. Show byte accounting and restore from independent media.
 2. **AV-02 · Binder, Feed and Nuggets.** Rebuild catalogue and historical editions from archives. Use Baby Shark fixtures to reproduce ticket counts, matched spend windows, eCPA and the 75% plan. Verify that an older citation survives a revision and publishing only exposes the approved edition.
 3. **AV-03 · Mac, Linux and Google/Android surfaces.** Implement the common connector contract in the owning repos. Cover stable IDs, duplicate retries, missing and conflicting updates, archive fidelity, review-only source release and explicit unsupported actions. Use fixture tests first and disposable accounts for live acceptance.

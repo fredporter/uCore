@@ -47,6 +47,80 @@ Live task boards, Mission records, indexes, and service logs remain under
 Raw Originals remain inspectable on disk and outside ordinary browsing.
 The platform may also keep application-owned settings at the Vault root.
 
+## Document history and provenance
+
+Target contract for the follow-on to AV-02. uCore owns the document and
+reference interfaces. uFlow owns scoped authorisation, runs and receipts.
+
+| Surface | Durable record | Source and history behaviour |
+| --- | --- | --- |
+| Binder | Existing Binder record, working Markdown, `sources.json`, and accepted editions | Keep existing `[SRC-n]` labels and resolve them through the Binder source records. Pin source revisions and generated outputs at edition acceptance. |
+| Notepad | Ordinary Markdown in the selected vault. Save Binder notes in its document folder and unassigned drafts in Sandbox. | Use readable Markdown links to related notes and a Sources section for citations. Keep the note editable and readable in a plain-text editor. |
+| Research and planning notes | Markdown in the owning Binder, or the appropriate Vault collection for independent notes | Link evidence beside the claim, decision, or assumption it supports. Record source title, locator, and evidence date or revision. Keep durable decisions in the note and live task or run state in uFlow. |
+
+### Links and revision history
+
+- Use relative Markdown links for navigation within a vault. Resolve cross-vault
+  links through the authorised catalogue using a vault identity and
+  repository-relative path. Ordinary links can follow current content.
+- Cite the exact evidence used. Resolve a committed Markdown citation using
+  vault identity, full commit ID, and repository-relative path at that commit.
+  Include a heading or locator where useful. Use existing preservation revision
+  and content-hash pins for captured sources and retain the original URL and
+  capture date for web evidence. Label an external link without a saved
+  revision as a live reference. Keep historical citations resolvable after
+  the current file is edited, renamed, or removed.
+- Give each saved Markdown note a History view resolved from its vault's Git
+  history, with the commit, date, change summary and access to the revision or
+  diff. Use Git for revision detail. When a change explains a research finding
+  or planning decision, write a short Markdown decision note or entry with a
+  link to the relevant earlier revision and sources. Avoid copying commit logs
+  or full diffs into each note.
+
+### Tool read and write contract
+
+1. Resolve the destination and source links through the authorised index.
+   Open the current Markdown and the cited source revisions needed for the
+   task. Carry the destination vault, path and current content hash into the
+   proposal. For a new note, require that the proposed path is still free.
+2. Research registers retrieved sources through the existing source intake
+   and Binder citation flow where applicable. Enhance and writing produce a
+   reviewable Markdown patch and cite retrieved evidence. Preserve existing
+   links, front matter and citation labels. Surface unsupported claims or
+   unresolved references for review. Treat generated suggestions as drafts.
+3. Apply the accepted change through the owning document save operation.
+   Recheck write scope and the expected content hash at save time. Stop on
+   a conflict and show the current version and proposed change. Use the
+   authorised uFlow run to checkpoint the changed Markdown and any associated
+   source metadata together in the target vault. Scope the checkpoint to those
+   paths so unrelated working changes stay outside it. Record the resulting
+   commit and changed paths in the receipt. A retry must reconcile any
+   pending checkpoint before writing again. Report a local save awaiting
+   checkpoint as pending history.
+4. Refresh index entries for the changed paths. Keep independent vault
+   permissions when reading, writing and resolving references. Local saves,
+   remote archiving, and public edition publication retain their existing
+   authorization boundaries.
+
+### Index and local footprint
+
+Use the index as the common discovery and resolution interface for uCore,
+skills and agents. Git and verified archive manifests provide authoritative
+content and revision evidence. Index searchable text and the metadata needed
+to open a result, including vault scope, path, revision or working state, and
+archive locator where applicable. Keep the runtime projection rebuildable
+under `UDOS_HOME`. Open source bytes on demand from the checkout or verified
+archive and reuse existing pins and captures. Avoid materialising duplicate
+source trees, per-agent copies, or full historical snapshots in the index.
+Display known but unavailable revisions with their availability state.
+
+Acceptance should cover an indexed Notepad and Binder note saved by the editor
+and by an authorised tool run, including conflict handling and a retry. Edit
+and rename a source, rebuild the index, and resolve the earlier citation from
+both a research note and an accepted Binder edition. Verify vault isolation
+and report checkout, index and cache bytes separately before claiming a
+footprint reduction.
+
 ## Migration record
 
 The workstation migration on 17 November 2026 moved the two active Binders
