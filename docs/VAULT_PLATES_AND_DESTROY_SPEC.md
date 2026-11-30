@@ -155,6 +155,39 @@ result = await vault_discovery_skill.run(
 
 ## 5. Enhanced DESTROY Interactive Options
 
+### User Vault recovery commands
+
+Run these commands from the uCore checkout. They use the configured User Vault
+and runtime paths. A command without `--apply` displays its target without
+writing. Before applying a swap, stop writers and sync jobs that use the Vault,
+and verify an independent backup if the operation must survive disk loss.
+
+| Operation | Command | Effect |
+|---|---|---|
+| Preview destroy | `PYTHONPATH=backend .venv/bin/python scripts/user_vault_recovery.py destroy` | Display the configured User Vault target. |
+| Destroy and seed | `PYTHONPATH=backend .venv/bin/python scripts/user_vault_recovery.py destroy --apply` | Stage the current User Vault seed plate, park the whole original Vault in runtime quarantine, and put the seed in its place. Returns a receipt ID. |
+| Restore or undo | `PYTHONPATH=backend .venv/bin/python scripts/user_vault_recovery.py undo --receipt RECEIPT_ID --apply` | Restore the original Vault and park the replacement, including any edits made after the swap. `restore` accepts the same arguments. |
+| Repair seed | `PYTHONPATH=backend .venv/bin/python scripts/user_vault_recovery.py repair --apply` | Create missing seed files from the same plate. Preserve existing file contents and report path conflicts for review. |
+
+Destroy and undo use same-filesystem directory renames. Receipts and retained
+trees live under `UDOS_HOME/quarantine/user-vault/<receipt>`. The retained
+original includes Git metadata, uncommitted changes, and untracked files when
+present. The replacement contains the plate's starter Markdown. This local
+swap retains disk usage and requires a separate backup for device recovery.
+Keep the receipt until recovery is verified. Rebuild the library index after
+a swap or undo before relying on search results.
+
+The Vault recovery commands leave uFlow tasks, workflows, Missions, schedules,
+profile setup, and connections in their existing stores. The separate uFlow
+reset route archives runtime data, clears task Markdown throughout the
+configured task root, replaces the shared workflow database, and seeds four
+Sandbox tasks and one manual workflow. Its task scope includes other boards
+under that root. Timing registrations and profile setup survive that reset, so
+schedule references can become stale. For first-run validation, exercise the
+reset in a disposable runtime with fixture Vault and profile state.
+
+### Proposed interactive menu
+
 When DESTROY is invoked, the user is presented with options:
 
 ```
