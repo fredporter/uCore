@@ -112,3 +112,36 @@ def test_store_report_is_empty_for_a_profile_without_contacts(tmp_path, monkeypa
 
     assert result["contacts"] == 0
     assert result["pairs"] == []
+
+
+def test_import_apple_mirrors_rows_idempotently(tmp_path, monkeypatch):
+    from app.services.connections.store import CollectionStore
+
+    store = CollectionStore(tmp_path / "collection.sqlite3")
+    connection = store.configure(
+        "tester",
+        "apple",
+        {
+            "enabled": True,
+            "collections": {
+                "contacts": {"lists": ["all"], "direction": "pull", "target": "all"}
+            },
+        },
+    )
+    monkeypatch.setattr("app.services.connections.store.CollectionStore", lambda: store)
+
+    class Adapter:
+        def pull(self, connection, kind, scope):
+            return [
+                {"id": "r1", "version": "1", "data": {"title": "Alice", "emails": ["a@x"]}},
+                {"id": "r2", "version": "1", "data": {"title": "Bob", "emails": ["b@x"]}},
+            ]
+
+    first = dedupe.import_apple("tester", connection["id"], adapter=Adapter(), archive=tmp_path / "a")
+    second = dedupe.import_apple("tester", connection["id"], adapter=Adapter(), archive=tmp_path / "a")
+
+    assert first["created"] == 2 and first["updated"] == 0
+    assert second["created"] == 0 and second["updated"] == 2
+    assert len(store.records("tester", kind="contacts")) == 2
+    assert store.replica(connection["id"], "contacts:r1") is not None
+
