@@ -1,0 +1,74 @@
+"""Feed projection coverage: Reminders become tasks and activity, with contact attribution."""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from app.services.connections.engine import SyncEngine
+from app.services.connections.store import CollectionStore
+
+
+@pytest.fixture
+def projection(tmp_path, monkeypatch):
+    store = CollectionStore(tmp_path / "collection.sqlite3")
+    monkeypatch.setattr(
+        "app.services.feed_store.profile_feed_path", lambda profile: tmp_path / "activity.db"
+    )
+    engine = SyncEngine(store, {})
+    contact = store.save(
+        "tester",
+        "contacts",
+        {"title": "Alice", "emails": ["alice@example.com"], "phones": ["0400 000 000"]},
+    )
+    mail = store.save(
+        "tester",
+        "mail",
+        {
+            "title": "Quarterly report",
+            "body": "Please review.",
+            "sender": "Alice <alice@example.com>",
+        },
+    )
+    task = store.save(
+        "tester", "tasks", {"title": "Send the invoice", "body": "", "status": "todo"}
+    )
+    return {"engine": engine, "mail": mail, "task": task, "contact": contact, "tmp": tmp_path}
+
+
+def activities(path):
+    import sqlite3
+
+    connection = sqlite3.connect(path)
+    connection.row_factory = sqlite3.Row
+    try:
+        return [dict(row) for row in connection.execute("SELECT * FROM user_activity")]
+    finally:
+        connection.close()
+
+
+def test_reminders_and_mail_reach_the_feed(projection):
+    projection["engine"].project_feed("tester")
+
+    rows = activities(projection["tmp"] / "activity.db")
+    sources = sorted(row["source"] for row in rows)
+    assert sources == ["mail", "tasks"]
+
+
+def test_mail_is_attributed_to_the_matching_contact(projection):
+    projection["engine"].project_feed("tester")
+
+    rows = {row["source"]: row for row in activities(projection["tmp"] / "activity.db")}
+    metadata = json.loads(rows["mail"]["metadata"])
+    assert metadata["contact_id"] == projection["contact"]["id"]
+    assert metadata["contact"] == "Alice"
+    assert metadata["kind"] == "mail"
+
+
+def test_an_unmatched_activity_stays_unattributed(projection):
+    projection["engine"].project_feed("tester")
+
+    rows = {row["source"]: row for row in activities(projection["tmp"] / "activity.db")}
+    metadata = json.loads(rows["tasks"]["metadata"])
+    assert metadata["contact_id"] == ""
+    assert metadata["contact"] == ""
