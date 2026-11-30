@@ -84,12 +84,41 @@ Keep a regression test for it instead of a fix.
 | `git status --short` in uCore and uCoreMac | clean after the baseline commits |
 | Board readiness | `in_progress: b229c`; ready `55528`; blocked `a7e78` |
 
-## Next checkpoint
+## Scheduled phases
 
-Phase 1 inventory and ownership mapping, then the monitor fixtures on this host
-(Phase 2), Documents-to-Binders (Phase 3), Depot/Sonic and Teletext P600–609
-(Phase 4), and the platform matrix in Phase 5. Stop for review with the matrix
-and rollback notes; do not deploy.
+The round is scheduled on the `ucore` board at revision 221 as six cards, each
+with Plan mode on, Auto Review in `pr` mode, base ref `main` and agent `cline`.
+Phases are gated so only one collection of work can start at a time.
+
+| Step | Card | Waits on |
+| --- | --- | --- |
+| Phase 1 · inventory entry points and owners | `25e5e` | ready now |
+| Phase 2 · Mac monitor fixtures and fixes | `f2565` | Phase 1 |
+| Phase 3 · Documents-to-Binders fixture and Vault restore | `3778f` | Phase 1 |
+| Phase 4 · Depot, Sonic and Teletext qualification | `b1ecd` | Phase 1 |
+| Phase 5 · platform evidence matrix and closeout | `63899` | Phases 2, 3 and 4 |
+| Merge 11 branches to main | `f919b` | Phase 5 |
+
+Phase 1 is the only ready card. Phases 2, 3 and 4 unlock together when it
+settles, so they can run in any order. Phase 5 is the single evidence gate, and
+the branch merge is the last step and cannot start before the matrix is
+accepted.
+
+The merge card covers the eleven branches that still carry patches absent from
+`main`: `consolidation/train0-2026-11-26` (53), `preserve/workspace-closeout-merges-2026-11-17`
+(44), `recovery-branch` (15), `sprint/ok-assistant-openrouter-integration` (12),
+`sprint/ok-assistant-format-smith-1d` (7), `backup/dev-clean-pre-rebase` (5),
+`sprint/ok-assistant-format-smith` (5), `feat/gate-b-admission` (2),
+`sprint/ok-assistant-format-smith-1b` (2),
+`ui/reading-preferences-and-workflow-stories` (1) and
+`work/snackbar-settings-and-vault` (1). The other seventeen local branches carry
+no unique patches; their content is already on `main` through earlier squashes,
+so merging them would add noise rather than code.
+
+It merges one branch at a time into local `main`, never pushing, with the full
+uCore suite between merges and `git merge --abort` or a reset to the recorded
+rollback point on any regression. Stop for review with the matrix and the merge
+table; do not deploy.
 
 ## Rollback
 
