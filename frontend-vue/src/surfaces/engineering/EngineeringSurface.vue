@@ -9,9 +9,10 @@
     />
     <div class="engineering-content" :class="{ 'engineering-content--tools': engineeringTab === 'tools' }">
       <RecipeGallerySurface
-        v-if="engineeringTab !== 'tools'"
+        v-if="engineeringTab === 'recipes' || engineeringTab === 'grid-recipes'"
         :lane="engineeringTab === 'grid-recipes' ? 'gridcore' : 'usx'"
       />
+      <ApprovalsPanel v-else-if="engineeringTab === 'approvals'" />
       <template v-else>
           <header class="doc-engineering-heading">
             <h1>Developer tools</h1>
@@ -158,6 +159,7 @@ import UBadge from "../../skills/atoms/UBadge.vue";
 import SurfaceTabNav from "../../skills/molecules/SurfaceTabNav.vue";
 
 const RecipeGallerySurface = defineAsyncComponent(async () => (await import("../recipes/RecipeGallerySurface.vue")).default);
+const ApprovalsPanel = defineAsyncComponent(async () => (await import("./panels/ApprovalsPanel.vue")).default);
 const shell = useShellStore();
 const route = useRoute();
 const router = useRouter();
@@ -165,11 +167,14 @@ const tabs = [
   { id: "tools", label: "Tools", icon: "terminal" },
   { id: "recipes", label: "Prose Recipes", icon: "article" },
   { id: "grid-recipes", label: "Grid Recipes", icon: "grid_on" },
+  { id: "approvals", label: "Approvals", icon: "approval" },
 ];
 const engineeringTab = computed({
   get: () => {
     const section = route.query.section;
-    return section === "recipes" || section === "grid-recipes" ? section : "tools";
+    return section === "recipes" || section === "grid-recipes" || section === "approvals"
+      ? section
+      : "tools";
   },
   set: (tab: string) => {
     void router.replace({ query: { ...route.query, section: tab === "tools" ? undefined : tab }, hash: route.hash });
