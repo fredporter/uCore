@@ -145,6 +145,35 @@ def test_search_returns_the_pinned_revision_and_resolves_it(env):
     assert {hit["kind"] for hit in by_kind} == {"binder_source"}
 
 
+def test_binder_source_citations_keep_both_edition_revisions_after_rebuild(env):
+    first = _accept_and_publish(
+        "baby-shark", b"ticket,spend\nT-1,1200\n", "# Baby Shark\n\nTickets: 1\n"
+    )["manifest"]
+    bdir = binder_engine._existing_binder_dir("baby-shark")
+    markdown = bdir / "sources" / "src_tickets" / "document.md"
+    markdown.write_text("# Revised source notes\n", encoding="utf-8")
+    second = binder_engine.accept_edition("baby-shark")
+    _rebuild(env)
+
+    revisions = []
+    for manifest in (first, second):
+        pin = next(
+            pin for pin in manifest["source_pins"] if pin["reference_id"].endswith(":normalized")
+        )
+        reference_id = f"edition-source:{manifest['edition']}:{pin['reference_id']}"
+        entry = reference_catalogue.get_reference(reference_id, db_path=env["db"])
+        assert entry["binder_id"] == "baby-shark"
+        assert entry["edition"] == manifest["edition"]
+        resolved = reference_catalogue.resolve_reference(
+            reference_id, store=env["history"], db_path=env["db"]
+        )
+        assert resolved["verified"] is True
+        assert resolved["revision"] == pin["revision"]
+        assert resolved["payload_sha256"] == pin["payload_sha256"]
+        revisions.append(resolved["revision"])
+    assert revisions[0] != revisions[1]
+
+
 def test_rebuild_is_idempotent_and_rebuildable_from_archives(env):
     _accept_and_publish("baby-shark", b"ticket,spend\nT-1,1200\n", "# Baby Shark\n\nTickets: 1\n")
     first = _rebuild(env)
