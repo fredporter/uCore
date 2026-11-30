@@ -72,6 +72,47 @@ Not run: the backend suite (`pnpm test`); no backend file changed.
 - `bash scripts/enable-engineering-https.sh stop` and delete
   `$UDOS_HOME/runtime/engineering-https` to remove the certificate and log.
 
+## 30 November 2026 — Approvals surface, A1 to A4
+
+The round tooling has a surface. `Engineering → Approvals` lists live cards with
+their git facts (`git cherry` patch equivalence, not commit hashes), flags what
+contradicts reality, previews a card in a disposable runtime, takes markup back
+to Cline, and now settles the round.
+
+| Commit | What it added |
+| --- | --- |
+| `b77aeab` | `services/round_state.py`, `GET /api/approvals`, the Approvals tab |
+| `bc6e355` | `services/preview_registry.py`, `scripts/preview_server.py`, preview start/open/stop |
+| `b286b7b` | A3: `scripts/capture_preview.mjs`, `services/annotations.py`, capture/annotate routes, markup dialog |
+| `a4f0963` | A4: `services/round_accept.py`, `POST /api/approvals/{card}/round`, approve/reconcile/park |
+| `698063a` | frontend test storage fix (28 failures were Node 26 shadowing jsdom) |
+
+Two behaviours worth remembering:
+
+- `runtime.sendTaskSessionInput` answers `ok` for a card that has no session — it
+  reports another session's state. Annotation delivery therefore checks
+  `workspace.getState` first and records `queued` when the card is quiet. The
+  first A3 smoke was a false "delivered"; its receipt was corrected in place.
+- `workspace.saveState` is the board's own write path and takes `expectedRevision`,
+  so a settle either lands on the revision the surface read or conflicts. Nothing
+  deletes a branch or worktree: the CLI's `task trash` does, this does not.
+
+Live: `69a7d` (AV-02) was reconciled on 30 November — `review` → `trash` at board
+revision 187, receipt
+`$UDOS_HOME/runtime/approvals/69a7d/rounds/20261130T033409-31bdd6aa.json`, branch
+`sprint/av-02-reference-pins` and its worktree kept, preview stopped. Auto Review
+is back on for `55528` (AV-03) and `a7e78` (AV-04) in **`pr` mode only** — it can
+open a review request but never lands a commit, so `round_accept` stays the only
+thing that settles a round. Readiness now reports AV-03 ready and AV-04 waiting on
+it.
+
+Suites: backend 1128 passed; frontend 203 passed across 57 files; `vue-tsc` clean;
+production build completes.
+
+Still open: A5 (contradiction notifications with deep links), A6 (optional board
+tab), the Safari Add to Dock hand check, and `3f238`, which sits in Review with no
+commits — it needs a decision, not a reconcile.
+
 ## Next checkpoint
 
 AV-01 (`bf1e6`) in Plan mode with commit-mode Auto Review, four active hours,
