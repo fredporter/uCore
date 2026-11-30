@@ -68,6 +68,11 @@ def build_app(dist: Path, api: str = "", index: str = "index.html") -> web.Appli
 
     async def spa(request: web.Request) -> web.StreamResponse:
         tail = request.match_info.get("tail", "")
+        parts = [part for part in tail.split("/") if part]
+        # A repository-root shell makes the whole checkout the document root, so
+        # refuse what a static server should never hand out.
+        if any(part.startswith(".") or part == "node_modules" for part in parts):
+            raise web.HTTPNotFound()
         candidate = root / tail
         # Reject traversal written as "..". Symlinks inside the tree are the
         # repository's own build output (pnpm style dist links), so they are
