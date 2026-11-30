@@ -46,6 +46,8 @@ def main() -> int:
     parser.add_argument("--snapshot", action="store_true", help="Write a JSON snapshot with a sha256 manifest.")
     parser.add_argument("--apply-apple", action="store_true", help="Merge reported Apple groups into their keepers.")
     parser.add_argument("--apply-store", action="store_true", help="Merge duplicate uCore contact records.")
+    parser.add_argument("--import-apple", action="store_true", help="Mirror Apple contacts into uCore records.")
+    parser.add_argument("--connection", default="", help="Apple connection id for --import-apple.")
     parser.add_argument("--snapshot-manifest", default="", help="Snapshot manifest required by --apply-apple.")
     parser.add_argument("--profile", default="default", help="uCore profile for the store operations.")
     parser.add_argument("--limit", type=int, default=25, help="Maximum Apple groups merged per run.")
@@ -69,6 +71,18 @@ def main() -> int:
                 return 0
             result = dedupe.store_apply(args.profile, report["pairs"])
             print(f"merged {result['count']} uCore contact pair(s)")
+            print(f"  receipt {result['receipt']}")
+            return 0
+
+        if args.import_apple:
+            if not args.connection:
+                print("--import-apple needs --connection", file=sys.stderr)
+                return 2
+            result = dedupe.import_apple(args.profile, args.connection)
+            print(
+                f"imported {result['pulled']} Apple contact(s): "
+                f"{result['created']} new, {result['updated']} updated"
+            )
             print(f"  receipt {result['receipt']}")
             return 0
 

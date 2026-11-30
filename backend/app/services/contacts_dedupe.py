@@ -396,3 +396,70 @@ def store_apply(
     path.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     return {**receipt, "receipt": str(path)}
 
+
+def import_apple(
+    profile: str,
+    connection_id: str,
+    *,
+    adapter=None,
+    archive: Path | None = None,
+    reason: str = "contacts import",
+) -> dict[str, Any]:
+    """Mirror Apple contacts into uCore records so both sides share one identity.
+
+    Additive: it writes only the collection store, mapping each remote person id to
+    a record through a replica, so a second run updates instead of duplicating.
+    """
+    from app.services.connections.apple import AppleAdapter
+    from app.services.connections.store import CollectionStore
+
+    store = CollectionStore()
+    connection = store.connection(profile, connection_id)
+    if not connection or connection["provider"] != "apple":
+        raise ContactsDedupeError("choose a configured Apple connection")
+    scope = (connection.get("config") or {}).get("collections", {}).get("contacts")
+    if not scope or not scope.get("lists"):
+        raise ContactsDedupeError("choose Contacts collections on that connection first")
+    rows = (adapter or AppleAdapter()).pull(connection, "contacts", scope)
+
+    created = updated = 0
+    for row in rows:
+        replica = store.replica(connection_id, "contacts:" + row["id"])
+        if replica:
+            store.save(profile, "contacts", row["data"], replica["record"])
+            updated += 1
+            record_id = replica["record"]
+        else:
+            record = store.save(profile, "contacts", row["data"])
+            created += 1
+            record_id = record["id"]
+        store.acknowledge(
+            connection_id,
+            "contacts:" + row["id"],
+            record_id,
+            row["data"],
+            row.get("version", ""),
+        )
+
+    now = datetime.now(tz=UTC)
+    run_id = f"{now.strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:8]}"
+    target = (archive or archive_root()) / f"apple-contacts-import-{run_id}"
+    target.mkdir(parents=True, exist_ok=False)
+    receipt = {
+        "schema": SCHEMA,
+        "id": run_id,
+        "actor": ACTOR,
+        "at": now.isoformat(),
+        "reason": reason,
+        "action": "import",
+        "profile": profile,
+        "connection": connection_id,
+        "pulled": len(rows),
+        "created": created,
+        "updated": updated,
+    }
+    path = target / "receipt.json"
+    path.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    return {**receipt, "receipt": str(path)}
+
+
