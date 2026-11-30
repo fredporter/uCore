@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 import tempfile
+import types
 from pathlib import Path
+from unittest.mock import patch
 
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
@@ -71,7 +74,25 @@ class RuntimeDeviceDeliveryAPITest(AioHTTPTestCase):
                 "storage_gb": 256,
             }
         }
-        resp = await self.client.post("/api/runtime/profiles/inspect", json=payload)
+        report = {
+            "device": payload["device"],
+            "safety_gate": "inspect (read-only, non-destructive)",
+            "profiles": {
+                "cinnamon-full": {"compatible": True, "status": "COMPATIBLE"},
+                "xfce-light": {"compatible": True, "status": "COMPATIBLE"},
+            },
+            "preferred_profile": "cinnamon-full",
+        }
+        profiler = types.ModuleType("sonic.lib.mint_profiler")
+        profiler.inspect_hardware_compatibility = lambda device: report
+        modules = {
+            "sonic": types.ModuleType("sonic"),
+            "sonic.lib": types.ModuleType("sonic.lib"),
+            "sonic.lib.mint_profiler": profiler,
+        }
+        with patch.dict(sys.modules, modules):
+            resp = await self.client.post("/api/runtime/profiles/inspect", json=payload)
+
         assert resp.status == 200
         data = await resp.json()
         assert data["status"] == "ok"
@@ -79,6 +100,21 @@ class RuntimeDeviceDeliveryAPITest(AioHTTPTestCase):
         assert "inspect" in assessment["safety_gate"]
         assert assessment["profiles"]["cinnamon-full"]["compatible"] is True
         assert assessment["preferred_profile"] == "cinnamon-full"
+
+    async def test_inspect_device_requires_observed_inventory(self):
+        resp = await self.client.post("/api/runtime/profiles/inspect", json={})
+
+        assert resp.status == 400
+        assert "observed hardware inventory" in (await resp.json())["error"]
+
+    async def test_inspect_device_reports_a_missing_assessor(self):
+        payload = {"device": {"vendor": "Generic", "model": "Host", "arch": "x86_64"}}
+        missing = {"sonic": None, "sonic.lib": None, "sonic.lib.mint_profiler": None}
+        with patch.dict(sys.modules, missing):
+            resp = await self.client.post("/api/runtime/profiles/inspect", json=payload)
+
+        assert resp.status == 503
+        assert (await resp.json())["error"] == "Sonic hardware assessment unavailable"
 
     async def test_list_capsules_and_anti_autorun(self):
         resp = await self.client.get("/api/runtime/capsules")
