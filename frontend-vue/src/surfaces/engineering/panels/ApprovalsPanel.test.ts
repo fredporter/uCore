@@ -12,6 +12,18 @@ function reply(items: unknown[]) {
   return { ok: true, status: 200, json: async () => ({ count: items.length, items }) };
 }
 
+function stubFetch(approvals: unknown, previews: Record<string, unknown> = {}) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (String(url).includes('/previews')) {
+        return { ok: true, status: 200, json: async () => ({ count: Object.keys(previews).length, items: previews }) };
+      }
+      return approvals;
+    }),
+  );
+}
+
 const landedItem = {
   card: "69a7d",
   board: "ucore",
@@ -30,7 +42,7 @@ const landedItem = {
 };
 
 it("reports a landed card with its git facts and flags", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => reply([landedItem])));
+  stubFetch(reply([landedItem]));
   const wrapper = mount(ApprovalsPanel);
   await flushPromises();
   const text = wrapper.text();
@@ -39,10 +51,23 @@ it("reports a landed card with its git facts and flags", async () => {
   expect(text).toContain("15 commit");
   expect(text).toContain("main ahead 1");
   expect(text).toContain("Every patch is already in main.");
+  expect(text).toContain("Start preview");
+});
+
+it("offers Open preview when a preview is running", async () => {
+  stubFetch(reply([landedItem]), {
+    "69a7d": { card: "69a7d", status: "running", url: "http://127.0.0.1:5301/" },
+  });
+  const wrapper = mount(ApprovalsPanel);
+  await flushPromises();
+  const html = wrapper.html();
+  expect(html).toContain("Open preview");
+  expect(html).toContain("http://127.0.0.1:5301/");
+  expect(wrapper.text()).not.toContain("Start preview");
 });
 
 it("shows an error with a retry when the read fails", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) })));
+  stubFetch({ ok: false, status: 500, json: async () => ({}) });
   const wrapper = mount(ApprovalsPanel);
   await flushPromises();
   expect(wrapper.text()).toContain("Approvals read failed (500)");
@@ -50,7 +75,7 @@ it("shows an error with a retry when the read fails", async () => {
 });
 
 it("says when there is nothing to approve", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => reply([])));
+  stubFetch(reply([]));
   const wrapper = mount(ApprovalsPanel);
   await flushPromises();
   expect(wrapper.text()).toContain("No live cards");
