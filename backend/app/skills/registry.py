@@ -166,6 +166,8 @@ async def run_skill_by_id(
         return {"success": False, "errors": errors}
 
     timeout = getattr(skill.meta, "timeout", 60) or 60
+    if skill.uses_execution_context:
+        kwargs["context"] = context
     try:
         return await asyncio.wait_for(skill.run(**kwargs), timeout=timeout)
     except asyncio.TimeoutError:

@@ -185,3 +185,10 @@ future action. Use the response content instead of CLI output and include
 decision status and source fidelity in the recipe acceptance checks.
 The existing timing, schedule administration and durable workflow suites
 passed 25 checks. Provider-to-workflow integration remains to be verified.
+
+The `summarise_excerpt` uFlow step supports the manual Ollama pilot. It
+takes an explicitly supplied excerpt and uses the run owner's selected local
+model. The workflow result contains the proposal for review. Use synthetic
+or intentionally retained text for this pilot because workflow definitions
+and run results are durable. The recurring Binder recipe still needs
+authorised index lookup and revision pins before scheduling.
