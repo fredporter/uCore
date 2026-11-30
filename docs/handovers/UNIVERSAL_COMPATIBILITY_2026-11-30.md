@@ -200,6 +200,21 @@ Removal: drop `--tick` from the launchd program arguments and reload, or delete
 `config/kanban-advance.json`; the service refuses to run without its allowlist.
 Deleting a single marker holds that phase without affecting the others.
 
+### First advance
+
+Phase 1 (`25e5e`) was the first card through the gate. The marker recorded
+`5fd6284` and the Phase 1 inventory as its evidence; the service moved the card
+from review to done and wrote
+`$UDOS_HOME/runtime/approvals/25e5e/rounds/20261130T090426-daa815dc.json` with
+`intent: advance`, `actor: kanban-advance` and board revision 225. Readiness
+then reported Phases 2 (`f2565`), 3 (`3778f`) and 4 (`b1ecd`) ready, with Phase 5
+(`63899`) and the merge card (`f919b`) still blocked behind them.
+
+The launchd plist was changed from `--ensure` to `--tick` after the mechanism
+passed its tests. The previous plist is kept at
+`$UDOS_HOME/runtime/backups/com.udos.kanban-supervisor.plist.20261130T170434.bak`,
+so restoring the old behaviour is a file copy plus a `launchctl` reload.
+
 ## Scheduled phases
 
 The round is scheduled on the `ucore` board at revision 221 as six cards, each
