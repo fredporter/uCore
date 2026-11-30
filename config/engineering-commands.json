@@ -84,6 +84,12 @@
     "argv": ["python3", "scripts/kanban_cli_round.py", "--next"]
   },
   {
+    "id": "flow-prune",
+    "name": "Report duplicate uFlow tasks",
+    "description": "Report duplicate task records and the merge plan; add --apply to merge them with a visible archive and receipt, or --reset-seed to reset the store",
+    "argv": ["python3", "scripts/flow_prune.py", "--check"]
+  },
+  {
     "id": "check-toolchain",
     "name": "Check engineering toolchain",
     "description": "Report Node, pnpm, Cline CLI, Kanban, fzf, Playwright browsers and mkcert without installing anything (Advanced Users / Engineering)",
