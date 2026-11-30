@@ -2,7 +2,7 @@ import vue from "@vitejs/plugin-vue";
 import fs from "node:fs";
 import path from "path";
 import { createRequire } from "node:module";
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import { VitePWA } from "vite-plugin-pwa";
 
 const PORT = parseInt(process.env.VITE_PORT || "5175", 10);
@@ -135,6 +135,12 @@ export default defineConfig({
         ),
       },
     ],
+  },
+  test: {
+    // Node 26 defines a global `localStorage` that stays undefined without
+    // --localstorage-file and shadows jsdom's. The setup file installs a working
+    // store for every suite so storage-backed stores can initialise.
+    setupFiles: [path.resolve(__dirname, "src/tests/setup.ts")],
   },
   server: {
     port: PORT,

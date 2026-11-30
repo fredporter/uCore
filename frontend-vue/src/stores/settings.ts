@@ -21,11 +21,36 @@ export type TerminologyPack = keyof typeof terminologyPacks
 export type ReadingFont = 'serif' | 'sans' | 'mono'
 const legacyTerminologyKey = 'ucore.document.terminology'
 
+/** Storage can be absent (Node test runs, privacy modes); preference sync must not care. */
+function readLegacyTerminology(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(legacyTerminologyKey) === 'storytelling'
+  } catch {
+    return false
+  }
+}
+
+function hasLegacyTerminology(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(legacyTerminologyKey) != null
+  } catch {
+    return false
+  }
+}
+
+function clearLegacyTerminology(): void {
+  try {
+    globalThis.localStorage?.removeItem(legacyTerminologyKey)
+  } catch {
+    /* storage unavailable: nothing to clear */
+  }
+}
+
 export const useSettingsStore = defineStore('settings', () => {
   const fontStyle = ref<FontStyle>('inter')
   const fontSize = ref<number>(16)
   const terminologyPack = ref<TerminologyPack>(
-    localStorage.getItem(legacyTerminologyKey) === 'storytelling' ? 'storytelling' : 'standard',
+    readLegacyTerminology() ? 'storytelling' : 'standard',
   )
   const readingFont = ref<ReadingFont>('serif')
   function setReadingFont(value: ReadingFont) { readingFont.value = value }
@@ -81,7 +106,7 @@ export const useSettingsStore = defineStore('settings', () => {
         body: JSON.stringify({ preferences: snapshot() }), signal: AbortSignal.timeout(3000),
       })
       if (!response.ok) throw new Error(`Preferences returned ${response.status}`)
-      localStorage.removeItem(legacyTerminologyKey)
+      clearLegacyTerminology()
       syncError.value = ''
     } catch (exc) {
       syncError.value = exc instanceof Error ? exc.message : 'Preference sync unavailable'
@@ -96,7 +121,7 @@ export const useSettingsStore = defineStore('settings', () => {
       const saved = data.preferences
       if (saved && Object.keys(saved).length) {
         applyPreferences(saved)
-        if (saved.terminologyPack === undefined && localStorage.getItem(legacyTerminologyKey) !== null) {
+        if (saved.terminologyPack === undefined && hasLegacyTerminology()) {
           await save()
           return
         }
