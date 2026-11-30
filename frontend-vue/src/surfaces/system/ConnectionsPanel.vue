@@ -1,27 +1,45 @@
 <template>
-  <section class="connections">
+  <section class="connections" :class="{ 'connections--settings': connectionsOnly }">
     <header v-if="!connectionsOnly"><div><h2>{{ collectionOnly ? names[activeKind] : 'Connections' }}</h2><p>{{ collectionOnly ? 'Your combined local collection. Connections and source IDs stay linked when you edit.' : 'Your local collection, connected to the accounts and lists you choose.' }}</p></div><div class="connection-actions"><button v-if="collectionOnly" class="usx-btn" @click="router.push('/system?tab=connections')">Connections</button><button class="usx-btn" :disabled="busy" @click="load">Refresh</button></div></header>
     <p v-if="collectionOnly && error" role="alert">{{ error }}</p>
     <template v-if="!collectionOnly">
     <p v-if="authUrl"><a :href="authUrl" target="_blank" rel="noopener noreferrer">Open Google sign-in in your system browser</a></p>
     <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
     <section v-if="!state.setup?.completed && !connectionsOnly" class="connection-box"><h3>Set up your workspace</h3><p>A short story will guide your profile, local settings and account choices.</p><button class="usx-btn usx-btn--primary" @click="router.push('/setup')">Start User Setup</button></section>
-    <div class="connection-actions"><button v-if="state.providers?.apple?.available && providerMode!=='cloud'" class="usx-btn" :disabled="busy" @click="add('apple')"><UIcon name="computer" />Connect local Mac apps</button><button v-if="providerMode!=='local'" class="usx-btn" :disabled="busy" @click="add('google')"><UIcon name="cloud" />Add Google account</button></div>
-    <details v-for="(provider,id) in visibleProviders" :key="id" class="connection-capabilities">
-      <summary>{{ id === 'apple' ? 'Apple' : 'Google' }} adapter capabilities</summary>
-      <p>Code support only. Connection, consent and permissions are required; live qualification is pending.</p>
-      <p v-if="id === 'google' && provider.direct_access_allowed === false">This profile needs a Drone grant to preview a shared task list.</p>
-      <p v-if="!provider.capabilities.adapter_available">Unavailable on this host.</p>
-      <dl><template v-for="(capability,kind) in provider.capabilities.collections" :key="kind"><dt>{{ names[String(kind)] }}</dt><dd>{{ capability.read ? 'Read' : 'Read unavailable' }} · {{ capability.create ? 'Create' : 'Create unavailable' }} · {{ capability.update ? 'Update' : 'Update unavailable' }} · Delete unavailable<p>{{ capability.limitations }}</p></dd></template></dl>
-    </details>
-    <article v-for="connection in visibleConnections" :key="connection.id" :id="'connection-'+connection.id" class="connection-feed__entry">
-      <header><h3>{{ connection.provider === 'apple' ? 'Apple on this Mac' : (connection.health.account || 'Google account') }} </h3><span>{{ healthLabel(connection.health.state) }}</span></header>
+    <div class="connection-grid">
+      <section v-for="id in setupProviders" :key="id" class="connection-card">
+        <header>
+          <h3><UIcon :name="id === 'apple' ? 'computer' : 'cloud'" aria-hidden="true" />{{ id === 'apple' ? 'Local Mac apps' : 'Google' }}</h3>
+          <button v-if="id === 'google' || state.providers?.apple?.available" type="button" class="usx-btn"
+            :disabled="busy" @click="add(id)">
+            <UIcon :name="id === 'apple' ? 'link' : 'add'" aria-hidden="true" />{{ id === 'apple' ? 'Connect' : 'Add Workspace' }}
+          </button>
+          <button v-if="id === 'google'" type="button" class="usx-btn" :disabled="busy" @click="add('google', 'mail')">
+            <UIcon name="mail" aria-hidden="true" /> Add Gmail
+          </button>
+        </header>
+        <details v-if="visibleProviders[id]" class="connection-capabilities">
+          <summary>Adapter capabilities</summary>
+          <p>Code support only. Connection, consent and permissions are required; live qualification is pending.</p>
+          <p v-if="id === 'google' && visibleProviders[id].direct_access_allowed === false">This profile needs a Drone grant to preview a shared task list.</p>
+          <p v-if="!visibleProviders[id].capabilities.adapter_available">Unavailable on this host.</p>
+          <dl><template v-for="(capability,kind) in visibleProviders[id].capabilities.collections" :key="kind"><dt>{{ names[String(kind)] }}</dt><dd>{{ capability.read ? 'Read' : 'Read unavailable' }} · {{ capability.create ? 'Create' : 'Create unavailable' }} · {{ capability.update ? 'Update' : 'Update unavailable' }} · Delete unavailable<p>{{ capability.limitations }}</p></dd></template></dl>
+        </details>
+      </section>
+    </div>
+    <div v-if="visibleConnections.length" class="connection-grid">
+    <article v-for="connection in visibleConnections" :key="connection.id" :id="'connection-'+connection.id" class="connection-feed__entry connection-card">
+      <header><h3>{{ connection.provider === 'apple' ? 'Apple on this Mac' : (connection.health.account || (isGmailConnection(connection) ? 'Gmail account' : 'Google account')) }} </h3><span>{{ healthLabel(connection.health.state) }}</span></header>
       <p v-if="connection.health.error" role="status">{{ connection.health.error }}</p>
       <small v-if="connection.health.last_success">Last successful sync: {{ new Date(connection.health.last_success).toLocaleString() }} · {{ connection.health.pulled || 0 }} new · {{ connection.health.updated || 0 }} updated · {{ connection.health.pushed || 0 }} pushed</small>
-      <button class="usx-btn" @click="browseAccount(connection)"><UIcon name="folder_open" />Browse synced records</button>
+      <div class="connection-actions">
+        <button type="button" class="usx-btn" aria-label="Browse synced records" @click="browseAccount(connection)">
+          <UIcon name="folder_open" aria-hidden="true" /> Records
+        </button>
+      </div>
       <details class="connection-feed__settings"><summary>Connection settings</summary>
-      <p v-if="connection.provider==='apple'">Connects to the apps on this Mac. Google accounts configured in macOS Internet Accounts can be included. macOS manages iCloud and account sync.</p><fieldset :disabled="busy || !adapterAvailable(connection)"><legend>Collections</legend><label v-for="kind in kinds.filter(kind => connection.provider !== 'google' || kind !== 'notes')" :key="kind" class="inline"><input type="checkbox" :checked="!!connection.config.collections[kind]" @change="toggleKind(connection,kind,($event.target as HTMLInputElement).checked)" />{{ names[kind] }}</label></fieldset>
-      <p v-if="connection.provider === 'google' && state.google_auth_configured===false">Direct Google sign-in needs a one-time device setup. Local Mac app connections do not require it.</p>
+      <p v-if="connection.provider==='apple'">Connects to the apps on this Mac. Google accounts configured in macOS Internet Accounts can be included. macOS manages iCloud and account sync.</p><fieldset :disabled="busy || !adapterAvailable(connection)"><legend>Collections</legend><label v-for="kind in connectionKinds(connection)" :key="kind" class="inline"><input type="checkbox" :checked="!!connection.config.collections[kind]" @change="toggleKind(connection,kind,($event.target as HTMLInputElement).checked)" />{{ names[kind] }}</label></fieldset>
+      <p v-if="connection.provider === 'google' && (isGmailConnection(connection) ? state.gmail_auth_configured === false : state.google_auth_configured === false)">Direct Google sign-in needs a one-time device setup. Local Mac app connections do not require it.</p>
       <p v-if="connection.provider === 'google'">Google Apps connections run when you select Sync now. Use Snackbar file handoff for Drive documents and notes.</p>
       <div class="connection-actions"><button v-if="connection.provider === 'google'" class="usx-btn" :disabled="busy || !adapterAvailable(connection)" @click="authorize(connection)">Choose Google account</button><button class="usx-btn" :disabled="busy || !adapterAvailable(connection)" @click="discover(connection)">Choose lists and folders</button></div>
       <div v-for="(scope,kind) in eligibleCollections(connection)" :key="kind" class="connection-scope">
@@ -41,9 +59,10 @@
         <button v-if="scope.selection === 'records'" class="usx-btn" :disabled="busy || !adapterAvailable(connection) || !scope.lists.length" @click="preview(connection,String(kind))">Choose individual records</button><small>{{ scope.records?.length || 'All matching' }} records selected</small>
         <div v-if="previews[connection.id]?.[kind]" class="connection-preview"><label v-for="item in previews[connection.id][kind]" :key="item.id" class="inline"><input type="checkbox" v-model="scope.records" :value="item.id" />{{ item.data.title }}</label></div>
       </div>
-      <div class="connection-actions"><label v-if="connection.provider === 'apple'" class="inline"><input type="checkbox" v-model="connection.config.enabled" />Schedule local intake</label><label v-if="connection.provider === 'apple'">Every <input type="number" min="60" max="86400" v-model.number="connection.config.interval" /> seconds</label><button class="usx-btn" :disabled="busy" @click="saveConnection(connection)">Save connection</button><button class="usx-btn" :disabled="busy || !adapterAvailable(connection)" @click="sync(connection)">Sync now</button><button class="usx-btn" :disabled="busy" @click="disconnect(connection)">Disconnect</button></div>
+      <div class="connection-actions"><label v-if="connection.provider === 'apple'" class="inline"><input type="checkbox" v-model="connection.config.enabled" />Schedule local intake</label><label v-if="connection.provider === 'apple'">Every <input type="number" min="60" max="86400" v-model.number="connection.config.interval" /> seconds</label><button class="usx-btn" :disabled="busy" @click="saveConnection(connection)" aria-label="Save connection"><UIcon name="save" aria-hidden="true" />Save</button><button class="usx-btn" :disabled="busy || !adapterAvailable(connection)" @click="sync(connection)"><UIcon name="sync" aria-hidden="true" />Sync now</button><button class="usx-btn" :disabled="busy" @click="disconnect(connection)"><UIcon name="link_off" aria-hidden="true" />Disconnect</button></div>
       </details>
     </article>
+    </div>
     <form v-if="state.setup?.completed && !connectionsOnly" class="connection-box" @submit.prevent="completeSetup"><h3>Your profile</h3><label>Name<input v-model="displayName" required /></label><label>Your contact card<select v-model="state.setup.self_contact"><option value="">Choose after importing contacts</option><option v-for="contact in allRecords.filter(r=>r.kind==='contacts')" :key="contact.id" :value="contact.id">{{ contact.data.title }}</option></select></label><button class="usx-btn" :disabled="busy">Save profile</button></form>
     <section v-if="state.pending_exports?.length" class="connection-box"><h3>Check an interrupted export</h3><p>An earlier create did not return a confirmed result. To avoid duplicates, find the record at its destination and link it before retrying.</p><div v-for="pending in state.pending_exports" :key="pending.connection+pending.record"><p>{{ recordTitle(pending.record) }}</p><button class="usx-btn" @click="previewPending(pending)">Find destination record</button><label v-if="pendingChoices[pending.record]">Destination record<select v-model="pendingRemote[pending.record]"><option value="">Choose the matching record</option><option v-for="remote in pendingChoices[pending.record]" :key="remote.id" :value="remote.id">{{ remote.data.title }}</option></select></label><button v-if="pendingRemote[pending.record]" class="usx-btn" @click="linkPending(pending)">Link and review differences</button></div></section>
     </template>
@@ -87,6 +106,14 @@ const contactFields = [
   { key: "company", label: "Company" },
   { key: "jobtitle", label: "Job title" },
 ];
+function isGmailConnection(connection: any) {
+  return connection.config.oauth_purpose === "gmail";
+}
+function connectionKinds(connection: any) {
+  if (connection.provider !== "google") return kinds;
+  if (isGmailConnection(connection)) return ["mail"];
+  return kinds.filter(kind => kind !== "notes" && (kind !== "mail" || !connection.config.oauth_purpose));
+}
 function eligibleCollections(connection: any): Record<string, any> {
   return Object.fromEntries(Object.entries(connection.config.collections).filter(([kind]) =>
     connection.provider !== "google" || kind !== "notes"));
@@ -114,6 +141,11 @@ const activeKind=ref(props.initialKind), edit=ref<any>(null), emails=ref(''), ph
 const pendingChoices=ref<Record<string,any[]>>({}), pendingRemote=ref<Record<string,string>>({});
 const busy=ref(false), error=ref(''), notice=ref(''), mergePair=ref<any>(null);
 const visibleProviders=computed(()=>Object.fromEntries(Object.entries(state.value.providers || {}).filter(([id,provider]:[string,any])=>provider.capabilities && (props.providerMode==='all'||(props.providerMode==='local'?id==='apple':id==='google'))))) as import('vue').ComputedRef<Record<string,any>>;
+const setupProviders = computed(() => (['apple', 'google'] as const).filter(id =>
+  id === 'apple'
+    ? props.providerMode !== 'cloud' && (state.value.providers?.apple?.available || visibleProviders.value.apple)
+    : props.providerMode !== 'local',
+));
 const visibleConnections=computed(()=>state.value.connections.filter((c:any)=>props.providerMode==='all'||(props.providerMode==='local'?c.provider==='apple':c.provider==='google')));
 function adapterAvailable(connection:any):boolean {
   const provider = state.value.providers?.[connection.provider];
@@ -147,10 +179,10 @@ async function loadRecords(){
 }
 async function load(){await work(async()=>{state.value=await api(); displayName.value=state.value.setup.display_name || identity.displayName; if(!props.connectionsOnly)await loadRecords();});}
 async function completeSetup(){await work(async()=>{await api('/setup',{display_name:displayName.value,completed:true,self_contact:state.value.setup.self_contact || ''});await identity.load();state.value=await api();});}
-async function add(provider:string){await work(async()=>{
+async function add(provider:string, collection = 'tasks'){await work(async()=>{
  if(provider==='apple'&&!state.value.providers?.apple?.available)throw Error('Local Apple apps require a Mac host');
  let connection=provider==='apple'?state.value.connections.find((c:any)=>c.provider==='apple'):null;
- if(!connection){connection=await api('',{provider,config:{enabled:false,collections:{tasks:{lists:[],direction:'pull',filter:'all',selection:'all',records:[],flag_labels:{}}}}});state.value=await api();}
+ if(!connection){connection=await api('',{provider,config:{enabled:false,...(provider==='google'?{oauth_purpose:collection==='mail'?'gmail':'workspace'}:{}),collections:{[collection]:{lists:[],direction:'pull',filter:'all',selection:'all',records:[],flag_labels:{}}}}});state.value=await api();}
  await nextTick();document.getElementById('connection-'+connection.id)?.scrollIntoView?.({block:'nearest',behavior:'smooth'});
  if(provider==='apple'){notice.value='Choose the native apps and lists below. macOS manages their cloud accounts.';}
 });}
@@ -195,10 +227,37 @@ onMounted(load);
 
 .merge-comparison {display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;}.merge-comparison article{display:grid;gap:8px;padding:8px;border:1px solid var(--usx-color-border);}.incoming-values{display:grid;grid-template-columns:auto 1fr;gap:6px;margin:0;}.incoming-values dd{margin:0;overflow-wrap:anywhere;}
 
-/* Flat connection feed: no nested card shell or filled header. */
-.connection-feed__entry { display: grid; gap: var(--usx-spacing-sm); min-width: 0; padding-block: var(--usx-spacing-md); border-bottom: 1px solid var(--usx-color-border); background: transparent; overflow-wrap: anywhere; }
-.connection-feed__entry > header { background: transparent; border: 0; padding: 0; margin: 0; }
-.connection-feed__entry > header h3 { font-size: var(--usx-font-size-base); }
+.connections--settings {
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+.connection-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+  align-items: start;
+  gap: var(--usx-spacing-md);
+}
+.connection-grid .connection-card {
+  display: grid;
+  gap: var(--usx-spacing-sm);
+  min-width: 0;
+  margin: 0;
+  padding: var(--usx-spacing-md);
+  border: var(--usx-border-width) solid var(--usx-color-border);
+  border-radius: var(--usx-radius-lg);
+  background: var(--usx-color-surface);
+  overflow-wrap: anywhere;
+}
+.connection-card > header { background: transparent; border: 0; padding: 0; margin: 0; }
+.connection-card > header h3 { display: flex; align-items: center; gap: var(--usx-spacing-xs); font-size: var(--usx-font-size-base); }
+.connection-capabilities { padding: 0; margin: 0; border: 0; background: transparent; }
+.connection-capabilities > summary { cursor: pointer; font-size: var(--usx-font-size-sm); }
+.connection-scope :is(input, select) { min-width: 0; max-width: 100%; }
+.connection-card fieldset { min-width: 0; }
+
 .connection-feed__entry > header span, .connection-feed__entry > small { font-size: var(--usx-font-size-sm); color: var(--usx-color-on-surface-muted); }
 .connection-feed__settings { margin: 0; padding: 0; border: 0; background: transparent; }
 .connection-feed__settings > summary { cursor: pointer; padding-block: var(--usx-spacing-sm); font-size: var(--usx-font-size-sm); }

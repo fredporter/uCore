@@ -17,22 +17,28 @@ describe('connection setup',()=>{
     const wrapper=mount(ConnectionsPanel,{global:{plugins:[createPinia()]}});
     await flushPromises();
     expect(wrapper.text()).toContain('Set up your workspace');
-    expect(wrapper.text()).toContain('Add Google account');
+    expect(wrapper.text()).toContain('Add Workspace');
+    expect(wrapper.text()).toContain('Add Gmail');
     expect(fetchMock.mock.calls.every(call=>!call[0].includes('/sync')&&!call[0].includes('/discover'))).toBe(true);
     wrapper.unmount();
   });
-  it('creates a disabled scoped connection and leaves account selection explicit',async()=>{
+  it.each([
+    ['Add Workspace', 'workspace', 'tasks'],
+    ['Add Gmail', 'gmail', 'mail'],
+  ])('%s creates a disabled scoped connection and leaves sign-in explicit', async (label, purpose, collection) => {
     const fetchMock=vi.fn(async(url:string,options?:any)=>({ok:true,json:async()=>url.endsWith('/records')?{records:[]}:options?.method==='POST'?{id:'created'}:{setup:{completed:true},connections:[],counts:{},duplicates:[],conflicts:[]}}));
     vi.stubGlobal('fetch',fetchMock);
     const wrapper=mount(ConnectionsPanel,{global:{plugins:[createPinia()]}});
     await flushPromises();
-    const button=wrapper.findAll('button').find(button=>button.text().includes('Add Google account'))!;
+    const button=wrapper.findAll('button').find(button=>button.text().includes(label))!;
     await button.trigger('click');await flushPromises();
     const post=fetchMock.mock.calls.find(call=>call[1]?.method==='POST')!;
     const body=JSON.parse(post[1].body);
     expect(body.provider).toBe('google');
     expect(body.config.enabled).toBe(false);
-    expect(body.config.collections.tasks.lists).toEqual([]);
+    expect(body.config.oauth_purpose).toBe(purpose);
+    expect(Object.keys(body.config.collections)).toEqual([collection]);
+    expect(body.config.collections[collection].lists).toEqual([]);
     expect(fetchMock.mock.calls.some(call=>call[0].includes('/authorize'))).toBe(false);
     wrapper.unmount();
   });

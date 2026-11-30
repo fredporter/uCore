@@ -137,6 +137,12 @@ class CollectionStore:
         existing = self.connection(profile, cid) if cid else None
         if cid and (not existing or existing["provider"] != provider):
             raise ValueError("Connection not found")
+        purpose = existing["config"].get("oauth_purpose") if existing else config.get("oauth_purpose")
+        if purpose is not None:
+            if provider != "google" or purpose not in ("gmail", "workspace"):
+                raise ValueError("Invalid Google OAuth purpose")
+            if (purpose == "gmail" and set(scopes) - {"mail"}) or (purpose == "workspace" and "mail" in scopes):
+                raise ValueError("Use separate Gmail and Google Workspace connections")
         if config.get("enabled") and not any(scope.get("lists") for scope in scopes.values()):
             raise ValueError("Choose at least one list before enabling sync")
         cid = cid or uuid.uuid4().hex
@@ -145,6 +151,8 @@ class CollectionStore:
             "collections": scopes,
             "interval": max(60, min(int(config.get("interval", 300)), 86400)),
         }
+        if purpose is not None:
+            clean["oauth_purpose"] = purpose
         with self.db() as db:
             db.execute(
                 "INSERT INTO connections VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET config=excluded.config",
