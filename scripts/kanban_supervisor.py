@@ -12,6 +12,8 @@ Usage:
     python3 scripts/kanban_supervisor.py --status      # report, change nothing
     python3 scripts/kanban_supervisor.py --readiness   # report round readiness
     python3 scripts/kanban_supervisor.py --open        # heal, then open the board
+    python3 scripts/kanban_supervisor.py --advance     # advance completed phases
+    python3 scripts/kanban_supervisor.py --tick        # heal, refresh, then advance
 """
 from __future__ import annotations
 
@@ -160,6 +162,36 @@ def ensure(timeout: float = 30.0) -> int:
     return 0
 
 
+def advance() -> int:
+    """Advance completed phase cards through the governed service.
+
+    The service only moves an allowlisted card from review to done when the
+    phase recorded a complete result, its commit is in HEAD, the tree is clean
+    and no session is live. Every move writes a receipt.
+    """
+    sys.path.insert(0, str(HERE.parent / "backend"))
+    try:
+        from app.services.round_advance import AdvanceError, apply
+    except ImportError as exc:  # pragma: no cover - backend layout is local
+        log(f"advance unavailable: {exc}")
+        return 2
+    try:
+        report = apply()
+    except AdvanceError as exc:
+        log(f"advance refused: {exc}")
+        return 1
+    for receipt in report["moved"]:
+        log(
+            f"advanced {receipt['card']} review -> {receipt['after']['column']} "
+            f"({receipt['reason']}); receipt {receipt['receipt']}"
+        )
+    for failure in report["errors"]:
+        log(f"advance error {failure['card']}: {failure['error']}")
+    if report["moved"]:
+        export_boards()
+    return 0
+
+
 def status() -> int:
     running = board_is_running()
     export = WORKSPACE / "kanban.json"
@@ -275,9 +307,26 @@ def main() -> int:
     )
     parser.add_argument("--board", default="ucore", help="Board for --readiness (default: ucore).")
     parser.add_argument("--open", action="store_true", help="Heal the board, then open it in the browser.")
+    parser.add_argument(
+        "--advance",
+        action="store_true",
+        help="Advance completed phase cards and exit; changes the board, with receipts.",
+    )
+    parser.add_argument(
+        "--tick",
+        action="store_true",
+        help="Heal, refresh the export, then advance completed phase cards (launchd tick).",
+    )
     parser.add_argument("--timeout", type=float, default=30.0, help="Seconds to wait for readiness.")
     args = parser.parse_args()
 
+    if args.advance:
+        return advance()
+    if args.tick:
+        result = ensure(args.timeout)
+        if result != 0:
+            return result
+        return advance()
     if args.readiness:
         return readiness(args.board)
     if args.status:
