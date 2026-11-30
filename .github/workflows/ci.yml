@@ -90,7 +90,7 @@ jobs:
           repository: fredporter/uCode
           # Native BASIC lifecycle contract; publish/review this companion commit
           # before running remote CI for this checkpoint.
-          ref: f794d8e7144e69d076c6f6b9d4d76c53b07852e2
+          ref: 61231de70db643ecb73e157a128b9871f563bbd1
           path: external/uCode
 
       - name: Install locked backend dependencies
@@ -135,7 +135,7 @@ jobs:
         with:
           repository: fredporter/uCode
           # Must match the backend runtime checkout above.
-          ref: f794d8e7144e69d076c6f6b9d4d76c53b07852e2
+          ref: 61231de70db643ecb73e157a128b9871f563bbd1
           path: external/uCode
 
       - name: Expose sibling uCode source contract
