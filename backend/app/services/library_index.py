@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from app.core.settings import settings
+from app.services.office_files import DOCS, EXTERNAL_ONLY, SHEETS, SLIDES
 
 log = logging.getLogger("ucore.library_index")
 
@@ -45,14 +46,14 @@ def get_default_vault_paths() -> dict[str, Path]:
 
 VAULT_PATHS = get_default_vault_paths()
 
-SUPPORTED_EXTENSIONS = {
+SUPPORTED_EXTENSIONS = DOCS | SHEETS | SLIDES | {
     ".md", ".yaml", ".yml", ".json", ".txt", ".csv", ".py",
     ".ts", ".tsx", ".js", ".jsx", ".vue",
 }
 EXCLUDE_DIRS = {
     ".git", "node_modules", "__pycache__", ".next",
     ".obsidian", ".vscode", "dist", ".mypy_cache",
-    ".pytest_cache", ".venv", "venv",
+    ".pytest_cache", ".venv", "venv", "Originals",
 }
 
 # Additional workspaces (user-registered vaults/folders) ---------------
@@ -426,7 +427,7 @@ def _scan_source(source: str, base_path: Path) -> list[dict[str, Any]]:
 
             try:
                 stat = fpath.stat()
-                content = fpath.read_text(
+                content = "" if ext in EXTERNAL_ONLY else fpath.read_text(
                     encoding="utf-8", errors="replace",
                 )
             except Exception:

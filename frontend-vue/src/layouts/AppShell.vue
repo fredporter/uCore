@@ -42,6 +42,10 @@
         />
       </aside>
       <main class="app-main">
+        <div v-if="officeFile" class="surface__panel">
+          <OfficeFileActions :key="officeFile.path" v-bind="officeFile" @imported="openImportedDeck" />
+          <button class="usx-btn" @click="officeFile = null">Close file actions</button>
+        </div>
         <RecoverySurface v-if="runtimeWarning && route.matched.length === 0" unavailable @retry="reloadPage" />
         <SurfaceErrorBoundary v-else>
           <router-view />
@@ -89,12 +93,15 @@ import SnackbarHost from "../skills/molecules/SnackbarHost.vue";
 import OverlayLayer from "../skills/organisms/OverlayLayer.vue";
 import { UCORE_BASE } from "../api/base";
 import { ucoreApi } from "../api/client";
+import OfficeFileActions from "../skills/molecules/editor/OfficeFileActions.vue";
+import { officeEditor } from "../utils/officeFiles";
 import type { FileEntry } from "../types/filepicker";
 
 const shell = useShellStore();
 const workflow = useWorkflowStore();
 const router = useRouter();
 const route = useRoute();
+const officeFile = ref<{ path: string; filename: string; editor: NonNullable<ReturnType<typeof officeEditor>> } | null>(null);
 const runtimeWarning = ref("");
 const identity = useIdentityStore();
 const chat = useChatStore();
@@ -174,6 +181,16 @@ async function handleFileSelect(file: FileEntry, openEditor = false) {
     } });
     return;
   }
+  officeFile.value = null;
+  const editor = officeEditor(file.filename);
+  if (editor) {
+    if (file.source !== "user") {
+      toast("Copy this file into the User Vault to edit or import it.", "warning");
+      return;
+    }
+    officeFile.value = { path: file.path, filename: file.filename, editor };
+    return;
+  }
   let content = file.preview || "";
   let path = file.path;
   let version: string | undefined;
@@ -203,6 +220,17 @@ async function handleFileSelect(file: FileEntry, openEditor = false) {
     readOnly: Boolean(file.is_readonly) || file.source !== "user" || !loaded,
   });
   await router.push({ path: "/workflow", query: { tab: "editor", file: path } });
+}
+
+async function openImportedDeck(file: { path: string; name: string }) {
+  try {
+    await workflow.openVaultDocument(file.path, file.name, "");
+    officeFile.value = null;
+    await router.push({ path: "/workflow", query: { tab: "editor", file: file.path } });
+    void workspace.loadTree();
+  } catch (error) {
+    toast(error instanceof Error ? error.message : "Could not open the imported deck.", "warning");
+  }
 }
 
 async function handleNewFile(binderId: string) {

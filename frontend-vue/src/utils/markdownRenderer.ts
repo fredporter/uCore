@@ -31,6 +31,7 @@ function escapeHtml(text: string): string {
 // ─── Format detection ────────────────────────────────────────────────
 
 const EXT_FORMAT: Record<string, MarkdownFormat> = {
+  ".marp.md": "story",
   "slide.md": "story",
   "story.md": "story",
   "game.md": "game",

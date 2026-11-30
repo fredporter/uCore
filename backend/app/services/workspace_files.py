@@ -8,6 +8,7 @@ from typing import Any
 
 from app.core.settings import settings
 from app.services.library_index import EXCLUDE_DIRS, SUPPORTED_EXTENSIONS, workspace_root
+from app.services.office_files import EXTERNAL_ONLY
 
 
 class WorkspaceConflictError(ValueError):
@@ -15,7 +16,11 @@ class WorkspaceConflictError(ValueError):
 
 
 def _version(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(256 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()[:16]
 
 
 def _root(source: str, *, include_shared: bool = False) -> Path:
@@ -82,6 +87,8 @@ def read_file(source: str, path: str) -> dict[str, Any]:
     target = _target(source, path)
     if not target.is_file() or target.suffix.lower() not in SUPPORTED_EXTENSIONS:
         raise ValueError("file is unavailable or unsupported")
+    if target.suffix.lower() in EXTERNAL_ONLY:
+        raise ValueError("Use the designated editor for this file type")
     root = _root(source)
     return {
         "path": f"/{target.relative_to(root).as_posix()}",
@@ -110,7 +117,7 @@ def create_entry(source: str, parent: str, name: str, kind: str) -> dict[str, An
     if kind == "folder":
         target.mkdir()
     else:
-        if target.suffix.lower() not in SUPPORTED_EXTENSIONS:
+        if target.suffix.lower() not in SUPPORTED_EXTENSIONS - EXTERNAL_ONLY:
             raise ValueError("unsupported file extension")
         target.write_text("", encoding="utf-8")
     return _node(target, _root(source), depth=0, max_depth=1)
@@ -122,6 +129,8 @@ def write_file(
     target = _target(source, path)
     if not target.is_file() or target.suffix.lower() not in SUPPORTED_EXTENSIONS:
         raise ValueError("file is unavailable or unsupported")
+    if target.suffix.lower() in EXTERNAL_ONLY:
+        raise ValueError("Use the designated editor for this file type")
     current_version = _version(target)
     if expected_version and expected_version != current_version:
         raise WorkspaceConflictError("file changed since it was opened")

@@ -27,6 +27,9 @@ dist/
 # vite-plugin-pwa devOptions output (dev service worker)
 dev-dist/
 
+# Plate render output written by plate refresh and verification runs
+/plates/.rendered/
+
 # Playwright
 test-results/
 playwright-report/
