@@ -2,6 +2,12 @@
 
 17 November 2026. Seed layout and migration record.
 
+The User Vault is one personal Git repository. Binders share its history.
+Shared and Public can each contain multiple separate vault repositories,
+including the single global knowledge repository under Public. See the
+[storage architecture](../ECOSYSTEM_STORAGE_ARCHITECTURE.md) for GitHub
+archiving and publishing requirements.
+
 ## Root layout
 
 | Entry | Purpose | Seed behavior |

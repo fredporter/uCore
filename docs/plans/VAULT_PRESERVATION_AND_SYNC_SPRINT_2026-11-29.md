@@ -5,11 +5,34 @@ Status: proposed for Cline implementation. The Inbox prototypes demonstrate fixt
 ## Contract
 
 - uCore hosts the surfaces and catalogue. uFlow owns grants, schedules, runs, receipts and source action approval. Reuse Gate A/B for timing, pause, replay and restart. Platform adapters do not create another scheduler.
-- Keep one authoritative Vault history per authorized boundary. Use stable account-scoped source IDs, timestamped UUIDv7 commits, parents, SHA-256 of original bytes and provider provenance. Commit objects and manifests before advancing heads. Duplicate replays reuse receipts and payloads. A revert creates a new revision reusing an earlier payload. Surface divergent histories and resolve explicitly.
+- Use Git for authoritative history. The User Vault is one repository. Each Shared and Public vault has its own repository, and global knowledge is one Wizard-maintained Layer 0 repository. Preserve stable account-scoped source IDs, SHA-256 of original bytes and provider provenance. Keep UUIDv7 revision IDs for existing preservation records and map them to Git commits. Stage objects and manifests before advancing heads. Duplicate replays reuse receipts and payloads. A revert creates a new Git commit referencing the restored content. Surface divergent histories for review.
 - Isolate compressed history from the working Binder and rebuildable caches. Deduplicate inside the authorized Vault boundary. Select a lossless codec only where it saves bytes. Preserve exact original restore and measure bytes added, reused, peak staging, overhead, recovery copies and actual source reclamation independently. Consider chunking only on demonstrated gains. Keep user data in the settings-resolved Vault and rebuildable runtime state under UDOS_HOME.
 - SPOOL exports a verified complete history or an incremental package with explicit base requirements. UNFURL previews dependencies and diffs, verifies manifests and payloads, and restores into a separate destination before advancing any head. Reject missing bases, tampering and unsafe paths. Test restore with the primary Vault and source unavailable.
-- Feed is the rebuildable search/catalogue view. A Nugget is a compact extract with an exact source citation. Binder editions pin source, recipe and output versions. Publication receipts record the distributed edition.
+- Feed is the rebuildable search/catalogue view. A Nugget is a compact extract with an exact source citation. Binder editions pin source, recipe and output versions and reference the accepted Git commit. Publication receipts record the distributed edition, Git commit and destination.
 - Legacy spool_archive can record only an excerpt or binary placeholder before unlinking a source. First gate: make source removal fail closed unless an exact-byte preservation and independently verified recovery receipt covers that precise item. Feed activity receipts cannot authorize removal. Contacts are never deleted. Source cleanup and purge remain separately governed.
+
+Product documentation and learning content are indexed from the uCore,
+uCode and uCodePlus repositories into the separate Documentation library.
+Global knowledge holds the canonical seed data and Sonic device catalogue.
+
+## Account, archive and publishing acceptance
+
+- Require one free Gmail account and one free GitHub account for onboarding.
+  Require an authorized GitHub destination to complete archiving or publishing.
+  Private archive history and its index use a user-owned private remote.
+- Use the Mac's signed-in iCloud Drive, including iCloud+ where available, or
+  Google Drive for sealed archive payloads. Keep the live checkout local.
+  Record the commit, paths, sizes, hashes and restore locators in the index.
+- Use GitHub Actions for index validation and for uploads or publication when
+  the destination grants support them. Use the Mac adapter for iCloud Drive.
+  Keep recovery data in durable storage and use transient Actions artifacts for
+  check outputs. Publish only an accepted edition through the approved GitHub
+  destination.
+- Verify the pushed Git checkpoint and read back the remote archive against its
+  manifest before authorizing local offload. On macOS use native download
+  eviction for eligible iCloud files. Prove restore into a fresh checkout,
+  including exact bytes, offline retry, a concurrent edit and quota failure.
+  Release dependent uFlow tasks when the required output and checks are recorded.
 
 ## Platform surfaces
 
