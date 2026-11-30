@@ -60,3 +60,25 @@ installable contents change. Verify a fresh install and an additive repair
 against a disposable Vault with an edited starter file. Keep planning notes
 beside the authored template. The seed installs the files explicitly listed
 in its plate.
+
+## Scheduled workflow seed demo
+
+From the uCore checkout, run the optional demo with local Ollama and the
+installed `mistral:7b` model.
+
+```sh
+PYTHONPATH=backend .venv/bin/python scripts/demo_seed_workflow.py --provider ollama
+```
+
+Use `--model` to select another installed local Ollama model. On Mac, build
+the uCoreMac Apple summary helper and point `UCORE_APPLE_SUMMARY_HELPER` at
+its absolute path. Then run the same demo with `--provider apple_on_device`.
+
+The demo creates a disposable owner profile, installs the Personal Vault
+seed, and seeds the four Sandbox tasks and the manual Daily Review workflow.
+It then creates a synthetic research Binder and runs three delay
+occurrences through the background scheduler. The first returns a proposal
+with the Friday decision and its exact citation. The second records the
+unchanged revision. The third follows the newly accepted Monday edition.
+The command prints the receipts and removes the disposable state on exit.
+The live profile, Vault, and schedule registrations remain separate.
