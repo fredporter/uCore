@@ -214,3 +214,137 @@ def test_wrong_config_schema_is_refused(tmp_path, monkeypatch):
     monkeypatch.setattr(advance, "config_path", lambda: path)
     with pytest.raises(advance.AdvanceError, match="schema must be"):
         advance.load_config()
+
+
+def test_evidence_paths_normalises_anchors_prefixes_and_absolute_paths():
+    assert advance.evidence_paths(
+        [
+            "docs/handovers/X.md#phase-1--inventory",
+            "uCoreMac:b74af8c udos_mac/src/file_monitor.py",
+            "/abs/path.md",
+            "~/Vault/note.md",
+            "backend/tests/test_x.py:42",
+            "https://example.com/doc",
+        ]
+    ) == ["docs/handovers/X.md", "backend/tests/test_x.py"]
+
+
+def test_an_open_chain_advances_a_card_it_does_not_list(wiring):
+    chain = {**CHAIN, "cards": "*"}
+    (wiring["markers"] / "new99.json").write_text(json.dumps(result(card="new99")))
+
+    decision = advance.evaluate(board(card="new99"), chain, "new99", {})
+
+    assert decision["decision"] == "advance"
+    assert decision["scope"] == ["docs/handovers/UNIVERSAL_COMPATIBILITY_2026-11-30.md"]
+
+
+def test_an_open_chain_still_holds_a_card_without_a_marker(wiring):
+    chain = {**CHAIN, "cards": None}
+
+    decision = advance.evaluate(board(card="new99"), chain, "new99", {})
+
+    assert decision["reason"] == "no result recorded"
+
+
+def test_an_empty_cards_list_opens_the_chain(wiring):
+    chain = {**CHAIN, "cards": []}
+    (wiring["markers"] / "new99.json").write_text(json.dumps(result(card="new99")))
+
+    assert advance.evaluate(board(card="new99"), chain, "new99", {})["decision"] == "advance"
+
+
+def test_check_covers_every_review_card_on_an_open_chain(wiring, monkeypatch):
+    config = {"schema": advance.CONFIG_SCHEMA, "chains": [{**CHAIN, "cards": "*"}]}
+    path = wiring["tmp"] / "open-advance.json"
+    path.write_text(json.dumps(config))
+    monkeypatch.setattr(advance, "config_path", lambda: path)
+    (wiring["markers"] / "f2565.json").write_text(json.dumps(result(card="f2565")))
+    two = {
+        "columns": [
+            {"id": "backlog", "cards": []},
+            {"id": "in_progress", "cards": []},
+            {
+                "id": "review",
+                "cards": [{"id": "25e5e", "title": "a"}, {"id": "f2565", "title": "b"}],
+            },
+            {"id": "trash", "cards": []},
+        ]
+    }
+    monkeypatch.setattr(
+        advance,
+        "_board_state",
+        lambda: {"board": two, "sessions": {}, "revision": 250},
+    )
+
+    results = advance.check("b229c")["results"]
+
+    assert [item["card"] for item in results] == ["25e5e", "f2565"]
+    assert [item["decision"] for item in results] == ["advance", "advance"]
+
+
+def test_cleanliness_is_scoped_to_the_evidenced_paths(wiring):
+    advance.check("b229c")
+
+    status_calls = [args for args in wiring["git"] if args[:2] == ("status", "--porcelain")]
+
+    assert status_calls == [
+        (
+            "status",
+            "--porcelain",
+            "--untracked-files=no",
+            "--",
+            "docs/handovers/UNIVERSAL_COMPATIBILITY_2026-11-30.md",
+        )
+    ]
+
+
+def test_dirt_outside_the_evidenced_paths_does_not_hold(wiring, monkeypatch):
+    def fake_git(repo, *args):
+        if args[:2] == ("status", "--porcelain"):
+            return True, " M gridui-canvas.ts" if "gridui-canvas.ts" in args else ""
+        return True, ""
+
+    monkeypatch.setattr(advance, "_git", fake_git)
+
+    assert advance.check("b229c")["results"][0]["decision"] == "advance"
+
+
+def test_untracked_files_never_hold_when_no_repository_path_is_evidenced(wiring, monkeypatch):
+    (wiring["markers"] / "25e5e.json").write_text(
+        json.dumps(result(evidence=["uCoreMac:b74af8c udos_mac/src/file_monitor.py"]))
+    )
+    calls: list[tuple[str, ...]] = []
+
+    def fake_git(repo, *args):
+        calls.append(args)
+        if "--untracked-files=no" in args:
+            return True, ""
+        return True, "?? scripts/kanban_cli_round.py"
+
+    monkeypatch.setattr(advance, "_git", fake_git)
+
+    decision = advance.check("b229c")["results"][0]
+
+    assert decision["decision"] == "advance"
+    assert decision["scope"] == []
+    assert ("status", "--porcelain", "--untracked-files=no") in calls
+
+
+def test_a_marker_with_only_foreign_evidence_still_advances_with_an_empty_scope(wiring):
+    (wiring["markers"] / "25e5e.json").write_text(
+        json.dumps(
+            result(
+                evidence=[
+                    "uCoreMac:b74af8c udos_mac/src/file_monitor.py",
+                    "https://github.com/fredporter/uCore/pull/77",
+                ]
+            )
+        )
+    )
+
+    decision = advance.check("b229c")["results"][0]
+
+    assert decision["decision"] == "advance"
+    assert decision["scope"] == []
+

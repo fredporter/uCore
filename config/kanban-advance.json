@@ -1,11 +1,15 @@
 {
   "schema": "ucore.kanban.advance/1",
+  "defaults": {
+    "repository": "uCore",
+    "results": "runtime/rounds"
+  },
   "chains": [
     {
       "id": "b229c",
       "repository": "uCore",
       "results": "runtime/rounds/b229c",
-      "cards": ["25e5e", "f2565", "3778f", "b1ecd", "63899", "f919b"]
+      "cards": "*"
     }
   ]
 }

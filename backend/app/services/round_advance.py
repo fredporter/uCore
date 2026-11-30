@@ -4,14 +4,16 @@ Owner: uCore Engineering tooling. Lifecycle: called by
 ``scripts/kanban_advance.py`` (check or apply) and by
 ``scripts/kanban_supervisor.py --tick`` once a minute.
 
-It moves an allowlisted card from ``review`` to ``trash`` (the board's done
-column) only when the phase recorded a complete result for that card, the
-result's commit is an ancestor of the repository ``HEAD``, the working tree is
-clean and no session is live. The write path is the board runtime's
-``workspace.saveState`` with ``expectedRevision``, and every move writes a
-``ucore.round.receipt/1`` receipt. It never approves a commit, never deletes a
-branch or worktree, and never advances a card that is absent from the
-configuration allowlist.
+It moves a card from ``review`` to ``trash`` (the board's done column) only when
+the phase recorded a complete result for that card, the result's commit is an
+ancestor of the repository ``HEAD``, the evidence paths carry no uncommitted
+tracked changes and no session is live. A chain may narrow itself to a fixed
+``cards`` list; with ``cards`` absent, ``null`` or ``"*"`` every review card that
+has a marker in that chain's results directory may advance, so a new card needs
+no configuration edit. The write path is the board runtime's ``workspace.saveState``
+with ``expectedRevision``, and every move writes a ``ucore.round.receipt/1``
+receipt. It never approves a commit, never deletes a branch or worktree, and
+never advances a card that belongs to no configured chain.
 """
 from __future__ import annotations
 
@@ -34,10 +36,62 @@ REVIEW_COLUMN = "review"
 TARGET_COLUMN = "trash"
 MAX_MOVES_PER_RUN = 5
 GIT_TIMEOUT_SECONDS = 10
+DEFAULT_REPOSITORY = "uCore"
+DEFAULT_RESULTS = "runtime/rounds"
+OPEN_ALLOWLIST = "*"
 
 
 class AdvanceError(RuntimeError):
     """The advance cannot run as configured or as asked."""
+
+
+def open_chain(chain: dict[str, Any]) -> bool:
+    """True when the chain advances any review card with a marker.
+
+    A chain that names its cards keeps the old behaviour. ``cards`` may be
+    omitted, ``null`` or ``"*"`` to drop the allowlist for that chain.
+    """
+    cards = chain.get("cards")
+    if cards is None or cards == OPEN_ALLOWLIST:
+        return True
+    return isinstance(cards, list) and not cards
+
+
+def review_cards(board: dict[str, Any]) -> list[str]:
+    """Card ids in the review column, in board order."""
+    for column in board.get("columns", []):
+        if column.get("id") == REVIEW_COLUMN:
+            return [str(entry.get("id")) for entry in column.get("cards", [])]
+    return []
+
+
+def evidence_paths(evidence: Any) -> list[str]:
+    """Repository-relative paths from a marker's evidence list.
+
+    Entries may carry a ``#anchor``, a ``:line`` suffix or a foreign repository
+    prefix such as ``uCoreMac:b74af8c udos_mac/...``. Only paths that git can
+    scope inside the advancing repository survive, so the cleanliness check
+    never silently degrades to the whole tree.
+    """
+    paths: list[str] = []
+    for raw in evidence or []:
+        if not isinstance(raw, str):
+            continue
+        text = raw.strip().split("#", 1)[0].strip()
+        if not text or text.startswith("/") or text.startswith("~") or "://" in text:
+            continue
+        head = text.split("/", 1)[0]
+        if ":" in head:
+            continue
+        if ":" in text:
+            stem, _, tail = text.rpartition(":")
+            if tail.isdigit() and stem:
+                text = stem
+        parts = Path(text).parts
+        if not parts or ".." in parts:
+            continue
+        paths.append(text)
+    return paths
 
 
 def config_path() -> Path:
@@ -70,11 +124,11 @@ def chain_by_id(config: dict[str, Any], chain_id: str) -> dict[str, Any]:
 
 def repository(chain: dict[str, Any]) -> Path:
     code_root = Path(__file__).resolve().parents[3].parent
-    return code_root / str(chain.get("repository", "uCore"))
+    return code_root / str(chain.get("repository") or DEFAULT_REPOSITORY)
 
 
 def results_dir(chain: dict[str, Any]) -> Path:
-    return settings.udos_home / str(chain.get("results", "runtime/rounds"))
+    return settings.udos_home / str(chain.get("results") or DEFAULT_RESULTS)
 
 
 def marker_path(chain: dict[str, Any], card: str) -> Path:
@@ -122,6 +176,14 @@ def column_of(board: dict[str, Any], card: str) -> tuple[str, dict[str, Any] | N
     return "", None
 
 
+def _status_args(scope: list[str]) -> tuple[str, ...]:
+    """One ``git status`` invocation, untracked ignored and scoped when possible."""
+    args = ("status", "--porcelain", "--untracked-files=no")
+    if scope:
+        args += ("--", *scope)
+    return args
+
+
 def evaluate(
     board: dict[str, Any],
     chain: dict[str, Any],
@@ -133,7 +195,7 @@ def evaluate(
     base: dict[str, Any] = {"chain": chain.get("id"), "card": card, "column": column}
     if entry is None:
         return {**base, "decision": "hold", "reason": "card is not on the board"}
-    if card not in [str(item) for item in chain.get("cards", [])]:
+    if not open_chain(chain) and card not in [str(item) for item in chain.get("cards", [])]:
         return {**base, "decision": "hold", "reason": "card is not in the allowlist"}
     if column != REVIEW_COLUMN:
         return {**base, "decision": "hold", "reason": f"card is in {column or 'nowhere'}"}
@@ -148,6 +210,7 @@ def evaluate(
     evidence = result.get("evidence")
     if not isinstance(evidence, list) or not evidence:
         return {**base, "decision": "hold", "reason": "no evidence recorded"}
+    scope = evidence_paths(evidence)
     sha = str(result.get("sha") or "").strip()
     if not sha:
         return {**base, "decision": "hold", "reason": "no commit recorded"}
@@ -158,7 +221,7 @@ def evaluate(
     ok, _ = _git(repo, "merge-base", "--is-ancestor", sha, "HEAD")
     if not ok:
         return {**base, "decision": "hold", "reason": f"commit {sha} is not an ancestor of HEAD"}
-    ok, dirty = _git(repo, "status", "--porcelain")
+    ok, dirty = _git(repo, *_status_args(scope))
     if not ok:
         return {**base, "decision": "hold", "reason": "repository status unavailable"}
     if dirty:
@@ -169,22 +232,29 @@ def evaluate(
         "reason": f"phase complete at {sha}",
         "sha": sha,
         "evidence": evidence,
+        "scope": scope,
         "result": str(marker_path(chain, card)),
     }
 
 
 def check(chain_id: str | None = None) -> dict[str, Any]:
-    """Report every allowlisted card without changing the board."""
+    """Report every candidate card without changing the board."""
     config = load_config()
     chains = [chain_by_id(config, chain_id)] if chain_id else config["chains"]
     state = _board_state()
     board = state.get("board") or {}
     sessions = state.get("sessions") or {}
-    results = [
-        evaluate(board, chain, str(card), sessions)
-        for chain in chains
-        for card in chain.get("cards", [])
-    ]
+    results: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for chain in chains:
+        chain_key = str(chain.get("id"))
+        cards = review_cards(board) if open_chain(chain) else list(chain.get("cards") or [])
+        for card in cards:
+            key = (chain_key, str(card))
+            if key in seen:
+                continue
+            seen.add(key)
+            results.append(evaluate(board, chain, str(card), sessions))
     return {
         "schema": CONFIG_SCHEMA,
         "board_revision": state.get("revision"),
@@ -231,6 +301,7 @@ def _advance_card(chain: dict[str, Any], candidate: dict[str, Any]) -> dict[str,
             "state": "complete",
             "commit": fresh["sha"],
             "evidence": fresh["evidence"],
+            "scope": fresh.get("scope", []),
             "marker": fresh["result"],
         },
         "after": {"column": TARGET_COLUMN},

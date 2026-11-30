@@ -1,0 +1,219 @@
+"""Claim an allowlisted Kanban card and run its Plan with standalone Cline Pass."""
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+
+from dev_kanban import export_boards
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "backend"))
+
+from app.core.settings import settings
+from app.services.round_accept import (
+    _board_state,
+    _find_column,
+    _save_board,
+)
+from app.services.round_advance import load_config, open_chain, read_result
+
+PROVIDER = "cline-pass"
+MODEL = "cline-pass/deepseek-v4.1-flash-1017"
+PLAN_TIMEOUT = 180
+
+
+def chain_for_card(config: dict, card_id: str) -> dict | None:
+    """The uCore chain that owns a card, open chains included."""
+    fallback = None
+    for item in config["chains"]:
+        if item.get("repository", REPO.name) != REPO.name:
+            continue
+        if open_chain(item):
+            fallback = fallback or item
+        elif card_id in item["cards"]:
+            return item
+    return fallback
+
+
+def eligible(state: dict, config: dict) -> list[dict]:
+    board = state["board"]
+    columns = {column["id"]: column["cards"] for column in board["columns"]}
+    done = {card["id"] for card in columns.get("trash", []) + columns.get("done", [])}
+    backlog = {card["id"]: card for card in columns["backlog"]}
+    sessions = state.get("sessions") or {}
+    available = []
+    for card_id, card in backlog.items():
+        if chain_for_card(config, card_id) is None:
+            continue
+        if not card.get("startInPlanMode") or not card.get("autoReviewEnabled"):
+            continue
+        if "Historical reference." in card.get("prompt", ""):
+            continue
+        if card.get("agentId") != "cline" or sessions.get(card_id, {}).get("state") == "running":
+            continue
+        if (card.get("clineSettings") or {}).get("providerId") != PROVIDER:
+            continue
+        waiting = {
+            edge["toTaskId"] for edge in board.get("dependencies", [])
+            if edge["fromTaskId"] == card_id
+        } - done
+        if not waiting:
+            available.append(card)
+    return available
+
+
+def plan(card: dict, state: dict) -> int:
+    binary = shutil.which("cline")
+    if not binary:
+        raise RuntimeError("Standalone Cline CLI is missing from PATH.")
+    board = state["board"]
+    revision = state.get("revision")
+    if not isinstance(revision, int):
+        raise TypeError("Kanban did not return a revision.")
+    base = subprocess.check_output(
+        ["git", "-C", str(REPO), "rev-parse", "--verify", "--end-of-options",
+         f"{card.get('baseRef') or 'main'}^{{commit}}"],
+        text=True,
+    ).strip()
+    round_dir = settings.udos_home / "runtime" / "rounds" / "cli" / uuid.uuid4().hex
+    round_dir.mkdir(parents=True)
+    worktree = round_dir / "worktree"
+    subprocess.run(["git", "-C", str(REPO), "worktree", "add", "--detach", str(worktree), base], check=True)
+    receipt = {
+        "card": card["id"],
+        "base": base,
+        "worktree": str(worktree),
+        "provider": PROVIDER,
+        "model": (card.get("clineSettings") or {}).get("modelId") or MODEL,
+        "status": "prepared",
+    }
+
+    def record() -> None:
+        pending = round_dir / "receipt.tmp"
+        pending.write_text(json.dumps(receipt, indent=2) + "\n")
+        pending.replace(round_dir / "receipt.json")
+
+    record()
+    print(round_dir / "receipt.json", flush=True)
+    columns = {column["id"]: column["cards"] for column in board["columns"]}
+    columns["backlog"].remove(card)
+    card["updatedAt"] = int(time.time() * 1000)
+    columns["in_progress"].append(card)
+    receipt["board_revision"] = _save_board(board, state.get("sessions") or {}, revision).get("revision")
+    receipt["status"] = "plan_running"
+    record()
+    export_boards()
+    prompt = (
+        f"Plan Kanban card {card['id']} in this isolated worktree. Read the workspace "
+        f"instructions in {REPO.parent} and the owning repository instructions. "
+        "Inspect only, and stop at the Plan review checkpoint.\n\n"
+        f"{card['title']}\n\n{card['prompt']}"
+    )
+    trace = round_dir / "plan.jsonl"
+    receipt["log"] = str(trace)
+    result = {}
+    try:
+        with trace.open("w") as output:
+            run = subprocess.run(
+                [binary, "--plan", "--json", "--timeout", str(PLAN_TIMEOUT),
+                 "--provider", PROVIDER, "--model", receipt["model"], "--cwd", str(worktree), prompt],
+                stdout=output, stderr=subprocess.STDOUT, timeout=PLAN_TIMEOUT + 15,
+                check=False,
+            )
+        with trace.open() as output:
+            for line in output:
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(event, dict) and event.get("type") == "run_result":
+                    result = event
+        model = result.get("model") or {}
+        complete = (run.returncode == 0 and result.get("finishReason") == "completed"
+                    and model.get("provider") == PROVIDER and model.get("id") == receipt["model"]
+                    and bool(result.get("text")))
+        receipt["status"] = "plan_ready_for_review" if complete else "plan_failed"
+        receipt["exit_code"] = run.returncode
+        return 0 if complete else 1
+    except (OSError, subprocess.TimeoutExpired, KeyboardInterrupt):
+        receipt["status"] = "plan_interrupted"
+        raise
+    finally:
+        record()
+
+
+def submit(card_id: str, state: dict, config: dict) -> None:
+    chain = chain_for_card(config, card_id)
+    if chain is None:
+        raise RuntimeError(f"{card_id} is not covered by a configured uCore chain.")
+    board = state["board"]
+    sessions = state.get("sessions") or {}
+    column, card = _find_column(board, card_id)
+    if column["id"] != "in_progress" or sessions.get(card_id, {}).get("state") == "running":
+        raise RuntimeError("Submit an In Progress card after its execution session ends.")
+    revision = state.get("revision")
+    if not isinstance(revision, int):
+        raise TypeError("Kanban did not return a revision.")
+    evidence, reason = read_result(chain, card_id)
+    if evidence is None or evidence.get("chain") != chain["id"]:
+        raise RuntimeError(f"Valid phase result required: {reason or 'wrong chain'}.")
+    if evidence.get("status") == "complete":
+        sha = evidence.get("sha", "")
+        paths = evidence.get("evidence")
+        if (not isinstance(sha, str) or len(sha) not in (40, 64)
+                or any(char not in "0123456789abcdef" for char in sha)
+                or not isinstance(paths, list) or not paths
+                or not all(isinstance(path, str) and path and not Path(path).is_absolute()
+                           and ".." not in Path(path).parts for path in paths)):
+            raise RuntimeError("Complete results require a commit SHA and repository evidence paths.")
+        subprocess.run(
+            ["git", "-C", str(REPO), "cat-file", "-e", f"{sha}^{{commit}}"],
+            check=True,
+        )
+        for path in paths:
+            subprocess.run(["git", "-C", str(REPO), "cat-file", "-e", f"{sha}:{path}"], check=True)
+    elif evidence.get("status") != "blocked" or not str(evidence.get("reason") or "").strip():
+        raise RuntimeError("Provide a complete result or a blocked result with its reason.")
+    review = next(item for item in board["columns"] if item["id"] == "review")
+    column["cards"].remove(card)
+    card["updatedAt"] = int(time.time() * 1000)
+    review["cards"].append(card)
+    saved = _save_board(board, sessions, revision)
+    export_boards()
+    print(f"{card_id} moved to Review at board revision {saved.get('revision')}.")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    actions = parser.add_mutually_exclusive_group(required=True)
+    actions.add_argument("--next", action="store_true", help="List eligible cards without changing the board.")
+    actions.add_argument("--plan", metavar="CARD", help="Claim and plan an eligible card.")
+    actions.add_argument("--submit", metavar="CARD", help="Submit an In Progress card with phase evidence.")
+    args = parser.parse_args()
+    try:
+        state = _board_state()
+        config = load_config()
+        if args.submit:
+            submit(args.submit, state, config)
+            return 0
+        cards = eligible(state, config)
+        if args.next:
+            print(json.dumps([{"id": card["id"], "title": card["title"]} for card in cards], indent=2))
+            return 0
+        card = next((item for item in cards if item["id"] == args.plan), None)
+        if card is None:
+            raise RuntimeError(f"{args.plan} is not eligible. Check dependencies and current column.")
+        return plan(card, state)
+    except (OSError, RuntimeError, TypeError, subprocess.SubprocessError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
