@@ -137,3 +137,39 @@ Suites: backend 1142 passed (preview tests 6 → 20).
 
 AV-01 (`bf1e6`) in Plan mode with commit-mode Auto Review, four active hours,
 disposable `UDOS_HOME` and fixtures; stop for review before AV-02 (`69a7d`).
+
+## 30 November 2026 — uCode gets an app shell, and the console goes quiet
+
+**uCode app shell.** uCode had only a bundle demo page, so card `5dd99` had
+nothing to preview. The worktree now carries `shell/` on
+`sprint/ucode-app-shell` (`2fb0175`, `b88adc7`): a static, framework-free shell
+with section navigation, a host for the five `TabHost` surfaces, a browser over
+`library/catalogue.json`, and an About page that states the boundary. No bundler,
+no framework, no network — it is chrome over what uCode already owns, and the
+README boundary table says so.
+
+The preview serves it as `repo-shell`: the repository root is the document root
+and `shell/index.html` is the entry, so `packages/` and `library/` resolve by
+relative path. Dotfiles and `node_modules` are refused by the host, which matters
+because that strategy exposes the checkout.
+
+Verified in WebKit on `http://127.0.0.1:5301/`: nav `Display / Library / About`,
+status `renderer ready`, tabs `terminal teletext pixel grid layer`, library
+listing **9 real titles** (`ucode-library/1`) with detail panes, zero console
+errors. The first attempt died with `SyntaxError: Unexpected EOF` because a
+comment contained the glob `packages/*/dist` — the `*/` closed the comment.
+
+**CORS nit closed.** `frontend-vue/src/api/base.ts` defaulted to
+`http://localhost:8484` while the app runs on `127.0.0.1`, so every API call was
+cross-origin and the backend's preflight refusal of `X-Udos-Profile` broke chat
+history. The default is now the page origin (absolute, so `new URL()` and
+`EventSource` still work); `VITE_SNACKBAR_URL` / `VITE_UCORE_URL` still override
+it. WebKit check: every `/api` request on `127.0.0.1:5175`,
+`/api/chat/history` → 200 `{"conversations": []}`, zero console errors.
+
+**Groovebox.** Nothing to push: `main` is `6690795` on both the checkout and
+`origin/main`, the card worktree is clean, and the only commits not on the remote
+are empty `refs/kanban/checkpoints/*` markers for card `3f238` — bookkeeping, not
+work.
+
+Suites: backend 1144 passed; frontend 205 passed across 58 files; `vue-tsc` clean.

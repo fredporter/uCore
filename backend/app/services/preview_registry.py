@@ -178,6 +178,19 @@ def _static_output(root: Path) -> Path | None:
     return None
 
 
+def _shell_surface(root: Path) -> Path | None:
+    """A repository-root app shell (``shell/index.html``) is served from the root.
+
+    The shell keeps its own relative paths to ``packages/`` and ``library/``, so
+    the repository root is the document root and ``shell/index.html`` the entry
+    document.
+    """
+    for name in ("shell", "app-shell"):
+        if (root / name / "index.html").is_file():
+            return root
+    return None
+
+
 def _demo_page(root: Path) -> tuple[Path, str] | None:
     """A bundle demo page (``demo/index.html`` loading ``../dist``) is a surface."""
     pages = sorted(
@@ -244,6 +257,18 @@ def resolve_frontend(worktree: Path | None, repo: Path, root: Path) -> dict[str,
                 "warning": (
                     f"serves the {where}'s existing build at {static.name}; "
                     "rebuild it to see frontend edits"
+                ),
+            }
+
+        shell = _shell_surface(base)
+        if shell is not None:
+            return {
+                "dist": shell,
+                "index": "shell/index.html",
+                "strategy": f"{label}-shell",
+                "warning": (
+                    "serves the repository app shell from the repository root; "
+                    "dotfiles and node_modules are not reachable"
                 ),
             }
 

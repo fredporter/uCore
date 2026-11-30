@@ -62,6 +62,7 @@ Not every card is a uCore clone, so discovery is explicit rather than assumed:
 | Vite app in the worktree (`frontend-vue`, `groovebox-vue`, `frontend`, `web`, `ui`) | `index.html` + `vite.config.*` | `worktree-build`: built into the preview runtime (`vite build --outDir <runtime>/dist`), never into the repository |
 | Existing build | `frontend-vue/dist`, `dist`, `build`, `app/static`, … | `worktree-static` / `repo-static` with a rebuild warning |
 | Bundle demo only (uCode's `packages/viewport-renderer/demo`) | `*/demo/index.html` | `demo-static`, served with `--index demo/index.html` so `../dist/*.js` resolves; no backend |
+| Repository app shell | `shell/index.html` or `app-shell/index.html` | `repo-shell`: the repository root is the document root and `shell/index.html` the entry, so the shell reaches `packages/` and `library/` by relative path; dotfiles and `node_modules` are refused |
 | Nothing | — | refused with "no web surface in this repository" |
 
 The backend side matches the same reality: `backend/app/__main__.py` or

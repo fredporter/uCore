@@ -284,6 +284,46 @@ def load_preview_server():
     return module
 
 
+def test_resolve_frontend_finds_a_repository_shell(tmp_path) -> None:
+    repo = tmp_path / "uCode"
+    (repo / "shell").mkdir(parents=True)
+    (repo / "shell" / "index.html").write_text("<!doctype html>")
+    (repo / "library").mkdir()
+    result = reg.resolve_frontend(None, repo, tmp_path / "runtime")
+    assert result["strategy"] == "repo-shell"
+    assert result["dist"] == repo
+    assert result["index"] == "shell/index.html"
+    assert "repository root" in result["warning"]
+
+
+async def test_preview_host_refuses_dotfiles_and_node_modules(tmp_path) -> None:
+    from aiohttp.test_utils import TestClient, TestServer
+
+    server = load_preview_server()
+    (tmp_path / "shell").mkdir()
+    (tmp_path / "shell" / "index.html").write_text("<h1>shell</h1>")
+    (tmp_path / ".env").write_text("SECRET=1")
+    (tmp_path / "node_modules").mkdir()
+    (tmp_path / "node_modules" / "lib.js").write_text("x")
+
+    client = TestClient(TestServer(server.build_app(tmp_path, "", "shell/index.html")))
+    await client.start_server()
+    try:
+        page = await client.get("/shell/index.html")
+        assert page.status == 200
+
+        env = await client.get("/.env")
+        assert env.status == 404
+        module = await client.get("/node_modules/lib.js")
+        assert module.status == 404
+
+        root = await client.get("/", allow_redirects=False)
+        assert root.status in (301, 302)
+        assert root.headers["Location"].endswith("/shell/index.html")
+    finally:
+        await client.close()
+
+
 async def test_preview_host_serves_a_symlinked_bundle(tmp_path) -> None:
     """pnpm-style dist links are the repository's own output, not an escape."""
     import os
