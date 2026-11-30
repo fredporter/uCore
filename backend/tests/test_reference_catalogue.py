@@ -149,11 +149,15 @@ def test_binder_source_citations_keep_both_edition_revisions_after_rebuild(env):
     first = _accept_and_publish(
         "baby-shark", b"ticket,spend\nT-1,1200\n", "# Baby Shark\n\nTickets: 1\n"
     )["manifest"]
+    _rebuild(env)
     bdir = binder_engine._existing_binder_dir("baby-shark")
     markdown = bdir / "sources" / "src_tickets" / "document.md"
     markdown.write_text("# Revised source notes\n", encoding="utf-8")
     second = binder_engine.accept_edition("baby-shark")
-    _rebuild(env)
+    reference_catalogue.refresh_binder_edition(
+        bdir / "editions" / f"edition_{second['edition']}.manifest.json",
+        store=env["history"], db_path=env["db"],
+    )
 
     latest_pin = next(
         pin for pin in second["source_pins"] if pin["reference_id"].endswith(":normalized")

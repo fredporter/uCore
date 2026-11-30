@@ -7,6 +7,7 @@ from __future__ import annotations
 import logging
 import time
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -86,7 +87,7 @@ def _execution_context(owner: str):
         lane="workflow",
         network_policy="local_only",
         provider_eligibility=(
-            ["ollama"] if scope == "user" else ["ollama", "openrouter"]
+            ["ollama"] if scope == "user" else ["ollama", "openrouter", "apple_on_device"]
         ),
         metadata={"profile": owner, "role": role, "surface": "workflow-run"},
     )
@@ -565,7 +566,10 @@ async def _execute_steps(
             if not isinstance(params, dict) or SERVER_RUN_FIELDS.intersection(params):
                 result = {"success": False, "error": "Invalid workflow skill parameters"}
             else:
-                result = await run_skill_by_id(str(skill_id), context=context, **params)
+                step_context = replace(
+                    context, metadata={**context.metadata, "workflow_id": workflow_id, "step_index": idx}
+                )
+                result = await run_skill_by_id(str(skill_id), context=step_context, **params)
             success = bool(result.get("success", True))
             rows.append(
                 {

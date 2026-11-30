@@ -261,10 +261,11 @@ def _binder_entries(
     *,
     scope: str = "user",
     max_entries: int = 2000,
+    manifests: Iterable[Path] | None = None,
 ) -> list[dict[str, Any]]:
     """Index accepted editions from their own manifests, not from the draft."""
     entries: list[dict[str, Any]] = []
-    for manifest_file in _binder_manifest_files(binders_root):
+    for manifest_file in manifests if manifests is not None else _binder_manifest_files(binders_root):
         if len(entries) >= max_entries:
             return entries
         try:
@@ -783,6 +784,29 @@ def resolve_reference(
     resolved["title"] = entry["title"]
     resolved["citation_text"] = entry["citation_text"]
     return resolved
+
+
+def refresh_binder_edition(
+    manifest_path: Path, *, store: VaultHistoryStore | None = None,
+    db_path: Path | None = None,
+) -> None:
+    """Index one committed edition without rescanning other archive sources."""
+    entries = _binder_entries(
+        store or VaultHistoryStore(), manifest_path.parent, manifests=[manifest_path]
+    )
+    if not entries:
+        raise ValueError("The accepted edition manifest could not be indexed.")
+    path = db_path or catalogue_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = _connect(path)
+    try:
+        with conn:
+            for entry in entries:
+                if entry["revision"]:
+                    conn.execute("DELETE FROM reference_fts WHERE reference_id = ?", (entry["reference_id"],))
+                    _insert(conn, entry)
+    finally:
+        conn.close()
 
 
 def latest_binder_source_reference(
