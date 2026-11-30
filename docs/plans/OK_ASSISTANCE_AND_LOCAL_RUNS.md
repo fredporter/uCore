@@ -196,3 +196,17 @@ requires the active host owner because the personal catalogue is host-scoped.
 It reads the verified preserved revision and returns its citation beside the
 proposal. Recurring discovery of new revisions and schedule activation
 remain separate acceptance steps.
+
+Timing reconciliation reattaches a recovered claim to its existing durable
+run receipt when the run was saved before the timing receipt. Interrupted
+runs remain available for explicit review and resume through Gate A.
+
+The disposable Ollama pilot passed with `mistral:7b`. A manual run and one
+delay occurrence each produced a review-pending proposal with the exact
+edition citation. Both retained the agreed Friday review and its pending
+status after the working source changed to Monday. Reopening the stores
+and recovering a simulated unacknowledged claim reused the scheduled run
+receipt. The selected `qwen3:4b` model reached the output limit in this
+workflow and returned a failed run. The pilot used synthetic content, a
+disposable owner profile, and an explicit Gate B tick without a recurring
+host registration.
