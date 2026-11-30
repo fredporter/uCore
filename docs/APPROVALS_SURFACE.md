@@ -39,11 +39,42 @@ Flags:
 | Annotation delivery | Session first, then queue for the next start if no session is live |
 | Board in uCore | Link-out only until framing and CSP are proven stable |
 
+## Previews (A2)
+
+`services/preview_registry.py` starts two loopback processes per card on demand:
+
+| Process | Purpose |
+| --- | --- |
+| `python -m app --port 54xx` | the card's backend, run from its worktree with a disposable `UDOS_HOME` under `$UDOS_HOME/runtime/previews/<card>/` |
+| `scripts/preview_server.py --port 53xx` | serves a built SPA and proxies `/api/*` to that backend |
+
+`data/` and `identity/` (about 1 MB) are copied from the live home on first
+start so the preview boots as the current profile without touching live state.
+Ports come from reserved ranges (53xx previews, 54xx backends), the registry is
+`$UDOS_HOME/runtime/previews/registry.json`, and `stop` only signals processes
+whose command line still matches the recorded port.
+
+Fidelity: the card's **own** build is preferred (`worktree-build`). When the
+worktree has no `dist`, the current shared build is served instead
+(`shared-build`) and the preview carries a warning, because a newer UI shell can
+call routes the card's older backend does not have. Worktrees cut before the
+`vite.config.ts` `CODE_ROOT` fix cannot build at all; rebuild them from a base
+that includes the fix, or accept the shared build plus its warning.
+
+Routes (read requires a local profile; start/stop require Owner or Wizard and
+`x-ucore-confirm: yes`):
+
+| Route | Effect |
+| --- | --- |
+| `GET /api/approvals/previews` | every registered preview with liveness |
+| `GET /api/approvals/{card}/preview` | one preview |
+| `POST /api/approvals/{card}/preview` | start or reuse |
+| `DELETE /api/approvals/{card}/preview` | stop the processes this service started |
+
 ## Next milestones
 
 | # | Deliverable |
 | --- | --- |
-| A2 | `preview_registry`: start/stop a preview per card, thumbnail, Open in browser |
 | A3 | Annotation canvas → `POST /api/approvals/{card}/annotate` → session input + receipt |
 | A4 | `approve` / `reconcile` / `park` through `round_accept`, grant-gated, with a `ucore.round.receipt/1` |
 | A5 | Contradiction notifications on the System surface with deep links |
@@ -53,9 +84,13 @@ Flags:
 
 `backend/tests/test_approvals.py` (six tests) covers replayed-commit equivalence,
 partial replay, foreign paths, a missing worktree, the backlog default and route
-registration. `ApprovalsPanel.test.ts` covers the landed card, the error state
-and the empty state.
+registration. `backend/tests/test_previews.py` (seven tests) covers dist
+selection, invalid card ids, idempotent start, refusing to stop processes the
+service does not own, and liveness. `ApprovalsPanel.test.ts` covers the landed
+card, a running preview, the error state and the empty state.
 
 Live check: the route reported three live cards and flagged `69a7d` as
-`landed` with `landed_while_in_review` and `main_ahead` — the contradiction that
-prompted this work.
+`landed` with `landed_while_in_review` and `main_ahead`. A preview started for
+`69a7d` on `http://127.0.0.1:5300/` with the card backend on `5400`, proxied
+health and reference routes, and reported the shared-build warning because that
+worktree predates the `CODE_ROOT` fix.

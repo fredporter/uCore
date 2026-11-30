@@ -50,6 +50,26 @@
         <p class="wf-approvals__path">
           <code>{{ item.worktree || 'no card worktree' }}</code>
         </p>
+        <div class="wf-approvals__controls">
+          <template v-if="previewFor(item.card)">
+            <a class="usx-btn" :href="previewFor(item.card)!.url!" target="_blank" rel="noopener noreferrer">
+              <UIcon name="open_in_new" /> Open preview
+            </a>
+            <button class="usx-btn" type="button" :disabled="busy === item.card" @click="stopPreview(item.card)">
+              Stop
+            </button>
+          </template>
+          <button v-else class="usx-btn" type="button" :disabled="busy === item.card" @click="startPreview(item.card)">
+            <UIcon name="play_arrow" />
+            {{ busy === item.card ? 'Starting…' : 'Start preview' }}
+          </button>
+          <small v-if="previewFor(item.card)?.warning" class="wf-approvals__path">
+            {{ previewFor(item.card)!.warning }}
+          </small>
+          <span v-if="previewError && previewErrorCard === item.card" class="wf-approvals__flag">
+            <UIcon name="error" /> {{ previewError }}
+          </span>
+        </div>
       </li>
     </ul>
   </section>
@@ -82,10 +102,77 @@ interface ApprovalItem {
   worktree: string | null;
 }
 
+interface PreviewState {
+  status: string;
+  url: string | null;
+  strategy?: string;
+  warning?: string;
+}
+
 const boardUrl = 'http://127.0.0.1:3484/ucore';
 const items = ref<ApprovalItem[]>([]);
+const previews = ref<Record<string, PreviewState>>({});
 const loading = ref(true);
 const error = ref('');
+const busy = ref('');
+const previewError = ref('');
+const previewErrorCard = ref('');
+
+function previewFor(card: string): PreviewState | null {
+  const entry = previews.value[card];
+  return entry && entry.status === 'running' && entry.url ? entry : null;
+}
+
+async function loadPreviews(): Promise<void> {
+  try {
+    const response = await fetch('/api/approvals/previews', { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return;
+    const payload = await response.json();
+    previews.value = payload.items ?? {};
+  } catch {
+    // The queue still works without preview state.
+  }
+}
+
+async function startPreview(card: string): Promise<void> {
+  busy.value = card;
+  previewError.value = '';
+  previewErrorCard.value = '';
+  try {
+    const response = await fetch(`/api/approvals/${card}/preview`, {
+      method: 'POST',
+      headers: { 'x-ucore-confirm': 'yes' },
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || `Preview failed (${response.status})`);
+    await loadPreviews();
+    if (payload.url) window.open(payload.url, '_blank', 'noopener');
+  } catch (cause) {
+    previewErrorCard.value = card;
+    previewError.value = cause instanceof Error ? cause.message : 'Preview failed';
+  } finally {
+    busy.value = '';
+  }
+}
+
+async function stopPreview(card: string): Promise<void> {
+  busy.value = card;
+  previewError.value = '';
+  previewErrorCard.value = '';
+  try {
+    const response = await fetch(`/api/approvals/${card}/preview`, {
+      method: 'DELETE',
+      headers: { 'x-ucore-confirm': 'yes' },
+    });
+    if (!response.ok) throw new Error(`Stop failed (${response.status})`);
+    await loadPreviews();
+  } catch (cause) {
+    previewErrorCard.value = card;
+    previewError.value = cause instanceof Error ? cause.message : 'Stop failed';
+  } finally {
+    busy.value = '';
+  }
+}
 
 async function load(): Promise<void> {
   loading.value = true;
@@ -136,7 +223,10 @@ function formatAge(seconds: number): string {
   return `${Math.floor(hours / 24)}d ago`;
 }
 
-onMounted(load);
+onMounted(() => {
+  void load();
+  void loadPreviews();
+});
 </script>
 
 <style scoped>
@@ -196,6 +286,13 @@ onMounted(load);
   font-size: var(--usx-font-size-xs);
   color: var(--usx-color-on-surface-muted);
   overflow-wrap: anywhere;
+}
+.wf-approvals__controls {
+  display: flex;
+  align-items: center;
+  gap: var(--usx-spacing-sm);
+  flex-wrap: wrap;
+  margin-top: var(--usx-spacing-sm);
 }
 </style>
 
