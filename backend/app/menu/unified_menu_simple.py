@@ -42,7 +42,6 @@ from app.clipboard.clipboard_buffer import (
 )
 from app.clipboard.clipboard_watcher import ClipboardWatcher
 from app.core.settings import settings
-from app.services.popcorn_menu import load as load_popcorn_menu
 
 # Import modular components
 from app.menu.api_helpers import (
@@ -64,6 +63,7 @@ from app.menu.launchd_integration import (
 from app.menu.lockfile import acquire_lock, release_lock
 from app.menu.snacks.clipboard_snack import register as register_clipboard
 from app.menu.status_icon import _make_status_icon, update_status_icon
+from app.services.popcorn_menu import load as load_popcorn_menu
 from snackmachine.registry import get_registry
 
 # ─── Config ───────────────────────────────────────────────────────────

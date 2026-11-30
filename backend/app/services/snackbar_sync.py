@@ -8,4 +8,8 @@ from app.services.connections.engine import SyncEngine
 
 
 async def sync_connection(profile, connection_id, *, manual=False, store=None):
-    return await SyncEngine(store).sync(profile, connection_id, manual=manual)
+    engine = SyncEngine(store)
+    connection = engine.store.connection(profile, connection_id)
+    if connection and connection["provider"] == "google" and not manual:
+        return {"state": "manual_only"}
+    return await engine.sync(profile, connection_id, manual=manual)

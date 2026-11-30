@@ -328,6 +328,16 @@
             />
           </div>
         </div>
+        <section v-if="identityStore.authenticated" class="system-settings-form" aria-label="Google editors">
+          <div class="settings-row"><span>Google editor account</span><output>{{ editorAccount || 'Connect a Google account' }}</output></div>
+          <RouterLink class="usx-btn" to="/system?tab=connections"><UIcon name="link" /> Manage Google OAuth</RouterLink>
+          <div>
+            <p>Sign into your Google account in the browser. To install a web app, open it and use your browser’s install or add-to-dock command.</p>
+            <a v-for="app in googleEditors" :key="app.path" class="usx-btn"
+              :href="`https://docs.google.com/${app.path}/?authuser=${encodeURIComponent(editorAccount || userSettings.email)}`"
+              target="_blank" rel="noopener noreferrer"><UIcon name="open_in_new" /> {{ app.label }}</a>
+          </div>
+        </section>
         <p v-if="profileError" role="alert" class="profile-error">{{ profileError }}</p>
         <p v-if="profileSaved" role="status">Profile saved.</p>
         <button
@@ -564,7 +574,15 @@ function normalizeRole(value: string): string {
   return ROLE_VALUES.includes(role) ? role : "wizard";
 }
 
+const editorAccount = ref("");
+const googleEditors = [
+  { path: "document", label: "Google Docs" },
+  { path: "spreadsheets", label: "Google Sheets" },
+  { path: "presentation", label: "Google Slides" },
+];
+
 watch([currentTab, () => identityStore.activeProfileId], async ([tab, profile], _old, onCleanup) => {
+  editorAccount.value = "";
   profileLocation.value = "";
   userSettings.displayName = "";
   userSettings.email = "";
@@ -577,6 +595,9 @@ watch([currentTab, () => identityStore.activeProfileId], async ([tab, profile], 
     if (!response.ok || request.signal.aborted) return;
     const state = await response.json();
     if (request.signal.aborted) return;
+    const google = (state.connections || []).filter((connection: any) =>
+      connection.provider === "google" && connection.health?.account);
+    editorAccount.value = google.length === 1 ? google[0].health.account : "";
     const story = state.setup_story?.responses || {};
     const variables = state.user_profile || {};
     if (!userSettings.displayName) {

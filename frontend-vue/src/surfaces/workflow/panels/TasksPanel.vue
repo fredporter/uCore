@@ -427,7 +427,7 @@ async function triggerRemindersSync() {
   syncFeedback.value = null;
   try {
     const state = await fetch('/api/connections').then(response => { if (!response.ok) throw new Error('Connections unavailable'); return response.json(); });
-    const connections = state.connections.filter((item: any) => item.config.enabled && item.config.collections.tasks);
+    const connections = state.connections.filter((item: any) => item.config.collections.tasks);
     if (!connections.length) { syncFeedback.value = 'Choose Apple or Google lists in Settings → Connections.'; return; }
     const results = [];
     for (const item of connections) {

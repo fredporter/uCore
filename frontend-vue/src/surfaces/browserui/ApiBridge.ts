@@ -244,26 +244,6 @@ export interface QuantizeBobResult {
   error?: string
 }
 
-export interface DriveVaultSyncResult {
-  status: string
-  vault_path?: string
-  scanned: number
-  updated: number
-  unchanged: number
-  total_records: number
-  reason?: string
-}
-
-export interface DriveVaultStatusResult {
-  status: string
-  vault_path?: string
-  total_files: number
-  mirrored_count: number
-  modified_count: number
-  unmirrored_count: number
-  files: Record<string, { status: "mirrored" | "modified_locally" | "unmirrored"; revision: number; checksum: string }>
-}
-
 export interface CodeExecutionResult {
   status: string
   language: string
@@ -489,26 +469,6 @@ export async function liftSpatialScene(options?: {
     signal: AbortSignal.timeout(15000),
   })
   if (!res.ok) throw new Error(`Spatial scene lift failed (HTTP ${res.status})`)
-  return res.json()
-}
-
-export async function syncGoogleDriveVault(vaultPath?: string): Promise<DriveVaultSyncResult> {
-  const res = await fetch(`${BASE}/api/google/drive/scan`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ vault_path: vaultPath }),
-    signal: AbortSignal.timeout(10000),
-  })
-  if (!res.ok) throw new Error(`Google Drive vault sync failed (HTTP ${res.status})`)
-  return res.json()
-}
-
-export async function getDriveSyncStatus(vaultPath?: string): Promise<DriveVaultStatusResult> {
-  const params = vaultPath ? `?vault_path=${encodeURIComponent(vaultPath)}` : ""
-  const res = await fetch(`${BASE}/api/google/drive/status${params}`, {
-    signal: AbortSignal.timeout(5000),
-  })
-  if (!res.ok) throw new Error(`Google Drive status failed (HTTP ${res.status})`)
   return res.json()
 }
 

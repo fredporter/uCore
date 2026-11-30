@@ -1,11 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import {
-  searchGrounded,
-  generateBananaAsset,
-  syncGoogleDriveVault,
-  getDriveSyncStatus,
-  executeGoogleCode,
-} from "./ApiBridge"
+import { searchGrounded, generateBananaAsset, executeGoogleCode } from "./ApiBridge"
 
 describe("BrowserUI ApiBridge Google integration", () => {
   beforeEach(() => {
@@ -52,47 +46,6 @@ describe("BrowserUI ApiBridge Google integration", () => {
     expect(res.status).toBe("success")
     expect(res.model).toBe("imagen-3.0-generate-002")
     expect(res.asset_id).toBe("nano_banana_12345")
-  })
-
-  it("calls /api/google/drive/scan with vault_path", async () => {
-    const mockResponse = {
-      status: "success",
-      vault_path: "/Users/fredbook/Vault",
-      scanned: 12,
-      updated: 2,
-      unchanged: 10,
-      total_records: 12,
-    }
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
-      ok: true,
-      json: async () => mockResponse,
-    } as any)
-
-    const res = await syncGoogleDriveVault("/Users/fredbook/Vault")
-    expect(res.status).toBe("success")
-    expect(res.scanned).toBe(12)
-    expect(res.updated).toBe(2)
-  })
-
-  it("calls /api/google/drive/status to inspect mirror", async () => {
-    const mockResponse = {
-      status: "success",
-      vault_path: "/Users/fredbook/Vault",
-      total_files: 5,
-      mirrored_count: 4,
-      modified_count: 1,
-      unmirrored_count: 0,
-      files: {},
-    }
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
-      ok: true,
-      json: async () => mockResponse,
-    } as any)
-
-    const res = await getDriveSyncStatus("/Users/fredbook/Vault")
-    expect(res.status).toBe("success")
-    expect(res.mirrored_count).toBe(4)
-    expect(res.modified_count).toBe(1)
   })
 
   it("calls /api/google/code/execute with code block", async () => {
