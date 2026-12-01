@@ -16,6 +16,7 @@
       <template v-else-if="tab==='lists'">
         <RouterLink class="usx-btn" to="/workflow?tab=tasks">Open Lists</RouterLink>
       </template>
+      <SnackbarContactsPanel v-else-if="tab==='contacts'" />
       <SnackbarSnacksPanel v-else-if="tab==='snacks'" />
       <SnackbarRoutinesPanel v-else-if="tab==='automation'" />
       <SnackbarLogsPanel v-else-if="tab==='logs'" />
@@ -36,6 +37,7 @@ import CloudOfficeHandoff from "./panels/CloudOfficeHandoff.vue";
 import SnackbarMenu from './panels/SnackbarMenu.vue';
 import SnackbarSyncPanel from '../../skills/molecules/SnackbarSyncPanel.vue';
 import FeedsPanel from '../workflow/panels/FeedsPanel.vue';
+import SnackbarContactsPanel from './panels/SnackbarContactsPanel.vue';
 import SnackbarSnacksPanel from './panels/SnackbarSnacksPanel.vue';
 import SnackbarRoutinesPanel from './panels/SnackbarRoutinesPanel.vue';
 import SnackbarLogsPanel from './panels/SnackbarLogsPanel.vue';
@@ -43,6 +45,7 @@ const shell=useShellStore(),srv=useSnackbarOpsStore(),route=useRoute(),router=us
 const tabs = [
   { id: 'dashboard', label: 'Snackbar', icon: 'storefront' },
   { id: 'lists', label: 'Lists', icon: 'list_alt' },
+  { id: 'contacts', label: 'Contacts', icon: 'contacts' },
   { id: 'feeds', label: 'Feeds', icon: 'rss_feed' },
   { id: 'clipboard', label: 'Clipboard', icon: 'content_paste' },
   { id: 'snacks', label: 'Snacks', icon: 'restaurant_menu' },

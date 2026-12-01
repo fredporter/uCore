@@ -30,6 +30,21 @@ export interface RuntimeSystemSnack {
   kind: string;
 }
 
+export interface ContactPair {
+  left: string;
+  right: string;
+  reason: string;
+}
+
+export interface ContactResult {
+  id: string;
+  title: string;
+  company?: string;
+  emails: string[];
+  phones: string[];
+  links: { kind: string; target: string }[];
+}
+
 export interface ServiceStatus {
   name: string;
   status: "up" | "degraded" | "down";
@@ -308,6 +323,97 @@ export const useSnackbarOpsStore = defineStore("snackbar-ops", () => {
     }
   }
 
+  // ── Contacts maintenance (merge, search, link, index, bulk delete) ──
+  const contactDuplicates = ref<ContactPair[]>([]);
+  const contactResults = ref<ContactResult[]>([]);
+  const contactStrong = ref(0);
+  const contactWeak = ref(0);
+  const contactBusy = ref(false);
+  const contactNotice = ref("");
+  const contactError = ref("");
+
+  async function contactRequest(url: string, body?: unknown): Promise<any> {
+    const res = await fetch(url, {
+      method: body === undefined ? "GET" : "POST",
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.error || data?.text || `HTTP ${res.status}`);
+    return data;
+  }
+
+  async function withContacts<T>(work: () => Promise<T>, notice: string): Promise<T | null> {
+    contactBusy.value = true;
+    contactError.value = "";
+    contactNotice.value = "";
+    try {
+      const result = await work();
+      contactNotice.value = notice;
+      return result;
+    } catch (e: any) {
+      contactError.value = e?.message || "Contact action failed";
+      return null;
+    } finally {
+      contactBusy.value = false;
+    }
+  }
+
+  async function fetchContactDuplicates(): Promise<void> {
+    await withContacts(async () => {
+      const data = await contactRequest("/api/connections/contacts/duplicates");
+      contactDuplicates.value = [...(data.strong || []), ...(data.weak || [])];
+      contactStrong.value = data.strong_count || 0;
+      contactWeak.value = data.weak_count || 0;
+    }, "");
+  }
+
+  async function searchContacts(query: string): Promise<void> {
+    if (!query.trim()) {
+      contactResults.value = [];
+      return;
+    }
+    await withContacts(async () => {
+      const data = await contactRequest(
+        `/api/connections/contacts/search?q=${encodeURIComponent(query)}`,
+      );
+      contactResults.value = data.results || [];
+    }, "");
+  }
+
+  async function mergeContacts(keep: string, other: string): Promise<void> {
+    const receipt = await withContacts(
+      () => contactRequest("/api/connections/contacts/merge", { keep, other }),
+      "Contacts merged",
+    );
+    if (receipt) await fetchContactDuplicates();
+  }
+
+  async function linkContact(id: string, kind: string, target: string): Promise<void> {
+    await withContacts(
+      () => contactRequest(`/api/connections/contacts/${id}/link`, { kind, target }),
+      "Link recorded",
+    );
+  }
+
+  async function indexContact(id: string): Promise<void> {
+    await withContacts(
+      () => contactRequest(`/api/connections/contacts/${id}/index`, {}),
+      "Contact indexed",
+    );
+  }
+
+  async function bulkDeleteContacts(ids: string[]): Promise<void> {
+    const done = await withContacts(
+      () => contactRequest("/api/connections/contacts/bulk-delete", { ids, confirm: true }),
+      `Deleted ${ids.length} contact(s) (archived with a receipt)`,
+    );
+    if (done) {
+      contactResults.value = contactResults.value.filter((item) => !ids.includes(item.id));
+      await fetchContactDuplicates();
+    }
+  }
+
   async function fetchLogs(limit = 20): Promise<void> {
     try {
       const res = await fetch(`/api/server/logs?limit=${limit}`);
@@ -463,6 +569,19 @@ export const useSnackbarOpsStore = defineStore("snackbar-ops", () => {
     fetchUnifiedServices,
     fetchLogs,
     fetchSnacks,
+    contactDuplicates,
+    contactResults,
+    contactStrong,
+    contactWeak,
+    contactBusy,
+    contactNotice,
+    contactError,
+    fetchContactDuplicates,
+    searchContacts,
+    mergeContacts,
+    linkContact,
+    indexContact,
+    bulkDeleteContacts,
     fetchExecutables,
     fetchModels,
     fetchAgents,

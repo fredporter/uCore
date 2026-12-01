@@ -367,6 +367,94 @@ async def action(request):
         raise web.HTTPBadRequest(text=str(exc)) from None
 
 
+async def contacts_duplicates(request):
+    from app.services import contacts_actions
+
+    owner = profile(request)
+    try:
+        return web.json_response(await asyncio.to_thread(contacts_actions.duplicates, owner))
+    except (contacts_actions.ContactsActionError, ValueError) as exc:
+        raise web.HTTPBadRequest(text=str(exc)) from None
+
+
+async def contacts_search(request):
+    from app.services import contacts_actions
+
+    owner = profile(request)
+    try:
+        return web.json_response(
+            await asyncio.to_thread(contacts_actions.search, owner, request.query.get("q", ""))
+        )
+    except (contacts_actions.ContactsActionError, ValueError) as exc:
+        raise web.HTTPBadRequest(text=str(exc)) from None
+
+
+async def contacts_merge(request):
+    from app.services import contacts_actions
+
+    owner = profile(request)
+    body = await request.json() if request.body_exists else {}
+    try:
+        return web.json_response(
+            await asyncio.to_thread(
+                contacts_actions.merge, owner, body.get("keep"), body.get("other")
+            )
+        )
+    except (contacts_actions.ContactsActionError, ValueError) as exc:
+        raise web.HTTPBadRequest(text=str(exc)) from None
+
+
+async def contacts_link(request):
+    from app.services import contacts_actions
+
+    owner = profile(request)
+    body = await request.json() if request.body_exists else {}
+    try:
+        return web.json_response(
+            await asyncio.to_thread(
+                contacts_actions.link,
+                owner,
+                request.match_info["record"],
+                body.get("kind", ""),
+                body.get("target", ""),
+            )
+        )
+    except (contacts_actions.ContactsActionError, ValueError) as exc:
+        raise web.HTTPBadRequest(text=str(exc)) from None
+
+
+async def contacts_index(request):
+    from app.services import contacts_actions
+
+    owner = profile(request)
+    try:
+        return web.json_response(
+            await asyncio.to_thread(
+                contacts_actions.index, owner, request.match_info["record"]
+            )
+        )
+    except (contacts_actions.ContactsActionError, ValueError) as exc:
+        raise web.HTTPBadRequest(text=str(exc)) from None
+
+
+async def contacts_bulk_delete(request):
+    from app.services import contacts_actions
+
+    owner = profile(request)
+    body = await request.json() if request.body_exists else {}
+    try:
+        return web.json_response(
+            await asyncio.to_thread(
+                contacts_actions.bulk_delete,
+                owner,
+                body.get("ids") or [],
+                confirm=bool(body.get("confirm")),
+            )
+        )
+    except (contacts_actions.ContactsActionError, ValueError) as exc:
+        raise web.HTTPBadRequest(text=str(exc)) from None
+
+
 async def callback(request):
     # State is short-lived, one-use, and bound to a profile + connection + PKCE verifier.
     try:
@@ -581,4 +669,10 @@ def register(app):
     app.router.add_get("/api/connections/drone/grants", drone_grants)
     app.router.add_post("/api/connections/drone/grants", drone_grants)
     app.router.add_post("/api/connections/drone/grants/{grant}/{operation:preview|revoke}", drone_action)
+    app.router.add_get("/api/connections/contacts/duplicates", contacts_duplicates)
+    app.router.add_get("/api/connections/contacts/search", contacts_search)
+    app.router.add_post("/api/connections/contacts/merge", contacts_merge)
+    app.router.add_post("/api/connections/contacts/bulk-delete", contacts_bulk_delete)
+    app.router.add_post("/api/connections/contacts/{record}/link", contacts_link)
+    app.router.add_post("/api/connections/contacts/{record}/index", contacts_index)
     app.router.add_post("/api/connections/{connection}/{action}", action)
