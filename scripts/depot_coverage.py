@@ -98,6 +98,16 @@ def tool_findings(
         lane_ref = str(spec.get("lane", "")).strip()
         if lane_ref and lane_ref not in lanes:
             errors.append(f"host tool {name!r} reads managed lane {lane_ref!r}, which the catalogue does not declare")
+        # A declared pin and a declared installed version that disagree mean a rebuild
+        # changes behaviour. That is a decision, not a fault, so it warns rather than
+        # failing — but it has to be visible, because it is easy to record the wrong one.
+        pinned = str(spec.get("version", "")).strip()
+        installed = str(spec.get("installed_version", "")).strip()
+        if pinned and installed and pinned != installed:
+            warnings.append(
+                f"host tool {name!r} runs {installed} but is pinned at {pinned}: "
+                "a rebuild would restore different behaviour"
+            )
         if not provider or provider == "unclassified":
             warnings.append(f"host tool {name!r} has no provider: nobody knows where its bytes come from")
             continue
