@@ -2,6 +2,8 @@
 tell application "Contacts"
 	set theIDs to id of every person
 	set theNames to name of every person
+	set theOrgs to organization of every person
+	set theJobs to job title of every person
 	set theNotes to note of every person
 	set theEmails to value of emails of every person
 	set thePhones to value of phones of every person
@@ -25,6 +27,12 @@ repeat with index from 1 to (count of theIDs)
 	if noteText is missing value then set noteText to ""
 	set nameText to item index of theNames
 	if nameText is missing value then set nameText to ""
+	set orgText to item index of theOrgs
+	if orgText is missing value then set orgText to ""
+	set jobText to item index of theJobs
+	if jobText is missing value then set jobText to ""
+	set orgText to my tidy(orgText)
+	set jobText to my tidy(jobText)
 	set cleanNote to my tidy(noteText)
 	set memberGroups to {}
 	repeat with groupIndex from 1 to (count of groupIDs)
@@ -38,7 +46,7 @@ repeat with index from 1 to (count of theIDs)
 	set phonesText to phoneList as text
 	set groupsText to memberGroups as text
 	set AppleScript's text item delimiters to ""
-	set rowText to (item index of theIDs) & tab & nameText & tab & cleanNote & tab & emailsText & tab & phonesText & tab & groupsText
+	set rowText to (item index of theIDs) & tab & nameText & tab & orgText & tab & jobText & tab & cleanNote & tab & emailsText & tab & phonesText & tab & groupsText
 	set end of rows to rowText
 end repeat
 set AppleScript's text item delimiters to linefeed

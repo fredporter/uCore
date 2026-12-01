@@ -58,6 +58,8 @@ def duplicate_candidates(records):
                 continue
             key = (record["kind"], reason, value)
             for other in buckets.get(key, [])[:20]:
+                if other == record["id"]:
+                    continue
                 pair = tuple(sorted((other, record["id"])))
                 if pair not in found or reason in {"email", "phone"}:
                     found[pair] = {"left": other, "right": record["id"], "reason": reason}

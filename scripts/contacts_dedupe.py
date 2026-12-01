@@ -27,7 +27,8 @@ def summarise(report: dict) -> None:
     if report.get("action") in {"store-report", None} and "pairs" in report:
         print(
             f"uCore contacts ({report['profile']}): {report['contacts']} record(s), "
-            f"{report['count']} duplicate pair(s)"
+            f"{report['count']} duplicate pair(s) "
+            f"[{report.get('strong', 0)} strong, {report.get('weak', 0)} title-only]"
         )
         for pair in report["pairs"][:10]:
             print(f"  {pair['left']} + {pair['right']}  {pair.get('reason')}")
@@ -47,6 +48,7 @@ def main() -> int:
     parser.add_argument("--apply-apple", action="store_true", help="Merge reported Apple groups into their keepers.")
     parser.add_argument("--apply-store", action="store_true", help="Merge duplicate uCore contact records.")
     parser.add_argument("--import-apple", action="store_true", help="Mirror Apple contacts into uCore records.")
+    parser.add_argument("--from-dump", action="store_true", help="With --import-apple, read one bulk dump instead of paging Contacts.")
     parser.add_argument("--connection", default="", help="Apple connection id for --import-apple.")
     parser.add_argument("--snapshot-manifest", default="", help="Snapshot manifest required by --apply-apple.")
     parser.add_argument("--profile", default="default", help="uCore profile for the store operations.")
@@ -78,7 +80,9 @@ def main() -> int:
             if not args.connection:
                 print("--import-apple needs --connection", file=sys.stderr)
                 return 2
-            result = dedupe.import_apple(args.profile, args.connection)
+            result = dedupe.import_apple(
+                args.profile, args.connection, from_dump=args.from_dump
+            )
             print(
                 f"imported {result['pulled']} Apple contact(s): "
                 f"{result['created']} new, {result['updated']} updated"
