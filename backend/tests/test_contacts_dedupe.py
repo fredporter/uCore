@@ -10,9 +10,9 @@ from app.services import contacts_dedupe as dedupe
 
 GROUP_SEP = "\x1f"
 DUMP = (
-    "A\tAlice\tmet at work\talice@example.com\t0400 111 222\tG1\n"
-    "B\tAlice A\tsame person\talice@example.com\t\t\n"
-    "C\tBob\t\tbob@example.com\t0400 333 444\t\n"
+    "A\tAlice\tAcme\tEngineer\tmet at work\talice@example.com\t0400 111 222\tG1\n"
+    "B\tAlice A\tAcme\t\tsame person\talice@example.com\t\t\n"
+    "C\tBob\t\t\t\tbob@example.com\t0400 333 444\t\n"
     + GROUP_SEP
     + "G1\tFriends\n"
 )
@@ -23,6 +23,8 @@ def test_parse_dump_reads_people_and_groups():
 
     assert len(parsed["people"]) == 3
     assert parsed["people"][0]["emails"] == ["alice@example.com"]
+    assert parsed["people"][0]["company"] == "Acme"
+    assert parsed["people"][0]["jobtitle"] == "Engineer"
     assert parsed["people"][0]["groups"] == ["G1"]
     assert parsed["groups"] == [{"id": "G1", "name": "Friends"}]
 
@@ -144,4 +146,32 @@ def test_import_apple_mirrors_rows_idempotently(tmp_path, monkeypatch):
     assert second["created"] == 0 and second["updated"] == 2
     assert len(store.records("tester", kind="contacts")) == 2
     assert store.replica(connection["id"], "contacts:r1") is not None
+
+
+
+def test_import_apple_can_read_one_dump(tmp_path, monkeypatch):
+    from app.services.connections.store import CollectionStore
+
+    store = CollectionStore(tmp_path / "collection.sqlite3")
+    connection = store.configure(
+        "tester",
+        "apple",
+        {
+            "enabled": True,
+            "collections": {
+                "contacts": {"lists": ["all"], "direction": "pull", "target": "all"}
+            },
+        },
+    )
+    monkeypatch.setattr("app.services.connections.store.CollectionStore", lambda: store)
+    monkeypatch.setattr(dedupe, "run_text", lambda script, **kwargs: DUMP)
+
+    result = dedupe.import_apple("tester", connection["id"], from_dump=True, archive=tmp_path / "a")
+
+    assert result["created"] == 3
+    records = store.records("tester", kind="contacts")
+    alice = next(record for record in records if record["data"]["title"] == "Alice")
+    assert alice["data"]["company"] == "Acme"
+    assert alice["data"]["jobtitle"] == "Engineer"
+    assert alice["data"]["emails"] == ["alice@example.com"]
 

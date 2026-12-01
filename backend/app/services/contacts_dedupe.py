@@ -35,6 +35,8 @@ BULK_SCRIPT = r"""
 tell application "Contacts"
 	set theIDs to id of every person
 	set theNames to name of every person
+	set theOrgs to organization of every person
+	set theJobs to job title of every person
 	set theNotes to note of every person
 	set theEmails to value of emails of every person
 	set thePhones to value of phones of every person
@@ -58,6 +60,12 @@ repeat with index from 1 to (count of theIDs)
 	if noteText is missing value then set noteText to ""
 	set nameText to item index of theNames
 	if nameText is missing value then set nameText to ""
+	set orgText to item index of theOrgs
+	if orgText is missing value then set orgText to ""
+	set jobText to item index of theJobs
+	if jobText is missing value then set jobText to ""
+	set orgText to my tidy(orgText)
+	set jobText to my tidy(jobText)
 	set cleanNote to my tidy(noteText)
 	set memberGroups to {}
 	repeat with groupIndex from 1 to (count of groupIDs)
@@ -65,7 +73,13 @@ repeat with index from 1 to (count of theIDs)
 			set end of memberGroups to (item groupIndex of groupIDs)
 		end if
 	end repeat
-	set rowText to (item index of theIDs) & tab & nameText & tab & cleanNote & tab & (emailList as text) & tab & (phoneList as text) & tab & (memberGroups as text)
+	-- Delimiters must be reset here: the tidy handler above clears them.
+	set AppleScript's text item delimiters to listSeparator
+	set emailsText to emailList as text
+	set phonesText to phoneList as text
+	set groupsText to memberGroups as text
+	set AppleScript's text item delimiters to ""
+	set rowText to (item index of theIDs) & tab & nameText & tab & orgText & tab & jobText & tab & cleanNote & tab & emailsText & tab & phonesText & tab & groupsText
 	set end of rows to rowText
 end repeat
 set AppleScript's text item delimiters to linefeed
@@ -179,13 +193,18 @@ def parse_dump(text: str) -> dict[str, Any]:
         if not line.strip():
             continue
         parts = line.split("\t")
-        while len(parts) < 6:
-            parts.append("")
-        pid, name, note, emails, phones, groups = parts[:6]
+        if len(parts) >= 8:
+            pid, name, company, jobtitle, note, emails, phones, groups = parts[:8]
+        else:
+            parts += [""] * (6 - len(parts))
+            pid, name, note, emails, phones, groups = parts[:6]
+            company = jobtitle = ""
         people.append(
             {
                 "id": pid,
                 "name": name,
+                "company": company,
+                "jobtitle": jobtitle,
                 "note": note,
                 "emails": [value for value in emails.split("\x1e") if value],
                 "phones": [value for value in phones.split("\x1e") if value],
@@ -338,6 +357,7 @@ def store_report(profile: str) -> dict[str, Any]:
     store = CollectionStore()
     contacts = [record for record in store.records(profile, kind="contacts")]
     pairs = duplicate_candidates(contacts)
+    strong = [pair for pair in pairs if pair.get("reason") in {"email", "phone"}]
     return {
         "schema": SCHEMA,
         "action": "store-report",
@@ -345,6 +365,8 @@ def store_report(profile: str) -> dict[str, Any]:
         "contacts": len(contacts),
         "pairs": pairs,
         "count": len(pairs),
+        "strong": len(strong),
+        "weak": len(pairs) - len(strong),
     }
 
 
@@ -401,6 +423,7 @@ def import_apple(
     profile: str,
     connection_id: str,
     *,
+    from_dump: bool = False,
     adapter=None,
     archive: Path | None = None,
     reason: str = "contacts import",
@@ -420,7 +443,25 @@ def import_apple(
     scope = (connection.get("config") or {}).get("collections", {}).get("contacts")
     if not scope or not scope.get("lists"):
         raise ContactsDedupeError("choose Contacts collections on that connection first")
-    rows = (adapter or AppleAdapter()).pull(connection, "contacts", scope)
+    if from_dump:
+        parsed = parse_dump(run_text(BULK_SCRIPT))
+        rows = [
+            {
+                "id": person["id"],
+                "version": "",
+                "data": {
+                    "title": person["name"] or "Contact",
+                    "body": person["note"],
+                    "company": person["company"],
+                    "jobtitle": person["jobtitle"],
+                    "emails": person["emails"],
+                    "phones": person["phones"],
+                },
+            }
+            for person in parsed["people"]
+        ]
+    else:
+        rows = (adapter or AppleAdapter()).pull(connection, "contacts", scope)
 
     created = updated = 0
     for row in rows:
