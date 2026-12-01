@@ -13,7 +13,7 @@ with ``summary.json`` in the same directory.
 
 Usage:
     python3 scripts/contacts_merge_batch.py --plan /tmp/merge_plan.json \
-        --manifest ~/.udos/flow/archive/apple-contacts-<stamp>/manifest.json
+        --manifest $UDOS_HOME/flow/archive/apple-contacts-<stamp>/manifest.json
     ... --limit 25          # first batch only
 """
 from __future__ import annotations

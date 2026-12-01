@@ -6,8 +6,17 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
+
 GK = Path("~/Code/global-knowledge").expanduser()
 PUBLISH = GK / "bin" / "publish_canon.py"
+
+#: CI checks out uCore alone. Every test here loads a script that lives in the canon
+#: repository, so without this guard the module errors on import instead of skipping —
+#: which is how a green local suite produced a red pull request.
+pytestmark = pytest.mark.skipif(
+    not PUBLISH.is_file(), reason="global-knowledge is not present in this checkout"
+)
 
 
 def load():
