@@ -610,7 +610,7 @@
           <div class="sidebar-char-row">
             <input
               class="sidebar-char-input"
-              v-model="selectedChar"
+              v-model="selectedChar" @input="selectedGridAssetId = undefined"
               placeholder="Char"
               aria-label="Active brush grapheme"
             />
@@ -625,7 +625,7 @@
             <option value="all">All</option><option value="glyph">Glyphs</option><option value="symbol">Symbols</option><option value="icon">Icons</option><option value="emoji">Emoji</option><option value="teletext-mosaic">Mosaics</option><option value="sprite">Sprites</option><option value="bob">BOBs</option>
           </select>
           <div class="sidebar-chars-grid">
-            <button v-for="item in glyphAllMatches" :key="item.id" class="sidebar-char-chip" :class="{ selected: selectedChar === item.preview }" :title="`${item.label} · ${item.rendering}`" :aria-pressed="selectedChar === item.preview" @click="selectBrushChar(item.preview)">
+            <button v-for="item in glyphAllMatches" :key="item.id" class="sidebar-char-chip" :class="{ selected: selectedGridAssetId === item.id }" :title="`${item.label} · ${item.rendering}`" :aria-pressed="selectedGridAssetId === item.id" @click="selectGridAsset(item)">
               <span v-if="item.bitmap" class="catalogue-bitmap" :style="{ gridTemplateColumns: `repeat(${item.bitmap.width}, 1fr)`, gridTemplateRows: `repeat(${item.bitmap.height}, 1fr)` }" aria-hidden="true">
                 <i v-for="(pixel, index) in item.bitmap.pixels" :key="index" :class="{ active: pixel }"></i>
               </span>
@@ -914,7 +914,7 @@ import {
   type LayerProjectDocument,
 } from "@udos/gridcore/layers";
 import type { BitmapGlyphRenderer } from "../../grid-core/g0-renderer";
-import { MOSAIC_COLS, MOSAIC_ROWS, rasterizeMosaic } from "../../grid-core/mosaic-bitmap";
+import { rasterizeMosaic } from "../../grid-core/mosaic-bitmap";
 import type { GridBuffer, GridCell } from "@udos/gridcore/buffer/cell";
 import {
   CHARACTER_CATALOGUE,
@@ -992,6 +992,7 @@ import {
   placeSeed,
   patternToChar,
 } from "../../grid-core/seeds/render-seed";
+import { charToPattern } from "@udos/gridcore/seeds/render-seed";
 import type { GridSeed } from "../../grid-core/seeds/grid-seed";
 import uCodeWordmarkSeed from "../../grid-core/seeds/grids/uCode-wordmark.json";
 import panelFrameSeed from "../../grid-core/seeds/grids/panel-frame.json";
@@ -1300,7 +1301,7 @@ const tabConfigs: Record<
   pixel: { cols: 24, rows: 24, font: "bedstead", cellSize: 24 },
   grid: { cols: DEFAULT_GRID_EDITOR_COLS, rows: DEFAULT_GRID_EDITOR_ROWS, font: "pressstart2p", cellSize: 20, square: true },
   layer: { cols: WORLD_GRID_COLS, rows: WORLD_GRID_ROWS, font: "pressstart2p", cellSize: 20, square: true },
-  glyphs: { cols: 16, rows: 12, font: "bedstead", cellSize: 24, square: true },
+  glyphs: { cols: 16, rows: 12, font: "pressstart2p", cellSize: 24, square: true },
 };
 
 /* ─── Single-Canvas Tabs ──────────────────────────────────────────── */
@@ -1536,9 +1537,19 @@ const selectedCharCode = computed(() =>
     : "",
 );
 
-/** Set brush char (used by the Grid tab sidebar). */
-function selectBrushChar(ch: string) {
-  selectedChar.value = ch;
+type GridAssetCell = GridCell & { assetId?: string };
+const selectedGridAssetId = ref<string>();
+function selectGridAsset(item: CharacterCatalogueEntry) {
+  selectedGridAssetId.value = item.id;
+  selectedChar.value = item.preview;
+  currentTool.value = "pencil";
+}
+
+function gridBrush(): GridAssetCell {
+  return {
+    char: selectedChar.value, fg: selectedFg.value, bg: selectedBg.value,
+    assetId: selectedGridAssetId.value,
+  };
 }
 
 /* ─── Grid Layer State ────────────────────────────────────────────── */
@@ -1936,7 +1947,7 @@ function initGridEditor() {
     squareCells: true,
   });
   layerCanvas.setAttribute("gridlines", "");
-  if (!editingWorldAddress.value) layerCanvas.setAttribute("mosaic-gridlines", "");
+  layerCanvas.setAttribute("glyph-fit", "contain");
   layerCanvas.style.flexShrink = "0";
   layerCanvas.addEventListener("cell-click", onLayerCellClick as EventListener);
   layerViewportRef.value.appendChild(layerCanvas);
@@ -1997,7 +2008,17 @@ function renderLayerBuffer() {
       bg: cell.fg === cell.bg ? (cell.fg === 0 ? 7 : 0) : cell.fg,
     };
   }
-  layerCanvas.setBuffer(buf);
+  const previews = new Map<number, GlyphPreview>();
+  buf.forEach((row, y) => row.forEach((cell: GridAssetCell, x) => {
+    const asset = cell.assetId ? gridAssetsById.value.get(cell.assetId) : undefined;
+    const mosaic = asset && mosaicAssetPattern(asset.id);
+    const preview = mosaic ?? (asset && glyphPreview(asset));
+    if (preview) previews.set(y * LAYER_COLS + x, preview);
+    else if (cell.mosaic) {
+      previews.set(y * LAYER_COLS + x, { pattern: charToPattern(cell.char), separated: false });
+    }
+  }));
+  layerCanvas.setBuffer(buf, previews);
 }
 
 function resetGridDocument(buffer: GridBuffer, saved = true): void {
@@ -2171,6 +2192,7 @@ function doLayerPaint() {
     selectedFg.value = cell.fg;
     selectedBg.value = cell.bg;
     selectedChar.value = cell.char;
+    selectedGridAssetId.value = (cell as GridAssetCell).assetId;
     currentTool.value = "pencil";
     return;
   }
@@ -2181,11 +2203,7 @@ function doLayerPaint() {
     return;
   }
   commitGridEdit((draft) => {
-    draft[ly][lx] = {
-      char: selectedChar.value,
-      fg: selectedFg.value,
-      bg: selectedBg.value,
-    };
+    draft[ly][lx] = gridBrush();
   });
 }
 
@@ -2206,6 +2224,7 @@ function onLayerCellClick(e: CustomEvent) {
     selectedFg.value = cell.fg;
     selectedBg.value = cell.bg;
     selectedChar.value = cell.char;
+    selectedGridAssetId.value = (cell as GridAssetCell).assetId;
     currentTool.value = "pencil";
     renderLayerBuffer();
     return;
@@ -2222,19 +2241,13 @@ function onLayerCellClick(e: CustomEvent) {
         draft,
         col,
         row,
-        selectedFg.value,
-        selectedBg.value,
-        selectedChar.value,
+        gridBrush(),
       ),
     );
     return;
   }
   commitGridEdit((draft) => {
-    draft[row][col] = {
-      char: selectedChar.value,
-      fg: selectedFg.value,
-      bg: selectedBg.value,
-    };
+    draft[row][col] = gridBrush();
   });
 }
 
@@ -2242,13 +2255,13 @@ function floodFillBuffer(
   buffer: GridBuffer,
   startX: number,
   startY: number,
-  fg: number,
-  bg: number,
-  char: string,
+  brush: GridAssetCell,
 ) {
-  const targetChar = buffer[startY][startX].char;
-  const targetFg = buffer[startY][startX].fg;
-  if (targetChar === char && targetFg === fg) return;
+  const target: GridAssetCell = buffer[startY][startX];
+  const matches = (cell: GridAssetCell) =>
+    cell.char === target.char && cell.fg === target.fg && cell.bg === target.bg &&
+    cell.assetId === target.assetId && cell.mosaic === target.mosaic;
+  if (matches(brush)) return;
   const stack: [number, number][] = [[startX, startY]];
   const visited = new Set<number>();
   while (stack.length > 0) {
@@ -2258,8 +2271,8 @@ function floodFillBuffer(
     visited.add(key);
     if (cx < 0 || cx >= LAYER_COLS || cy < 0 || cy >= LAYER_ROWS) continue;
     const cell = buffer[cy][cx];
-    if (cell.char !== targetChar || cell.fg !== targetFg) continue;
-    buffer[cy][cx] = { char, fg, bg };
+    if (!matches(cell)) continue;
+    buffer[cy][cx] = { ...brush };
     stack.push([cx - 1, cy], [cx + 1, cy], [cx, cy - 1], [cx, cy + 1]);
   }
 }
@@ -2548,7 +2561,7 @@ function exportGrid() {
     format: "ucode-grid-v1",
     cols,
     rows,
-    cells: buf.map((row) => row.map((c) => ({ c: c.char, f: c.fg, b: c.bg }))),
+    cells: buf.map((row) => row.map((c: GridAssetCell) => ({ c: c.char, f: c.fg, b: c.bg, asset: c.assetId, mosaic: c.mosaic }))),
   };
   downloadJson(data, `ucode-grid-${cols}x${rows}.json`);
   if (activeTab.value === "grid") {
@@ -2611,7 +2624,12 @@ function onImportFile(e: Event) {
         const imported = createBuffer(cols, rows);
         for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
           const src = data.cells[row]?.[col];
-          if (src) imported[row][col] = { char: src.c || " ", fg: src.f ?? 7, bg: src.b ?? 0 };
+          if (src) {
+            const cell: GridAssetCell = { char: src.c || " ", fg: src.f ?? 7, bg: src.b ?? 0 };
+            if (typeof src.asset === "string") cell.assetId = src.asset;
+            if (src.mosaic === true) cell.mosaic = true;
+            imported[row][col] = cell;
+          }
         }
         LAYER_COLS = cols;
         LAYER_ROWS = rows;
@@ -4768,10 +4786,8 @@ const editingWorldAddress = ref<string | null>(null);
 const gridDotsW = squareDotsW;
 const gridDotsH = squareDotsH;
 const gridMeasurements = computed(() => [
-  ...(!editingWorldAddress.value && layerCols.value % MOSAIC_COLS === 0 && layerRows.value % MOSAIC_ROWS === 0
-    ? [`${layerCols.value / MOSAIC_COLS}×${layerRows.value / MOSAIC_ROWS} tiles`]
-    : []),
-  `${layerCols.value}×${layerRows.value} cells`,
+  `${layerCols.value}×${layerRows.value} square cells`,
+  `${gridDotsW}×${gridDotsH} dots per cell`,
   `${layerCols.value * gridDotsW}×${layerRows.value * gridDotsH} dots`,
 ]);
 const activeWorldAddress = computed(() => worldStack.value.activeAddress);
@@ -5111,6 +5127,7 @@ function loadLayerDemo() {
 
 /* ─── Glyph Inspector ─────────────────────────────────────────────── */
 const glyphCatalogue = ref<CharacterCatalogueEntry[]>([...CHARACTER_CATALOGUE]);
+const gridAssetsById = computed(() => new Map(glyphCatalogue.value.map(item => [item.id, item])));
 const glyphImportInput = ref<HTMLInputElement>();
 const glyphSearch = ref("");
 const glyphCategory = ref<CharacterCatalogueCategory>("glyph");
@@ -5176,14 +5193,18 @@ watch([gridContainer, activeTab], ([viewport, tab], _, onCleanup) => {
   onCleanup(() => observer.disconnect());
 }, { flush: "post" });
 
+function mosaicAssetPattern(id: string) {
+  const mosaic = /^teletext-mosaic:(contiguous|separated):(\d+)$/.exec(id);
+  return mosaic ? { pattern: Number(mosaic[2]), separated: mosaic[1] === "separated" } : undefined;
+}
+
 function glyphPreview(item: CharacterCatalogueEntry): GlyphPreview | undefined {
   if (item.kind === "icon" || item.kind === "emoji") return item.kind;
-  const mosaic = /^teletext-mosaic:(contiguous|separated):(\d+)$/.exec(item.id);
+  const mosaic = mosaicAssetPattern(item.id);
   if (!mosaic) return item.bitmap ?? item.frames?.[0];
 
-  const { glyphW: width, glyphH: height } = TALL_CELL;
-  const pattern = Number(mosaic[2]);
-  const separated = mosaic[1] === "separated";
+  const { glyphW: width, glyphH: height } = SQUARE_CELL;
+  const { pattern, separated } = mosaic;
   const pixels = Array.from(rasterizeMosaic(width, height, pattern, separated), Boolean);
   return { width, height, pixels };
 }
@@ -5281,8 +5302,7 @@ function loadCatalogueBitmapInPixel(item: CharacterCatalogueEntry): void {
 function sendSelectedGlyphToGrid(): void {
   const item = selectedGlyphEntry.value;
   if (!item) return;
-  selectedChar.value = item.preview;
-  currentTool.value = "pencil";
+  selectGridAsset(item);
   activeTab.value = "grid";
 }
 

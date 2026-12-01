@@ -194,8 +194,7 @@ test("uses square Grid Editor cells and square world map tiles", async ({ page }
   const editorGrid = editor.locator("gridui-canvas");
   await expect(editorGrid).toHaveAttribute("cols", "80");
   await expect(editorGrid).toHaveAttribute("font", "pressstart2p");
-  await expect(editorGrid).toHaveAttribute("mosaic-gridlines", "");
-  await expect(page.getByText("40×25 tiles", { exact: true })).toBeVisible();
+  await expect(page.getByText("80×75 square cells", { exact: true })).toBeVisible();
   const editorBounds = (await editorGrid.boundingBox())!;
   expect(editorBounds.width / 80).toBeCloseTo(editorBounds.height / 75);
   const panel = (await page.locator(".grid-editor-layout > .editor-sidebar").boundingBox())!;
@@ -288,6 +287,7 @@ test("switches Glyphs between font atlases and asset sets", async ({ page }) => 
   const canvas = viewport.locator("gridui-canvas:visible");
   await expect(viewport).toHaveCSS("align-items", "flex-start");
   await expect(viewport).toHaveCSS("justify-content", "flex-start");
+  await expect(canvas).toHaveAttribute("font", "pressstart2p");
   await set.selectOption("pressstart2p");
   await expect(canvas).toHaveAttribute("font", "pressstart2p");
   await expect(canvas).toHaveAttribute("square-cells", "");
@@ -332,8 +332,7 @@ test("preserves glyph proportions and spacing inside square catalogue cells", as
   });
   expect(ink.left).toBeGreaterThan(0);
   expect(ink.right).toBeGreaterThan(0);
-  expect(ink.aspect).toBeGreaterThan(0.5);
-  expect(ink.aspect).toBeLessThan(0.7);
+  expect(ink.aspect).toBeCloseTo(1, 1);
 });
 
 test("scrolls the full-width Glyphs canvas and renders distinct sprite and BOB bitmaps", async ({ page }) => {
@@ -372,7 +371,7 @@ test("scrolls the full-width Glyphs canvas and renders distinct sprite and BOB b
   }
 });
 
-test("wraps icons, keeps emoji in colour, and shows proportional separated mosaics", async ({ page }) => {
+test("wraps icons, keeps emoji in colour, and shows square separated mosaics", async ({ page }) => {
   await page.setViewportSize({ width: 527, height: 606 });
   await page.goto("/ucode?tab=glyphs");
   const set = page.getByRole("combobox", { name: "Glyph set" });
@@ -416,7 +415,42 @@ test("wraps icons, keeps emoji in colour, and shows proportional separated mosai
     });
   });
   expect(mosaics[0].left).toBeGreaterThan(0);
-  expect(mosaics[0].aspect).toBeCloseTo(.6, 1);
+  expect(mosaics[0].aspect).toBeCloseTo(1, 1);
   expect(mosaics[1].count).toBeGreaterThan(0);
   expect(mosaics[1].count).toBeLessThan(mosaics[0].count);
+});
+
+
+test("centers bitmap assets and fills square cells with teletext mosaics", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 850 });
+  await page.goto("/ucode?tab=grid");
+  const editor = page.getByRole("region", { name: "Grid editor canvas" });
+  const grid = editor.locator("gridui-canvas");
+  const category = page.getByLabel("Grid asset category");
+  const search = page.getByLabel("Search Grid glyph library");
+  const paint = async (col: number) => {
+    const bounds = (await grid.boundingBox())!;
+    await page.mouse.click(bounds.x + bounds.width * (col + .5) / 80, bounds.y + bounds.height / 150);
+    await editor.press("ArrowDown");
+  };
+  await category.selectOption("sprite");
+  await search.fill("Arrow");
+  await page.getByTitle(/^Arrow ·/).click();
+  await paint(1);
+  await category.selectOption("teletext-mosaic");
+  await search.fill("Mosaic 63 contiguous");
+  await page.getByTitle(/^Mosaic 63 contiguous ·/).click();
+  await paint(2);
+  const data = await grid.evaluate(element => {
+    const canvas = element.shadowRoot!.querySelector("canvas")!;
+    const ctx = canvas.getContext("2d")!;
+    const pitch = canvas.width / 80;
+    const pixels = (col: number, y: number) =>
+      [...ctx.getImageData(col * pitch + 1, y, pitch - 2, 1).data]
+        .filter((_, index) => index % 4 === 0);
+    return { spriteTop: pixels(1, 0), spriteMiddle: pixels(1, Math.floor(pitch / 2)), mosaicTop: pixels(2, 0) };
+  });
+  expect(data.spriteTop.every(value => value === 0)).toBe(true);
+  expect(data.spriteMiddle.some(value => value > 100)).toBe(true);
+  expect(data.mosaicTop.every(value => value > 100)).toBe(true);
 });

@@ -35,7 +35,7 @@ import {
   type CellRegister,
 } from "@udos/gridcore/coordinates/dot";
 
-import { MOSAIC_COLS, MOSAIC_ROWS } from "./mosaic-bitmap";
+import { rasterizeMosaic } from "./mosaic-bitmap";
 
 /* ─── Glyph Renderers (singletons) ──────────────────────────────── */
 const terminalAtlas = new GlyphAtlas(terminalAtlasJson);
@@ -84,7 +84,7 @@ interface GlyphPreviewBitmap {
   pixels: readonly boolean[];
 }
 
-export type GlyphPreview = GlyphPreviewBitmap | "icon" | "emoji";
+export type GlyphPreview = GlyphPreviewBitmap | "icon" | "emoji" | { pattern: number; separated: boolean };
 
 export class GridUICanvasElement extends HTMLElement {
   private _canvas: HTMLCanvasElement;
@@ -130,7 +130,6 @@ export class GridUICanvasElement extends HTMLElement {
       "font",
       "palette",
       "gridlines",
-      "mosaic-gridlines",
       "square-cells",
       "fit-exact",
       "glyph-fit",
@@ -490,7 +489,7 @@ export class GridUICanvasElement extends HTMLElement {
 
         const preview = this._glyphPreviews?.get(r * this._cols + c);
         if (preview === "icon" || preview === "emoji") {
-          const size = Math.floor(Math.min(cellW, cellH) * .68);
+          const size = Math.max(1, Math.floor(Math.min(cellW, cellH) * .68));
           const family = preview === "emoji"
             ? '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif'
             : 'system-ui, sans-serif';
@@ -501,6 +500,15 @@ export class GridUICanvasElement extends HTMLElement {
           ctx.fillStyle = getColour(cell.fg, this._palette);
           ctx.fillText(cell.char, x + cellW / 2, y + cellH / 2, cellW - inset * 2);
           ctx.restore();
+          continue;
+        }
+
+        if (preview && "pattern" in preview) {
+          const bitmap = rasterizeMosaic(cellW, cellH, preview.pattern, preview.separated);
+          ctx.fillStyle = getColour(cell.fg, this._palette);
+          for (let i = 0; i < bitmap.length; i++) {
+            if (bitmap[i]) ctx.fillRect(x + i % cellW, y + Math.floor(i / cellW), 1, 1);
+          }
           continue;
         }
 
@@ -576,27 +584,20 @@ export class GridUICanvasElement extends HTMLElement {
 
     // Gridlines: draw 1px lines at cell boundaries (device-pixel crisp)
     if (this._gridlines) {
-      const grouped = this.hasAttribute("mosaic-gridlines");
+      ctx.strokeStyle = "rgba(255,255,255,0.30)";
       ctx.lineWidth = 1;
-      const gw = this._cols * cellW;
-      const gh = this._rows * cellH;
-      const drawLines = (colStep: number, rowStep: number, opacity: number) => {
-        ctx.strokeStyle = `rgba(255,255,255,${opacity})`;
-        ctx.beginPath();
-        for (let c = colStep; c < this._cols; c += colStep) {
-          const x = c * cellW + 0.5;
-          ctx.moveTo(x, 0);
-          ctx.lineTo(x, gh);
-        }
-        for (let r = rowStep; r < this._rows; r += rowStep) {
-          const y = r * cellH + 0.5;
-          ctx.moveTo(0, y);
-          ctx.lineTo(gw, y);
-        }
-        ctx.stroke();
-      };
-      drawLines(1, 1, grouped ? 0.14 : 0.30);
-      if (grouped) drawLines(MOSAIC_COLS, MOSAIC_ROWS, 0.32);
+      ctx.beginPath();
+      for (let col = 1; col < this._cols; col++) {
+        const x = col * cellW + 0.5;
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, this._rows * cellH);
+      }
+      for (let row = 1; row < this._rows; row++) {
+        const y = row * cellH + 0.5;
+        ctx.moveTo(0, y);
+        ctx.lineTo(this._cols * cellW, y);
+      }
+      ctx.stroke();
     }
   }
 

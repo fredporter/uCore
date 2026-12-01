@@ -24,9 +24,10 @@ import type { GridBuffer, GridCell } from "@udos/gridcore/buffer/cell";
 import type { ColumnSpec, GridPreset } from "@udos/gridcore/types";
 
 import { DEFAULT_TELETEXT_COLS, DEFAULT_TELETEXT_ROWS } from "@udos/gridcore/teletext/teletext-surface";
+
 import { MOSAIC_COLS, MOSAIC_ROWS } from "./mosaic-bitmap";
 
-// Expand each logical page tile into its square sextant cells.
+// Keep each editable cell square while expanding the base page at 2×3.
 export const DEFAULT_GRID_EDITOR_COLS = DEFAULT_TELETEXT_COLS * MOSAIC_COLS;
 export const DEFAULT_GRID_EDITOR_ROWS = DEFAULT_TELETEXT_ROWS * MOSAIC_ROWS;
 
@@ -62,7 +63,7 @@ export const GRID_PRESETS: GridPreset[] = [
     cols: DEFAULT_GRID_EDITOR_COLS,
     rows: DEFAULT_GRID_EDITOR_ROWS,
     aspect: `${DEFAULT_GRID_EDITOR_COLS}:${DEFAULT_GRID_EDITOR_ROWS}`,
-    description: "Grid editor — square cells in the base page footprint",
+    description: "Grid editor — square mapped cells",
   },
 
   // ─── Retro Terminal (80×24, 24px base cell) ──────────────────
