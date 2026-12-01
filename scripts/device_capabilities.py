@@ -20,6 +20,9 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_DATASET = Path("~/Code/global-knowledge/datasets/device-capabilities.json").expanduser()
+DEFAULT_CATALOGUE = Path(
+    "~/Code/global-knowledge/datasets/distribution_catalogue.json"
+).expanduser()
 
 SCHEMA = "udos.device.capabilities/1"
 RUNGS = ("unverified", "observed", "verified", "qualified")
@@ -71,6 +74,30 @@ def save(dataset: dict[str, Any], path: Path | None = None) -> Path:
     return target
 
 
+def catalogue_index(catalogue: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Flatten titles → editions → capsules into one artifact index.
+
+    The Depot can only restore what the catalogue describes, so this index is the
+    authority a binding is checked against.
+    """
+    index: dict[str, dict[str, Any]] = {}
+    for title in catalogue.get("titles", []):
+        for edition in title.get("editions", []):
+            for capsule in edition.get("capsules", []):
+                index[capsule["id"]] = {
+                    "artifact": capsule["id"],
+                    "kind": capsule.get("kind", ""),
+                    "title": title["id"],
+                    "edition": edition["id"],
+                    "version": capsule.get("version", ""),
+                    "licence": "bundled"
+                    if edition.get("media_policy") == "bundled"
+                    else "local",
+                    "sha256": capsule.get("sha256", ""),
+                }
+    return index
+
+
 def find_record(dataset: dict[str, Any], *, model: str) -> dict[str, Any] | None:
     """Match on the model string, case-insensitively: it is the only stable join key."""
     wanted = model.strip().casefold()
@@ -118,8 +145,15 @@ def redact_text(text: str) -> tuple[str, dict[str, int]]:
     return "\n".join(out) + ("\n" if text.endswith("\n") else ""), counts
 
 
-def validate(dataset: dict[str, Any]) -> list[str]:
-    """Return a list of problems. Empty means the dataset is publishable."""
+def validate(
+    dataset: dict[str, Any], catalogue: dict[str, dict[str, Any]] | None = None
+) -> list[str]:
+    """Return a list of problems. Empty means the dataset is publishable.
+
+    Pass ``catalogue`` (an index from ``device_bind.catalogue_index``) to also prove that
+    every binding names an artifact the Depot can actually restore. Without it the
+    binding rules are unverifiable, so CI always passes it.
+    """
     problems: list[str] = []
 
     if dataset.get("schema") != SCHEMA:
@@ -177,6 +211,18 @@ def validate(dataset: dict[str, Any]) -> list[str]:
                 problems.append(
                     f"{rid}: binding licence {binding['licence']!r} not in {LICENCE_FLAGS}"
                 )
+            if catalogue is not None and binding.get("artifact"):
+                known = catalogue.get(binding["artifact"])
+                if known is None:
+                    problems.append(
+                        f"{rid}: binding artifact {binding['artifact']!r} is not in the "
+                        "distribution catalogue"
+                    )
+                elif binding.get("sha256") and binding["sha256"] != known.get("sha256"):
+                    problems.append(
+                        f"{rid}: binding {binding['artifact']!r} carries a digest that "
+                        "disagrees with the catalogue"
+                    )
 
     problems.extend(_identifier_leaks(dataset))
     return problems
@@ -211,11 +257,20 @@ def _identifier_leaks(dataset: dict[str, Any]) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
+    parser.add_argument("--catalogue", type=Path, default=DEFAULT_CATALOGUE)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 
     dataset = load(args.dataset)
-    problems = validate(dataset)
+    index: dict[str, dict[str, Any]] | None = None
+    if args.catalogue.is_file():
+        index = catalogue_index(json.loads(args.catalogue.read_text(encoding="utf-8")))
+    else:
+        print(
+            f"warning: no catalogue at {args.catalogue}; bindings are unverified",
+            file=sys.stderr,
+        )
+    problems = validate(dataset, catalogue=index)
     records = dataset.get("records", [])
     rungs: dict[str, int] = {}
     for record in records:
