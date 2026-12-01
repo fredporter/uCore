@@ -671,6 +671,12 @@ async def handle_chat(request: web.Request) -> web.Response:
 
     mode = body.get("mode") or body.get("agent", "chat")
     model = body.get("model")
+    workflow_context = body.get("context") if isinstance(body.get("context"), dict) else {}
+    context_suffix = (
+        "\n\nActive user Workflow context (use only when relevant): "
+        + json.dumps(workflow_context, ensure_ascii=True, sort_keys=True)
+        if workflow_context else ""
+    )
 
     history = body.get("history") or body.get("messages")
     if not isinstance(history, list):
@@ -692,7 +698,7 @@ async def handle_chat(request: web.Request) -> web.Response:
 
         # Plan mode: direct response, no tool loop
         if mode == "plan":
-            system_prompt = _UCORE_ASK_PLAN_SYSTEM
+            system_prompt = _UCORE_ASK_PLAN_SYSTEM + context_suffix
             if not budget_ok and not model:
                 model = "ollama/qwen2.5-coder:3b"
             if not model:
@@ -727,7 +733,7 @@ async def handle_chat(request: web.Request) -> web.Response:
                     "message": "Plan request failed. Is OpenRouter API key configured?",
                 }, status=500)
 
-        system_prompt = _select_system_prompt(mode)
+        system_prompt = _select_system_prompt(mode) + context_suffix
         chat_messages: list[dict] = [
             {"role": "system", "content": system_prompt},
         ]

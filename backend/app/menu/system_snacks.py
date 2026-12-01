@@ -236,6 +236,12 @@ def list_system_snacks() -> list[dict[str, Any]]:
             "icon": s.icon,
             "refresh_seconds": s.refresh_seconds,
             "actions": list(s.actions),
+            "lane": "user" if s.id in {"notes", "calendar", "apple-intelligence", "markdown-tools"} else "system",
+            "permissions": ["macos.automation"] if s.id != "markdown-tools" else ["clipboard.write"],
+            "confirmation_policy": "always" if s.id in {"notes", "calendar", "permissions-helper"} else "on-mutation",
+            "inputs": {"text": "string", "action": "string"},
+            "outputs": {"type": "object"},
+            "workflow_actions": ["enqueue-snack", "execute"],
         }
         for s in SYSTEM_SNACKS
     ]

@@ -20,7 +20,7 @@
                 </div>
               </div>
               <p class="surface__panel-description">
-                Search, group, and enrich cards with mission-control style controls.
+                Search, capture, review, and save useful research as local Markdown.
               </p>
               <div class="browserui-actions-row">
                 <button class="uxs-btn" @click="resetControls">
@@ -34,16 +34,19 @@
                   <UIcon name="filter_alt_off" /> Clear filters
                 </button>
                 <button
-                  v-if="batchSelected.length"
+                  v-if="advancedOpen && batchSelected.length"
                   class="uxs-btn uxs-btn--primary"
                   @click="batchResearch"
                 >
                   <UIcon name="science" /> Research {{ batchSelected.length }}
                 </button>
+                <button class="uxs-btn" @click="advancedOpen = !advancedOpen">
+                  <UIcon name="tune" /> {{ advancedOpen ? 'Hide advanced' : 'Advanced' }}
+                </button>
               </div>
             </div>
 
-            <div class="browserui-stats">
+            <div v-if="advancedOpen" class="browserui-stats">
               <div class="browserui-stat">
                 <span class="browserui-stat__value">{{ filteredSortedCards.length }}</span>
                 <span class="browserui-stat__label">Visible Cards</span>
@@ -69,7 +72,7 @@
                   <UInput v-model="searchQuery" placeholder="Search titles, tags, topics..." icon="search" />
                 </div>
 
-                <div class="browserui-toolbar__controls">
+                <div v-if="advancedOpen" class="browserui-toolbar__controls">
                   <div class="browserui-combo">
                     <span class="browserui-combo__prefix">Sort</span>
                     <select v-model="sortKey" class="browserui-select browserui-select--combo">
@@ -100,7 +103,7 @@
               </div>
             </div>
 
-            <div class="browserui-section">
+            <div v-if="advancedOpen" class="browserui-section">
               <h4 class="browserui-section__title">Topics and Grouping</h4>
               <div class="browserui-toolbar__row browserui-toolbar__row--secondary">
                 <div class="browserui-pillrail" aria-label="topic tags">
@@ -257,6 +260,10 @@
           <button class="browserui-editor-close" @click="closeEditor">
             <UIcon name="close" />
           </button>
+          <div class="browserui-editor-actions">
+            <button class="uxs-btn" @click="sendSelectedToProject">Send to project</button>
+            <button class="uxs-btn uxs-btn--primary" @click="createTaskFromSelected">Create task</button>
+          </div>
         </aside>
       </div>
 
@@ -274,7 +281,6 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue"
-import { useRouter } from "vue-router"
 import UInput from "../../skills/atoms/UInput.vue"
 import UIcon from "../../skills/atoms/UIcon.vue"
 import UBadge from "../../skills/atoms/UBadge.vue"
@@ -285,6 +291,7 @@ import ResearchDashboard from "./panels/ResearchDashboard.vue"
 import { useChatStore } from "../../stores/chat"
 import { useWorkflowStore } from "../../stores/workflow"
 import { addBinder, fetchScrape, listResearchJobs, startResearch } from "./ApiBridge"
+import { ucoreApi } from "../../api/client"
 
 interface StackItem {
   id: string
@@ -329,7 +336,6 @@ interface KnowledgeDocument {
 const API_BASE = import.meta.env.VITE_SNACKBAR_URL || "http://localhost:8484"
 const SESSION_KEY = "browserui-session-v3"
 
-const router = useRouter()
 const wf = useWorkflowStore()
 const chat = useChatStore()
 
@@ -337,6 +343,7 @@ const activeTab = ref<"cards" | "dashboard">("cards")
 const searchQuery = ref("")
 const selectedCard = ref<DisplayCard | null>(null)
 const editorMode = ref<"preview" | "edit">("preview")
+const advancedOpen = ref(false)
 const editorContent = ref("")
 const editorMeta = ref<{ source?: string; score?: number; tags?: string[]; title?: string }>({})
 
@@ -715,9 +722,33 @@ async function saveToBinder(payload: { title: string; content: string; tags: str
   const filename = `${payload.title || "research-note"}.md`.toLowerCase().replace(/\s+/g, "-")
   const content = `---\ntitle: "${payload.title || ""}"\ndate: "${new Date().toISOString().slice(0, 10)}"\n---\n\n${payload.content}`
 
+  const imported = await ucoreApi.userWorkflow.importMarkdown({
+    content: payload.content,
+    source_format: "markdown",
+    title: payload.title || "Research note",
+    filename,
+    binder: "Research",
+    vault_layer: "user",
+    metadata: {
+      source: "browserui",
+      url: editorMeta.value.source || "",
+      title: payload.title || "Research note",
+      captured_at: new Date().toISOString(),
+      tags: payload.tags,
+      summary: payload.content.replace(/\s+/g, " ").slice(0, 280),
+      citations: editorMeta.value.source ? [editorMeta.value.source] : [],
+      captured_by: "browserui",
+    },
+  })
+  if (!imported.ok || !(imported.data as any)?.path) {
+    window.alert("Could not save this research note to the local vault.")
+    return
+  }
+  const persistedPath = String((imported.data as any).path)
+
   wf.selectFile({
     id: `research-${Date.now()}`,
-    path: `/research/${filename}`,
+    path: persistedPath,
     filename,
     extension: "md",
     binder: "Research",
@@ -725,7 +756,39 @@ async function saveToBinder(payload: { title: string; content: string; tags: str
     readOnly: false,
   })
 
-  router.push({ path: "/workflow", query: { tab: "editor" } })
+}
+
+async function sendSelectedToProject() {
+  if (!selectedCard.value) return
+  await wf.updateContext({
+    active_project: selectedCard.value.groups?.[0] || selectedCard.value.binder || "Research",
+    active_binder: selectedCard.value.binder || "Research",
+    active_research_item: selectedCard.value.id,
+  })
+}
+
+async function createTaskFromSelected() {
+  if (!selectedCard.value) return
+  const ingest = await fetch(`${API_BASE}/api/feed/ingest`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      source: "browserui", type: "research", title: selectedCard.value.title,
+      content: editorContent.value, url: selectedCard.value.url || "",
+      external_id: selectedCard.value.id,
+      metadata: { tags: selectedCard.value.tags, binder: selectedCard.value.binder || "Research" },
+    }),
+  })
+  if (!ingest.ok) return
+  const activity = await ingest.json()
+  const promoted = await fetch(`${API_BASE}/api/feed/promote`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ activity_id: activity.id, binder: selectedCard.value.binder || "Research", board: "inbox" }),
+  })
+  if (promoted.ok) {
+    const task = await promoted.json()
+    await wf.updateContext({ active_task: task.task_id, active_feed_item: activity.id, active_research_item: selectedCard.value.id })
+    await wf.fetchTasks()
+  }
 }
 
 async function hydrateResearchJobs() {
@@ -1408,6 +1471,13 @@ onMounted(async () => {
 
 .browserui-card__tag--group {
   color: var(--usx-color-info);
+}
+
+.browserui-editor-actions {
+  display: flex;
+  gap: var(--usx-spacing-sm);
+  padding: var(--usx-spacing-sm);
+  border-top: var(--usx-border-width) solid var(--usx-color-border);
 }
 
 .browserui-card__actions {

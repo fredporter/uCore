@@ -82,6 +82,7 @@ const shell = useShellStore();
 const route = useRoute();
 const extStore = useExtensionStore();
 const assistChat = useChatStore();
+const wf = useWorkflowStore();
 
 // ─── Dev mode state ─────────────────────────────────────────────
 const devMode = useDevModeStore();
@@ -97,9 +98,11 @@ const hideChatBubble = computed(
 
 // ─── Context strip ───────────────────────────────────────────────
 const contextLabel = computed(() => {
+  const active = wf?.context;
+  const detail = active?.active_task || active?.active_document || active?.active_feed_item;
   const path = shell.lastSurface ?? "";
-  if (path.includes("/workflow")) return "Workflow";
-  if (path.includes("/browserui")) return "Browser";
+  if (path.includes("/workflow")) return detail ? `Workflow · ${detail}` : "Workflow";
+  if (path.includes("/browserui")) return active?.active_research_item ? `Research · ${active.active_research_item}` : "Browser";
   if (path.includes("/intelligence")) return "Intelligence";
   if (path.includes("/snackbar")) return "Snackbar";
   if (path.includes("/system")) return "System";
@@ -109,7 +112,6 @@ const contextLabel = computed(() => {
 });
 
 const currentTaskTitle = ref("");
-const wf = useWorkflowStore();
 watch(
   () => wf.selectedTask,
   (t) => {
@@ -179,7 +181,7 @@ const devLoading = ref(false);
 
 async function sendChat(text: string, mode: "chat" | "plan" | "act" | "workflow") {
   assistChat.setPromptMode(mode);
-  await assistChat.sendMessage(text);
+  await assistChat.sendMessage(text, { surface: contextLabel.value, ...wf.context });
 
   const last = assistChat.messages.at(-1);
   if (last?.role === "assistant" && /AI is offline/i.test(last.content)) {

@@ -16,6 +16,7 @@ export type WorkflowTab =
   | "mission-control"
   | "tasks"
   | "automation"
+  | "feeds"
   | "editor"
   | "publish";
 
@@ -137,11 +138,22 @@ export interface WorkflowStatus {
   };
 }
 
+export interface WorkflowContext {
+  active_project?: string | null;
+  active_binder?: string | null;
+  active_document?: string | null;
+  active_research_item?: string | null;
+  active_feed_item?: number | null;
+  active_task?: string | null;
+  metadata?: Record<string, unknown>;
+}
+
 export const WORKFLOW_TABS: { id: WorkflowTab; label: string; icon: string }[] =
   [
     { id: "mission-control", label: "Workflow", icon: "dashboard" },
     { id: "tasks", label: "Tasks", icon: "check" },
     { id: "automation", label: "Automation", icon: "science" },
+    { id: "feeds", label: "Feeds", icon: "rss_feed" },
     { id: "editor", label: "Editor", icon: "diamond" },
     { id: "publish", label: "Publish", icon: "publish" },
   ];
@@ -346,6 +358,30 @@ export const useWorkflowStore = defineStore("workflow", () => {
   const workflowDefinitions = ref<WorkflowDefinition[]>([]);
   const workflowRuns = ref<WorkflowRun[]>([]);
   const capabilityRepairs = ref<Record<string, CapabilityPreflightResult>>({});
+  const context = ref<WorkflowContext>({ active_binder: "Sandbox" });
+
+  async function fetchContext(): Promise<void> {
+    try {
+      const res = await fetch(`${API}/api/workflow/context`);
+      if (res.ok) context.value = (await res.json()).context || context.value;
+    } catch {
+      // Local context remains usable while the backend is offline.
+    }
+  }
+
+  async function updateContext(patch: WorkflowContext): Promise<void> {
+    context.value = { ...context.value, ...patch };
+    try {
+      const res = await fetch(`${API}/api/workflow/context`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      if (res.ok) context.value = (await res.json()).context || context.value;
+    } catch {
+      // Persist on the next successful context transition.
+    }
+  }
 
   async function preflightOrBlock(capability: string): Promise<boolean> {
     try {
@@ -667,6 +703,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
       fetchMissionTaskBinder(),
       fetchWorkflowDefinitions(),
       fetchWorkflowRuns(),
+      fetchContext(),
     ]);
   }
 
@@ -718,6 +755,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
     selectedFile.value = null;
     selectedTask.value = task;
     editorOpen.value = openSideEditor;
+    void updateContext({ active_task: task.id, active_project: task.board, active_binder: task.binder || "Sandbox" });
     // Stay on the current tab — TasksPanel controls its own inline editor
   }
 
@@ -736,6 +774,11 @@ export const useWorkflowStore = defineStore("workflow", () => {
     });
     editorOpen.value = true;
     activeTab.value = "editor";
+    void updateContext({
+      active_document: file.path,
+      active_research_item: file.id.startsWith("research-") ? file.id : context.value.active_research_item,
+      active_binder: file.binder || "Sandbox",
+    });
   }
 
   function updateTaskNotes(taskId: string, notes: string) {
@@ -853,6 +896,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
     workflowDefinitions,
     workflowRuns,
     capabilityRepairs,
+    context,
     totalTasks,
     inProgressCount,
     completedCount,
@@ -876,6 +920,8 @@ export const useWorkflowStore = defineStore("workflow", () => {
     fetchMissionTaskBinder,
     fetchWorkflowDefinitions,
     fetchWorkflowRuns,
+    fetchContext,
+    updateContext,
     fetchAll,
     patchTask,
     archiveUserWorkflow,

@@ -23,7 +23,7 @@ log = logging.getLogger("ucore.services.feed_store")
 
 DEFAULT_POD_PATH = settings.udos_home / "pods" / "activity.db"
 HERE = Path(__file__).resolve().parent
-SCHEMA_PATH = HERE.parent.parent.parent / "schemas" / "activity.schema.sql"
+SCHEMA_PATH = HERE.parents[1] / "schemas" / "activity.schema.sql"
 
 
 class FeedServer:
@@ -43,6 +43,26 @@ class FeedServer:
         if SCHEMA_PATH.exists():
             ddl = SCHEMA_PATH.read_text(encoding="utf-8")
             self._conn.executescript(ddl)
+            columns = {
+                row["name"]
+                for row in self._conn.execute("PRAGMA table_info(user_activity)").fetchall()
+            }
+            if "external_id" not in columns:
+                self._conn.execute("ALTER TABLE user_activity ADD COLUMN external_id TEXT")
+            runtime_columns = {
+                row["name"] for row in self._conn.execute(
+                    "PRAGMA table_info(source_sync_runtime)"
+                ).fetchall()
+            }
+            if "automation_authorized" not in runtime_columns:
+                self._conn.execute(
+                    "ALTER TABLE source_sync_runtime ADD COLUMN automation_authorized BOOLEAN NOT NULL DEFAULT 0"
+                )
+            self._conn.execute(
+                """CREATE UNIQUE INDEX IF NOT EXISTS idx_activity_external
+                   ON user_activity(source, external_id)
+                   WHERE external_id IS NOT NULL AND external_id != ''"""
+            )
             self._conn.commit()
             log.debug("Feed schema ensured via %s", SCHEMA_PATH)
         else:
@@ -50,6 +70,10 @@ class FeedServer:
 
     def close(self) -> None:
         self._conn.close()
+
+    @property
+    def pod_path(self) -> Path:
+        return self._pod_path
 
     # ── Activity ingestion ────────────────────────────────────────
 
@@ -63,14 +87,21 @@ class FeedServer:
         contact_name: str = "",
         importance: float = 0.5,
         metadata: dict[str, Any] | None = None,
+        external_id: str | None = None,
     ) -> dict[str, Any]:
         """Insert a user activity event into the Feed Pod."""
         cursor = self._conn.cursor()
         cursor.execute(
-            """INSERT INTO user_activity (source, type, title, content, url, importance, metadata)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            """INSERT INTO user_activity
+               (source, external_id, type, title, content, url, importance, metadata)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(source, external_id) WHERE external_id IS NOT NULL AND external_id != ''
+               DO UPDATE SET type=excluded.type, title=excluded.title,
+                 content=excluded.content, url=excluded.url,
+                 importance=excluded.importance, metadata=excluded.metadata""",
             (
                 source,
+                external_id,
                 type,
                 title,
                 content,
@@ -80,7 +111,14 @@ class FeedServer:
             ),
         )
         self._conn.commit()
-        row_id = cursor.lastrowid
+        if external_id:
+            row = self._conn.execute(
+                "SELECT id FROM user_activity WHERE source = ? AND external_id = ?",
+                (source, external_id),
+            ).fetchone()
+            row_id = row["id"] if row else cursor.lastrowid
+        else:
+            row_id = cursor.lastrowid
         log.info(
             "Feed ingest: id=%s source=%s type=%s title=%.40s",
             row_id, source, type, title,
@@ -114,6 +152,135 @@ class FeedServer:
         cursor.execute(query, params)
         rows = cursor.fetchall()
         return [dict(row) for row in rows]
+
+    def get_activity(self, activity_id: int) -> dict[str, Any] | None:
+        row = self._conn.execute(
+            "SELECT * FROM user_activity WHERE id = ?", (activity_id,)
+        ).fetchone()
+        return dict(row) if row else None
+
+    def get_context(self) -> dict[str, Any]:
+        row = self._conn.execute("SELECT * FROM workflow_context WHERE id = 1").fetchone()
+        if not row:
+            return {"id": 1, "metadata": {}, "updated_at": None}
+        value = dict(row)
+        value["metadata"] = json.loads(value.get("metadata") or "{}")
+        return value
+
+    def update_context(self, patch: dict[str, Any]) -> dict[str, Any]:
+        allowed = {
+            "active_project", "active_binder", "active_document",
+            "active_research_item", "active_feed_item", "active_task",
+        }
+        current = self.get_context()
+        values = {key: patch.get(key, current.get(key)) for key in allowed}
+        metadata = patch.get("metadata", current.get("metadata") or {})
+        self._conn.execute(
+            """INSERT INTO workflow_context
+               (id, active_project, active_binder, active_document,
+                active_research_item, active_feed_item, active_task, metadata, updated_at)
+               VALUES (1, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+               ON CONFLICT(id) DO UPDATE SET
+                 active_project=excluded.active_project,
+                 active_binder=excluded.active_binder,
+                 active_document=excluded.active_document,
+                 active_research_item=excluded.active_research_item,
+                 active_feed_item=excluded.active_feed_item,
+                 active_task=excluded.active_task,
+                 metadata=excluded.metadata, updated_at=CURRENT_TIMESTAMP""",
+            (*[values[key] for key in (
+                "active_project", "active_binder", "active_document",
+                "active_research_item", "active_feed_item", "active_task",
+            )], json.dumps(metadata)),
+        )
+        self._conn.commit()
+        return self.get_context()
+
+    def upsert_rule_proposal(self, proposal: dict[str, Any]) -> dict[str, Any]:
+        self._conn.execute(
+            """INSERT INTO rule_proposals
+               (rule_id, activity_id, action_type, action_payload, permission,
+                confirmation_required, status)
+               VALUES (?, ?, ?, ?, ?, ?, 'pending')
+               ON CONFLICT(rule_id, activity_id, action_type) DO NOTHING""",
+            (proposal["rule_id"], proposal["activity_id"], proposal["action"],
+             json.dumps(proposal.get("payload") or {}), proposal.get("permission", "workflow.write"),
+             int(proposal.get("confirmation_required", True))),
+        )
+        self._conn.commit()
+        row = self._conn.execute(
+            """SELECT * FROM rule_proposals WHERE rule_id=? AND activity_id=? AND action_type=?""",
+            (proposal["rule_id"], proposal["activity_id"], proposal["action"]),
+        ).fetchone()
+        return self._decode_json_columns(dict(row), "action_payload", "result")
+
+    def list_rule_proposals(self, status: str | None = None) -> list[dict[str, Any]]:
+        query = "SELECT * FROM rule_proposals"
+        params: tuple[Any, ...] = ()
+        if status:
+            query += " WHERE status = ?"
+            params = (status,)
+        query += " ORDER BY created_at DESC, id DESC"
+        return [self._decode_json_columns(dict(row), "action_payload", "result")
+                for row in self._conn.execute(query, params).fetchall()]
+
+    def list_source_runtime(self) -> list[dict[str, Any]]:
+        return [dict(row) for row in self._conn.execute(
+            "SELECT * FROM source_sync_runtime ORDER BY source"
+        ).fetchall()]
+
+    def update_source_runtime(self, source: str, **patch: Any) -> dict[str, Any]:
+        allowed = {"interval_seconds", "paused", "automation_authorized", "last_run", "next_run", "cursor",
+                   "imported_count", "failure_count", "last_error"}
+        unknown = set(patch) - allowed
+        if unknown:
+            raise ValueError(f"Unknown runtime fields: {', '.join(sorted(unknown))}")
+        self._conn.execute(
+            "INSERT INTO source_sync_runtime(source) VALUES (?) ON CONFLICT(source) DO NOTHING",
+            (source,),
+        )
+        if patch:
+            assignments = ", ".join(f"{key}=?" for key in patch)
+            self._conn.execute(
+                f"UPDATE source_sync_runtime SET {assignments}, updated_at=CURRENT_TIMESTAMP WHERE source=?",
+                (*patch.values(), source),
+            )
+        self._conn.commit()
+        row = self._conn.execute("SELECT * FROM source_sync_runtime WHERE source=?", (source,)).fetchone()
+        return dict(row)
+
+    def review_rule_proposal(self, proposal_id: int, status: str, *,
+                             payload: dict[str, Any] | None = None,
+                             result: dict[str, Any] | None = None,
+                             error: str | None = None) -> dict[str, Any] | None:
+        if status not in {"pending", "accepted", "rejected", "executed", "failed"}:
+            raise ValueError("Invalid proposal status")
+        row = self._conn.execute("SELECT * FROM rule_proposals WHERE id=?", (proposal_id,)).fetchone()
+        if not row:
+            return None
+        action_payload = payload if payload is not None else json.loads(row["action_payload"] or "{}")
+        self._conn.execute(
+            """UPDATE rule_proposals SET status=?, action_payload=?, result=?, error=?,
+               reviewed_at=CASE WHEN ? IN ('accepted','rejected','executed','failed') THEN CURRENT_TIMESTAMP ELSE reviewed_at END,
+               executed_at=CASE WHEN ? IN ('executed','failed') THEN CURRENT_TIMESTAMP ELSE executed_at END
+               WHERE id=?""",
+            (status, json.dumps(action_payload), json.dumps(result) if result is not None else None,
+             error, status, status, proposal_id),
+        )
+        self._conn.commit()
+        updated = self._conn.execute("SELECT * FROM rule_proposals WHERE id=?", (proposal_id,)).fetchone()
+        return self._decode_json_columns(dict(updated), "action_payload", "result")
+
+    @staticmethod
+    def _decode_json_columns(value: dict[str, Any], *columns: str) -> dict[str, Any]:
+        for column in columns:
+            raw = value.get(column)
+            if isinstance(raw, str):
+                try:
+                    value[column] = json.loads(raw)
+                except json.JSONDecodeError:
+                    pass
+        return value
 
     # ── Binder suggestions ────────────────────────────────────────
 

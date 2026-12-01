@@ -167,6 +167,28 @@ class MaintenanceScheduler:
                 job.skill_id,
                 result.get("success"),
             )
+        # Apple imports share the Feed Pod runtime state. Only sources explicitly
+        # resumed by a user (automation_authorized=1) may run in background.
+        try:
+            from datetime import UTC
+
+            from app.services.apple_feed_sync import AppleFeedSync
+            from app.services.feed_store import FeedServer
+
+            feed = FeedServer()
+            apple = AppleFeedSync(feed)
+            current = now.astimezone(UTC) if now.tzinfo else now.replace(tzinfo=UTC)
+            for source in feed.list_source_runtime():
+                if source.get("paused") or not source.get("automation_authorized"):
+                    continue
+                next_run = source.get("next_run")
+                if next_run and datetime.fromisoformat(str(next_run)) > current:
+                    continue
+                result = await apple.sync(str(source["source"]))
+                ran.append({"source": source["source"], "result": result})
+            feed.close()
+        except Exception as exc:
+            log.warning("Apple Feed scheduler cycle failed: %s", exc)
         return ran
 
     def _is_due(self, job: MaintenanceJob, now: datetime) -> bool:

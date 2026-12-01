@@ -82,6 +82,22 @@ async def _run_skill_by_id(
             execution_authorized=confirmed,
             **kwargs,
         )
+        # Feed is authoritative for user Workflow execution results. This is
+        # best-effort so a successful skill is not masked by projection errors.
+        try:
+            from app.services.feed_store import FeedServer
+            from app.services.feed_workflow import project_execution_result
+
+            feed = FeedServer()
+            context = feed.get_context()
+            await project_execution_result(
+                feed, kind="skill", executable_id=skill_id,
+                status="completed" if result.get("success") else "failed", result=result,
+                task_id=context.get("active_task"), project_id=context.get("active_project"),
+            )
+            feed.close()
+        except Exception:
+            log.debug("Could not project skill result into Feed", exc_info=True)
         # Broadcast completion to SSE subscribers
         try:
             from app.api.render_api import publish_event
@@ -100,6 +116,10 @@ async def handle_list_skills(request: web.Request) -> web.Response:
     """GET /api/skills — list all available skills."""
     from app.skills.registry import list_skills as ls
     skills = ls()
+    from app.services.dev_layer import get_dev_layer
+    if get_dev_layer().mode.value == "off":
+        user_skill_ids = {"ask_vault", "attach_context", "episodic_log", "vault_sync", "tasker_sync"}
+        skills = [skill for skill in skills if skill.get("id") in user_skill_ids and not skill.get("deprecated_by")]
     # Sort by category priority, then by name
     skills.sort(key=lambda s: (s.get("category_priority", 7), s.get("name", "")))
     return web.json_response({"skills": skills, "count": len(skills)})

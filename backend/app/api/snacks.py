@@ -181,6 +181,20 @@ async def run_system(request: web.Request) -> web.Response:
         action=body.get("action"),
         text=body.get("text"),
     )
+    try:
+        from app.services.feed_store import FeedServer
+        from app.services.feed_workflow import project_execution_result
+
+        feed = FeedServer()
+        context = feed.get_context()
+        await project_execution_result(
+            feed, kind="snack", executable_id=snack_id,
+            status=str(result.get("status") or "completed"), result=result,
+            task_id=context.get("active_task"), project_id=context.get("active_project"),
+        )
+        feed.close()
+    except Exception:
+        pass
     status = 200 if result.get("status") == "success" else 400
     return web.json_response(result, status=status)
 

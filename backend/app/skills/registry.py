@@ -83,6 +83,12 @@ def list_skills() -> list[dict]:
             "category": s.meta.category,
             "timeout": s.meta.timeout,
             "requires_confirmation": getattr(s.meta, "requires_confirmation", False),
+            "lane": getattr(s.meta, "lane", "user"),
+            "permissions": getattr(s.meta, "permissions", []),
+            "inputs": getattr(s.meta, "inputs", {}),
+            "outputs": getattr(s.meta, "outputs", {"type": "object"}),
+            "workflow_actions": getattr(s.meta, "workflow_actions", ["invoke-skill"]),
+            "deprecated_by": getattr(s.meta, "deprecated_by", None),
             "category_priority": _get_category_priority(s.meta.category),
         }
         for s in _registry.values()

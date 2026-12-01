@@ -699,6 +699,9 @@ async def handle_user_workflow_import_markdown(
         }
         if metadata:
             frontmatter["metadata"] = metadata
+            for key in ("url", "captured_at", "tags", "summary", "citations", "source"):
+                if key in metadata:
+                    frontmatter[key] = metadata[key]
 
         document = _render_import_document(frontmatter, converted.markdown)
         output_path.write_text(document, encoding="utf-8")

@@ -14,8 +14,14 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"],
-      "@udos/gridcore": ["../../uCode/packages/gridcore/src/index.ts"],
-      "@udos/gridcore/*": ["../../uCode/packages/gridcore/src/*"]
+      "@udos/gridcore": [
+        "../../uCode/packages/gridcore/src/index.ts",
+        "../../../../../Code/uCode/packages/gridcore/src/index.ts"
+      ],
+      "@udos/gridcore/*": [
+        "../../uCode/packages/gridcore/src/*",
+        "../../../../../Code/uCode/packages/gridcore/src/*"
+      ]
     },
     "types": ["node", "vite/client"]
   },

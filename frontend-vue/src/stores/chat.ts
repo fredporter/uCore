@@ -115,7 +115,7 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  async function sendMessage(text?: string) {
+  async function sendMessage(text?: string, context?: Record<string, unknown>) {
     const message = (text || input.value).trim()
     if (!message || loading.value) return
 
@@ -139,6 +139,7 @@ export const useChatStore = defineStore('chat', () => {
     try {
       // Try streaming via SSE
       const params = new URLSearchParams({ message, mode: promptMode.value })
+      if (context) params.set('context', JSON.stringify(context))
       const res = await fetch(`${SNACKBAR_API}/api/chat/stream?${params}`, {
         signal: AbortSignal.timeout(60000),
       })
@@ -183,6 +184,7 @@ export const useChatStore = defineStore('chat', () => {
             message,
             mode: promptMode.value,
             history: messages.value.map(m => ({ role: m.role, content: m.content })),
+            context,
           }),
           signal: AbortSignal.timeout(15000),
         })

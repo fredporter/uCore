@@ -1,10 +1,22 @@
 import vue from "@vitejs/plugin-vue";
+import fs from "fs";
+import os from "os";
 import path from "path";
 import { defineConfig } from "vite";
 
 const PORT = parseInt(process.env.VITE_PORT || "5175", 10);
 const API_ORIGIN = process.env.VITE_API_ORIGIN || "http://localhost:8484";
 const CODE_ROOT = path.resolve(__dirname, "../..");
+const GRIDCORE_ROOT = [
+  path.resolve(CODE_ROOT, "uCode/packages/gridcore/src"),
+  path.resolve(os.homedir(), "Code/uCode/packages/gridcore/src"),
+].find((candidate) => fs.existsSync(candidate));
+
+if (!GRIDCORE_ROOT) {
+  throw new Error(
+    "Canonical GridCore source not found. Set up ~/Code/uCode or place uCore beside uCode.",
+  );
+}
 
 export default defineConfig({
   plugins: [
@@ -44,13 +56,13 @@ export default defineConfig({
       // into the frontend type-check.
       {
         find: /^@udos\/gridcore\/(.+)$/,
-        replacement: path.resolve(CODE_ROOT, "uCode/packages/gridcore/src/$1"),
+        replacement: path.resolve(GRIDCORE_ROOT, "$1"),
       },
       {
         find: "@udos/gridcore",
         replacement: path.resolve(
-          CODE_ROOT,
-          "uCode/packages/gridcore/src/index.ts",
+          GRIDCORE_ROOT,
+          "index.ts",
         ),
       },
       {
@@ -73,6 +85,7 @@ export default defineConfig({
       "/api": {
         target: API_ORIGIN,
         changeOrigin: true,
+        ws: true,
       },
       "/snackmachine": {
         target: API_ORIGIN,
