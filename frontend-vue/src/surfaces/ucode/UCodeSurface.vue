@@ -894,7 +894,7 @@ import {
   cloneBuffer,
   clear as clearBuffer,
 } from "../../grid-core/buffer";
-import { scaleBuffer, GRID_PRESETS } from "../../grid-core/algebra";
+import { scaleBuffer, GRID_PRESETS, DEFAULT_GRID_EDITOR_COLS, DEFAULT_GRID_EDITOR_ROWS } from "../../grid-core/algebra";
 import { PALETTE_DARK, PALETTE_PIXEL_32 } from "@udos/gridcore/palette";
 import { GridEditor } from "@udos/gridcore/editor";
 import {
@@ -1290,7 +1290,7 @@ const tabConfigs: Record<
     fitExact: true,
   },
   pixel: { cols: 24, rows: 24, font: "bedstead", cellSize: 24 },
-  grid: { cols: 40, rows: 25, font: "bedstead", cellSize: 20 },
+  grid: { cols: DEFAULT_GRID_EDITOR_COLS, rows: DEFAULT_GRID_EDITOR_ROWS, font: "pressstart2p", cellSize: 20, square: true },
   layer: { cols: WORLD_GRID_COLS, rows: WORLD_GRID_ROWS, font: "pressstart2p", cellSize: 20, square: true },
   glyphs: { cols: 16, rows: 12, font: "bedstead", cellSize: 24, square: true },
 };
@@ -1534,8 +1534,8 @@ function selectBrushChar(ch: string) {
 }
 
 /* ─── Grid Layer State ────────────────────────────────────────────── */
-let LAYER_COLS: number = WORLD_GRID_COLS;
-let LAYER_ROWS: number = WORLD_GRID_ROWS;
+let LAYER_COLS: number = DEFAULT_GRID_EDITOR_COLS;
+let LAYER_ROWS: number = DEFAULT_GRID_EDITOR_ROWS;
 const layerCols = ref(LAYER_COLS);
 const layerRows = ref(LAYER_ROWS);
 

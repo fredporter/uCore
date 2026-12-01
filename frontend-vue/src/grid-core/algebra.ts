@@ -23,6 +23,13 @@
 import type { GridBuffer, GridCell } from "@udos/gridcore/buffer/cell";
 import type { ColumnSpec, GridPreset } from "@udos/gridcore/types";
 
+import { registerDotsH, registerDotsW, SQUARE_CELL, TALL_CELL } from "@udos/gridcore/coordinates/dot";
+import { DEFAULT_TELETEXT_COLS, DEFAULT_TELETEXT_ROWS } from "@udos/gridcore/teletext";
+
+// Preserve the base page's dot footprint using complete square cells.
+export const DEFAULT_GRID_EDITOR_COLS = Math.floor(DEFAULT_TELETEXT_COLS * registerDotsW(TALL_CELL) / registerDotsW(SQUARE_CELL));
+export const DEFAULT_GRID_EDITOR_ROWS = Math.floor(DEFAULT_TELETEXT_ROWS * registerDotsH(TALL_CELL) / registerDotsH(SQUARE_CELL));
+
 /** Viewport dimensions for character-grid rendering (Grid Algebra / Prose lane). */
 export interface Viewport {
   cols: number; // Number of character columns
@@ -52,10 +59,10 @@ export const GRID_PRESETS: GridPreset[] = [
   },
   {
     name: "editor",
-    cols: 40,
-    rows: 25,
-    aspect: "8:5",
-    description: "Grid editor — 40×25 teletext standard",
+    cols: DEFAULT_GRID_EDITOR_COLS,
+    rows: DEFAULT_GRID_EDITOR_ROWS,
+    aspect: `${DEFAULT_GRID_EDITOR_COLS}:${DEFAULT_GRID_EDITOR_ROWS}`,
+    description: "Grid editor — square cells in the base page footprint",
   },
 
   // ─── Retro Terminal (80×24, 24px base cell) ──────────────────
