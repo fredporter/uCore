@@ -31,6 +31,44 @@ maintenance as if it did not would have been a bug.
   monkeypatched to raise and the projection still returns), and it **does not touch
   scheduler state** (the state file is byte-identical afterwards).
 
+## Live window (started 1 December, 12:05 local)
+
+Running from the pinned Depot artifact, unmodified: `$UDOS_HOME/toolchains/cronova-v0.5.0`,
+state under `$UDOS_HOME/cronova` (db, logs, dag, projects, private socket), loopback on
+`:8090`, **remote executor** so a scheduler restart no longer loses work. One DAG:
+`ucore_maintenance_shadow`, `* * * * *`, posting to the live uCore on `:8484`.
+
+First projection, against the real scheduler:
+
+```
+owner inproc  paused false  jobs 9  agrees 7  admitted 0
+counts {agrees: 7, blocked: 2}
+  backup 03:00 agrees
+  vault_sync 04:00 agrees
+  tasker_sync 04:05 agrees
+  docs_mirror_sync 04:10 blocked | no standing grant
+  brain_sync 04:15 agrees
+  clipboard_maintenance 04:30 agrees
+  spool_prune 04:35 blocked | no standing grant
+  flow_dedupe 04:40 agrees
+  spool_compact 04:45 agrees
+```
+
+Seven agreements and the two genuinely unauthorised jobs — the baseline the cutover
+needs. Receipts accumulate in `$UDOS_HOME/runtime/shadow/<date>.jsonl`.
+
+**Bug found by running it:** the DAG builders accepted a `schedule` argument and never
+emitted it, so every DAG was manual-only. The window registered cleanly, ran once when
+triggered by hand, and then sat silent — exactly the failure that would have produced
+seven nights of nothing and looked like a quiet inbox. Fixed in `101feae`; a test now
+asserts the schedule survives the YAML round trip for all three builders. The first
+*autonomous* run fired at 04:08:00Z.
+
+**Durability caveat:** the instance runs under `nohup`, so it survives a shell exit but
+not a logout or reboot. Seven nights needs a launchd unit (`deploy/com.cronova.plist` ships
+with the release); that is a persistent service install and therefore a maintainer
+decision, not something to slip in.
+
 ## Cutover gate
 
 Seven nights of receipts with:
