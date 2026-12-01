@@ -185,6 +185,15 @@ class GoogleAdapter:
                                     == "contactGroups/starred"
                                     for m in item.get("memberships", [])
                                 ),
+                                "groups": sorted(
+                                    {
+                                        m.get("contactGroupMembership", {}).get(
+                                            "contactGroupResourceName", ""
+                                        )
+                                        for m in item.get("memberships", [])
+                                    }
+                                    - {""}
+                                ),
                             },
                         }
                     )

@@ -159,7 +159,12 @@ def test_import_apple_can_read_one_dump(tmp_path, monkeypatch):
         {
             "enabled": True,
             "collections": {
-                "contacts": {"lists": ["all"], "direction": "pull", "target": "all"}
+                "contacts": {
+                    "lists": ["all"],
+                    "direction": "pull",
+                    "target": "all",
+                    "vip_group": "G1",
+                }
             },
         },
     )
@@ -174,4 +179,8 @@ def test_import_apple_can_read_one_dump(tmp_path, monkeypatch):
     assert alice["data"]["company"] == "Acme"
     assert alice["data"]["jobtitle"] == "Engineer"
     assert alice["data"]["emails"] == ["alice@example.com"]
+    assert alice["data"]["groups"] == ["Friends"]
+    assert alice["data"]["vip"] is True
+    bob = next(record for record in records if record["data"]["title"] == "Bob")
+    assert bob["data"]["vip"] is False
 

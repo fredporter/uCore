@@ -445,6 +445,8 @@ def import_apple(
         raise ContactsDedupeError("choose Contacts collections on that connection first")
     if from_dump:
         parsed = parse_dump(run_text(BULK_SCRIPT))
+        names = {group["id"]: group["name"] for group in parsed["groups"]}
+        vip_group = str((scope or {}).get("vip_group") or "")
         rows = [
             {
                 "id": person["id"],
@@ -456,6 +458,8 @@ def import_apple(
                     "jobtitle": person["jobtitle"],
                     "emails": person["emails"],
                     "phones": person["phones"],
+                    "groups": [names.get(group, group) for group in person["groups"]],
+                    "vip": bool(vip_group) and vip_group in person["groups"],
                 },
             }
             for person in parsed["people"]

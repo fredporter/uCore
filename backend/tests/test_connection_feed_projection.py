@@ -65,6 +65,26 @@ def test_mail_is_attributed_to_the_matching_contact(projection):
     assert metadata["kind"] == "mail"
 
 
+def test_a_vip_contact_raises_the_activity_importance(projection):
+    projection["engine"].store.save(
+        "tester",
+        "contacts",
+        {"title": "Boss", "emails": ["boss@example.com"], "vip": True},
+    )
+    projection["engine"].store.save(
+        "tester", "mail", {"title": "From the boss", "body": "hi", "sender": "Boss <boss@example.com>"}
+    )
+
+    projection["engine"].project_feed("tester")
+
+    rows = {row["title"]: row for row in activities(projection["tmp"] / "activity.db")}
+    boss = rows["From the boss"]
+    metadata = json.loads(boss["metadata"])
+    assert metadata["contact"] == "Boss"
+    assert metadata["contact_vip"] is True
+    assert boss["importance"] >= 0.9
+
+
 def test_an_unmatched_activity_stays_unattributed(projection):
     projection["engine"].project_feed("tester")
 
@@ -72,3 +92,4 @@ def test_an_unmatched_activity_stays_unattributed(projection):
     metadata = json.loads(rows["tasks"]["metadata"])
     assert metadata["contact_id"] == ""
     assert metadata["contact"] == ""
+    assert metadata["contact_vip"] is False
