@@ -69,6 +69,34 @@ not a logout or reboot. Seven nights needs a launchd unit (`deploy/com.cronova.p
 with the release); that is a persistent service install and therefore a maintainer
 decision, not something to slip in.
 
+## Installation identity and the loopback lock (1 December, second pass)
+
+**Ownership is the installation, not the codebase.** A UUID is minted once under
+`$UDOS_HOME/config/installation.json` (0600, atomic write, never derived from the host
+name), so renaming a laptop does not create a new owner. Every projection row now carries
+`owner_key: <uid>:<job>:<day>` — the duplicate-management primitive that a retry or a
+wake-from-sleep burst has to collapse onto.
+
+Live: `installation 5131d9a79c0f4083a8ba0a03b7e4609d`, `role laptop`,
+`owner_key 5131d9a7…:backup:2026-12-01`.
+
+**The console was reachable from the network.** `settings.host` defaulted to `0.0.0.0` and
+the supervised service was listening on `*:8484` on a laptop that joins public Wi-Fi. Now:
+
+- the default is `127.0.0.1`;
+- startup **refuses** any non-loopback bind (`SystemExit 2`) unless `UCORE_ALLOW_REMOTE=1`
+  is set deliberately, and logs a warning when it is;
+- verified after restart: `lsof` shows `TCP 127.0.0.1:8484 (LISTEN)`, no `*:8484`.
+
+**`GET /api/system/ops`** is the one call Snackbar needs — installation (uid, role, host,
+created), the maintenance projection with ownership keys and `admitted: 0`, the supervisor
+probe when `UCORE_CRONOVA_URL` is set, and the seven-day receipts. Read-only, and it
+reports `loopback_only: true` so the UI can say so out loud.
+
+23 tests for this pass: identity minted once and persisted 0600, existing identity never
+replaced, owner keys distinct per installation and per day, loopback accepted and public
+binds refused, consent required for `0.0.0.0`, drone role flipping session, ops view shape.
+
 ## Cutover gate
 
 Seven nights of receipts with:
