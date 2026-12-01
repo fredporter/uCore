@@ -42,6 +42,7 @@ step "cronova and ops tests" \
   backend/tests/test_cronova_qualify.py \
   backend/tests/test_installation.py \
   backend/tests/test_maintenance_shadow.py \
+  backend/tests/test_cutover_window.py \
   backend/tests/test_maintenance_shadow_api.py \
   backend/tests/test_maintenance_scheduler.py \
   backend/tests/test_depot_coverage.py \
