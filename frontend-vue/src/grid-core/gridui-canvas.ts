@@ -39,18 +39,16 @@ import {
 const terminalAtlas = new GlyphAtlas(terminalAtlasJson);
 const bedsteadAtlas = new GlyphAtlas(bedsteadAtlasJson);
 /** Bedstead (SAA5050) — 12×20 glyphs with 2×3 mosaic support. */
-const bedsteadRenderer = new BitmapGlyphRenderer({
-  glyphW: 12,
-  glyphH: 20,
+export const bedsteadGlyphRenderer = new BitmapGlyphRenderer({
+  ...TALL_CELL,
   fontFamily: '"Bedstead", monospace',
   mosaic: true,
   atlas: bedsteadAtlas,
 });
 /** Terminal (Press Start 2P) — 8×8 square glyphs, with 2×3 mosaic support so
  *  sextant seeds render identically across views. */
-const terminalRenderer = new BitmapGlyphRenderer({
-  glyphW: 8,
-  glyphH: 8,
+export const terminalGlyphRenderer = new BitmapGlyphRenderer({
+  ...SQUARE_CELL,
   fontFamily: '"Press Start 2P", monospace',
   mosaic: true,
   atlas: terminalAtlas,
@@ -78,10 +76,19 @@ template.innerHTML = `
 
 /* ─── Web Component ────────────────────────────────────────────── */
 
+interface GlyphPreviewBitmap {
+  width: number;
+  height: number;
+  pixels: readonly boolean[];
+}
+
+export type GlyphPreview = GlyphPreviewBitmap | "icon" | "emoji";
+
 export class GridUICanvasElement extends HTMLElement {
   private _canvas: HTMLCanvasElement;
   private _ctx: CanvasRenderingContext2D | null;
   private _buffer: GridBuffer = [];
+  private _glyphPreviews?: ReadonlyMap<number, GlyphPreview>;
   private _cols: number = 40;
   private _rows: number = 25;
   private _cellSize: number = 16;
@@ -123,6 +130,8 @@ export class GridUICanvasElement extends HTMLElement {
       "gridlines",
       "square-cells",
       "fit-exact",
+      "glyph-fit",
+      "fit-width",
     ];
   }
 
@@ -233,16 +242,15 @@ export class GridUICanvasElement extends HTMLElement {
             1,
             Math.min(
               Math.floor(availW / this._cols),
-              Math.floor(availH / this._rows),
+              this.hasAttribute("fit-width") ? Infinity : Math.floor(availH / this._rows),
             ),
           );
         } else if (this._fitExact) {
-          // Fractional scale fills the panel exactly. Glyphs still render at
-          // their native aspect (uniform scale), so text stays tall and crisp
-          // enough — no horizontal stretch, no gaps.
+          // Fit compact views in whole device pixels per lattice dot. This
+          // keeps the cell ratio exact even below native bitmap size.
           const maxScaleW = availW / (this._cols * renderer.glyphW);
           const maxScaleH = availH / (this._rows * renderer.glyphH);
-          scale = Math.max(0.25, Math.min(maxScaleW, maxScaleH));
+          scale = Math.max(0.25, Math.floor(Math.min(maxScaleW, maxScaleH) * DOT_PX) / DOT_PX);
         } else {
           const maxScaleW = Math.floor(availW / (this._cols * renderer.glyphW));
           const maxScaleH = Math.floor(availH / (this._rows * renderer.glyphH));
@@ -323,8 +331,9 @@ export class GridUICanvasElement extends HTMLElement {
    * Set the grid buffer and re-render.
    * This is the primary API for external code to update the display.
    */
-  setBuffer(buf: GridBuffer): void {
+  setBuffer(buf: GridBuffer, glyphPreviews?: ReadonlyMap<number, GlyphPreview>): void {
     this._buffer = buf;
+    this._glyphPreviews = glyphPreviews;
     this._cols = buf.length > 0 ? buf[0].length : this._cols;
     this._rows = buf.length;
     this._render();
@@ -356,16 +365,16 @@ export class GridUICanvasElement extends HTMLElement {
    * life of the page. Call this once `document.fonts.ready` resolves.
    */
   invalidateGlyphCaches(): void {
-    bedsteadRenderer.clearCache();
-    terminalRenderer.clearCache();
+    bedsteadGlyphRenderer.clearCache();
+    terminalGlyphRenderer.clearCache();
     this.refit();
   }
 
   /* ─── Dot-lattice (Grid Cell Algebra) ───────────────────────────── */
 
-  /** Lattice cell register for the active font (square 8×8 / tall 12×20). */
+  /** Lattice cell register for the active cell geometry (square 8×8 / tall 12×20). */
   get cellRegister(): CellRegister {
-    return this._font === "bedstead" ? TALL_CELL : SQUARE_CELL;
+    return this._squareCells || this._font !== "bedstead" ? SQUARE_CELL : TALL_CELL;
   }
 
   /** CSS pixels per lattice dot at the current cell scale. */
@@ -396,8 +405,8 @@ export class GridUICanvasElement extends HTMLElement {
    * Every font renders as bitmaps — square pixels, no anti-aliasing.
    */
   private _getGlyphRenderer(): BitmapGlyphRenderer {
-    if (this._font === "bedstead") return bedsteadRenderer;
-    return terminalRenderer;
+    if (this._font === "bedstead") return bedsteadGlyphRenderer;
+    return terminalGlyphRenderer;
   }
 
   /* ─── Rendering ───────────────────────────────────────────────── */
@@ -440,6 +449,16 @@ export class GridUICanvasElement extends HTMLElement {
     // a binary bitmap at uniform integer scale — true square pixels, centred
     // in its cell, with zero anti-aliasing.
     const glyphRenderer = this._getGlyphRenderer();
+    const containGlyph = this.getAttribute("glyph-fit") === "contain";
+    const inset = containGlyph ? Math.max(1, Math.round(Math.min(cellW, cellH) * .12)) : 0;
+    const scale = Math.min(
+      Math.max(1, cellW - 2 * inset) / glyphRenderer.glyphW,
+      Math.max(1, cellH - 2 * inset) / glyphRenderer.glyphH,
+    );
+    const glyphW = containGlyph ? Math.max(1, Math.round(glyphRenderer.glyphW * scale)) : cellW;
+    const glyphH = containGlyph ? Math.max(1, Math.round(glyphRenderer.glyphH * scale)) : cellH;
+    const glyphOffsetX = Math.floor((cellW - glyphW) / 2);
+    const glyphOffsetY = Math.floor((cellH - glyphH) / 2);
 
     // Draw each cell — ZERO gaps between cells.
     // Background fills overlap by 1px to eliminate anti-aliased seam lines
@@ -466,6 +485,46 @@ export class GridUICanvasElement extends HTMLElement {
         ctx.fillStyle = getColour(cell.bg, this._palette);
         ctx.fillRect(x, y, cellW + 1, cellH + 1);
 
+        const preview = this._glyphPreviews?.get(r * this._cols + c);
+        if (preview === "icon" || preview === "emoji") {
+          const size = Math.floor(Math.min(cellW, cellH) * .68);
+          const family = preview === "emoji"
+            ? '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif'
+            : 'system-ui, sans-serif';
+          ctx.save();
+          ctx.font = `${size}px ${family}`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = getColour(cell.fg, this._palette);
+          ctx.fillText(cell.char, x + cellW / 2, y + cellH / 2, cellW - inset * 2);
+          ctx.restore();
+          continue;
+        }
+
+        const bitmap = preview;
+        if (bitmap && bitmap.width > 0 && bitmap.height > 0) {
+          const scale = Math.min(
+            Math.max(1, cellW - 2 * inset) / bitmap.width,
+            Math.max(1, cellH - 2 * inset) / bitmap.height,
+          );
+          const originX = x + Math.floor((cellW - bitmap.width * scale) / 2);
+          const originY = y + Math.floor((cellH - bitmap.height * scale) / 2);
+          ctx.fillStyle = getColour(cell.fg, this._palette);
+          bitmap.pixels.forEach((on, index) => {
+            if (!on) return;
+            const col = index % bitmap.width;
+            const row = Math.floor(index / bitmap.width);
+            const left = Math.round(col * scale);
+            const top = Math.round(row * scale);
+            ctx.fillRect(
+              originX + left, originY + top,
+              Math.round((col + 1) * scale) - left,
+              Math.round((row + 1) * scale) - top,
+            );
+          });
+          continue;
+        }
+
         // Draw character glyph (bitmap, square pixels, centred)
         if (cell.char && cell.char !== " " && glyphRenderer) {
           const fg = getColour(cell.fg, this._palette);
@@ -488,10 +547,10 @@ export class GridUICanvasElement extends HTMLElement {
           } else {
             glyphRenderer.renderStretched(
               ctx,
-              x,
-              y,
-              cellW,
-              cellH,
+              x + glyphOffsetX,
+              y + glyphOffsetY,
+              glyphW,
+              glyphH,
               charCode,
               fg,
             );
@@ -499,10 +558,10 @@ export class GridUICanvasElement extends HTMLElement {
               // Double-stroke: shift one device pixel right.
               glyphRenderer.renderStretched(
                 ctx,
-                x + dpr,
-                y,
-                cellW,
-                cellH,
+                x + glyphOffsetX + dpr,
+                y + glyphOffsetY,
+                glyphW,
+                glyphH,
                 charCode,
                 fg,
               );
@@ -595,6 +654,9 @@ export class GridUICanvasElement extends HTMLElement {
 }
 
 /* ─── Registration ─────────────────────────────────────────────── */
+
+// A registered custom element cannot be redefined by a hot module update.
+if (import.meta.hot) import.meta.hot.accept(() => window.location.reload());
 
 if (!customElements.get("gridui-canvas")) {
   customElements.define("gridui-canvas", GridUICanvasElement);

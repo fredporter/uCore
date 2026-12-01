@@ -1,0 +1,43 @@
+Ceefax reference archive
+========================
+Project: uCore / uCode Teletext
+Publisher: Rewind, The TV Room
+Source: https://rewind.thetvroom.com/psc-title/programmes/ceefax/
+Reviewed: 1 December 2026 (Perth)
+
+The source index brings together off-air Ceefax recordings, BBC continuity
+around in-vision broadcasts, and retrospective articles. The dates below refer
+to broadcasts unless an item is identified as an editorial feature.
+
+Selected references
+-------------------
+24 December 1981 — An early Pages from Ceefax sequence leading into the test
+card. Compare the presentation and handoff with the later recordings.
+https://rewind.thetvroom.com/29314/teletext/pages-from-ceefax-followed-by-the-test-card-24th-december-1981/
+
+4 January 1988 — A complete Ceefax AM edition after a BBC One test card. Use
+this as the main reference for observing a complete page rotation.
+https://rewind.thetvroom.com/25411/teletext/bbc-one-test-card-followed-by-ceefax-am-full-edition-4th-january-1988/
+
+27 August 2006 — A later Pages from Ceefax recording for comparison with the
+earlier editions.
+https://rewind.thetvroom.com/51331/teletext/pages-from-ceefax-27th-august-2006/
+
+22 October 2012 — Two excerpts from the final BBC in-vision broadcast. In the
+second clip, Rewind marks the farewell graphic at 13:39 and the following
+BBC Two ident at 15:38.
+https://rewind.thetvroom.com/51430/channel-presentation/the-final-pages-from-ceefax-partial-2-clips-22nd-october-2012/
+
+29 September 2024 — Andrew Nairn's retrospective on teletext, for historical
+context alongside the recordings.
+https://rewind.thetvroom.com/46366/teletext/reflections-on-teletext-at-50/
+
+Design review notes
+-------------------
+Compare page identification, header and clock placement, text density,
+colour hierarchy and pacing across the recordings. Use a single page as
+the reference for the 40-column reader. The proposed 80-column spread is
+a uCode layout idea, with an index beside a detail page.
+
+Capture scope: source links, dates, and original review notes. Footage and
+images remain at Rewind and are credited on the original entries.

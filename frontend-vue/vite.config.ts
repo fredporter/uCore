@@ -1,12 +1,14 @@
 import vue from "@vitejs/plugin-vue";
 import path from "path";
+import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PORT = parseInt(process.env.VITE_PORT || "5175", 10);
 const API_ORIGIN = process.env.VITE_API_ORIGIN || "http://localhost:8484";
-const CODE_ROOT = path.resolve(__dirname, "../..");
+const CODE_ROOT = path.resolve(process.env.UCORE_CODE_ROOT || path.resolve(HERE, "../.."));
 
 const require = createRequire(import.meta.url);
 const fontAssetRoots = [
@@ -19,6 +21,7 @@ const fontAssetRoots = [
 ].map((entry) => path.dirname(require.resolve(entry)));
 
 export default defineConfig({
+  cacheDir: process.env.UCORE_VITE_CACHE_DIR,
   plugins: [
     vue({
       template: {
@@ -75,7 +78,7 @@ export default defineConfig({
   resolve: {
     alias: [
       // Local src alias
-      { find: "@", replacement: path.resolve(__dirname, "src") },
+      { find: "@", replacement: path.resolve(HERE, "src") },
       // Cross-repo aliases (resolve to ~/Code/<repo>)
       { find: "@uCodePlus", replacement: path.resolve(CODE_ROOT, "uCodePlus") },
       {
@@ -92,7 +95,7 @@ export default defineConfig({
       },
       {
         find: "@udos/usx-tokens",
-        replacement: path.resolve(__dirname, "../packages/usx-tokens"),
+        replacement: path.resolve(HERE, "../packages/usx-tokens"),
       },
       // Subpath alias (listed first) so @udos/gridcore/<module> resolves to the
       // canonical source as a leaf import — avoids pulling the full index/bridge
@@ -121,7 +124,7 @@ export default defineConfig({
     port: PORT,
     strictPort: true,
     host: "localhost",
-    fs: { allow: [path.resolve(__dirname, ".."), ...fontAssetRoots] },
+    fs: { allow: [path.resolve(HERE, ".."), path.resolve(CODE_ROOT, "uCode/packages"), ...fontAssetRoots] },
     hmr: { host: "localhost" },
     proxy: {
       // Route API calls to aiohttp backend in local dev.

@@ -68,6 +68,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: "Engineering", icon: "terminal" },
   },
   {
+    path: "/library",
+    name: "reference-library",
+    component: () => import("../surfaces/workflow/panels/ReferenceLibraryPanel.vue"),
+    meta: { title: "Library & Binders", icon: "book" },
+  },
+  {
     path: "/workflow/:pathMatch(.*)*",
     name: "workflow",
     component: WorkflowSurface,

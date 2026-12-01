@@ -1,0 +1,420 @@
+import { expect, test } from "@playwright/test";
+
+test("accepts lowercase BASIC and uCode commands across a resumed session", async ({ page }) => {
+  const output: string[] = [];
+  const dispatches: string[] = [];
+  page.on("websocket", socket => {
+    if (!socket.url().includes("/api/terminal/runtime/ws")) return;
+    socket.on("framereceived", ({ payload }) => {
+      const message = JSON.parse(String(payload));
+      if (message.type === "output") output.push(message.data);
+    });
+    socket.on("framesent", ({ payload }) => {
+      const message = JSON.parse(String(payload));
+      if (message.type === "dispatch") dispatches.push(message.target);
+    });
+  });
+
+  await page.goto("/ucode");
+  await expect(page.locator("[data-prompt-state=idle]")).toBeVisible();
+  await page.keyboard.type("print 2+2");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => output.join("")).toMatch(/\b4\r?\n>/);
+  await page.reload();
+  await expect(page.locator("[data-prompt-state=idle]")).toContainText("session resumed");
+  await page.keyboard.type("list");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => dispatches).toEqual(["interpreter", "interpreter"]);
+  await expect(page.locator("[data-prompt-state=idle]")).toBeVisible();
+  await page.keyboard.type('print "MiXeD"');
+  await page.keyboard.press("Enter");
+  await expect.poll(() => output.join("")).toMatch(/MiXeD\r?\n>/);
+  const canvas = page.locator(".ucode-viewport--terminal gridui-canvas:visible");
+  await expect.poll(() => canvas.evaluate(element => {
+    const grid = element as HTMLElement & { buffer: { char: string }[][] };
+    return grid.buffer.map(row => row.map(cell => cell.char).join("").trim()).join("\n");
+  })).toMatch(/\nMIXED\n/);
+  await expect(page.locator("[data-prompt-state=idle]")).toBeVisible();
+  await page.keyboard.type("help");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => dispatches).toEqual(["interpreter", "interpreter", "interpreter", "host"]);
+  expect(output.join("")).not.toContain("Mistake");
+});
+
+test("navigates seeded Teletext through the keypad and preserves the page on reload", async ({ page }) => {
+  await page.setViewportSize({ width: 604, height: 606 });
+  await page.goto("/ucode?tab=teletext");
+  const controls = page.locator(".viewport-controls--teletext");
+  await expect(controls).toHaveCSS("border-top-width", "0px");
+  await expect(controls).toHaveCSS("position", "fixed");
+  await expect(controls).toHaveCSS("pointer-events", "none");
+  const toggle = page.getByRole("button", { name: "Controls", exact: true });
+  const canvas = page.locator(".ucode-viewport--teletext gridui-canvas:visible");
+  const before = await canvas.boundingBox();
+  expect(before).not.toBeNull();
+  const button = await toggle.boundingBox();
+  expect(button).not.toBeNull();
+  const chat = await page.locator(".usx-chat-bubble").boundingBox();
+  expect(chat).not.toBeNull();
+  expect(button!.width).toEqual(button!.height);
+  expect(button!.height).toEqual(chat!.height);
+  expect(button!.y).toEqual(chat!.y);
+  expect(chat!.x - button!.x - button!.width).toBeCloseTo(8);
+  await expect(toggle).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await toggle.click();
+  await expect(toggle).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  expect(await canvas.boundingBox()).toEqual(before);
+  await page.getByRole("button", { name: "Keypad", exact: true }).click();
+  const expanded = await controls.boundingBox();
+  expect(expanded!.width).toBeLessThan(230);
+  expect(expanded!.height).toBeLessThan(320);
+  expect(await toggle.boundingBox()).toEqual(button);
+  for (const digit of "350") await page.getByRole("button", { name: `Enter page digit ${digit}` }).click();
+  await expect(page).toHaveURL(/page=350/);
+  const viewport = page.locator(".ucode-viewport");
+  await expect(viewport).toHaveAttribute("aria-label", /Teletext page 350: (Edition receipts|Pinned revisions)/i);
+  await page.reload();
+  await expect(viewport).toHaveAttribute("aria-label", /Teletext page 350: (Edition receipts|Pinned revisions)/i);
+});
+
+test("makes capsule launch blockers visible after tapping cards on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 604, height: 606 });
+  await page.goto("/ucode?tab=library");
+  const capsule = page.getByRole("complementary", { name: "Selected software capsule" });
+  await page.getByRole("option", { name: /Research NetHack 1987/i }).click();
+  await expect(capsule).toBeFocused();
+  await expect(capsule.getByText("Edition is not marked launchable")).toBeInViewport();
+  await expect(capsule.getByRole("button", { name: "Launch in Terminal" })).toBeDisabled();
+  await page.getByRole("option", { name: /Configured uConstruct/i }).click();
+  await expect(capsule.getByText("Compatibility evidence is not recorded")).toBeInViewport();
+  await expect(capsule.getByRole("button", { name: "Launch in Terminal" })).toBeDisabled();
+});
+
+test("centers the Teletext canvas in the full surface at narrow and wide sizes", async ({ page }) => {
+  await page.goto("/ucode?tab=teletext&page=100");
+  const surface = page.locator(".gridcore-surface > .surface__body");
+  const viewport = page.locator(".ucode-viewport--teletext");
+  const canvas = viewport.locator("gridui-canvas:visible");
+
+  for (const size of [{ width: 604, height: 606 }, { width: 1440, height: 900 }]) {
+    await page.setViewportSize(size);
+    await expect.poll(async () => {
+      const [body, reader, grid] = await Promise.all([
+        surface.boundingBox(), viewport.boundingBox(), canvas.boundingBox(),
+      ]);
+      if (!body || !reader || !grid) return Infinity;
+      const [cols, rows] = await Promise.all([canvas.getAttribute("cols"), canvas.getAttribute("rows")]);
+      expect((grid.width / Number(cols)) / (grid.height / Number(rows))).toBeCloseTo(3 / 5);
+      return Math.max(
+        Math.abs(reader.x - body.x), Math.abs(reader.y - body.y),
+        Math.abs(reader.width - body.width), Math.abs(reader.height - body.height),
+        Math.abs(grid.x + grid.width / 2 - body.x - body.width / 2),
+        Math.abs(grid.y + grid.height / 2 - body.y - body.height / 2),
+      );
+    }).toBeLessThan(2);
+  }
+});
+
+test("follows the imported NMS catalogue in an 80-column spread and a narrow reader", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.goto("/ucode?tab=teletext&page=100");
+  const reader = page.locator(".ucode-viewport--teletext");
+  const canvas = reader.locator("gridui-canvas:visible");
+  const grid = () => canvas.evaluate(element => {
+    const { buffer } = element as HTMLElement & { buffer: { char: string }[][] };
+    return buffer.map(row => row.map(cell => cell.char).join(""));
+  });
+  const openRow = async (label: string, column: number, startRow = 0) => {
+    await expect.poll(async () => (await grid()).join("\n")).toContain(label);
+    const lines = await grid();
+    const row = lines.findIndex((line, index) => index >= startRow && line.includes(label));
+    const bounds = (await canvas.boundingBox())!;
+    await page.mouse.click(
+      bounds.x + bounds.width * (column + 0.5) / lines[0].length,
+      bounds.y + bounds.height * (row + 0.5) / lines.length,
+    );
+  };
+
+  await expect(canvas).toHaveAttribute("cols", "80");
+  await expect(canvas).toHaveAttribute("rows", "25");
+  await expect(reader).toHaveAttribute("aria-label", /spread 100: uCode; 200: Documentation/i);
+  await openRow("NMS REFERENCE", 5);
+  await expect(page).toHaveURL(/page=700/);
+  await expect(canvas).toHaveAttribute("cols", "80");
+  await expect(reader).toHaveAttribute("aria-label", /spread 700: NMS ARCHIVE; 701: NMS P100/);
+
+  await openRow("703  NMS P300", 5);
+  await expect(page).toHaveURL(/page=703/);
+  await expect(reader).toHaveAttribute("aria-label", /spread 700: NMS ARCHIVE; 703: NMS P300/);
+  await expect.poll(async () => (await grid()).join("\n")).toContain("Row records: 17");
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(canvas).toHaveAttribute("cols", "80");
+  await expect(canvas).toHaveAttribute("rows", "50");
+  await expect(reader).toHaveAttribute("aria-label", /four-page grid 700: NMS ARCHIVE; 703: NMS P300; 701: NMS P100; 702: NMS P200/);
+  await openRow("100  uCode Teletext index", 45, 25);
+  await expect(page).toHaveURL(/page=100/);
+  await expect(reader).toHaveAttribute("aria-label", /four-page grid 100: uCode; 200:/);
+  await expect(canvas).toHaveAttribute("rows", "50");
+
+  await page.goto("/ucode?tab=teletext&page=703");
+  await page.setViewportSize({ width: 604, height: 606 });
+  await expect(canvas).toHaveAttribute("cols", "40");
+  await expect(canvas).toHaveAttribute("rows", "25");
+  await expect(reader).toHaveAttribute("aria-label", "Teletext page 703: NMS P300");
+  await openRow("700  NMS archive index", 5);
+  await expect(page).toHaveURL(/page=700/);
+  await expect(reader).toHaveAttribute("aria-label", "Teletext page 700: NMS ARCHIVE");
+});
+
+test("keeps native reader and graphics pages at 40 by 25 on narrow screens", async ({ page }) => {
+  await page.setViewportSize({ width: 604, height: 606 });
+  for (const number of [100, 102, 103, 104, 200, 350, 888]) {
+    await page.goto(`/ucode?tab=teletext&page=${number}`);
+    const canvas = page.locator(".ucode-viewport--teletext gridui-canvas:visible");
+    await expect(canvas).toHaveAttribute("cols", "40");
+    await expect(canvas).toHaveAttribute("rows", "25");
+  }
+});
+
+test("pairs a native document with its section index on a two-page spread", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.goto("/ucode?tab=teletext&page=350");
+  const reader = page.locator(".ucode-viewport--teletext");
+  await expect(reader).toHaveAttribute("aria-label", /spread 350: .*; 300: Global Knowledge/i);
+  await expect(reader.locator("gridui-canvas:visible")).toHaveAttribute("cols", "80");
+});
+
+test("uses square Grid Editor cells and square world map tiles", async ({ page }) => {
+  await page.setViewportSize({ width: 527, height: 606 });
+  await page.goto("/ucode?tab=grid");
+  const editor = page.getByRole("region", { name: "Grid editor canvas" });
+  await expect(page.getByLabel("Grid columns")).toHaveValue("40");
+  await expect(page.getByLabel("Grid rows")).toHaveValue("25");
+  const editorGrid = editor.locator("gridui-canvas");
+  await expect(editorGrid).toHaveAttribute("cols", "40");
+  await expect(editorGrid).toHaveAttribute("font", "pressstart2p");
+  const editorBounds = (await editorGrid.boundingBox())!;
+  expect(editorBounds.width / 40).toBeCloseTo(editorBounds.height / 25);
+  const panel = (await page.locator(".grid-editor-layout > .editor-sidebar").boundingBox())!;
+  expect(panel.x).toBeGreaterThanOrEqual(editorBounds.x + editorBounds.width);
+  expect(panel.y).toBeLessThan(editorBounds.y + editorBounds.height);
+  await expect(page.getByRole("heading", { name: "Grid Editor", exact: true })).toBeVisible();
+  await expect(page.getByText("80×50 dots", { exact: true })).toBeVisible();
+  await editor.press("ArrowRight");
+  await editor.press("X");
+  await expect(page.getByText("Cell (1, 0) · Dot (2, 0) · Modified", { exact: true })).toBeVisible();
+  expect(await editorGrid.evaluate(element =>
+    (element as HTMLElement & { buffer: { char: string }[][] }).buffer[0][1].char,
+  )).toBe("X");
+
+  await page.goto("/ucode?tab=layer");
+  const world = page.locator(".ucode-viewport gridui-canvas:visible");
+  await expect(world).toHaveAttribute("cols", "80");
+  await expect(world).toHaveAttribute("rows", "50");
+  await expect(world).toHaveAttribute("square-cells", "");
+  const overview = (await world.boundingBox())!;
+  expect(overview.width / 80).toBeCloseTo(overview.height / 50);
+  expect(await world.evaluate(element => {
+    const grid = element as HTMLElement & {
+      dotRectForCell: (col: number, row: number) => { x: number; y: number; w: number; h: number };
+      cellAtDot: (x: number, y: number) => { col: number; row: number };
+    };
+    const tile = grid.dotRectForCell(39, 24);
+    return { tile, cell: grid.cellAtDot(tile.x + 1, tile.y + 1) };
+  })).toEqual({ tile: { x: 78, y: 48, w: 2, h: 2 }, cell: { col: 39, row: 24 } });
+  const northeast = page.getByRole("button", { name: /L300.*Northeast region/ });
+  await page.mouse.click(overview.x + overview.width * .75, overview.y + overview.height * .25);
+  await expect(northeast).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText(/^L300-.* · 40×25$/)).toBeVisible();
+  await expect(world).toHaveAttribute("cols", "80");
+  await expect(world).toHaveAttribute("rows", "25");
+  await expect(page.getByText("80×25 cells · 160×50 dots", { exact: true })).toBeVisible();
+  const pair = (await world.boundingBox())!;
+  expect(pair.width / 80).toBeCloseTo(pair.height / 25);
+  await page.getByRole("button", { name: "Edit selected Grid" }).click();
+  await expect(page.getByLabel("Grid columns")).toHaveValue("40");
+  await expect(editorGrid).toHaveAttribute("font", "pressstart2p");
+  await expect(editorGrid).toHaveAttribute("rows", "25");
+  await expect(editorGrid).toHaveAttribute("square-cells", "");
+});
+
+test("shows shared lattice measurements across Glyphs and Pixel and opens a glyph for editing", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 850 });
+  await page.goto("/ucode?tab=glyphs");
+  await expect(page.getByRole("heading", { name: "Glyphs", exact: true })).toBeVisible();
+  await expect(page.getByText("2×2 dots per cell", { exact: true })).toBeVisible();
+  const catalogue = page.getByRole("complementary", { name: "Glyph and asset library" });
+  await expect(catalogue.getByRole("button", { name: /^(Terminal|Teletext)$/ })).toHaveCount(0);
+  await expect(page.locator(".ucode-viewport gridui-canvas:visible")).toHaveAttribute("square-cells", "");
+  const glyph = catalogue.getByRole("listbox", { name: "Character selection" }).getByRole("button").first();
+  await glyph.click();
+  await expect(page).toHaveURL(/tab=pixel/);
+  await expect(page.getByRole("heading", { name: "Pixel Editor", exact: true })).toBeVisible();
+  await expect(page.getByText("6×6 dots", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Pixel editor canvas" })).toBeVisible();
+});
+
+test("keeps compact Pixel and Glyphs controls beside their canvases at both sizes", async ({ page }) => {
+  for (const tab of ["pixel", "glyphs"]) {
+    await page.goto(`/ucode?tab=${tab}`);
+    const layout = page.locator(".editor-prose-layout");
+    const viewport = layout.locator(tab === "pixel" ? ".pixel-canvas-wrapper" : ".ucode-viewport");
+    const panel = layout.locator("aside");
+    const control = tab === "pixel" ? panel.getByRole("button", { name: "Fill", exact: true }) : panel.getByRole("searchbox");
+    await expect(control).toHaveCSS("height", "32px");
+    if (tab === "pixel") {
+      await expect(panel.getByRole("button", { name: "Duplicate frame" })).toBeVisible();
+      await expect(panel.getByRole("slider", { name: "Frame duration" })).toBeVisible();
+    }
+
+    for (const size of [{ width: 604, height: 606 }, { width: 1440, height: 900 }]) {
+      await page.setViewportSize(size);
+      const canvas = (await viewport.boundingBox())!;
+      const sidebar = (await panel.boundingBox())!;
+      expect(sidebar.x).toBeGreaterThanOrEqual(canvas.x + canvas.width);
+      expect(sidebar.y).toBeLessThan(canvas.y + canvas.height);
+      await expect(control).toBeInViewport();
+    }
+  }
+});
+
+test("switches Glyphs between font atlases and asset sets", async ({ page }) => {
+  await page.goto("/ucode?tab=glyphs");
+  const set = page.getByRole("combobox", { name: "Glyph set" });
+  const viewport = page.locator(".ucode-viewport");
+  const canvas = viewport.locator("gridui-canvas:visible");
+  await expect(viewport).toHaveCSS("align-items", "flex-start");
+  await expect(viewport).toHaveCSS("justify-content", "flex-start");
+  await set.selectOption("pressstart2p");
+  await expect(canvas).toHaveAttribute("font", "pressstart2p");
+  await expect(canvas).toHaveAttribute("square-cells", "");
+  await set.selectOption("bedstead");
+  await expect(canvas).toHaveAttribute("font", "bedstead");
+  await set.selectOption("icon");
+  const catalogue = page.getByRole("listbox", { name: "Character selection" });
+  await expect(catalogue.locator('[title="Home"]')).toBeVisible();
+  await set.selectOption("emoji");
+  await expect(catalogue.locator('[title^="Emoji"]').first()).toBeVisible();
+  await expect(catalogue.locator('[title="Home"]')).toHaveCount(0);
+});
+
+test("preserves glyph proportions and spacing inside square catalogue cells", async ({ page }) => {
+  await page.setViewportSize({ width: 527, height: 606 });
+  await page.goto("/ucode?tab=glyphs");
+  await page.getByRole("combobox", { name: "Glyph set" }).selectOption("symbol");
+  const grid = page.locator(".ucode-viewport gridui-canvas:visible");
+  await expect(grid).toHaveAttribute("glyph-fit", "contain");
+  const ink = await grid.evaluate(element => {
+    const glyphGrid = element as HTMLElement & { setBuffer: (buffer: { char: string; fg: number; bg: number }[][]) => void };
+    glyphGrid.setBuffer([[{ char: "█", fg: 7, bg: 0 }, { char: "█", fg: 7, bg: 0 }]]);
+    const canvas = element.shadowRoot!.querySelector("canvas")!;
+    const cellWidth = canvas.width / 2;
+    const context = canvas.getContext("2d")!;
+    const pixels = context.getImageData(0, 0, cellWidth, canvas.height);
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (let y = 0; y < pixels.height; y++) {
+      for (let x = 0; x < pixels.width; x++) {
+        if (pixels.data[(y * pixels.width + x) * 4] > 100) {
+          xs.push(x);
+          ys.push(y);
+        }
+      }
+    }
+    return {
+      left: Math.min(...xs),
+      right: cellWidth - 1 - Math.max(...xs),
+      aspect: (Math.max(...xs) - Math.min(...xs) + 1) / (Math.max(...ys) - Math.min(...ys) + 1),
+    };
+  });
+  expect(ink.left).toBeGreaterThan(0);
+  expect(ink.right).toBeGreaterThan(0);
+  expect(ink.aspect).toBeGreaterThan(0.5);
+  expect(ink.aspect).toBeLessThan(0.7);
+});
+
+test("scrolls the full-width Glyphs canvas and renders distinct sprite and BOB bitmaps", async ({ page }) => {
+  await page.setViewportSize({ width: 527, height: 606 });
+  await page.goto("/ucode?tab=glyphs");
+  const set = page.getByRole("combobox", { name: "Glyph set" });
+  const viewport = page.locator(".ucode-viewport");
+  const grid = viewport.locator("gridui-canvas:visible");
+  for (const assetSet of ["characters", "symbol", "teletext-mosaic", "all"]) {
+    await set.selectOption(assetSet);
+    await expect(grid).toHaveAttribute("cols", /^[6-9]$/);
+    await expect.poll(async () => {
+      const [view, canvas] = await Promise.all([viewport.boundingBox(), grid.boundingBox()]);
+      return (canvas?.width ?? 0) / (view?.width ?? 1);
+    }).toBeGreaterThan(.9);
+  }
+  await expect(grid).toHaveAttribute("rows", /^\d{2,}$/);
+  await viewport.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+
+  for (const assetSet of ["sprite", "bob"]) {
+    await set.selectOption(assetSet);
+    await expect(grid).toHaveAttribute("rows", "1");
+    const patterns = await grid.evaluate(element => {
+      const canvas = element.shadowRoot!.querySelector("canvas")!;
+      const width = canvas.width / Number(element.getAttribute("cols"));
+      const height = canvas.height;
+      const context = canvas.getContext("2d")!;
+      return Array.from({ length: 4 }, (_, index) => {
+        const { data } = context.getImageData(index * width, 0, width, height);
+        return Array.from(data.filter((_, index) => index % 4 === 0), red => red > 100 ? "1" : "0").join("");
+      });
+    });
+    expect(new Set(patterns).size).toBe(4);
+    expect(patterns.every(pattern => pattern.includes("1"))).toBe(true);
+  }
+});
+
+test("wraps icons, keeps emoji in colour, and shows proportional separated mosaics", async ({ page }) => {
+  await page.setViewportSize({ width: 527, height: 606 });
+  await page.goto("/ucode?tab=glyphs");
+  const set = page.getByRole("combobox", { name: "Glyph set" });
+  const grid = page.locator(".ucode-viewport gridui-canvas:visible");
+  await set.selectOption("icon");
+  await expect(grid).toHaveAttribute("cols", /^[6-9]$/);
+  await expect(grid).toHaveAttribute("rows", /^[3-4]$/);
+
+  await set.selectOption("emoji");
+  const emojiColours = await grid.evaluate(element => {
+    const canvas = element.shadowRoot!.querySelector("canvas")!;
+    const size = canvas.width / Number(element.getAttribute("cols"));
+    const { data } = canvas.getContext("2d")!.getImageData(0, 0, size, size);
+    const colours = new Set<string>();
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] > data[i + 2] + 40) colours.add(`${data[i]},${data[i + 1]},${data[i + 2]}`);
+    }
+    return colours.size;
+  });
+  expect(emojiColours).toBeGreaterThan(12);
+
+  await set.selectOption("teletext-mosaic");
+  const mosaics = await grid.evaluate(element => {
+    const canvas = element.shadowRoot!.querySelector("canvas")!;
+    const cols = Number(element.getAttribute("cols"));
+    const size = canvas.width / cols;
+    const context = canvas.getContext("2d")!;
+    return [63, 127].map(index => {
+      const pixels = context.getImageData((index % cols) * size, Math.floor(index / cols) * size, size, size);
+      const points: { x: number; y: number }[] = [];
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        if (pixels.data[(y * size + x) * 4 + 1] > 100) points.push({ x, y });
+      }
+      const xs = points.map(point => point.x);
+      const ys = points.map(point => point.y);
+      return {
+        count: points.length,
+        left: Math.min(...xs),
+        aspect: (Math.max(...xs) - Math.min(...xs) + 1) / (Math.max(...ys) - Math.min(...ys) + 1),
+      };
+    });
+  });
+  expect(mosaics[0].left).toBeGreaterThan(0);
+  expect(mosaics[0].aspect).toBeCloseTo(.6, 1);
+  expect(mosaics[1].count).toBeGreaterThan(0);
+  expect(mosaics[1].count).toBeLessThan(mosaics[0].count);
+});

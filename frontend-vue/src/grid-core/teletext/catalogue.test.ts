@@ -12,19 +12,16 @@ describe("Teletext catalogue adapter", () => {
         { path: "docs/a.md", filename: "a.md", tags: ["doc-sites"], preview: "Docs", extension: "md" },
         { path: "learn/b.md", filename: "b.md", tags: ["learning"], preview: "Learn", extension: "markdown" },
         { path: "docs/c.txt", filename: "c.txt", tags: ["doc-sites"], preview: "Text", extension: "txt" },
+        { path: "global-knowledge/d.md", filename: "d.md", tags: ["global-knowledge"], preview: "Know", extension: "md" },
       ],
-    });
-    const knowledgeDocuments = normalizeLibrarySearchPayload({
-      results: [{ path: "knowledge/d.md", filename: "d.md", tags: [], preview: "Know", extension: "md" }],
     });
     const libraries = buildTeletextLibraries(new Map([
       ["public", publicDocuments],
-      ["global-knowledge", knowledgeDocuments],
     ]));
 
     expect(libraries.map(library => [library.id, library.page, library.docs.map(doc => doc.path)])).toEqual([
       ["documentation", 200, ["docs/a.md"]],
-      ["knowledge", 300, ["knowledge/d.md"]],
+      ["knowledge", 300, ["global-knowledge/d.md"]],
       ["learning", 400, ["learn/b.md"]],
     ]);
   });

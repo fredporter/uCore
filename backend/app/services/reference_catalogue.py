@@ -15,18 +15,20 @@ Spec: docs/plans/VAULT_PRESERVATION_AND_SYNC_SPRINT_2026-11-29.md (AV-02)
 """
 from __future__ import annotations
 
+import codecs
 import gzip
 import json
 import logging
 import re
 import sqlite3
 from datetime import UTC, datetime
+from hashlib import sha256
 from pathlib import Path
 from typing import Any, Iterable
 
 from app.core.settings import settings
 from app.services import reference_pins
-from app.services.vault_history import VaultHistoryStore, canonical_json
+from app.services.vault_history import HistoryCorrupt, VaultHistoryStore, canonical_json
 
 log = logging.getLogger("ucore.reference_catalogue")
 
@@ -720,6 +722,7 @@ def resolve_reference(
     *,
     store: VaultHistoryStore | None = None,
     db_path: Path | str | None = None,
+    include_preview: bool = False,
 ) -> dict[str, Any]:
     """Resolve a stored reference against the history or package it names."""
     entry = get_reference(reference_id, db_path=db_path)
@@ -766,9 +769,25 @@ def resolve_reference(
             "reason": "" if verified else "payload_digest_mismatch",
             "package": str(package),
         }
-    resolved = reference_pins.resolve_pin(
-        _pin_from_entry(entry), store or VaultHistoryStore()
-    )
+    store = store or VaultHistoryStore()
+    resolved = reference_pins.resolve_pin(_pin_from_entry(entry), store)
+    if include_preview and resolved["verified"]:
+        try:
+            payload = store.payload_for(resolved["revision"])
+            if sha256(payload).hexdigest() != resolved["payload_sha256"]:
+                raise HistoryCorrupt("Pinned payload digest changed")
+        except (HistoryCorrupt, OSError, ValueError):
+            return {**resolved, "state": "unavailable", "verified": False, "reason": "payload_unavailable"}
+        try:
+            # Bound the response and omit binary payloads from the text reader.
+            sample = payload[:16384]
+            decoder = codecs.getincrementaldecoder("utf-8")()
+            preview = decoder.decode(sample, final=len(sample) == len(payload))
+            if "\0" not in preview:
+                resolved["preview"] = preview
+                resolved["preview_truncated"] = len(sample) < len(payload)
+        except UnicodeDecodeError:
+            pass
     resolved["title"] = entry["title"]
     resolved["citation_text"] = entry["citation_text"]
     return resolved

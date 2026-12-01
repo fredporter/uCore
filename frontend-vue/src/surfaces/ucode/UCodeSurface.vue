@@ -56,8 +56,9 @@
     <!-- ─── Pixel Editor tab: true sub-cell 24×24 colour bitmap editor ─── -->
     <BananaStudio v-if="activeTab === 'tools'" scope="grid" class="gridcore-tools" />
     <div v-else-if="activeTab === 'pixel'" class="pixel-editor-layout">
-      <div class="pixel-editor-body">
+      <div class="pixel-editor-body editor-prose-layout">
         <div class="pixel-editor-main">
+          <EditorProseHeading title="Pixel Editor" :measurements="[pixelLatticeMeasurement, `${pixelCell.w}×${pixelCell.h} bitmap px`]" />
           <!-- Editing controls belong in the shared sidebar, never above the viewport. -->
           <div v-if="false" class="pixel-toolbar" aria-hidden="true">
             <div class="pixel-toolbar__dims">
@@ -190,8 +191,7 @@
             @pointerleave="pixelIsDragging = false"
           >
             <span class="editor-section__label editor-section__label--overlay">
-              Pixel Editor · {{ pixelCell.w }}×{{ pixelCell.h }} ·
-              {{ pixelSymbol || "?" }} · {{ pixelFontLabel }} · ink
+              {{ pixelSymbol || "?" }} · ink
               {{ pixelInk?.w ?? 0 }}×{{ pixelInk?.h ?? 0 }}
             </span>
           </div>
@@ -199,32 +199,32 @@
         <!-- Sidebar: colours, font, symbol map, library -->
         <aside class="editor-sidebar">
           <div class="sidebar-section">
-            <h4 class="sidebar-title">Tools · {{ pixelCell.w }}×{{ pixelCell.h }}</h4>
+            <h4 class="sidebar-title">Tools</h4>
             <div class="sidebar-tool-grid">
               <button v-for="t in PIXEL_TOOLS" :key="t.id" class="pixel-tool-btn" :class="{ active: pixelTool === t.id }" :title="t.label" :aria-label="t.label" @click="pixelTool = t.id"><UIcon :name="t.icon" /></button>
             </div>
           </div>
           <div class="sidebar-section">
             <h4 class="sidebar-title">Actions</h4>
-            <div class="sidebar-action-grid">
-              <button class="sidebar-font-btn" @click="fillPixelEditor">Fill</button>
-              <button class="sidebar-font-btn" @click="clearPixelEditor">Clear</button>
-              <button class="sidebar-font-btn" :disabled="!pixelCanUndo" @click="undoPixel">Undo</button>
-              <button class="sidebar-font-btn" :disabled="!pixelCanRedo" @click="redoPixel">Redo</button>
-              <button class="sidebar-font-btn" @click="exportPixelData">Export</button>
-              <button class="sidebar-font-btn" @click="triggerSymbolImport">Import</button>
+            <div class="sidebar-icon-actions">
+              <button class="pixel-tool-btn" aria-label="Fill" title="Fill" @click="fillPixelEditor"><UIcon name="format_paint" aria-hidden="true" /></button>
+              <button class="pixel-tool-btn" aria-label="Clear" title="Clear" @click="clearPixelEditor"><UIcon name="delete_sweep" aria-hidden="true" /></button>
+              <button class="pixel-tool-btn" aria-label="Undo" title="Undo" :disabled="!pixelCanUndo" @click="undoPixel"><UIcon name="undo" aria-hidden="true" /></button>
+              <button class="pixel-tool-btn" aria-label="Redo" title="Redo" :disabled="!pixelCanRedo" @click="redoPixel"><UIcon name="redo" aria-hidden="true" /></button>
+              <button class="pixel-tool-btn" aria-label="Export" title="Export" @click="exportPixelData"><UIcon name="download" aria-hidden="true" /></button>
+              <button class="pixel-tool-btn" aria-label="Import" title="Import" @click="triggerSymbolImport"><UIcon name="upload" aria-hidden="true" /></button>
             </div>
             <span class="sidebar-meta">{{ pixelDirty ? "Modified" : "Saved" }}</span>
           </div>
           <div v-if="pixelSelection || pixelHasClipboard" class="sidebar-section">
             <h4 class="sidebar-title">Selection</h4>
-            <div class="sidebar-action-grid">
-              <button class="sidebar-font-btn" :disabled="!pixelSelection" @click="copyPixelSelection">Copy</button>
-              <button class="sidebar-font-btn" :disabled="!pixelSelection" @click="cutPixelSelection">Cut</button>
-              <button class="sidebar-font-btn" :disabled="!pixelHasClipboard" @click="pastePixelSelection">Paste</button>
-              <button class="sidebar-font-btn" :disabled="!pixelSelection" @click="flipPixelSelection(true)">Flip H</button>
-              <button class="sidebar-font-btn" :disabled="!pixelSelection" @click="flipPixelSelection(false)">Flip V</button>
-              <button class="sidebar-font-btn" :disabled="!pixelSelection" @click="rotatePixelSelection(true)">Rotate</button>
+            <div class="sidebar-icon-actions">
+              <button class="pixel-tool-btn" aria-label="Copy" title="Copy" :disabled="!pixelSelection" @click="copyPixelSelection"><UIcon name="content_copy" aria-hidden="true" /></button>
+              <button class="pixel-tool-btn" aria-label="Cut" title="Cut" :disabled="!pixelSelection" @click="cutPixelSelection"><UIcon name="content_cut" aria-hidden="true" /></button>
+              <button class="pixel-tool-btn" aria-label="Paste" title="Paste" :disabled="!pixelHasClipboard" @click="pastePixelSelection"><UIcon name="content_paste" aria-hidden="true" /></button>
+              <button class="pixel-tool-btn" aria-label="Flip horizontally" title="Flip horizontally" :disabled="!pixelSelection" @click="flipPixelSelection(true)"><UIcon name="flip" aria-hidden="true" /></button>
+              <button class="pixel-tool-btn" aria-label="Flip vertically" title="Flip vertically" :disabled="!pixelSelection" @click="flipPixelSelection(false)"><UIcon name="flip_camera_android" aria-hidden="true" /></button>
+              <button class="pixel-tool-btn" aria-label="Rotate" title="Rotate" :disabled="!pixelSelection" @click="rotatePixelSelection(true)"><UIcon name="rotate_right" aria-hidden="true" /></button>
             </div>
             <div class="sidebar-tool-grid">
               <button class="pixel-tool-btn" :disabled="!pixelSelection" aria-label="Move left" @click="movePixelSelection(-1, 0)">←</button>
@@ -235,17 +235,17 @@
           </div>
           <div class="sidebar-section">
             <h4 class="sidebar-title">Animation</h4>
-            <div class="sidebar-action-grid">
-              <button class="sidebar-font-btn" @click="addPixelFrame">Add frame</button>
-              <button class="sidebar-font-btn" @click="duplicatePixelFrame">Duplicate</button>
-              <button class="sidebar-font-btn" :disabled="pixelFrameCount <= 1" @click="deletePixelFrame">Delete</button>
-              <button class="sidebar-font-btn" :class="{ active: pixelOnionSkin }" @click="pixelOnionSkin = !pixelOnionSkin; renderPixelBuffer()">Onion</button>
-              <button class="sidebar-font-btn" :class="{ active: pixelPlaying }" @click="togglePixelPlayback">{{ pixelPlaying ? "Stop" : "Play" }}</button>
+            <div class="sidebar-icon-actions">
+              <button class="pixel-tool-btn" aria-label="Add frame" title="Add frame" @click="addPixelFrame"><UIcon name="add_box" aria-hidden="true" /></button>
+              <button class="pixel-tool-btn" aria-label="Duplicate frame" title="Duplicate frame" @click="duplicatePixelFrame"><UIcon name="content_copy" aria-hidden="true" /></button>
+              <button class="pixel-tool-btn" aria-label="Delete frame" title="Delete frame" :disabled="pixelFrameCount <= 1" @click="deletePixelFrame"><UIcon name="delete" aria-hidden="true" /></button>
+              <button class="pixel-tool-btn" aria-label="Onion skin" title="Onion skin" :class="{ active: pixelOnionSkin }" @click="pixelOnionSkin = !pixelOnionSkin; renderPixelBuffer()"><UIcon name="layers" aria-hidden="true" /></button>
+              <button class="pixel-tool-btn" :class="{ active: pixelPlaying }" :aria-label="pixelPlaying ? 'Stop' : 'Play'" :title="pixelPlaying ? 'Stop' : 'Play'" @click="togglePixelPlayback"><UIcon :name="pixelPlaying ? 'stop' : 'play_arrow'" aria-hidden="true" /></button>
             </div>
             <div class="sidebar-tool-grid sidebar-tool-grid--frames">
               <button v-for="(_, index) in pixelFrames" :key="index" class="pixel-tool-btn" :class="{ active: pixelActiveFrame === index }" @click="selectPixelFrame(index)">{{ index + 1 }}</button>
             </div>
-            <label class="sidebar-range">Frame {{ pixelFrameDuration }}ms<input type="range" min="16" max="1000" step="16" :value="pixelFrameDuration" @input="setPixelFrameDuration" /></label>
+            <label class="sidebar-range pixel-frame-timing"><span>{{ pixelFrameDuration }} ms</span><input type="range" aria-label="Frame duration" min="16" max="1000" step="16" :value="pixelFrameDuration" @input="setPixelFrameDuration" /></label>
           </div>
           <div class="sidebar-section">
             <h4 class="sidebar-title">Colours</h4>
@@ -353,11 +353,12 @@
         </div>
         </template>
       </section>
-      <aside class="editor-sidebar software-library-sidebar" aria-label="Selected software capsule">
+      <aside ref="softwareDetails" class="editor-sidebar software-library-sidebar" tabindex="-1" aria-label="Selected software capsule">
         <template v-if="selectedSoftwareTitle">
           <div class="sidebar-section">
             <h3 class="software-library-sidebar__title">{{ selectedSoftwareTitle.title }}</h3>
             <span class="sidebar-meta">{{ selectedSoftwareTitle.platform }} · {{ selectedSoftwareTitle.year }}</span>
+            <p v-if="!selectedSoftwareTitle.launchable" class="sidebar-help"><strong>{{ selectedSoftwareTitle.launchBlockedReason || "This capsule is unavailable for launch." }}</strong></p>
             <p class="sidebar-help">{{ selectedSoftwareTitle.summary }}</p>
           </div>
           <div class="sidebar-section">
@@ -412,14 +413,14 @@
             <button class="usx-btn usx-btn--primary" :disabled="!selectedSoftwareTitle.launchable || softwareLaunchLoading" @click="launchSelectedSoftware">{{ softwareLaunchLoading ? "Preparing…" : "Launch in Terminal" }}</button>
             <p v-if="softwareLifecycleMessage" class="sidebar-help" aria-live="polite">{{ softwareLifecycleMessage }}</p>
             <p v-if="softwareLaunchMessage" class="sidebar-help" aria-live="polite">{{ softwareLaunchMessage }}</p>
-            <p v-else-if="!selectedSoftwareTitle.launchable" class="sidebar-help">{{ selectedSoftwareTitle.mediaPolicy === "user-supplied" ? "Original media is required and is not distributed by uCode." : "Research capsule—not yet verified for launch." }}</p>
+            <p v-if="!selectedSoftwareTitle.launchable && softwareTitleDetail?.media.policy !== 'user-supplied' && softwareTitleDetail?.media.nextStep" class="sidebar-help">{{ softwareTitleDetail.media.nextStep }}</p>
           </div>
         </template>
       </aside>
     </div>
 
     <!-- ─── Grid Builder tab: Layer Editor ─── -->
-    <div v-else-if="activeTab === 'grid'" class="grid-editor-layout">
+    <div v-else-if="activeTab === 'grid'" class="grid-editor-layout editor-prose-layout">
       <!-- Slide-in preset popover (floats over editor) -->
       <div class="preset-popover" :class="{ open: showPresets }">
         <div class="preset-popover__inner">
@@ -436,6 +437,7 @@
         </div>
       </div>
       <div class="grid-editor-main">
+        <EditorProseHeading title="Grid Editor" :measurements="[`${layerCols}×${layerRows} cells`, `${gridDotsW}×${gridDotsH} dots per cell`, `${layerCols * gridDotsW}×${layerRows * gridDotsH} dots`]" />
         <!-- Layer Editor — full layer as primary editing surface -->
         <div class="layer-editor-primary">
           <div v-if="false" class="layer-editor__toolbar" aria-hidden="true">
@@ -581,7 +583,7 @@
             <span class="layer-editor__sep">×</span>
             <input class="layer-editor__input" type="number" v-model.number="layerRows" min="4" max="256" aria-label="Grid rows" @change="onLayerResize" />
           </div>
-          <span class="sidebar-meta">({{ layerCursorCol }}, {{ layerCursorRow }}) · {{ gridDirty ? "Modified" : "Saved" }}</span>
+          <span class="sidebar-meta">Cell ({{ layerCursorCol }}, {{ layerCursorRow }}) · Dot ({{ layerCursorCol * gridDotsW }}, {{ layerCursorRow * gridDotsH }}) · {{ gridDirty ? "Modified" : "Saved" }}</span>
         </div>
         <div class="sidebar-section">
           <h4 class="sidebar-title">Tools</h4>
@@ -636,7 +638,7 @@
 
     <!-- ─── Terminal / Teletext tabs ─── -->
     <template v-else>
-      <div class="surface__body">
+      <div class="surface__body" :class="{ 'editor-prose-layout editor-prose-layout--glyphs': activeTab === 'glyphs', 'world-map-layout': activeTab === 'layer' }">
         <div class="preset-popover" :class="{ open: showPresets }">
           <div class="preset-popover__inner">
             <button
@@ -656,9 +658,9 @@
         </div>
         <aside v-if="activeTab === 'layer'" class="asset-panel asset-panel--layers" aria-label="World stack">
           <h3 class="asset-panel__title">World stack</h3>
-          <p class="sidebar-help">Fixed 40×25 Grids. Each level divides a parent into four exact child maps.</p>
+          <p class="sidebar-help">Select a map to see its same-scale neighbors. Select a tile in the overview to zoom in.</p>
           <div class="asset-panel__section">
-            <button v-for="grid in worldGrids" :key="grid.address" class="layer-row" :class="{ active: activeWorldAddress === grid.address }" @click="selectWorldGrid(grid.address)">
+            <button v-for="grid in worldGrids" :key="grid.address" class="layer-row" :class="{ active: activeWorldAddress === grid.address }" :aria-pressed="activeWorldAddress === grid.address" @click="selectWorldGrid(grid.address)">
               <span class="layer-row__state">{{ grid.address.split('-')[0] }}</span>
               <span class="layer-row__name">{{ grid.name }}</span>
               <span class="layer-row__meta">{{ grid.address }}</span>
@@ -670,6 +672,7 @@
           </div>
           <button class="layer-map-selector__btn layer-map-selector__btn--primary" @click="editWorldGrid">Edit selected Grid</button>
           <span class="layer-map-selector__label">{{ activeWorldAddress }} · {{ WORLD_GRID_COLS }}×{{ WORLD_GRID_ROWS }}</span>
+          <span class="layer-map-selector__label">{{ worldViewportMeasurement }}</span>
         </aside>
         <aside v-if="activeTab === 'glyphs'" class="asset-panel asset-panel--glyphs" aria-label="Glyph and asset library">
           <h3 class="asset-panel__title">Glyph library</h3>
@@ -680,23 +683,12 @@
             placeholder="Search symbols…"
             aria-label="Search character catalogue"
           />
-          <select v-model="glyphCategory" class="asset-panel__select" aria-label="Character category">
-            <option value="all">All</option>
-            <option value="glyph">Glyphs</option>
-            <option value="symbol">Symbols</option>
-            <option value="icon">Icons</option>
-            <option value="emoji">Emoji</option>
-            <option value="teletext-mosaic">Mosaics</option>
-            <option value="sprite">Sprites</option>
-            <option value="bob">BOBs</option>
+          <select v-model="glyphSet" class="asset-panel__select" aria-label="Glyph set">
+            <option v-for="set in GLYPH_SETS" :key="set.id" :value="set.id">{{ set.label }}</option>
           </select>
-          <div class="asset-panel__row" aria-label="Rendered glyph format">
-            <button class="layer-map-selector__btn" :class="{ active: glyphInspectorFont === 'pressstart2p' }" @click="glyphInspectorFont = 'pressstart2p'">Terminal</button>
-            <button class="layer-map-selector__btn" :class="{ active: glyphInspectorFont === 'bedstead' }" @click="glyphInspectorFont = 'bedstead'">Teletext</button>
-          </div>
-          <span class="layer-map-selector__label">{{ glyphAllMatches.length }} assets · {{ glyphInspectorFont === 'bedstead' ? 'Teletext' : 'Terminal' }}</span>
+          <span class="layer-map-selector__label">{{ inspectorGlyphMatches.length }} assets</span>
           <div class="asset-panel__catalogue-grid" role="listbox" aria-label="Character selection">
-            <button v-for="item in glyphAllMatches" :key="item.id" class="sidebar-char-chip" :title="item.label" @click="selectGlyphEntry(item)">
+            <button v-for="item in inspectorGlyphMatches" :key="item.id" class="sidebar-char-chip" :title="item.label" @click="selectGlyphEntry(item)">
               <span v-if="item.bitmap" class="catalogue-bitmap" :style="{ gridTemplateColumns: `repeat(${item.bitmap.width}, 1fr)`, gridTemplateRows: `repeat(${item.bitmap.height}, 1fr)` }" aria-hidden="true">
                 <i v-for="(pixel, index) in item.bitmap.pixels" :key="index" :class="{ active: pixel }"></i>
               </span>
@@ -716,14 +708,18 @@
           <input ref="glyphImportInput" hidden type="file" accept="application/json,.json" @change="importCharacterCatalogue" />
           <span v-if="selectedGlyphEntry" class="layer-map-selector__label">{{ selectedGlyphEntry.rendering }} · {{ selectedGlyphEntry.provenance }}</span>
         </aside>
-        <div v-if="activeTab === 'teletext'" class="viewport-controls viewport-controls--teletext" aria-label="Teletext controls">
+        <Teleport to="body">
+        <div v-if="activeTab === 'teletext'" class="viewport-controls viewport-controls--teletext gridcore-ui" role="group" aria-label="Teletext controls">
           <button
-            class="layer-map-selector__btn"
+            class="layer-map-selector__btn teletext-controls-toggle"
+            type="button"
+            aria-label="Controls"
+            title="Teletext controls"
             :class="{ active: teletextShowControls }"
             :aria-expanded="teletextShowControls"
-            @click="teletextShowControls = !teletextShowControls"
+            @click="toggleTeletextControls"
           >
-            Controls
+            <UIcon name="tune" aria-hidden="true" />
           </button>
           <button
             v-if="teletextShowControls"
@@ -811,6 +807,7 @@
             />
           </template>
         </div>
+        </Teleport>
         <div v-if="activeTab === 'terminal'" class="terminal-commands-bar">
           <span class="terminal-commands-bar__title">uCode Commands</span>
           <span class="terminal-commands-bar__meta" :data-prompt-state="terminalPromptState" :data-prompt-generation="terminalPromptGeneration">{{ terminalCommandsMeta }}</span>
@@ -822,9 +819,10 @@
           >
             Return to uCode Commands
           </button>
-          <span class="terminal-commands-bar__depot" :class="`is-${depotState}`">{{ depotStatusLabel }}</span>
+          <span class="terminal-commands-bar__depot" :class="`is-${depotState}`" :title="depotStatusDetail">{{ depotStatusLabel }}</span>
         </div>
-        <div class="surface__canvas">
+        <div class="surface__canvas" :class="{ 'surface__canvas--teletext': activeTab === 'teletext' }">
+          <EditorProseHeading v-if="activeTab === 'glyphs'" title="Glyphs" :measurements="[squareCellMeasurement, `${inspectorGlyphMatches.length} assets`]" />
           <textarea
             v-if="activeTab === 'terminal'"
             ref="terminalInputCapture"
@@ -842,7 +840,7 @@
           <div
             ref="gridContainer"
             class="ucode-viewport"
-            :class="{ 'ucode-viewport--terminal': activeTab === 'terminal' }"
+            :class="{ 'ucode-viewport--terminal': activeTab === 'terminal', 'ucode-viewport--teletext': activeTab === 'teletext' }"
             role="region"
             tabindex="0"
             :aria-label="`${currentTitle} viewport`"
@@ -851,7 +849,10 @@
             @pointerdown="onSharedPointerStart"
             @pointermove="onSharedPointerMove"
             @pointerup="onSharedPointerActivate"
-          ></div>
+          >
+            <div v-if="activeTab === 'glyphs'" ref="glyphCanvasFrame" class="glyph-canvas-frame"
+              :style="{ aspectRatio: `${glyphInspectorColumns} / ${glyphInspectorRows}` }"></div>
+          </div>
         </div>
       </div>
     </template>
@@ -859,6 +860,7 @@
 </template>
 
 <script setup lang="ts">
+import EditorProseHeading from "./EditorProseHeading.vue";
 import BananaStudio from "../browserui/panels/BananaStudio.vue";
 import "../../recipes/components/cardMatrix.css";
 /**
@@ -870,6 +872,7 @@ import "../../recipes/components/cardMatrix.css";
  */
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { NMS_INDEX_PAGE, nmsReferenceDetail, nmsReferenceIndex } from "@/grid-core/teletext/nms-reference";
 import { UCORE_API } from "../../api/base";
 import { useShellStore } from "../../stores/shell";
 import { useGridCoreSettingsStore } from "../../stores/gridcoreSettings";
@@ -877,8 +880,11 @@ import SurfaceTabNav from "../../skills/molecules/SurfaceTabNav.vue";
 import type { TabDef } from "../../skills/molecules/SurfaceTabNav.vue";
 import UIcon from "../../skills/atoms/UIcon.vue";
 import {
+  bedsteadGlyphRenderer,
   createGridUICanvas,
+  terminalGlyphRenderer,
   type GridUICanvasElement,
+  type GlyphPreview,
 } from "../../grid-core/gridui-canvas";
 import {
   createBuffer,
@@ -900,10 +906,8 @@ import {
   type ComposedLayer,
   type LayerProjectDocument,
 } from "@udos/gridcore/layers";
-import { BitmapGlyphRenderer } from "../../grid-core/g0-renderer";
-import { GlyphAtlas } from "../../grid-core/glyph-atlas";
-import terminalAtlasJson from "../../grid-core/seeds/glyph-atlas.terminal.json";
-import bedsteadAtlasJson from "../../grid-core/seeds/glyph-atlas.bedstead.json";
+import type { BitmapGlyphRenderer } from "../../grid-core/g0-renderer";
+import { rasterizeMosaic } from "../../grid-core/mosaic-bitmap";
 import type { GridBuffer, GridCell } from "@udos/gridcore/buffer/cell";
 import {
   CHARACTER_CATALOGUE,
@@ -912,7 +916,6 @@ import {
   serializeCharacterCatalogue,
   type CharacterCatalogueCategory,
   type CharacterCatalogueEntry,
-  type CharacterRegister,
 } from "@udos/gridcore/characters";
 import {
   actionFromKey,
@@ -924,8 +927,10 @@ import {
   type GridRegion,
 } from "@udos/gridcore/interaction";
 import {
+  dotsToPx,
   registerDotsH,
   registerDotsW,
+  SQUARE_CELL,
   TALL_CELL,
 } from "@udos/gridcore/coordinates/dot";
 import {
@@ -946,6 +951,7 @@ import {
   teletextReaderRegions,
   drawMosaicLine,
   drawMosaicRectangle,
+  drawTeletextBarChart,
   fillMosaicRegion,
   imageToMosaicStamp,
   stampMosaic,
@@ -985,13 +991,16 @@ import panelFrameSeed from "../../grid-core/seeds/grids/panel-frame.json";
 import { loadLayerMap, loadLayerMapBuffers } from "../../grid-core/seeds/load-layer-map";
 import {
   childWorldAddresses,
+  parentWorldAddress,
   createWorldGrid,
   createWorldStack,
   validateWorldStack,
   WORLD_GRID_COLS,
   WORLD_GRID_ROWS,
   type WorldStackDocument,
+  type WorldGridDocument,
 } from "@udos/gridcore/world";
+import { worldQuadrant } from "../../grid-core/seeds/world-quadrant";
 import type { LayerMap } from "../../grid-core/seeds/layer-map";
 import worldMapSeed from "../../grid-core/seeds/layers/world-map.json";
 import moonMapSeed from "../../grid-core/seeds/layers/moon.json";
@@ -1069,6 +1078,7 @@ interface SoftwareTitle {
   controls: string[];
   available: boolean;
   launchable: boolean;
+  launchBlockedReason?: string | null;
 }
 
 interface SoftwareTextAsset {
@@ -1133,11 +1143,19 @@ const softwareSourcePreview = computed(() => {
   return text.length > 20_000 ? `${text.slice(0, 20_000)}\n… preview truncated` : text;
 });
 
+const softwareDetails = ref<HTMLElement>();
+
 function selectSoftwareTitle(titleId: string): void {
   selectedSoftwareTitleId.value = titleId;
   softwareLaunchMessage.value = null;
   softwareLifecycleMessage.value = null;
   void loadSoftwareTitleDetail(titleId);
+  if (window.matchMedia("(max-width: 50em)").matches) {
+    void nextTick(() => {
+      softwareDetails.value?.scrollIntoView({ block: "start" });
+      softwareDetails.value?.focus({ preventScroll: true });
+    });
+  }
 }
 
 async function loadSoftwareTitleDetail(titleId: string): Promise<void> {
@@ -1175,7 +1193,7 @@ async function inspectSelectedCapsule(action: "probe" | "verify"): Promise<void>
         : payload.reason || "Compatibility evidence did not verify.";
     } else {
       softwareLifecycleMessage.value = payload.state === "available"
-        ? `Available · ${title.runtime}`
+        ? `Available · ${title.runtime}${title.launchBlockedReason ? ` · ${title.launchBlockedReason}` : ""}`
         : payload.reason || "Capsule runtime is unavailable.";
     }
   } catch (error) {
@@ -1265,7 +1283,7 @@ const tabConfigs: Record<
     square: true,
   },
   teletext: {
-    cols: 74,
+    cols: 40,
     rows: 25,
     font: "bedstead",
     cellSize: 20,
@@ -1273,12 +1291,13 @@ const tabConfigs: Record<
   },
   pixel: { cols: 24, rows: 24, font: "bedstead", cellSize: 24 },
   grid: { cols: 40, rows: 25, font: "bedstead", cellSize: 20 },
-  layer: { cols: 40, rows: 25, font: "bedstead", cellSize: 20 },
-  glyphs: { cols: 16, rows: 12, font: "pressstart2p", cellSize: 24 },
+  layer: { cols: WORLD_GRID_COLS, rows: WORLD_GRID_ROWS, font: "pressstart2p", cellSize: 20, square: true },
+  glyphs: { cols: 16, rows: 12, font: "bedstead", cellSize: 24, square: true },
 };
 
 /* ─── Single-Canvas Tabs ──────────────────────────────────────────── */
 const gridContainer = ref<HTMLDivElement>();
+const glyphCanvasFrame = ref<HTMLDivElement>();
 const terminalInputCapture = ref<HTMLTextAreaElement>();
 const canvasCache = new Map<string, GridUICanvasElement>();
 let activeCanvas: GridUICanvasElement | null = null;
@@ -1376,34 +1395,13 @@ const pixelIsDragging = ref(false);
 // the Glyphs tab) into the Pixel Editor renderers. Without an atlas the
 // renderer falls back to runtime fillText rasterisation, which diverges from
 // the Glyphs tab and fails for the sextant/box glyphs.
-const bedsteadGlyphRenderer = new BitmapGlyphRenderer({
-  glyphW: 12,
-  glyphH: 20,
-  fontFamily: '"Bedstead", monospace',
-  mosaic: true,
-  atlas: new GlyphAtlas(bedsteadAtlasJson),
-});
-const terminalGlyphRenderer = new BitmapGlyphRenderer({
-  glyphW: 8,
-  glyphH: 8,
-  fontFamily: '"Press Start 2P", monospace',
-  mosaic: true,
-  atlas: new GlyphAtlas(terminalAtlasJson),
-});
-
-/** Source font used when loading glyphs into the editor. */
-const pixelFont = ref<"pressstart2p" | "bedstead">("pressstart2p");
-/**
- * Cell dimensions for the active font (the glyph's true em box).
- * Terminal 8×8 @ 3× = 24×24; Bedstead 12×20 @ 2× = 24×40.
- */
-const pixelCell = computed<{ w: number; h: number }>(() =>
-  pixelFont.value === "bedstead" ? { w: 24, h: 40 } : { w: 24, h: 24 },
-);
-/** Human-readable label for the active font. */
-const pixelFontLabel = computed(() =>
-  pixelFont.value === "bedstead" ? "Bedstead" : "Terminal",
-);
+const squareDotsW = registerDotsW(SQUARE_CELL);
+const squareDotsH = registerDotsH(SQUARE_CELL);
+const squareCellMeasurement = `${squareDotsW}×${squareDotsH} dots per cell`;
+const pixelDotsW = squareDotsW * 3;
+const pixelDotsH = squareDotsH * 3;
+const pixelLatticeMeasurement = `${pixelDotsW}×${pixelDotsH} dots`;
+const pixelCell = computed(() => ({ w: dotsToPx(pixelDotsW), h: dotsToPx(pixelDotsH) }));
 /** Currently edited symbol (Unicode char). */
 const pixelSymbol = ref("#");
 /** The editable symbol library: codepoint → cell-sized bitmap. */
@@ -1425,169 +1423,14 @@ function symbolCodeLabel(ch: string): string {
 
 const pixelSymbolCode = computed(() => symbolCodeLabel(pixelSymbol.value));
 
-/**
- * Curated symbol / icon set — monochrome glyphs that rasterise cleanly and
- * map 1:1 onto the 24×24 bitmap (arrows, geometry, blocks, boxes, dingbats).
- */
-const PIXEL_SYMBOL_ICONS = [
-  "←",
-  "↑",
-  "→",
-  "↓",
-  "↔",
-  "↕",
-  "◄",
-  "▲",
-  "►",
-  "▼",
-  "●",
-  "○",
-  "◐",
-  "◑",
-  "◒",
-  "◓",
-  "◔",
-  "◕",
-  "◖",
-  "◗",
-  "■",
-  "□",
-  "▢",
-  "△",
-  "▽",
-  "◁",
-  "▷",
-  "◆",
-  "◇",
-  "▱",
-  "█",
-  "▀",
-  "▄",
-  "▌",
-  "▐",
-  "░",
-  "▒",
-  "▓",
-  "⬛",
-  "⬜",
-  "│",
-  "─",
-  "┌",
-  "┐",
-  "└",
-  "┘",
-  "├",
-  "┤",
-  "┬",
-  "┴",
-  "┼",
-  "║",
-  "═",
-  "╔",
-  "╗",
-  "╚",
-  "╝",
-  "╠",
-  "╣",
-  "╦",
-  "╩",
-  "╬",
-  "☀",
-  "☾",
-  "☁",
-  "☂",
-  "☃",
-  "★",
-  "☆",
-  "♥",
-  "♦",
-  "♣",
-  "♠",
-  "♪",
-  "♫",
-  "♯",
-  "⚑",
-  "⚔",
-  "⚙",
-  "⚡",
-  "☠",
-  "⌂",
-  "♔",
-  "♕",
-  "♖",
-  "♗",
-  "♘",
-  "♙",
-  "♚",
-  "♛",
-  "♜",
-  "♝",
-  "♞",
-  "♟",
-];
-
-/** Common emoji for the symbol map (rasterised as monochrome silhouettes). */
-const PIXEL_SYMBOL_EMOJI = [
-  "😀",
-  "😃",
-  "😄",
-  "😁",
-  "😆",
-  "😂",
-  "🙂",
-  "😉",
-  "😊",
-  "😎",
-  "😍",
-  "😭",
-  "👍",
-  "👎",
-  "👏",
-  "🙌",
-  "🔥",
-  "💀",
-  "🎉",
-  "❤️",
-  "💙",
-  "💚",
-  "💛",
-  "💜",
-  "⭐",
-  "✨",
-  "⚡",
-  "🌙",
-  "☀️",
-  "🎮",
-  "🕹️",
-  "👾",
-  "🧱",
-  "🔲",
-  "🔳",
-];
-
-/** Characters offered in the Pixel sidebar library, grouped by class. */
-const pixelSymbols = computed(() => {
-  const ascii: string[] = [];
-  const start = pixelFont.value === "pressstart2p" ? 0x21 : 0x20;
-  for (let i = start; i <= 0x7e; i++) ascii.push(String.fromCharCode(i));
-  return { ascii, icons: PIXEL_SYMBOL_ICONS, emoji: PIXEL_SYMBOL_EMOJI };
-});
-
-function currentGlyphRenderer(): BitmapGlyphRenderer {
-  return pixelFont.value === "bedstead"
-    ? bedsteadGlyphRenderer
-    : terminalGlyphRenderer;
-}
-
 /** Load the selected symbol's glyph from the font into the editor. */
-function loadGlyphFromFont() {
-  const renderer = currentGlyphRenderer();
+function loadGlyphFromFont(preferred?: BitmapGlyphRenderer) {
   const code = symbolCodePoint(pixelSymbol.value);
   if (code === null) return;
+  const renderer = preferred ?? (terminalGlyphRenderer.hasGlyph(code) ? terminalGlyphRenderer : bedsteadGlyphRenderer);
   const { w, h } = pixelCell.value;
   if (renderer.hasGlyph(code)) {
-    // Deterministic atlas / mosaic glyph → binary bitmap, white ink, fills
-    // the cell (8×8→24×24 @3×, 12×16→24×32 @2×) with no side bearings.
+    // Rasterize the source glyph into the shared square bitmap work area.
     const bitmap = renderer.getBitmap(code);
     pixelEditor = new PixelEditor(
       glyphBitmapToPixelBuffer(
@@ -1675,7 +1518,6 @@ function onSymbolImportFile(e: Event) {
 const selectedFg = ref(7);
 const selectedBg = ref(0);
 const selectedChar = ref("#");
-const editorFont = ref<"pressstart2p" | "bedstead">("pressstart2p");
 const currentTool = ref<
   "pencil" | "fill" | "erase" | "eyedropper" | "select"
 >("pencil");
@@ -1686,28 +1528,14 @@ const selectedCharCode = computed(() =>
     : "",
 );
 
-/** Characters shown in the Grid sidebar font char set */
-const fontChars = computed(() => {
-  if (editorFont.value === "bedstead") {
-    const chars: string[] = [];
-    for (let i = 0x20; i <= 0x7e; i++) chars.push(String.fromCharCode(i));
-    chars.push("█", "▄", "▀", "▐", "▌", "░", "▒", "▓", "│", "─", "║", "═");
-    chars.push("╔", "╗", "╚", "╝", "╠", "╣", "╦", "╩", "╬");
-    return chars;
-  }
-  const chars: string[] = [];
-  for (let i = 0x21; i <= 0x7e; i++) chars.push(String.fromCharCode(i));
-  return chars;
-});
-
 /** Set brush char (used by the Grid tab sidebar). */
 function selectBrushChar(ch: string) {
   selectedChar.value = ch;
 }
 
 /* ─── Grid Layer State ────────────────────────────────────────────── */
-let LAYER_COLS = 40;
-let LAYER_ROWS = 25;
+let LAYER_COLS: number = WORLD_GRID_COLS;
+let LAYER_ROWS: number = WORLD_GRID_ROWS;
 const layerCols = ref(LAYER_COLS);
 const layerRows = ref(LAYER_ROWS);
 
@@ -1775,17 +1603,6 @@ const symbolImportRef = ref<HTMLInputElement>();
 let layerCanvas: GridUICanvasElement | null = null;
 let pixelCanvas: GridUICanvasElement | null = null;
 let gridInitialized = false;
-
-/* ─── Watchers ────────────────────────────────────────────────────── */
-watch(editorFont, (font) => {
-  if (layerCanvas) layerCanvas.setAttribute("font", font);
-});
-
-// Reload the current symbol's glyph when the Pixel Editor font changes so
-// the canvas always reflects the selected font's atlas bitmaps.
-watch(pixelFont, () => {
-  if (activeTab.value === "pixel") loadGlyphFromFont();
-});
 
 /* ─── Pixel Editor (true sub-cell colour bitmap) ─────────────────── */
 let pixelEditor: PixelEditor | null = null;
@@ -1887,6 +1704,7 @@ function initPixelEditor() {
     rows: h,
     font: "pressstart2p",
     cellSize: 24,
+    squareCells: true,
     gridlines: true,
     palette: "pixel",
   });
@@ -2105,8 +1923,9 @@ function initGridEditor() {
   layerCanvas = createGridUICanvas({
     cols: LAYER_COLS,
     rows: LAYER_ROWS,
-    font: editorFont.value,
+    font: "pressstart2p",
     cellSize: 24,
+    squareCells: true,
   });
   layerCanvas.setAttribute("gridlines", "");
   layerCanvas.style.flexShrink = "0";
@@ -2286,17 +2105,9 @@ function onLayerPointerDown(e: PointerEvent) {
   }
   const onMove = (ev: PointerEvent) => {
     if (!layerIsDragging || !layerCanvas) return;
-    const rect = layerCanvas.getBoundingClientRect();
-    const localX = ev.clientX - rect.left;
-    const localY = ev.clientY - rect.top;
-    const cssW = parseFloat(layerCanvas.style.width || "0");
-    const cssH = parseFloat(layerCanvas.style.height || "0");
-    if (!cssW || !cssH) return;
-    const cellW = cssW / LAYER_COLS;
-    const cellH = cssH / LAYER_ROWS;
-    const col = Math.floor(localX / cellW);
-    const row = Math.floor(localY / cellH);
-    if (col >= 0 && col < LAYER_COLS && row >= 0 && row < LAYER_ROWS) {
+    const cell = layerCellFromMouse(ev);
+    if (cell) {
+      const { col, row } = cell;
       layerCursorCol.value = col;
       layerCursorRow.value = row;
       if (currentTool.value === "select" && gridSelectionStart) {
@@ -2532,6 +2343,8 @@ function onLayerResize() {
 
 /* ─── Lifecycle ───────────────────────────────────────────────────── */
 onMounted(() => {
+  teletextSpreadMedia.addEventListener("change", updateTeletextSpread);
+  teletextFourPageMedia.addEventListener("change", updateTeletextSpread);
   if (activeTab.value === "pixel") initPixelEditor();
   else if (activeTab.value === "grid") initGridEditor();
   else if (activeTab.value === "library") void loadSoftwareLibrary();
@@ -2549,6 +2362,8 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  teletextSpreadMedia.removeEventListener("change", updateTeletextSpread);
+  teletextFourPageMedia.removeEventListener("change", updateTeletextSpread);
   stopTeletextClock();
   stopPixelPlayback();
   window.removeEventListener("online", updateTeletextConnectivity);
@@ -2565,7 +2380,8 @@ onUnmounted(() => {
 
 /* ─── Single-Canvas Tab Management ────────────────────────────────── */
 function initGrid(tabId: string) {
-  if (!gridContainer.value) return;
+  const container = tabId === "glyphs" ? glyphCanvasFrame.value : gridContainer.value;
+  if (!container) return;
   const cfg = tabConfigs[tabId];
   const font = cfg.font;
   if (activeCanvas) activeCanvas.style.display = "none";
@@ -2580,11 +2396,14 @@ function initGrid(tabId: string) {
       fitExact: cfg.fitExact,
     });
     if (cfg.charWidth) el.setAttribute("char-width", String(cfg.charWidth));
+    if (tabId === "layer") el.addEventListener("cell-click", onWorldCellClick as EventListener);
     if (tabId === "glyphs") {
+      el.setAttribute("glyph-fit", "contain");
+      el.setAttribute("fit-width", "");
       el.addEventListener("cell-click", onGlyphCellClick as EventListener);
     }
     el.style.flexShrink = "0";
-    gridContainer.value.appendChild(el);
+    container.appendChild(el);
     canvasCache.set(tabId, el);
     activeCanvas = el;
     loadTabContent(tabId);
@@ -2605,7 +2424,7 @@ function initGrid(tabId: string) {
     else el.removeAttribute("char-width");
     el.style.display = "";
     void el.offsetHeight;
-    if (!gridContainer.value.contains(el)) gridContainer.value.appendChild(el);
+    if (!container.contains(el)) container.appendChild(el);
     activeCanvas = el;
     loadTabContent(tabId);
     const canvas = el;
@@ -2614,15 +2433,15 @@ function initGrid(tabId: string) {
 }
 
 watch(activeTab, (newTab, oldTab) => {
-  if (oldTab === "grid" && newTab === "layer" && editingWorldAddress) {
+  if (oldTab === "grid" && newTab === "layer" && editingWorldAddress.value) {
     const grids = worldStack.value.grids.map((grid) =>
-      grid.address === editingWorldAddress ? { ...grid, buffer: cloneBuffer(layerBuffer) } : grid,
+      grid.address === editingWorldAddress.value ? { ...grid, buffer: cloneBuffer(layerBuffer) } : grid,
     );
     worldStack.value = { ...worldStack.value, grids };
-    editingWorldAddress = null;
+    editingWorldAddress.value = null;
   }
   if (route.query.tab !== newTab) {
-    router.replace({ query: { ...route.query, tab: newTab } });
+    router.replace({ query: { ...route.query, tab: newTab, page: newTab === "teletext" ? String(teletextPage.value) : undefined } });
   }
   if (oldTab === "terminal" && newTab !== "terminal") {
     saveTerminalView();
@@ -2664,6 +2483,7 @@ function loadTabContent(tabId?: string) {
     case "teletext":
       renderTeletextPage();
       if (!vaultLoaded.value) void loadVaultContent();
+      else void fetchDocContentForPage(teletextPage.value);
       break;
     case "layer":
       initializeWorldStack();
@@ -2832,7 +2652,10 @@ function onImportFile(e: Event) {
 }
 
 /* ─── Teletext Tab ────────────────────────────────────────────────── */
-const teletextReader = ref(createTeletextReaderState(100));
+function readTeletextPage(value: unknown): number {
+  return typeof value === "string" && /^[1-8]\d{2}$/.test(value) ? Number(value) : 100;
+}
+const teletextReader = ref(createTeletextReaderState(readTeletextPage(route.query.page)));
 const teletextShowControls = ref(false);
 const teletextShowKeypad = ref(false);
 const teletextPage = computed({
@@ -2842,6 +2665,11 @@ const teletextPage = computed({
   },
 });
 let teletextRegions: GridRegion[] = [];
+const teletextSpreadMedia = window.matchMedia("(min-width: 900px)");
+const teletextFourPageMedia = window.matchMedia("(min-width: 1280px) and (min-height: 900px)");
+function updateTeletextSpread(): void {
+  if (activeTab.value === "teletext") renderTeletextPage();
+}
 const teletextFocusedRegionId = ref<string | null>(null);
 let teletextPointerStart: { x: number; y: number } | null = null;
 let teletextClockTimer: number | null = null;
@@ -2948,6 +2776,8 @@ async function loadVaultContent(): Promise<void> {
       }),
     );
     vaultLibraries.value = buildTeletextLibraries(fetched);
+    vaultDocCache.clear();
+    await fetchDocContentForPage(teletextPage.value);
     vaultError.value = null;
     teletextReader.value = setTeletextStatus(teletextReader.value, "ready");
   } catch (e) {
@@ -3304,6 +3134,19 @@ function teletextContent(page: number): TeletextPage {
   }
 }
 
+function applyTeletextBuffer(buffer: GridBuffer): void {
+  if (!activeCanvas) return;
+  const columns = String(buffer[0]?.length ?? tabConfigs.teletext.cols);
+  if (activeCanvas.getAttribute("cols") !== columns) {
+    activeCanvas.setAttribute("cols", columns);
+  }
+  const rows = String(buffer.length);
+  if (activeCanvas.getAttribute("rows") !== rows) {
+    activeCanvas.setAttribute("rows", rows);
+  }
+  activeCanvas.setBuffer(buffer);
+}
+
 function renderTeletextPage() {
   if (!activeCanvas) return;
   const cfg = tabConfigs.teletext;
@@ -3328,7 +3171,7 @@ function renderTeletextPage() {
         }
       }
     }
-    activeCanvas.setBuffer(display);
+    applyTeletextBuffer(display);
     gridContainer.value?.setAttribute(
       "aria-label",
       `Teletext graphics editor, ${teletextGraphicsTool.value} tool`,
@@ -3337,31 +3180,77 @@ function renderTeletextPage() {
   }
   const page = teletextPage.value;
   const clock = gridcoreCeefaxClock();
+  const detail = nmsReferenceDetail(page);
+  if (page === NMS_INDEX_PAGE || detail) {
+    renderNmsReference(page, detail, clock);
+    return;
+  }
 
+  const fourPages = teletextFourPageMedia.matches;
+  const spread = teletextSpreadMedia.matches;
+  const section = currentTeletextLibrary(page)?.page ?? 100;
+  const numbers = [...new Set([page, section, 100, 200, 300, 400])]
+    .slice(0, fourPages ? 4 : spread ? 2 : 1);
+  const panes = numbers.map((number, index) => renderVaultTeletextPane(number, clock, index === 0));
+  const label = panes.map((pane, index) => `${numbers[index]}: ${pane.pageTitle}`).join("; ");
+  const layout = fourPages ? "four-page grid" : spread ? "spread" : "page";
+  applyTeletextPanes(panes, spread ? 2 : 1, `Teletext ${layout} ${label}`);
+}
+
+function renderVaultTeletextPane(page: number, clock: string, primary: boolean) {
+  const { cols: c, rows: r } = tabConfigs.teletext;
+  const subpage = primary ? teletextSubpage.value : 0;
   const content = gridcoreTeletextContent(page, {
     vaultLibraries: vaultLibraries.value,
     vaultLoaded: vaultLoaded.value,
     vaultError: vaultError.value,
     vaultDocCache,
-    teletextSubpage: teletextSubpage.value,
+    teletextSubpage: subpage,
   });
-  teletextRegions = teletextReaderRegions(
+  if (page === 100) {
+    content.lines = [...content.lines, "", "  NMS REFERENCE ....... 700"];
+  }
+  const regions = teletextReaderRegions(
     content.lines,
     c,
     r,
     TELETEXT_FASTEXT,
   );
-  let buf = renderReaderTeletextPage(page, content, {
+  let buf = renderReaderTeletextPage(page, { ...content, composition: undefined }, {
     cols: c,
     rows: r,
     clock,
-    subpage: teletextSubpage.value,
+    subpage,
   });
+
+  // The original compositions reserved a second panel to the right of the
+  // text. Place their artwork below the copy on a single Teletext page.
+  if (content.composition === "data") {
+    drawTeletextBarChart(buf, 16, 21, [3, 7, 5, 9, 6, 11, 8], 7);
+  } else if (content.composition === "map") {
+    const island = BUILTIN_MOSAIC_STAMPS.find(stamp => stamp.id === "island");
+    if (island) stampMosaic(buf, { x: 34, y: 44 }, island, { colour: 6 });
+    drawMosaicLine(buf, { x: 12, y: 60 }, { x: 67, y: 43 }, { colour: 3 });
+    drawMosaicLine(buf, { x: 30, y: 64 }, { x: 70, y: 57 }, { colour: 2 });
+  } else if (content.composition === "graphics") {
+    BUILTIN_MOSAIC_STAMPS.forEach((stamp, index) => {
+      stampMosaic(buf, { x: 8 + index * 14, y: 45 }, stamp, { colour: [2, 3, 6, 4][index] });
+    });
+  }
+
+  const lib = currentTeletextLibrary(page);
+  const document = lib?.docs[page - lib.page - DOC_PAGE_OFFSET];
+  const pageTitle = document ? docTitle(document) : content.title;
+  const shortClock = clock.trim().split(/\s+/).at(-1) ?? "";
+  const headerWidth = c - shortClock.length - 3;
+  const header = `P${page} ${pageTitle.toUpperCase()}`;
+  buf = writeString(buf, 0, 0, ` ${header.slice(0, headerWidth).padEnd(headerWidth)} ${shortClock} `, 7, 4, true);
+  buf = writeString(buf, 6, r - 1, "uCODE", 7, 4);
 
   // Row r-1 — status bar (blue): page, channel, subpage, clock.
   const subpages = content.subpages ?? 1;
-  const entryLabel = teletextEntryLabel(teletextReader.value);
-  const stateLabel =
+  const entryLabel = primary ? teletextEntryLabel(teletextReader.value) : "";
+  const stateLabel = !primary ? "" :
     teletextReader.value.status === "loading"
       ? "LOADING"
       : teletextReader.value.status === "offline"
@@ -3372,42 +3261,97 @@ function renderTeletextPage() {
   const subLabel =
     entryLabel ||
     (subpages > 1
-      ? `${teletextSubpage.value + 1}/${subpages}`
+      ? `${subpage + 1}/${subpages}`
       : stateLabel || `P${page}`);
   buf = writeString(buf, 12, r - 1, subLabel, 7, 4);
 
-  const focused = teletextRegions.find(
-    (region) => region.id === teletextFocusedRegionId.value,
-  );
-  if (focused) {
-    const latticeWidth = registerDotsW(TALL_CELL);
-    const latticeHeight = registerDotsH(TALL_CELL);
-    const startCol = Math.floor(focused.bounds.x / latticeWidth);
-    const endCol = Math.ceil(
-      (focused.bounds.x + focused.bounds.width) / latticeWidth,
-    );
-    const startRow = Math.floor(focused.bounds.y / latticeHeight);
-    const endRow = Math.ceil(
-      (focused.bounds.y + focused.bounds.height) / latticeHeight,
-    );
-    for (let row = startRow; row < endRow && row < r; row++) {
-      for (let col = startCol; col < endCol && col < c; col++) {
-        const cell = buf[row]?.[col];
-        if (cell) buf[row][col] = { ...cell, fg: cell.bg, bg: cell.fg, bold: true };
-      }
-    }
-    gridContainer.value?.setAttribute(
-      "aria-label",
-      `${currentTitle.value} viewport, ${focused.label}`,
-    );
-  } else {
-    gridContainer.value?.setAttribute(
-      "aria-label",
-      `${currentTitle.value} viewport`,
-    );
+  return { grid: buf, regions, pageTitle };
+}
+
+function applyTeletextPanes(
+  panes: { grid: GridBuffer; regions: GridRegion[] }[],
+  paneColumns: number,
+  label: string,
+): void {
+  const { cols, rows } = tabConfigs.teletext;
+  const cellWidth = registerDotsW(TALL_CELL);
+  const cellHeight = registerDotsH(TALL_CELL);
+  teletextRegions = panes.flatMap(({ regions }, pane) => regions.map(region => ({
+    ...region,
+    id: `pane-${pane}-${region.id}`,
+    bounds: {
+      ...region.bounds,
+      x: region.bounds.x + (pane % paneColumns) * cols * cellWidth,
+      y: region.bounds.y + Math.floor(pane / paneColumns) * rows * cellHeight,
+    },
+    focusOrder: pane * 200 + (region.focusOrder ?? 0),
+  })));
+  const buffer: GridBuffer = [];
+  for (let first = 0; first < panes.length; first += paneColumns) {
+    const row = panes.slice(first, first + paneColumns);
+    buffer.push(...row[0].grid.map((_, index) => row.flatMap(pane => pane.grid[index])));
   }
 
-  activeCanvas.setBuffer(buf);
+  const focused = teletextRegions.find(region => region.id === teletextFocusedRegionId.value);
+  if (focused) {
+    const { x, y, width, height } = focused.bounds;
+    for (let row = y / cellHeight; row < (y + height) / cellHeight; row++) {
+      for (let col = x / cellWidth; col < (x + width) / cellWidth; col++) {
+        const cell = buffer[row]?.[col];
+        if (cell) buffer[row][col] = { ...cell, fg: cell.bg, bg: cell.fg, bold: true };
+      }
+    }
+  }
+  gridContainer.value?.setAttribute("aria-label", focused ? `${label}, ${focused.label}` : label);
+  applyTeletextBuffer(buffer);
+}
+
+function renderNmsReference(
+  page: number,
+  detail: ReturnType<typeof nmsReferenceDetail>,
+  clock: string,
+): void {
+  const { cols, rows } = tabConfigs.teletext;
+  const paneColumns = teletextSpreadMedia.matches ? 2 : 1;
+  const fourPages = teletextFourPageMedia.matches;
+  const fallbackPage = NMS_INDEX_PAGE + 1;
+  const displayedDetail = detail ?? nmsReferenceDetail(fallbackPage);
+  const panes = paneColumns === 2 && displayedDetail
+    ? [{ page: NMS_INDEX_PAGE, content: nmsReferenceIndex }, { page: detail ? page : fallbackPage, content: displayedDetail }]
+    : [{ page, content: detail ?? nmsReferenceIndex }];
+  if (fourPages) {
+    const selected = panes[1].page;
+    for (let number = fallbackPage; number <= NMS_INDEX_PAGE + 4 && panes.length < 4; number++) {
+      const content = nmsReferenceDetail(number);
+      if (number !== selected && content) panes.push({ page: number, content });
+    }
+  }
+  const rendered = panes.map(({ page: number, content }, pane) => {
+    // Keep numeric metadata inert. Only numbered navigation rows are links.
+    const links = content.lines.map(line => /^\s+(?:100|70[0-4])\s{2}/.test(line) ? line : "");
+    const regions = teletextReaderRegions(links, cols, rows, []);
+    let grid = renderReaderTeletextPage(number, content, { cols, rows });
+    const heading = ` P${number} ${content.title}`;
+    const time = clock.trim().split(/\s+/).at(-1) ?? "";
+    grid = writeString(grid, 0, 0, heading.padEnd(cols - time.length - 1) + time + " ", 7, 4, true);
+    grid = writeString(grid, 0, rows - 2, "".padEnd(cols), 7, 0);
+    grid = writeString(grid, 6, rows - 1, " NMS ", 7, 4);
+    for (const region of regions) {
+      if (paneColumns !== 2 || pane !== 0 || region.action.type !== "page" ||
+          region.action.page !== panes[1].page) continue;
+      const row = region.bounds.y / registerDotsH(TALL_CELL);
+      grid[row] = grid[row].map(cell => ({ ...cell, fg: 0, bg: 6, bold: true }));
+    }
+    return { grid, regions };
+  });
+  const label = panes.map(pane => `${pane.page}: ${pane.content.title}`).join("; ");
+  const layout = fourPages ? "four-page grid" : paneColumns === 2 ? "spread" : "page";
+  applyTeletextPanes(rendered, paneColumns, `Teletext ${layout} ${label}`);
+}
+
+function toggleTeletextControls(): void {
+  teletextShowControls.value = !teletextShowControls.value;
+  if (!teletextShowControls.value) teletextShowKeypad.value = false;
 }
 
 function setTeletextMode(mode: TeletextMode): void {
@@ -3579,9 +3523,23 @@ function commitTeletextGraphicsStroke(): void {
   renderTeletextPage();
 }
 
+watch(() => route.query.page, value => {
+  if (activeTab.value !== "teletext") return;
+  const page = readTeletextPage(value);
+  if (page !== teletextPage.value) void teletextNavigate(page);
+});
+
+function syncTeletextPageUrl(page: number): void {
+  if (activeTab.value === "teletext" && route.query.page !== String(page)) {
+    void router.replace({ query: { ...route.query, page: String(page) } });
+  }
+}
+
 async function teletextNavigate(page: number) {
   if (page < 100 || page > 899) return;
   teletextReader.value = navigateTeletext(teletextReader.value, page);
+  teletextFocusedRegionId.value = null;
+  syncTeletextPageUrl(page);
   teletextTick = 0;
   renderTeletextPage();
   await fetchDocContentForPage(page);
@@ -3591,6 +3549,8 @@ async function teletextGoBack() {
   const previousPage = teletextReader.value.page;
   teletextReader.value = backTeletext(teletextReader.value);
   if (teletextReader.value.page === previousPage) return;
+  teletextFocusedRegionId.value = null;
+  syncTeletextPageUrl(teletextReader.value.page);
   teletextTick = 0;
   renderTeletextPage();
   await fetchDocContentForPage(teletextReader.value.page);
@@ -3793,15 +3753,15 @@ function teletextLatticePoint(event: PointerEvent) {
   if (!activeCanvas) return null;
   const rect = activeCanvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return null;
-  const cfg = tabConfigs.teletext;
+  const buffer = activeCanvas.buffer;
   return {
     x:
     ((event.clientX - rect.left) / rect.width) *
-    cfg.cols *
+    (buffer[0]?.length ?? 0) *
     registerDotsW(TALL_CELL),
     y:
     ((event.clientY - rect.top) / rect.height) *
-    cfg.rows *
+    buffer.length *
     registerDotsH(TALL_CELL),
   };
 }
@@ -3990,6 +3950,7 @@ const terminalPromptState = ref<"idle" | "busy">("busy");
 const terminalPromptGeneration = ref(0);
 const depotState = ref<"checking" | "healthy" | "degraded" | "unavailable">("checking");
 const depotArtifacts = ref(0);
+const depotMissing = ref<string[]>([]);
 const depotRetainedBytes = ref(0);
 
 /** The interpreter session id survives a refresh so the console keeps the
@@ -4031,9 +3992,13 @@ const depotStatusLabel = computed(() => {
   const size = depotRetainedBytes.value >= 1024 * 1024
     ? `${(depotRetainedBytes.value / (1024 * 1024)).toFixed(1)} MB`
     : `${Math.round(depotRetainedBytes.value / 1024)} KB`;
-  const state = depotState.value === "healthy" ? "Depot" : "Depot degraded";
-  return `${state} ${depotArtifacts.value} · ${size}`;
+  if (depotState.value === "degraded") return `Depot degraded · ${depotMissing.value.length} missing`;
+  return `Depot ${depotArtifacts.value} · ${size}`;
 });
+
+const depotStatusDetail = computed(() => depotMissing.value.length
+  ? `Missing Depot artifacts: ${depotMissing.value.join(", ")}`
+  : undefined);
 
 /** Read-only Depot health for the prompt. Never downloads or installs. */
 async function loadDepotStatus(): Promise<void> {
@@ -4045,7 +4010,9 @@ async function loadDepotStatus(): Promise<void> {
       state?: string;
       artifacts?: number;
       retainedBytes?: number;
+      missing?: string[];
     };
+    depotMissing.value = Array.isArray(payload.missing) ? payload.missing : [];
     depotArtifacts.value = Number(payload.artifacts) || 0;
     depotRetainedBytes.value = Number(payload.retainedBytes) || 0;
     const state = String(payload.state || "unavailable");
@@ -4160,6 +4127,10 @@ function stopTerminalCursorBlink() {
   terminalCursorVisible = true;
 }
 
+function terminalDisplayText(text: string): string {
+  return terminalMode.value === "basic" ? text.replace(/[a-z]/g, char => char.toUpperCase()) : text;
+}
+
 function terminalPrintLine(text: string, fg = 7, bg = 0) {
   if (!activeCanvas) return;
   let buf = ensureTerminalBuffer();
@@ -4167,7 +4138,7 @@ function terminalPrintLine(text: string, fg = 7, bg = 0) {
     buf = terminalScrollLiveBuffer(buf);
     terminalCursorY = TERMINAL_ROWS - 1;
   }
-  buf = writeString(buf, 0, terminalCursorY, text, fg, bg);
+  buf = writeString(buf, 0, terminalCursorY, terminalDisplayText(text), fg, bg);
   terminalBuffer = buf;
   terminalCursorX = 0;
   terminalCursorY++;
@@ -4293,7 +4264,7 @@ function terminalWriteOutput(text: string) {
       terminalAtLineStart = false;
     } else if (char >= " ") {
       terminalAtLineStart = false;
-      terminalPutChar(char);
+      terminalPutChar(terminalDisplayText(char));
     }
     index++;
   }
@@ -4423,23 +4394,24 @@ async function dispatchSubmittedLine(line: string): Promise<void> {
   // The runtime already cancelled the echoed line, so routing is frozen only
   // until this decision lands.
   terminalSocket?.send(JSON.stringify({ type: "mode", atPrompt: false }));
+  const help = /^help$/i.test(line.trim());
   const command = parseHostCommand(line);
-  if (!command) {
+  if (!command && !help) {
     terminalPromptState.value = "busy";
     terminalSocket?.send(JSON.stringify({ type: "dispatch", target: "interpreter", line }));
     return;
   }
   let lines: string[];
   try {
-    lines = await runHostCommand(command);
+    lines = command ? await runHostCommand(command) : HOST_COMMAND_HELP;
   } catch (error) {
     // A host failure must still hand the prompt back, never wedge it.
-    lines = [`${command.kind} failed: ${String(error)}`];
+    lines = [`${command?.kind ?? "Help"} failed: ${String(error)}`];
   }
   terminalPrintLine("", 7, 0);
   for (const text of lines) terminalPrintLine(text, 7, 0);
   terminalSocket?.send(JSON.stringify({ type: "dispatch", target: "host" }));
-  if (command.kind === "teletext.open") activeTab.value = "teletext";
+  if (command?.kind === "teletext.open") activeTab.value = "teletext";
   else terminalSocket?.send(JSON.stringify({ type: "redraw" }));
 }
 
@@ -4528,6 +4500,7 @@ function connectTerminalRuntime(capsuleId?: string) {
   terminalSessionKind = requestedKind;
   terminalActiveCapsuleId = capsuleId ?? null;
   terminalRuntimeState.value = "connecting";
+  terminalPromptState.value = "busy";
   try {
     terminalSocket = new WebSocket(capsuleId ? sessionWebSocketUrl() : terminalWebSocketUrl());
   } catch (err) {
@@ -4589,25 +4562,17 @@ function connectTerminalRuntime(capsuleId?: string) {
       } else if (payload.type === "output") {
         const data = String(payload.data || "");
         terminalWriteOutput(data);
-        // The client renders the prompt, so it reports the idle state the
-        // runtime uses to decide who owns the next line. Read it from the
-        // rendered buffer: that is what the user sees. Until a prompt appears,
-        // every line belongs to the interpreter.
-        const rendered = (terminalBuffer ?? [])
-          .map((row) => row.map((cell) => cell.char).join(""))
-          .join("")
-          .trimEnd();
-        if (rendered.endsWith(">")) {
-          if (terminalPromptState.value !== "idle") terminalPromptGeneration.value += 1;
-          terminalPromptState.value = "idle";
-          socket.send(JSON.stringify({ type: "mode", atPrompt: true }));
-        } else if (rendered.endsWith("?")) {
-          // An INPUT prompt means the program owns the input stream, whatever
-          // happened before; host verbs typed now belong to the program.
-          if (terminalPromptState.value !== "busy") {
-            terminalPromptState.value = "busy";
-            socket.send(JSON.stringify({ type: "mode", atPrompt: false }));
+        // Only a newly written prompt can return ownership. Erasing the echoed
+        // input also exposes the old prompt in the buffer while BASIC is busy.
+        if (terminalSessionKind !== "basic") return;
+        if (data.endsWith(">") && terminalCursorX === 1) {
+          if (terminalPromptState.value !== "idle") {
+            terminalPromptState.value = "idle";
+            socket.send(JSON.stringify({ type: "mode", atPrompt: true }));
           }
+        } else if (data.endsWith("?") && terminalPromptState.value !== "busy") {
+          terminalPromptState.value = "busy";
+          socket.send(JSON.stringify({ type: "mode", atPrompt: false }));
         }
       } else if (payload.type === "state" && payload.session === "capsule" && payload.state === "running")
         terminalRuntimeState.value = "connected";
@@ -4746,7 +4711,9 @@ function onTerminalKeydown(event: KeyboardEvent) {
 /* ─── Layer Tab ───────────────────────────────────────────────────── */
 const worldStack = ref<WorldStackDocument>(createWorldStack());
 const worldStackReady = ref(false);
-let editingWorldAddress: string | null = null;
+const editingWorldAddress = ref<string | null>(null);
+const gridDotsW = squareDotsW;
+const gridDotsH = squareDotsH;
 const activeWorldAddress = computed(() => worldStack.value.activeAddress);
 const worldGrids = computed(() => worldStack.value.grids);
 
@@ -4754,15 +4721,19 @@ function initializeWorldStack(): void {
   if (worldStackReady.value) return;
   const root = createWorldGrid("L200-5533", "World overview");
   root.buffer = loadLayerMap(worldMapSeed as LayerMap);
-  const regional = createWorldGrid(childWorldAddresses(root.address)[0], "Regional map");
-  regional.buffer = loadLayerMap(regionMapSeed as LayerMap);
+  const names = ["Northwest", "Northeast", "Southwest", "Southeast"];
+  const children = childWorldAddresses(root.address).map((address, index) => {
+    const grid = createWorldGrid(address, `${names[index]} region`);
+    grid.buffer = loadLayerMap(worldQuadrant(worldMapSeed as LayerMap, index % 2 === 0 ? 0 : 1, index < 2 ? 0 : 1));
+    return grid;
+  });
   worldStack.value = {
     format: "ucode-world-stack-v1",
     version: 1,
     cols: WORLD_GRID_COLS,
     rows: WORLD_GRID_ROWS,
     activeAddress: root.address,
-    grids: [root, regional],
+    grids: [root, ...children],
   };
   worldStackReady.value = true;
 }
@@ -4771,9 +4742,52 @@ function activeWorldGrid() {
   return worldStack.value.grids.find((grid) => grid.address === worldStack.value.activeAddress) ?? null;
 }
 
+const worldViewport = computed<WorldGridDocument[][]>(() => {
+  const active = activeWorldGrid();
+  if (!active) return [];
+  const visible = new Map(worldGrids.value.filter(grid => grid.visible).map(grid => [grid.address, grid]));
+  const childCount = [...visible.keys()].filter(address => parentWorldAddress(address) === active.address).length;
+  if (childCount === 4) {
+    const children = childWorldAddresses(active.address).map(address => visible.get(address)!);
+    return [children.slice(0, 2), children.slice(2)];
+  }
+
+  const parent = parentWorldAddress(active.address);
+  if (parent) {
+    const siblings = childWorldAddresses(parent);
+    const index = siblings.indexOf(active.address);
+    const row = Math.floor(index / 2) * 2;
+    const neighbor = visible.get(siblings[index ^ 1]);
+    if (neighbor && index >= 0) {
+      return [siblings.slice(row, row + 2).map(address => address === active.address ? active : neighbor)];
+    }
+  }
+  return [[active]];
+});
+
+const worldViewportMeasurement = computed(() => {
+  const cols = (worldViewport.value[0]?.length ?? 0) * WORLD_GRID_COLS;
+  const rows = worldViewport.value.length * WORLD_GRID_ROWS;
+  return `${cols}×${rows} cells · ${cols * squareDotsW}×${rows * squareDotsH} dots`;
+});
+
 function renderWorldGrid(): void {
-  const grid = activeWorldGrid();
-  if (activeCanvas && grid) activeCanvas.setBuffer(cloneBuffer(grid.buffer));
+  if (!activeCanvas || !worldViewport.value.length) return;
+  const buffer = worldViewport.value.flatMap(row =>
+    Array.from({ length: WORLD_GRID_ROWS }, (_, index) =>
+      row.flatMap(grid => grid.buffer[index].map(cell => ({ ...cell })))));
+  activeCanvas.setAttribute("cols", String(buffer[0].length));
+  activeCanvas.setAttribute("rows", String(buffer.length));
+  activeCanvas.setBuffer(buffer);
+  gridContainer.value?.setAttribute("aria-label",
+    `World map · ${worldViewportMeasurement.value} · ${worldViewport.value.flat().map(grid => grid.address).join(", ")}`);
+}
+
+function onWorldCellClick(event: CustomEvent<{ col: number; row: number }>): void {
+  if (activeTab.value !== "layer") return;
+  const { col, row } = event.detail;
+  const tile = worldViewport.value[Math.floor(row / WORLD_GRID_ROWS)]?.[Math.floor(col / WORLD_GRID_COLS)];
+  if (tile && tile.address !== activeWorldAddress.value) selectWorldGrid(tile.address);
 }
 
 function selectWorldGrid(address: string): void {
@@ -4803,7 +4817,7 @@ function deleteWorldGrid(): void {
 function editWorldGrid(): void {
   const grid = activeWorldGrid();
   if (!grid) return;
-  editingWorldAddress = grid.address;
+  editingWorldAddress.value = grid.address;
   LAYER_COLS = WORLD_GRID_COLS;
   LAYER_ROWS = WORLD_GRID_ROWS;
   layerCols.value = WORLD_GRID_COLS;
@@ -5036,67 +5050,107 @@ function loadLayerDemo() {
 }
 
 /* ─── Glyph Inspector ─────────────────────────────────────────────── */
-const glyphInspectorFont = ref<"pressstart2p" | "bedstead">("pressstart2p");
 const glyphCatalogue = ref<CharacterCatalogueEntry[]>([...CHARACTER_CATALOGUE]);
 const glyphImportInput = ref<HTMLInputElement>();
 const glyphSearch = ref("");
 const glyphCategory = ref<CharacterCatalogueCategory>("glyph");
 const selectedGlyphEntry = ref<CharacterCatalogueEntry | null>(null);
-const glyphLibraryRegister = computed<CharacterRegister>(() => {
-  if (activeTab.value === "pixel" || activeTab.value === "grid") return "square";
-  if (activeTab.value === "teletext") return "reading";
-  return glyphInspectorFont.value === "bedstead" ? "reading" : "square";
-});
 const glyphAllMatches = computed(() =>
   searchCharacterCatalogue(glyphCatalogue.value, {
     text: glyphSearch.value,
     category: glyphCategory.value,
-    ...(activeTab.value === "glyphs" ? {} : { register: glyphLibraryRegister.value }),
-  }),
-);
-const glyphRenderedMatches = computed(() =>
-  searchCharacterCatalogue(glyphCatalogue.value, {
-    text: glyphSearch.value,
-    category: glyphCategory.value,
-    register: glyphLibraryRegister.value,
   }),
 );
 
-watch([glyphSearch, glyphCategory, glyphLibraryRegister], () => {
-  selectedGlyphEntry.value = null;
-  if (activeTab.value === "glyphs") loadGlyphInspector();
+const GLYPH_SETS = [
+  { id: "characters", label: "Characters", category: "glyph" },
+  { id: "pressstart2p", label: "Press Start 2P", category: "glyph", font: "pressstart2p" },
+  { id: "bedstead", label: "Bedstead", category: "glyph", font: "bedstead" },
+  { id: "symbol", label: "Symbols", category: "symbol" },
+  { id: "icon", label: "Icons", category: "icon" },
+  { id: "emoji", label: "Emoji", category: "emoji" },
+  { id: "teletext-mosaic", label: "Mosaics", category: "teletext-mosaic" },
+  { id: "sprite", label: "Sprites", category: "sprite" },
+  { id: "bob", label: "BOBs", category: "bob" },
+  { id: "all", label: "All sets", category: "all" },
+] as const satisfies readonly {
+  id: string; label: string; category: CharacterCatalogueCategory; font?: string;
+}[];
+const glyphSet = ref<(typeof GLYPH_SETS)[number]["id"]>("characters");
+const currentGlyphSet = computed(() => GLYPH_SETS.find(set => set.id === glyphSet.value) ?? GLYPH_SETS[0]);
+const inspectorGlyphRenderer = computed(() =>
+  glyphSet.value === "pressstart2p" ? terminalGlyphRenderer : glyphSet.value === "bedstead" ? bedsteadGlyphRenderer : undefined,
+);
+const inspectorGlyphMatches = computed(() => {
+  const matches = searchCharacterCatalogue(glyphCatalogue.value, {
+    text: glyphSearch.value,
+    category: currentGlyphSet.value.category,
+  });
+  const renderer = inspectorGlyphRenderer.value;
+  return renderer ? matches.filter(item => {
+    const code = symbolCodePoint(item.preview);
+    return code !== null && renderer.hasGlyph(code);
+  }) : matches;
 });
+
+watch([glyphSearch, glyphSet], () => {
+  selectedGlyphEntry.value = null;
+  if (activeTab.value === "glyphs") {
+    if (gridContainer.value) gridContainer.value.scrollTop = 0;
+    loadGlyphInspector();
+  }
+});
+
+const glyphInspectorColumns = ref(tabConfigs.glyphs.cols);
+const glyphInspectorRows = computed(() => Math.max(1, Math.ceil(inspectorGlyphMatches.value.length / glyphInspectorColumns.value)));
+
+watch([gridContainer, activeTab], ([viewport, tab], _, onCleanup) => {
+  if (!viewport || tab !== "glyphs") return;
+  const observer = new ResizeObserver(([entry]) => {
+    const cols = Math.max(1, Math.floor(entry.contentRect.width / 36));
+    if (cols === glyphInspectorColumns.value) return;
+    glyphInspectorColumns.value = cols;
+    loadGlyphInspector();
+  });
+  observer.observe(viewport);
+  onCleanup(() => observer.disconnect());
+}, { flush: "post" });
+
+function glyphPreview(item: CharacterCatalogueEntry): GlyphPreview | undefined {
+  if (item.kind === "icon" || item.kind === "emoji") return item.kind;
+  const mosaic = /^teletext-mosaic:(contiguous|separated):(\d+)$/.exec(item.id);
+  if (!mosaic) return item.bitmap ?? item.frames?.[0];
+
+  const { glyphW: width, glyphH: height } = TALL_CELL;
+  const pattern = Number(mosaic[2]);
+  const separated = mosaic[1] === "separated";
+  const pixels = Array.from(rasterizeMosaic(width, height, pattern, separated), Boolean);
+  return { width, height, pixels };
+}
 
 function loadGlyphInspector() {
   if (!activeCanvas) return;
-  const cfg = tabConfigs.glyphs;
-  const c = cfg.cols; // 16
-  const matches = glyphRenderedMatches.value;
-  const rows = Math.max(cfg.rows, Math.ceil(matches.length / c) + 1);
+  const cols = glyphInspectorColumns.value;
+  const matches = inspectorGlyphMatches.value;
+  const set = currentGlyphSet.value;
+  activeCanvas.setAttribute("font", "font" in set ? set.font : tabConfigs.glyphs.font);
+  const rows = glyphInspectorRows.value;
+  activeCanvas.setAttribute("cols", String(cols));
   activeCanvas.setAttribute("rows", String(rows));
-  let buf = createBuffer(c, rows);
-  const label = `${glyphLibraryRegister.value === "square" ? "TERMINAL" : "TELETEXT"} ${glyphCategory.value.toUpperCase()} ${matches.length}`;
-  buf = writeString(buf, 0, 0, label.slice(0, c), 6, 0, true);
-  let index = 0;
-  for (let r = 1; r < rows && index < matches.length; r++) {
-    for (let col = 0; col < c && index < matches.length; col++) {
-      const item = matches[index++];
-      buf[r][col] = {
-        char: item.preview,
-        fg: item.kind === "emoji" ? 3 : item.kind === "teletext-mosaic" ? 6 : 7,
-        bg: 0,
-        mosaic: item.kind === "teletext-mosaic",
-      };
-      if (selectedGlyphEntry.value?.id === item.id) {
-        const cell = buf[r][col];
-        buf[r][col] = { ...cell, fg: cell.bg, bg: cell.fg, bold: true };
-      }
-    }
-  }
-  activeCanvas.setBuffer(buf);
-  // Re-fit so switching font re-sizes cells to the new glyph aspect.
-  activeCanvas.setAttribute("font", glyphInspectorFont.value);
-  nextTick(() => activeCanvas?.refit());
+  const buffer = createBuffer(cols, rows);
+  const previews = new Map<number, GlyphPreview>();
+  matches.forEach((item, index) => {
+    const preview = glyphPreview(item);
+    if (preview) previews.set(index, preview);
+    buffer[Math.floor(index / cols)][index % cols] = {
+      char: item.preview,
+      fg: item.kind === "teletext-mosaic" ? 6 : 7,
+      bg: 0,
+    };
+  });
+  activeCanvas.setBuffer(buffer, previews);
+  const canvas = activeCanvas;
+  nextTick(() => canvas.refit());
 }
 
 function selectGlyphEntry(item: CharacterCatalogueEntry): void {
@@ -5107,9 +5161,9 @@ function selectGlyphEntry(item: CharacterCatalogueEntry): void {
 function onGlyphCellClick(event: CustomEvent): void {
   if (activeTab.value !== "glyphs") return;
   const { col, row } = event.detail ?? {};
-  if (typeof col !== "number" || typeof row !== "number" || row < 1) return;
+  if (typeof col !== "number" || typeof row !== "number" || row < 0) return;
   selectedGlyphEntry.value =
-    glyphRenderedMatches.value[(row - 1) * tabConfigs.glyphs.cols + col] ?? null;
+    inspectorGlyphMatches.value[row * glyphInspectorColumns.value + col] ?? null;
   if (selectedGlyphEntry.value) editSelectedGlyph();
 }
 
@@ -5117,11 +5171,13 @@ function editSelectedGlyph(): void {
   const item = selectedGlyphEntry.value;
   if (!item?.preview) return;
   pixelSymbol.value = item.preview;
-  pixelFont.value = glyphInspectorFont.value;
   activeTab.value = "pixel";
-  if (item.bitmap) {
-    nextTick(() => nextTick(() => loadCatalogueBitmapInPixel(item)));
-  }
+  const renderer = inspectorGlyphRenderer.value;
+  nextTick(() => {
+    if (item.bitmap) loadCatalogueBitmapInPixel(item);
+    else if (renderer) loadGlyphFromFont(renderer);
+    else selectPixelSymbol(item.preview);
+  });
 }
 
 function catalogueBitmapBuffer(
@@ -5477,31 +5533,75 @@ function clearGrid() {
   font: inherit;
 }
 .viewport-controls {
-  position: absolute;
-  z-index: 6;
-  top: var(--gridcore-space-sm);
-  right: var(--gridcore-space-sm);
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  position: fixed;
+  z-index: var(--usx-zindex-chat-button, 100);
+  --teletext-bubble-inset: var(--usx-spacing-lg, 16px);
+  bottom: var(--teletext-bubble-inset);
+  right: calc(var(--teletext-bubble-inset) + var(--usx-chat-bubble-button-size, 48px) + 8px);
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-items: end;
   gap: var(--gridcore-space-xs);
-  max-width: min(70%, 620px);
-  padding: var(--gridcore-space-xs);
-  border: var(--gridcore-border);
-  border-radius: var(--gridcore-radius-sm);
-  background: color-mix(in srgb, var(--gridcore-color-background-alt) 92%, transparent);
-  box-shadow: var(--gridcore-popover-shadow);
+  width: max-content;
+  margin: 0;
+  max-width: min(calc(100% - 2 * var(--usx-spacing-lg, 16px)), 22rem);
+  pointer-events: none;
+}
+@media (max-width: 768px) {
+  .viewport-controls {
+    --teletext-bubble-inset: var(--usx-spacing-md, 16px);
+    --usx-chat-bubble-button-size: 48px;
+  }
+}
+.viewport-controls > .layer-map-selector__btn {
+  flex: none;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  padding: .25rem .65rem;
+}
+.viewport-controls button {
+  pointer-events: auto;
+}
+.viewport-controls :is(.layer-map-selector__btn, .teletext-keypad__key) {
+  min-height: 2.5rem;
+  border: 1px solid var(--gridcore-color-primary);
+  border-radius: 999px;
+  color: var(--gridcore-color-on-primary);
+  background: var(--gridcore-color-primary);
+}
+.viewport-controls > .layer-map-selector__btn {
+  min-height: 2rem;
+}
+.viewport-controls > .teletext-controls-toggle {
+  grid-column: 1 / -1;
+  order: 1;
+  display: grid;
+  place-items: center;
+  width: var(--usx-chat-bubble-button-size, 48px);
+  height: var(--usx-chat-bubble-button-size, 48px);
+  padding: 0;
+  font-size: 1.15rem;
+}
+.viewport-controls .layer-map-selector__btn.active {
+  color: var(--gridcore-color-primary);
+  background: transparent;
+}
+.viewport-controls button:focus-visible {
+  outline: 2px solid var(--gridcore-color-text);
+  outline-offset: 2px;
 }
 .teletext-keypad {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
+  order: -1;
   display: grid;
-  grid-template-columns: repeat(3, minmax(2.5rem, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--gridcore-space-xs);
-  width: min(14rem, 70vw);
+  width: min(11rem, 70vw);
 }
 .teletext-keypad__display {
   grid-column: 1 / -1;
-  min-height: var(--gridcore-control-height);
+  min-height: 1.75rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -5513,6 +5613,8 @@ function clearGrid() {
 }
 .teletext-keypad__key {
   min-height: 2.5rem;
+  margin: 0;
+  padding: .2rem;
   color: var(--gridcore-color-text);
   background: var(--gridcore-color-background-alt);
   border: var(--gridcore-border);
@@ -5530,15 +5632,15 @@ function clearGrid() {
   grid-column: span 2;
 }
 .teletext-graphics-controls {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
+  order: -1;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--gridcore-space-sm);
-  width: min(30rem, 76vw);
-  max-height: min(30rem, 72vh);
+  width: min(20rem, 82vw);
+  max-height: min(20rem, 48vh);
+  pointer-events: auto;
   overflow-y: auto;
-  padding-top: var(--gridcore-space-xs);
-  border-top: var(--gridcore-border);
 }
 .teletext-control-group {
   display: flex;
@@ -5604,9 +5706,6 @@ function clearGrid() {
   }
   .surface__body:has(.asset-panel) .surface__canvas {
     margin-right: min(42vw, 240px);
-  }
-  .viewport-controls {
-    max-width: calc(100% - (2 * var(--gridcore-space-sm)));
   }
   .teletext-graphics-controls {
     grid-template-columns: 1fr;
@@ -6606,6 +6705,114 @@ function clearGrid() {
   padding: 0 var(--usx-chat-bubble-clearance, 4.5rem)
     var(--usx-chat-bubble-clearance, 4.5rem) 0;
 }
+.surface__canvas--teletext {
+  padding: 0;
+}
+.editor-prose-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(14rem, 20rem);
+  grid-template-rows: minmax(0, 1fr);
+  min-width: 0;
+  gap: 0;
+}
+.editor-prose-layout > :is(.editor-sidebar, .asset-panel--glyphs) {
+  width: auto;
+  min-width: 0;
+  gap: .55rem;
+  padding: .65rem .75rem;
+}
+.editor-prose-layout .sidebar-section {
+  gap: .3rem;
+}
+.editor-prose-layout :is(.sidebar-tool-grid, .sidebar-action-grid, .asset-panel__row) {
+  gap: .25rem;
+}
+.editor-prose-layout .sidebar-action-grid {
+  grid-template-columns: repeat(auto-fit, minmax(4rem, 1fr));
+}
+.editor-prose-layout :is(.pixel-tool-btn, .sidebar-font-btn, .layer-map-selector__btn, .asset-panel__search, .asset-panel__select, .layer-editor__input, .sidebar-char-input) {
+  min-height: 2rem;
+  height: 2rem;
+  margin: 0;
+  padding-block: 0;
+  line-height: 1.2;
+}
+.editor-prose-layout .pixel-tool-btn {
+  width: 2rem;
+  padding-inline: 0;
+}
+.editor-prose-layout .sidebar-help {
+  margin-block: .2rem;
+}
+.editor-prose-layout input[type="range"] {
+  margin-block: 0;
+}
+.editor-prose-layout--glyphs > .asset-panel--glyphs {
+  grid-column: 2;
+  grid-row: 1;
+  position: static;
+}
+.editor-prose-layout--glyphs:has(.asset-panel) > .surface__canvas {
+  grid-column: 1;
+  grid-row: 1;
+  margin: 0;
+  padding: 0;
+}
+.editor-prose-layout--glyphs .ucode-viewport {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+@media (max-width: 700px) {
+  .world-map-layout {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    overflow: auto;
+  }
+  .world-map-layout > .asset-panel--layers {
+    order: 1;
+    position: static;
+    width: auto;
+    max-height: 11rem;
+    padding: .5rem .75rem;
+    border-left: 0;
+    border-top: var(--gridcore-border);
+  }
+  .world-map-layout:has(.asset-panel--layers) > .surface__canvas {
+    margin: 0;
+    padding: 0;
+  }
+}
+.glyph-canvas-frame {
+  width: 100%;
+  flex: none;
+  min-width: 0;
+}
+.pixel-editor-body .sidebar-icon-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .2rem;
+}
+.pixel-editor-body .pixel-frame-timing {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  white-space: nowrap;
+}
+.pixel-editor-body .pixel-frame-timing input {
+  flex: 1;
+  min-width: 0;
+  height: 1.5rem;
+}
+.editor-prose-layout .layer-editor__viewport {
+  border: var(--gridcore-border);
+  border-radius: var(--gridcore-radius-md);
+}
+@media (max-width: 700px) {
+  .editor-prose-layout {
+    grid-template-columns: minmax(0, 1fr) min(42%, 15rem);
+  }
+}
+
 .preset-popover {
   position: absolute;
   top: 0;

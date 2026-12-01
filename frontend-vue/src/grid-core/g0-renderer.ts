@@ -1,3 +1,5 @@
+import { rasterizeMosaic } from "./mosaic-bitmap";
+
 /**
  * Bitmap Glyph Renderer — pixel-crisp character generator.
  *
@@ -137,10 +139,6 @@ function mosaicPattern(charCode: number): number | null {
   switch (charCode) {
     case 0x2588: // █ full block
       return 0x3f;
-    case 0x2580: // ▀ upper half
-      return 0x0f;
-    case 0x2584: // ▄ lower half
-      return 0x3c;
     case 0x258c: // ▌ left half
       return 0x15;
     case 0x2590: // ▐ right half
@@ -210,7 +208,7 @@ export class BitmapGlyphRenderer {
    * font at runtime (colour path for symbols/emoji).
    */
   hasGlyph(charCode: number): boolean {
-    if (this._mosaic && mosaicPattern(charCode) !== null) return true;
+    if (this._mosaic && (mosaicPattern(charCode) !== null || charCode === 0x2580 || charCode === 0x2584)) return true;
     if (this._atlas && this._atlas.has(charCode)) return true;
     return false;
   }
@@ -453,50 +451,18 @@ export class BitmapGlyphRenderer {
       return bitmap;
     }
 
-    const pattern = this._mosaic ? mosaicPattern(charCode) : null;
-    if (pattern !== null) {
-      this._renderMosaicBlock(bitmap, pattern);
+    if (this._mosaic && (charCode === 0x2580 || charCode === 0x2584)) {
+      const middle = Math.round(this._glyphH / 2) * this._glyphW;
+      bitmap.fill(1, charCode === 0x2580 ? 0 : middle, charCode === 0x2580 ? middle : bitmap.length);
       return bitmap;
     }
+    const pattern = this._mosaic ? mosaicPattern(charCode) : null;
+    if (pattern !== null) return rasterizeMosaic(this._glyphW, this._glyphH, pattern);
 
     // Fallback: rasterise the font glyph for characters the atlas does not
     // cover (symbols, icons, emoji…).
     this._renderFontGlyph(bitmap, charCode);
     return bitmap;
-  }
-
-  /**
-   * Render a 2×3 mosaic block pattern into the bitmap grid.
-   * Sub-cells are glyphW/2 wide and glyphH/3 tall (last row absorbs remainder).
-   */
-  private _renderMosaicBlock(bitmap: Uint8Array, pattern: number): void {
-    const subW = this._glyphW / 2;
-    const subH = this._glyphH / 3;
-
-    for (let r = 0; r < 3; r++) {
-      for (let c = 0; c < 2; c++) {
-        const bitIndex = r * 2 + c;
-        if (((pattern >> bitIndex) & 1) === 0) continue;
-
-        const startCol = Math.round(c * subW);
-        const endCol = Math.round((c + 1) * subW);
-        const startRow = Math.round(r * subH);
-        const endRow = r < 2 ? Math.round((r + 1) * subH) : this._glyphH;
-
-        for (let row = startRow; row < endRow; row++) {
-          for (let col = startCol; col < endCol; col++) {
-            if (
-              col >= 0 &&
-              col < this._glyphW &&
-              row >= 0 &&
-              row < this._glyphH
-            ) {
-              bitmap[row * this._glyphW + col] = 1;
-            }
-          }
-        }
-      }
-    }
   }
 
   /**
