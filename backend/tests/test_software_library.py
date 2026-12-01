@@ -5,9 +5,16 @@ import importlib.util
 import json
 from pathlib import Path
 
+import pytest
+
 GK = Path("~/Code/global-knowledge").expanduser()
 BUILD = GK / "bin" / "build_software_library.py"
 DOCS = GK / "bin" / "generate_library_docs.py"
+
+#: CI checks out uCore alone, so a module that loads canon scripts must skip, not error.
+pytestmark = pytest.mark.skipif(
+    not BUILD.is_file(), reason="global-knowledge is not present in this checkout"
+)
 
 
 def load(name: str, path: Path):

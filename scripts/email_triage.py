@@ -2,7 +2,7 @@
 
 Owner: uCore Engineering tooling, run by hand or by the Cronova pipeline.
 
-    python3 scripts/email_triage.py --eml-dir ~/Mail/Export --out ~/.udos/feed/collation
+    python3 scripts/email_triage.py --eml-dir ~/Mail/Export --out $UDOS_HOME/feed/collation
     python3 scripts/email_triage.py --eml-dir DIR --json
 
 Reads ``.eml`` files, classifies each message (invoice, confirmation, report, stats,
