@@ -265,11 +265,18 @@ Remove superseded prefixes after review and use Sonic's retention workflow and
 receipts for the corresponding Depot artifacts. Board and session data stay with
 Cline.
 
-Native Kanban 0.1.70 sessions remain unqualified for Cline Pass. The
-Engineering Plan runner uses the pinned standalone CLI and validates
-the effective provider and model in its result. Provider smoke evidence belongs
-with `2081d` / `b8c39`; platform qualification can reuse the fixture evidence in
-`b1ecd` and the storage umbrella `6d717`.
+Native Kanban 0.1.70 sessions remain unqualified for Cline Pass. On 1 December
+2026, a disposable Kanban fixture accepted the card's `cline-pass` provider and
+model settings. Task start exited 1 at the native Cline credential check in
+the fixture. The pinned standalone Cline 3.0.76 smoke completed with provider
+`cline-pass`, model `cline-pass/deepseek-v4.1-flash-1017`, and the exact reply
+`KANBAN_PASS_OK`.
+
+Keep Engineering Plan runs on the pinned standalone CLI, which checks the
+effective provider and model in its result. Before live cutover, rerun the
+native smoke in a fixture with a signed-in Cline session and require the same
+provider, model and exact reply. Record the result on `2081d` / `b8c39`.
+Platform qualification can reuse the fixture evidence in `b1ecd` and `6d717`.
 
 ### Recurring standalone Plan dispatch
 
