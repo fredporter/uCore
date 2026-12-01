@@ -298,7 +298,57 @@ async def ops_summary_handler(request: web.Request) -> web.Response:
         "supervisor": supervisor,
         "receipts": receipts,
         "cutover": maintenance_shadow.cutover_ready(receipts, nights=7),
+        "canon": canon_state(),
     })
+
+
+def canon_state() -> dict:
+    """Report which canon the product is serving, and whether it is behind.
+
+    The published tree is what uKnowledge indexes, so "which canon is live" is a
+    question with an answer: the commit recorded in ``PUBLISH.json``. The repository is
+    where canon is authored; when the two differ, the product is serving an older canon
+    and that is worth saying out loud rather than discovering through search results.
+    """
+    import json as _json
+    import subprocess
+    from pathlib import Path as _Path
+
+    from app.knowledge.config import global_knowledge_root
+
+    root = global_knowledge_root()
+    state: dict = {
+        "root": str(root),
+        "published_commit": "",
+        "published_at": "",
+        "published_files": 0,
+        "source_head": "",
+        "drift": None,
+    }
+
+    index = root / "PUBLISH.json"
+    if index.is_file():
+        try:
+            payload = _json.loads(index.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            payload = {}
+        state["published_commit"] = str(payload.get("source_commit") or "")
+        state["published_at"] = str(payload.get("published_at") or "")
+        state["published_files"] = int(payload.get("files") or 0)
+
+    # The authoring repo is a sibling of the published tree by convention.
+    repo = _Path("~/Code/global-knowledge").expanduser()
+    if (repo / ".git").exists():
+        result = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "HEAD"],
+            capture_output=True, text=True, check=False,
+        )
+        if result.returncode == 0:
+            state["source_head"] = result.stdout.strip()
+
+    if state["published_commit"] and state["source_head"]:
+        state["drift"] = state["published_commit"] != state["source_head"]
+    return state
 
 
 async def maintenance_shadow_handler(request: web.Request) -> web.Response:
