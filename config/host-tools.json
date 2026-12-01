@@ -1,0 +1,41 @@
+{
+  "schema": "ucore.host-tools/1",
+  "description": "Every external program uDOS invokes, and where its bytes come from. A tool is either provided by the operating system, restored from a pinned Depot artifact, or owned by an owner-managed lane that never copies into the Depot. Nothing here is installed by this file: it is the map the coverage check reads.",
+  "providers": {
+    "os": "Provided by the host (macOS, Homebrew or the Linux distribution). Never pinned: the host upgrade path owns it.",
+    "depot:<id>": "Restored offline from a pinned Depot artifact. The artifact must carry provenance in the distribution catalogue.",
+    "lane:<id>": "Owner-managed live store declared under managed_lanes. Digests or manifest evidence are recorded there, and the store is never copied into the Depot.",
+    "optional": "Integration or diagnostics tool that may be absent. Callers must degrade gracefully; absence is not an error."
+  },
+  "tools": {
+    "ollama": { "provider": "lane:ollama-models", "used_by": ["provider_router", "brain_sync", "developer_chat"] },
+    "docker": { "provider": "lane:oci-images", "used_by": ["container surfaces", "secret server"] },
+    "node": { "provider": "lane:toolchains", "used_by": ["kanban toolchain", "frontend build"] },
+    "pnpm": { "provider": "lane:toolchains", "used_by": ["frontend build"] },
+    "npm": { "provider": "lane:toolchains", "used_by": ["kanban toolchain"] },
+    "nanocoder": { "provider": "depot:nanocoder", "used_by": ["Developer surface ACP runtime"] },
+    "cline": { "provider": "depot:cline-3.0.76", "used_by": ["kanban CLI rounds"] },
+    "kanban": { "provider": "depot:kanban-0.1.70", "used_by": ["Engineering board"] },
+    "cronova": { "provider": "depot:cronova-v0.5.0-darwin-arm64", "used_by": ["supervisor pilot"] },
+    "git": { "provider": "os", "used_by": ["vault history", "source control"] },
+    "curl": { "provider": "os", "used_by": ["DAG tasks", "connection probes"] },
+    "tar": { "provider": "os", "used_by": ["Depot staging", "toolchain install"] },
+    "shasum": { "provider": "os", "used_by": ["depot verification receipts"] },
+    "python3": { "provider": "os", "used_by": ["backend runtime", "scripts"] },
+    "osascript": { "provider": "os", "used_by": ["Apple Contacts and Mail bridges"] },
+    "say": { "provider": "os", "used_by": ["assistant speech"] },
+    "shortcuts": { "provider": "os", "used_by": ["macOS shortcut bridge"] },
+    "notify-send": { "provider": "optional", "used_by": ["Linux notifications"] },
+    "spd-say": { "provider": "optional", "used_by": ["Linux speech"] },
+    "gh": { "provider": "optional", "used_by": ["repository administration"] },
+    "zen-browser": { "provider": "optional", "used_by": ["Web3 routing surface"] },
+    "zen": { "provider": "optional", "used_by": ["Web3 routing surface"] },
+    "uvcore": { "provider": "optional", "used_by": ["vector surface"] },
+    "ruff": { "provider": "optional", "used_by": ["development lint"] },
+    "oxlint": { "provider": "optional", "used_by": ["development lint"] },
+    "npx": { "provider": "optional", "used_by": ["ad-hoc node tooling"] },
+    "lsusb": { "provider": "optional", "used_by": ["Sonic device scan (Linux)"] },
+    "lspci": { "provider": "optional", "used_by": ["Sonic device scan (Linux)"] },
+    "lsblk": { "provider": "optional", "used_by": ["Sonic media planning (Linux)"] }
+  }
+}
