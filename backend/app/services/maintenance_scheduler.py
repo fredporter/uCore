@@ -69,6 +69,12 @@ DEFAULT_JOBS = (
         {"tasks": True, "activities": True, "window_hours": 24},
         authorized=True,
     ),
+    MaintenanceJob(
+        "spool_compact",
+        "04:45",
+        {"apply": True, "detangle": True},
+        authorized=True,
+    ),
 )
 
 

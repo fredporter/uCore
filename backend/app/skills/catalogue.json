@@ -154,6 +154,16 @@
       ]
     },
     {
+      "module": "spool_compact.py",
+      "owner": "uCore",
+      "lifecycle": "split",
+      "risk": "destructive",
+      "lane": "recovery",
+      "allowed_roots": [
+        "UDOS_HOME"
+      ]
+    },
+    {
       "module": "summarise_excerpt.py",
       "owner": "uCore",
       "lifecycle": "active",
