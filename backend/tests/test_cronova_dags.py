@@ -122,6 +122,23 @@ def test_shadow_dag_cannot_trigger_a_job():
     assert "tick" not in command
 
 
+def test_every_dag_carries_its_schedule():
+    """A DAG without a schedule silently never fires: the builders must emit it."""
+    cases = {
+        "timing": (dags.timing_wakeup_dag(BASE), "* * * * *"),
+        "feed": (dags.feed_poll_dag(BASE, staged_file="/tmp/s.json"), "*/15 * * * *"),
+        "shadow": (dags.shadow_dag(BASE), "* * * * *"),
+    }
+    for name, (dag, expected) in cases.items():
+        assert dag["schedule"] == expected, name
+        assert "schedule" in dags.CRONOVA_DAG_FIELDS, name
+        assert yaml.safe_load(dags.as_yaml(dag))["schedule"] == expected, name
+
+
+def test_schedule_is_configurable():
+    assert dags.shadow_dag(BASE, schedule="*/5 * * * *")["schedule"] == "*/5 * * * *"
+
+
 def test_yaml_round_trip_stays_valid():
     for dag in (dags.timing_wakeup_dag(BASE), dags.feed_poll_dag(BASE, staged_file="/tmp/s.json")):
         text = dags.as_yaml(dag)

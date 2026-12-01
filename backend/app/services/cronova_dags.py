@@ -69,6 +69,7 @@ def timing_wakeup_dag(base_url: str, *, schedule: str = "* * * * *", retries: in
     return {
         "schema": SCHEMA,
         "dag_id": TIMING_DAG_ID,
+        "schedule": schedule,
         "start_date": "2026-12-01",
         "catchup": False,
         "max_active_runs": 1,
@@ -102,6 +103,7 @@ def feed_poll_dag(base_url: str, *, staged_file: str, schedule: str = "*/15 * * 
     return {
         "schema": SCHEMA,
         "dag_id": FEED_DAG_ID,
+        "schedule": schedule,
         "start_date": "2026-12-01",
         "catchup": False,
         "max_active_runs": 1,
@@ -131,6 +133,7 @@ def shadow_dag(base_url: str, *, schedule: str = "* * * * *", retries: int = 2,
     return {
         "schema": SCHEMA,
         "dag_id": SHADOW_DAG_ID,
+        "schedule": schedule,
         "start_date": "2026-12-01",
         "catchup": False,
         "max_active_runs": 1,
