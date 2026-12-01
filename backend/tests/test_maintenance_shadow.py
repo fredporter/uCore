@@ -121,6 +121,22 @@ def test_receipt_records_one_line_per_tick(tmp_path, monkeypatch):
     assert projection["schema"] in lines[0]
 
 
+def test_blocked_and_paused_do_not_count_as_disagreements():
+    """The seven-night gate must not be poisoned by jobs that are blocked by design."""
+    result = shadow.project(JOBS, state=state("backup", "vault_sync"), now=at(6, 0))
+
+    assert result["counts"].get(shadow.VERDICT_BLOCKED) == 1
+    assert result["disagreements"] == []
+    paused = shadow.project(JOBS, state={}, now=at(6, 0), paused=True)
+    assert paused["disagreements"] == []
+
+
+def test_lagging_is_a_disagreement():
+    result = shadow.project((JOBS[0],), state={}, now=at(6, 0))
+
+    assert [item["verdict"] for item in result["disagreements"]] == [shadow.VERDICT_LAGGING]
+
+
 def test_summary_reports_disagreements_and_clean_runs(tmp_path, monkeypatch):
     monkeypatch.setattr(shadow, "receipts_dir", lambda: tmp_path / "shadow")
 

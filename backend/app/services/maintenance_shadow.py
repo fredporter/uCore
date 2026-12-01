@@ -121,9 +121,12 @@ def project(
     counts: dict[str, int] = {}
     for item in evaluations:
         counts[item["verdict"]] = counts.get(item["verdict"], 0) + 1
+    # Only lagging and ahead are true disagreements. A blocked job has no standing
+    # grant under either dispatcher, and a paused scheduler is not a fault, so
+    # neither may poison the seven-night gate.
     disagreements = [
         item for item in evaluations
-        if item["verdict"] in {VERDICT_LAGGING, VERDICT_AHEAD, VERDICT_BLOCKED}
+        if item["verdict"] in {VERDICT_LAGGING, VERDICT_AHEAD}
     ]
     return {
         "schema": SCHEMA,
@@ -177,6 +180,8 @@ def summarise(*, days: int = 7, now: datetime | None = None) -> dict[str, Any]:
             ticks += 1
             agrees += int(entry.get("agrees", 0))
             for item in entry.get("disagreements", []):
+                if item.get("verdict") not in {VERDICT_LAGGING, VERDICT_AHEAD}:
+                    continue  # receipts written before the gate was narrowed
                 disagreements.append({"day": path.stem, "at": entry.get("at", ""), **item})
         per_day.append({"day": path.stem, "ticks": ticks, "agreements": agrees})
     return {
