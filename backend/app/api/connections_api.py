@@ -455,6 +455,32 @@ async def contacts_bulk_delete(request):
         raise web.HTTPBadRequest(text=str(exc)) from None
 
 
+async def contacts_timeline(request):
+    from app.services import contact_taxonomy
+
+    owner = profile(request)
+    try:
+        return web.json_response(
+            await asyncio.to_thread(
+                contact_taxonomy.timeline, owner, request.match_info["record"]
+            )
+        )
+    except (contact_taxonomy.TaxonomyError, ValueError) as exc:
+        raise web.HTTPBadRequest(text=str(exc)) from None
+
+
+async def contacts_index_rebuild(request):
+    from app.services import contact_taxonomy
+
+    owner = profile(request)
+    try:
+        return web.json_response(
+            await asyncio.to_thread(contact_taxonomy.rebuild_index, owner)
+        )
+    except (contact_taxonomy.TaxonomyError, ValueError) as exc:
+        raise web.HTTPBadRequest(text=str(exc)) from None
+
+
 async def callback(request):
     # State is short-lived, one-use, and bound to a profile + connection + PKCE verifier.
     try:
@@ -675,4 +701,6 @@ def register(app):
     app.router.add_post("/api/connections/contacts/bulk-delete", contacts_bulk_delete)
     app.router.add_post("/api/connections/contacts/{record}/link", contacts_link)
     app.router.add_post("/api/connections/contacts/{record}/index", contacts_index)
+    app.router.add_get("/api/connections/contacts/{record}/timeline", contacts_timeline)
+    app.router.add_post("/api/connections/contacts/index/rebuild", contacts_index_rebuild)
     app.router.add_post("/api/connections/{connection}/{action}", action)
