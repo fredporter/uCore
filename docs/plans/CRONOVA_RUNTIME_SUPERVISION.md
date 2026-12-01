@@ -132,6 +132,15 @@ console auth disabled by default, generated `cronova.key`, self-update and
 sudo-elevating service commands) are recorded in the
 [evidence record](../handovers/CRONOVA_MILESTONE1_2026-12-01.md).
 | 2. uFlow timing and one Feed DAG | Reuse the current timing, admission and receipt contracts. Prove repeat delivery admits one run, stale revisions and revoked grants suppress dispatch, interrupted submissions reconcile, and invalid Feed input blocks downstream work. Prove unchanged content is suppressed and accepted content preserves provenance. |
+
+Milestone 2 is **wired and partially proven** for macOS arm64. The timing wakeup DAG
+loads, retries a failing delivery and logs each attempt with `try_number`, run id and
+the fixed command; two triggers produced two runs, which is why admission idempotency
+lives in uCore (`test_timing.py::test_admission_is_deterministic_and_idempotent`).
+The Feed DAG is defined and validated but has deliberately not been fired at the live
+Feed — that write belongs in the cutover window. Details, including the strict DAG
+schema finding, are in the
+[milestone 2 record](../handovers/CRONOVA_MILESTONE2_2026-12-01.md).
 | 3. Recovery and integration | Test scheduler loss with executor alive, executor loss, uCore outage, reboot, sleep/wake, DST, missed windows, overlap, timeouts and cancellation. Measure detection and recovery. Compare against existing timing behavior. Test viewer MCP only if it reduces diagnostic work. |
 | 4. Cutover and retirement review | Demonstrate one active dispatcher and rollback without duplicate effects. Verify installation, removal and Depot receipts. Record timers, wrappers and dashboards that can be retired, their owners, measured savings and any remaining dependencies. |
 

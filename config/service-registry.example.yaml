@@ -44,6 +44,23 @@ services:
       path: /health
     description: Vault MCP bridge
 
+  # Background job supervisor pilot. Loopback only: the console ships with
+  # authentication disabled, so a non-loopback bind would be an unauthenticated
+  # scheduler console on the network. No restart adapter until milestone 4 has
+  # proven drain, cancel and rollback — uCore restarts only reviewed adapters.
+  # Add this entry when Cronova is installed as a service; until then the probe
+  # reports it as down, which is the honest answer.
+  - id: cronova
+    name: Cronova
+    category: system
+    host: 127.0.0.1
+    port: 8090
+    health:
+      path: /readyz
+    probe:
+      timeout_seconds: 2
+    description: Background job supervisor (DAGs, retries, attempt logs)
+
   - id: ollama
     name: Ollama
     category: system
