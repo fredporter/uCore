@@ -255,6 +255,8 @@ def summarise(*, days: int = 7, now: datetime | None = None,
         "schema": "ucore.shadow.summary/1",
         "days": len(per_day),
         "per_day": per_day,
+        "first_day": per_day[0]["day"] if per_day else "",
+        "last_day": per_day[-1]["day"] if per_day else "",
         "last_receipt_at": last_receipt.isoformat() if last_receipt else "",
         "stale": stale,
         "identities": identities,
@@ -265,7 +267,13 @@ def summarise(*, days: int = 7, now: datetime | None = None,
 
 
 def cutover_ready(summary: dict[str, Any], *, nights: int = 7) -> dict[str, Any]:
-    """Whether the shadow window has earned the cutover. Falsifiable by design."""
+    """Whether the shadow window has earned the cutover. Falsifiable by design.
+
+    A count alone tells you how far along the window is, not when it will clear. The
+    window start and the earliest eligible date are reported too, so the gate answers
+    "when?" instead of only "not yet" — and a window that resets is visible as a new
+    start rather than as a smaller number.
+    """
     reasons: list[str] = []
     if summary.get("stale"):
         reasons.append("no fresh receipt: the supervisor may be down")
@@ -278,7 +286,23 @@ def cutover_ready(summary: dict[str, Any], *, nights: int = 7) -> dict[str, Any]
         reasons.append(
             f"receipts from {len(drift)} other identity(ies): {', '.join(drift[:3])}"
         )
-    return {"ready": not reasons, "reasons": reasons, "nights": nights}
+
+    started = str(summary.get("first_day") or "")
+    eligible = ""
+    if started:
+        try:
+            start = datetime.fromisoformat(started).date()
+            eligible = (start + timedelta(days=nights - 1)).isoformat()
+        except ValueError:
+            eligible = ""
+
+    return {
+        "ready": not reasons,
+        "reasons": reasons,
+        "nights": nights,
+        "window_started": started,
+        "eligible_on": eligible,
+    }
 
 
 def prune(*, days: int = RECEIPT_RETENTION_DAYS, now: datetime | None = None) -> int:
