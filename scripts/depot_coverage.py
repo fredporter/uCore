@@ -30,6 +30,7 @@ from typing import Any
 DEFAULT_DEPOT = Path(os.environ.get("SONIC_DEPOT_ROOT", "~/Code/Depot")).expanduser()
 DEFAULT_CATALOGUE = Path("~/Code/global-knowledge/datasets/distribution_catalogue.json").expanduser()
 DEFAULT_SCRIPTS = Path(__file__).resolve().parent
+DEFAULT_TOOLS = Path(__file__).resolve().parents[1] / "config" / "host-tools.json"
 
 PIN_PATTERN = re.compile(r'EXPECTED_SHA256\s*=\s*"([0-9a-f]{64})"')
 RESEARCH = {"research"}
@@ -74,7 +75,52 @@ def installer_pins(scripts: Path) -> dict[str, str]:
     return pins
 
 
-def coverage(manifest: dict[str, dict], catalogue: dict[str, Any], pins: dict[str, str]) -> dict[str, Any]:
+def load_host_tools(path: Path) -> dict[str, dict]:
+    """The declared provider for every external program uDOS invokes."""
+    if not path.is_file():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return data.get("tools", {})
+
+
+def tool_findings(
+    tools: dict[str, dict],
+    manifest: dict[str, dict],
+    catalogue: dict[str, Any],
+) -> tuple[list[str], list[str]]:
+    """Rule five: every invoked tool resolves to a provider that really exists."""
+    errors: list[str] = []
+    warnings: list[str] = []
+    lanes = {lane.get("id") for lane in catalogue.get("managed_lanes", [])}
+
+    for name, spec in sorted(tools.items()):
+        provider = str(spec.get("provider", "")).strip()
+        if not provider or provider == "unclassified":
+            warnings.append(f"host tool {name!r} has no provider: nobody knows where its bytes come from")
+            continue
+        if provider == "os" or provider == "optional":
+            continue
+        if provider.startswith("depot:"):
+            artifact = provider.split(":", 1)[1]
+            if artifact not in manifest:
+                errors.append(f"host tool {name!r} expects depot artifact {artifact!r}, which is not registered")
+            continue
+        if provider.startswith("lane:"):
+            lane = provider.split(":", 1)[1]
+            if lane not in lanes:
+                errors.append(f"host tool {name!r} expects managed lane {lane!r}, which the catalogue does not declare")
+            continue
+        warnings.append(f"host tool {name!r} has an unknown provider {provider!r}")
+
+    return errors, warnings
+
+
+def coverage(
+    manifest: dict[str, dict],
+    catalogue: dict[str, Any],
+    pins: dict[str, str],
+    tools: dict[str, dict] | None = None,
+) -> dict[str, Any]:
     """The four rules. ``errors`` block a release; ``warnings`` do not."""
     capsules = capsule_index(catalogue)
     errors: list[str] = []
@@ -110,7 +156,8 @@ def coverage(manifest: dict[str, dict], catalogue: dict[str, Any], pins: dict[st
         )
 
     for lane in catalogue.get("managed_lanes", []):
-        if lane.get("digests"):
+        recorded = lane.get("digests") or lane.get("models") or lane.get("verification")
+        if recorded:
             continue
         message = f"managed lane {lane.get('id')!r} records no digests: contents cannot be verified"
         if lane.get("digest_required"):
@@ -118,11 +165,17 @@ def coverage(manifest: dict[str, dict], catalogue: dict[str, Any], pins: dict[st
         else:
             warnings.append(message)
 
+    if tools:
+        tool_errors, tool_warnings = tool_findings(tools, manifest, catalogue)
+        errors.extend(tool_errors)
+        warnings.extend(tool_warnings)
+
     return {
         "schema": "ucore.depot.coverage/1",
         "artifacts": len(manifest),
         "capsules": len(capsules),
         "installer_pins": len(pins),
+        "host_tools": len(tools or {}),
         "errors": errors,
         "warnings": warnings,
         "ok": not errors,
@@ -134,17 +187,23 @@ def main() -> int:
     parser.add_argument("--depot", type=Path, default=DEFAULT_DEPOT)
     parser.add_argument("--catalogue", type=Path, default=DEFAULT_CATALOGUE)
     parser.add_argument("--scripts", type=Path, default=DEFAULT_SCRIPTS)
+    parser.add_argument("--tools", type=Path, default=DEFAULT_TOOLS)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 
-    report = coverage(load_manifest(args.depot), load_catalogue(args.catalogue), installer_pins(args.scripts))
+    report = coverage(
+        load_manifest(args.depot),
+        load_catalogue(args.catalogue),
+        installer_pins(args.scripts),
+        load_host_tools(args.tools),
+    )
 
     if args.json:
         print(json.dumps(report, indent=2))
     else:
         print(
             f"{report['artifacts']} depot artifact(s) · {report['capsules']} catalogue capsule(s) · "
-            f"{report['installer_pins']} installer pin(s)"
+            f"{report['installer_pins']} installer pin(s) · {report['host_tools']} host tool(s)"
         )
         for message in report["errors"]:
             print(f"  error   {message}")

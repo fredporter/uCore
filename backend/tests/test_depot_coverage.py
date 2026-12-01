@@ -111,3 +111,55 @@ def test_capsule_index_reads_titles_editions_and_status(tmp_path: Path):
 
     assert index["example"]["title"] == "example"
     assert index["example"]["status"] == "research"
+
+
+def test_lane_recording_manifest_ids_or_a_verification_passes():
+    """Ollama reports truncated manifest ids: evidence, not a content hash."""
+    report = coverage_mod.coverage(
+        manifest(),
+        catalogue([title("example")], [{"id": "ollama-models", "verification": "manifest-ids",
+                                        "models": {"qwen3:4b": "359d7dd4bcda"}}]),
+        {},
+    )
+
+    assert report["ok"] is True
+    assert report["warnings"] == []
+
+
+def test_tool_with_os_provider_or_optional_is_accepted():
+    tools = {"git": {"provider": "os"}, "gh": {"provider": "optional"}}
+
+    errors, warnings = coverage_mod.tool_findings(tools, manifest(), catalogue([title("example")]))
+
+    assert errors == []
+    assert warnings == []
+
+
+def test_tool_naming_a_missing_depot_artifact_is_an_error():
+    tools = {"nanocoder": {"provider": "depot:nanocoder"}}
+
+    errors, _ = coverage_mod.tool_findings(tools, {}, catalogue([title("example")]))
+
+    assert any("nanocoder" in error and "not registered" in error for error in errors)
+
+
+def test_tool_naming_an_undeclared_lane_is_an_error():
+    tools = {"ollama": {"provider": "lane:ollama-models"}}
+
+    errors, _ = coverage_mod.tool_findings(tools, manifest(), catalogue([title("example")]))
+
+    assert any("ollama-models" in error for error in errors)
+
+
+def test_unclassified_tool_is_a_warning():
+    errors, warnings = coverage_mod.tool_findings({"mystery": {}}, manifest(), catalogue([title("example")]))
+
+    assert errors == []
+    assert any("mystery" in warning for warning in warnings)
+
+
+def test_host_tools_load_from_the_repository_config():
+    tools = coverage_mod.load_host_tools(coverage_mod.DEFAULT_TOOLS)
+
+    assert tools["ollama"]["provider"] == "lane:ollama-models"
+    assert tools["git"]["provider"] == "os"
