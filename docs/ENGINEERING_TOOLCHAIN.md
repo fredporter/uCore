@@ -265,23 +265,24 @@ Remove superseded prefixes after review and use Sonic's retention workflow and
 receipts for the corresponding Depot artifacts. Board and session data stay with
 Cline.
 
-Native Kanban 0.1.70 sessions remain unqualified for Cline Pass. On 1 December
-2026, a disposable Kanban fixture accepted the card's `cline-pass` provider and
-model settings. Task start exited 1 at the native Cline credential check in
-the fixture. The pinned standalone Cline 3.0.76 smoke completed with provider
+The pinned Kanban 0.1.70 native runtime does not ship a `cline-pass` provider.
+Saving the card settings does not validate runtime support. The live smoke
+reported an unknown or disabled provider, and a disposable fixture stopped at
+the native Cline credential check before establishing the effective provider.
+The pinned standalone Cline 3.0.76 smoke completed with provider
 `cline-pass`, model `cline-pass/deepseek-v4.1-flash-1017`, and the exact reply
 `KANBAN_PASS_OK`.
 
-Keep Engineering Plan runs on the pinned standalone CLI, which checks the
-effective provider and model in its result. Before live cutover, rerun the
-native smoke in a fixture with a signed-in Cline session and require the same
-provider, model and exact reply. Record the result on `2081d` / `b8c39`.
-Platform qualification can reuse the fixture evidence in `b1ecd` and `6d717`.
+For the Depot-managed cutover on `2081d`, qualify the board and export,
+the verified install and rollback, and the standalone Cline Pass runner.
+Complete Depot registration and provenance review before the operator cutover.
+Track native Cline Pass separately on `b8c39`. Reopen native qualification
+when an upstream release ships that provider.
 
 Kanban may use DeepSeek Chat for a bounded paid round when Cline Pass is
 unavailable or the round requires paid usage. Select the provider and model
-in Kanban and record the effective provider and model on the card. The
-native Cline Pass cutover check still requires a run using Cline Pass.
+in Kanban and record the effective provider and model on the card. Qualify
+that paid route with its own smoke test before relying on it.
 
 ### Recurring standalone Plan dispatch
 
