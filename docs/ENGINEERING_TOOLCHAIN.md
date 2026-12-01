@@ -278,6 +278,11 @@ native smoke in a fixture with a signed-in Cline session and require the same
 provider, model and exact reply. Record the result on `2081d` / `b8c39`.
 Platform qualification can reuse the fixture evidence in `b1ecd` and `6d717`.
 
+Kanban may use DeepSeek Chat for a bounded paid round when Cline Pass is
+unavailable or the round requires paid usage. Select the provider and model
+in Kanban and record the effective provider and model on the card. The
+native Cline Pass cutover check still requires a run using Cline Pass.
+
 ### Recurring standalone Plan dispatch
 
 Run `scripts/kanban_cli_round.py --tick` from the owning uCore checkout on a
