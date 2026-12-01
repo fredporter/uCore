@@ -26,8 +26,10 @@ from pathlib import Path
 
 TEXT_SUFFIXES = {
     ".md", ".markdown", ".json", ".jsonl", ".ndjson", ".yaml", ".yml", ".txt",
-    ".log", ".csv", ".tsv", ".canvas", ".html", ".htm", ".css", ".xml", ".toml", ".ini",
+    ".log", ".csv", ".tsv", ".canvas", ".html", ".htm", ".css", ".xml", ".toml",
+    ".ini", ".ucode",
 }
+TEXT_NAMES = {".gitignore", ".gitattributes"}
 MAX_BYTES = 1024 * 1024
 SECRET_PATTERNS = (
     r"ghp_[A-Za-z0-9]{20,}",
@@ -148,13 +150,18 @@ def install(vault: Path) -> dict:
     if not allow.exists():
         allow.write_text("\n".join(DEFAULT_REMOTES) + "\n", encoding="utf-8")
     ignore = vault / ".gitignore"
-    if not ignore.exists():
-        ignore.write_text(GITIGNORE, encoding="utf-8")
+    existing = ignore.read_text(encoding="utf-8").splitlines() if ignore.exists() else []
+    wanted = [line for line in GITIGNORE.splitlines() if line.strip()]
+    missing = [line for line in wanted if line not in existing]
+    if missing:
+        merged = existing + ([] if not existing or existing[-1] == "" else [""]) + missing
+        ignore.write_text("\n".join(merged) + "\n", encoding="utf-8")
     return {
         "vault": str(vault),
         "hooks": [str(hooks / "pre-commit"), str(hooks / "pre-push")],
         "allowed_remotes": str(allow),
         "gitignore": str(ignore),
+        "gitignore_added": len(missing),
     }
 
 
@@ -174,7 +181,8 @@ def check(vault: Path) -> dict:
 
     tracked = _tracked(vault)
     for name in tracked:
-        if Path(name).suffix.lower() not in TEXT_SUFFIXES:
+        path_name = Path(name)
+        if path_name.suffix.lower() not in TEXT_SUFFIXES and path_name.name not in TEXT_NAMES:
             problems.append({"check": "non-text tracked file", "file": name})
             continue
         path = vault / name

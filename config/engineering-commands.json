@@ -96,6 +96,12 @@
     "argv": ["python3", "scripts/contacts_dedupe.py", "--check"]
   },
   {
+    "id": "vault-check",
+    "name": "Check the private Vault repository",
+    "description": "Verify ~/Vault is 0700, text-only, secret-free and only reachable through its allowlisted private remote",
+    "argv": ["python3", "scripts/vault_git_guard.py", "--check"]
+  },
+  {
     "id": "check-toolchain",
     "name": "Check engineering toolchain",
     "description": "Report Node, pnpm, Cline CLI, Kanban, fzf, Playwright browsers and mkcert without installing anything (Advanced Users / Engineering)",
