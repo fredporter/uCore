@@ -1,0 +1,113 @@
+"""Depot coverage rules: artifacts, capsules, installer pins and managed lanes."""
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+
+MODULE = Path(__file__).resolve().parents[2] / "scripts" / "depot_coverage.py"
+spec = importlib.util.spec_from_file_location("depot_coverage", MODULE)
+coverage_mod = importlib.util.module_from_spec(spec)
+assert spec.loader is not None
+spec.loader.exec_module(coverage_mod)
+
+SHA = "a" * 64
+
+
+def manifest(**entries):
+    return {name: {"id": name, "kind": "tool", "version": "1.0.0", "sha256": value, "size_bytes": 1}
+            for name, value in (entries or {"example": SHA}).items()}
+
+
+def catalogue(titles=None, lanes=None):
+    return {"titles": titles or [], "managed_lanes": lanes or []}
+
+
+def title(capsule_id, status="verified", sha256=SHA):
+    return {
+        "id": "example",
+        "editions": [{
+            "id": "example-1.0.0",
+            "status": status,
+            "capsules": [{"id": capsule_id, "sha256": sha256}],
+        }],
+    }
+
+
+def test_matching_artifact_and_capsule_is_clean():
+    report = coverage_mod.coverage(manifest(), catalogue([title("example")]), {})
+
+    assert report["ok"] is True
+    assert report["errors"] == []
+
+
+def test_artifact_without_a_capsule_is_an_error():
+    report = coverage_mod.coverage(manifest(example=SHA, orphan="b" * 64), catalogue([title("example")]), {})
+
+    assert report["ok"] is False
+    assert any("orphan" in error for error in report["errors"])
+
+
+def test_verified_capsule_without_an_artifact_is_an_error():
+    report = coverage_mod.coverage({}, catalogue([title("absent", status="verified")]), {})
+
+    assert report["ok"] is False
+    assert any("cannot be restored offline" in error for error in report["errors"])
+
+
+def test_research_capsule_without_an_artifact_is_only_a_warning():
+    report = coverage_mod.coverage({}, catalogue([title("planned", status="research")]), {})
+
+    assert report["ok"] is True
+    assert any("planned" in warning for warning in report["warnings"])
+
+
+def test_installer_pin_without_a_matching_artifact_is_an_error():
+    report = coverage_mod.coverage(manifest(), catalogue([title("example")]), {"c" * 64: "install_thing.sh"})
+
+    assert report["ok"] is False
+    assert any("install_thing.sh" in error for error in report["errors"])
+
+
+def test_installer_pin_matching_an_artifact_is_accepted():
+    report = coverage_mod.coverage(manifest(), catalogue([title("example")]), {SHA: "install_thing.sh"})
+
+    assert report["ok"] is True
+
+
+def test_lane_without_digests_warns_unless_required():
+    soft = coverage_mod.coverage(manifest(), catalogue([title("example")], [{"id": "ollama-models"}]), {})
+    hard = coverage_mod.coverage(
+        manifest(),
+        catalogue([title("example")], [{"id": "toolchains", "digest_required": True}]),
+        {},
+    )
+
+    assert soft["ok"] is True and any("ollama-models" in w for w in soft["warnings"])
+    assert hard["ok"] is False and any("toolchains" in e for e in hard["errors"])
+
+
+def test_lane_with_digests_is_silent():
+    report = coverage_mod.coverage(
+        manifest(),
+        catalogue([title("example")], [{"id": "toolchains", "digest_required": True,
+                                        "digests": {"node-22.23.1": "d" * 64}}]),
+        {},
+    )
+
+    assert report["ok"] is True
+    assert report["warnings"] == []
+
+
+def test_installer_pins_are_read_from_shell_scripts(tmp_path: Path):
+    (tmp_path / "install_thing.sh").write_text(f'EXPECTED_SHA256="{SHA}"\n', encoding="utf-8")
+    (tmp_path / "install_other.sh").write_text("echo no pin here\n", encoding="utf-8")
+
+    assert coverage_mod.installer_pins(tmp_path) == {SHA: "install_thing.sh"}
+
+
+def test_capsule_index_reads_titles_editions_and_status(tmp_path: Path):
+    index = coverage_mod.capsule_index(catalogue([title("example", status="research")]))
+
+    assert index["example"]["title"] == "example"
+    assert index["example"]["status"] == "research"
