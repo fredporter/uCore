@@ -62,7 +62,7 @@ async def test_ops_summary_is_one_read_only_view(tmp_path, monkeypatch):
     assert response.status == 200
     assert body["schema"] == "ucore.ops/1"
     assert body["loopback_only"] is True
-    assert body["installation"]["uid"]
+    assert body["installation"]["install_id"]
     assert body["installation"]["role"] in {"laptop", "drone"}
     assert body["maintenance"]["admitted"] == 0
     assert body["supervisor"]["status"] == "not-configured"
@@ -77,7 +77,7 @@ async def test_ops_summary_carries_ownership_keys_per_installation(tmp_path, mon
 
     body = json.loads((await metadata.ops_summary_handler(request)).text)
 
-    uid = body["installation"]["uid"]
+    uid = body["installation"]["install_id"]
     keys = [item["owner_key"] for item in body["maintenance"]["evaluations"]]
     assert keys and all(key.startswith(f"{uid}:") for key in keys)
     assert len(set(keys)) == len(keys)

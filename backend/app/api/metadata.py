@@ -256,22 +256,24 @@ async def ops_summary_handler(request: web.Request) -> web.Response:
     import os as _os
 
     from app.services import cronova_probe, installation, maintenance_shadow
+    from app.services.identity import get_full_identity
     from app.services.maintenance_scheduler import DEFAULT_JOBS, get_maintenance_scheduler
 
     scheduler = get_maintenance_scheduler()
     jobs = scheduler.jobs if scheduler is not None else DEFAULT_JOBS
     state = scheduler.state_snapshot() if scheduler is not None else {}
     running = bool(scheduler is not None and scheduler.status().get("status") == "running")
-    record = installation.ensure()
+    identity = get_full_identity()
+    install_id = str(identity.get("install_id") or "")
 
     projection = maintenance_shadow.project(
         jobs,
         state=state,
         paused=not running,
         owner="inproc" if scheduler is not None else "none",
-        host=record.get("host", ""),
+        host=plat.node(),
         session=installation.has_session(),
-        installation=str(record["uid"]),
+        installation=install_id,
     )
 
     supervisor = {"status": "not-configured", "base_url": ""}
@@ -281,18 +283,21 @@ async def ops_summary_handler(request: web.Request) -> web.Response:
             base_url, expected_version=cronova_probe.pinned_version()
         )
 
+    receipts = maintenance_shadow.summarise(days=7)
     return web.json_response({
         "schema": "ucore.ops/1",
         "installation": {
-            "uid": record["uid"],
+            "install_id": install_id,
             "role": installation.role(),
-            "host": record.get("host", ""),
-            "created_at": record.get("created_at", ""),
+            "host": plat.node(),
+            "device_name": identity.get("device_name", ""),
+            "authenticated": bool(identity.get("authenticated", False)),
         },
         "loopback_only": True,
         "maintenance": projection,
         "supervisor": supervisor,
-        "receipts": maintenance_shadow.summarise(days=7),
+        "receipts": receipts,
+        "cutover": maintenance_shadow.cutover_ready(receipts, nights=7),
     })
 
 

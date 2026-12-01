@@ -180,10 +180,65 @@ def test_summary_reports_disagreements_and_clean_runs(tmp_path, monkeypatch):
     assert any(item["verdict"] == shadow.VERDICT_LAGGING for item in summary["disagreements"])
 
 
-def test_summary_of_no_receipts_is_clean(tmp_path, monkeypatch):
+def test_summary_of_no_receipts_is_clean_but_stale(tmp_path, monkeypatch):
+    """No receipts is not 'clean': a dead supervisor writes nothing."""
     monkeypatch.setattr(shadow, "receipts_dir", lambda: tmp_path / "absent")
 
     summary = shadow.summarise(days=7)
 
     assert summary["days"] == 0
     assert summary["clean"] is True
+    assert summary["stale"] is True
+    assert shadow.cutover_ready(summary)["ready"] is False
+
+
+def test_fresh_receipts_clear_the_staleness_flag(tmp_path, monkeypatch):
+    monkeypatch.setattr(shadow, "receipts_dir", lambda: tmp_path / "shadow")
+    now = datetime.now(UTC)
+    shadow.record(shadow.project(JOBS, state=state("backup", "vault_sync"), now=now), now=now)
+
+    summary = shadow.summarise(days=7, now=now)
+
+    assert summary["stale"] is False
+    assert summary["last_receipt_at"]
+
+
+def test_old_receipts_are_stale(tmp_path, monkeypatch):
+    monkeypatch.setattr(shadow, "receipts_dir", lambda: tmp_path / "shadow")
+    written = datetime.now(UTC) - timedelta(hours=2)
+    shadow.record(shadow.project(JOBS, state=state("backup", "vault_sync"), now=written), now=written)
+
+    summary = shadow.summarise(days=7, now=datetime.now(UTC))
+
+    assert summary["stale"] is True
+
+
+def test_cutover_needs_nights_freshness_and_agreement(tmp_path, monkeypatch):
+    monkeypatch.setattr(shadow, "receipts_dir", lambda: tmp_path / "shadow")
+    now = datetime.now(UTC)
+    clean = shadow.project(JOBS, state=state("backup", "vault_sync"), now=now)
+    shadow.record(clean, now=now)
+    summary = shadow.summarise(days=7, now=now)
+
+    verdict = shadow.cutover_ready(summary, nights=7)
+    assert verdict["ready"] is False
+    assert any("1 of 7 nights" in reason for reason in verdict["reasons"])
+
+    ready = shadow.cutover_ready({**summary, "days": 7}, nights=7)
+    assert ready["ready"] is True
+
+
+def test_prune_removes_receipts_past_retention(tmp_path, monkeypatch):
+    monkeypatch.setattr(shadow, "receipts_dir", lambda: tmp_path / "shadow")
+    receipts = shadow.receipts_dir()
+    receipts.mkdir(parents=True)
+    old = (datetime.now(UTC) - timedelta(days=40)).date().isoformat()
+    new = datetime.now(UTC).date().isoformat()
+    (receipts / f"{old}.jsonl").write_text("{}\n", encoding="utf-8")
+    (receipts / f"{new}.jsonl").write_text("{}\n", encoding="utf-8")
+
+    removed = shadow.prune(days=30)
+
+    assert removed == 1
+    assert not (receipts / f"{old}.jsonl").exists()
+    assert (receipts / f"{new}.jsonl").exists()

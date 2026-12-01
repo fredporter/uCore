@@ -40,6 +40,14 @@ VERDICT_INELIGIBLE = "ineligible-here"
 #: ticks once a minute, so five minutes is five missed cycles before we care.
 GRACE = timedelta(minutes=5)
 
+#: A minute-cadence shadow DAG that has not written for this long is not trustworthy
+#: evidence, however clean its older receipts look.
+STALE_AFTER = timedelta(minutes=5)
+
+#: Receipts grow about 3 MB/day at one tick a minute, so they are pruned like occurrences.
+RECEIPT_RETENTION_DAYS = 30
+
+
 
 def _job_due_at(job: MaintenanceJob) -> time | None:
     hour, _, minute = job.time_hhmm.partition(":")
@@ -196,12 +204,18 @@ def record(projection: dict[str, Any], *, now: datetime | None = None) -> Path:
 
 
 def summarise(*, days: int = 7, now: datetime | None = None) -> dict[str, Any]:
-    """Read the receipts back: agreement per day and every disagreement."""
-    del now  # retained for symmetry with record(); receipts carry their own stamps
+    """Read the receipts back: agreement per day, freshness and every disagreement.
+
+    ``clean`` alone is not a gate: a dead supervisor writes nothing, and old clean
+    receipts would pass forever. ``stale`` and ``last_receipt_at`` are what make the
+    seven-night window falsifiable.
+    """
+    moment = now or datetime.now(UTC)
     bounded = max(1, min(int(days), 30))
     files = sorted(receipts_dir().glob("*.jsonl"))[-bounded:]
     per_day: list[dict[str, Any]] = []
     disagreements: list[dict[str, Any]] = []
+    last_receipt: datetime | None = None
     for path in files:
         ticks = 0
         agrees = 0
@@ -214,16 +228,59 @@ def summarise(*, days: int = 7, now: datetime | None = None) -> dict[str, Any]:
                 continue
             ticks += 1
             agrees += int(entry.get("agrees", 0))
+            stamp = str(entry.get("at", ""))
+            if stamp:
+                try:
+                    parsed = datetime.fromisoformat(stamp)
+                except ValueError:
+                    parsed = None
+                if parsed and (last_receipt is None or parsed > last_receipt):
+                    last_receipt = parsed
             for item in entry.get("disagreements", []):
                 if item.get("verdict") not in {VERDICT_LAGGING, VERDICT_AHEAD}:
                     continue  # receipts written before the gate was narrowed
                 disagreements.append({"day": path.stem, "at": entry.get("at", ""), **item})
         per_day.append({"day": path.stem, "ticks": ticks, "agreements": agrees})
+
+    stale = True
+    if last_receipt is not None:
+        stale = (moment - last_receipt) > STALE_AFTER
     return {
         "schema": "ucore.shadow.summary/1",
         "days": len(per_day),
         "per_day": per_day,
+        "last_receipt_at": last_receipt.isoformat() if last_receipt else "",
+        "stale": stale,
         "disagreements": disagreements[:50],
         "clean": not disagreements,
     }
+
+
+def cutover_ready(summary: dict[str, Any], *, nights: int = 7) -> dict[str, Any]:
+    """Whether the shadow window has earned the cutover. Falsifiable by design."""
+    reasons: list[str] = []
+    if summary.get("stale"):
+        reasons.append("no fresh receipt: the supervisor may be down")
+    if not summary.get("clean"):
+        reasons.append(f"{len(summary.get('disagreements', []))} disagreement(s) recorded")
+    if int(summary.get("days", 0)) < nights:
+        reasons.append(f"{summary.get('days', 0)} of {nights} nights observed")
+    return {"ready": not reasons, "reasons": reasons, "nights": nights}
+
+
+def prune(*, days: int = RECEIPT_RETENTION_DAYS, now: datetime | None = None) -> int:
+    """Delete receipts older than the retention window. Returns files removed."""
+    moment = now or datetime.now(UTC)
+    cutoff = (moment - timedelta(days=max(1, int(days)))).astimezone().date()
+    removed = 0
+    for path in receipts_dir().glob("*.jsonl"):
+        try:
+            day = datetime.fromisoformat(path.stem).date()
+        except ValueError:
+            continue
+        if day < cutoff:
+            path.unlink(missing_ok=True)
+            removed += 1
+    return removed
+
 
