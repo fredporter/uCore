@@ -51,7 +51,7 @@ DEFAULT_JOBS = (
         },
         authorized=True,
     ),
-    MaintenanceJob("docs_mirror_sync", "04:10", {}, retry_safe=True),
+    MaintenanceJob("docs_mirror_sync", "04:10", {}, retry_safe=True, authorized=True),
     MaintenanceJob(
         "brain_sync",
         "04:15",
@@ -74,6 +74,7 @@ DEFAULT_JOBS = (
         "spool_prune",
         "04:35",
         {"max_age_days": 14, "archive_completed_tasks": True},
+        authorized=True,
     ),
     MaintenanceJob(
         "flow_dedupe",

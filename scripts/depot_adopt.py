@@ -43,6 +43,20 @@ def sha256_of(path: Path) -> str:
     return digest.hexdigest()
 
 
+def bundle_digest(directory: Path) -> tuple[str, int]:
+    """Content identity for a directory treated as one artifact.
+
+    A font tree is not an archive, and tarring it just to hash it would duplicate the
+    bytes. A digest over sorted (path, hash) pairs is the same proof with no copy: change
+    any file inside and the bundle digest changes.
+    """
+    lines = []
+    for path in sorted(directory.rglob("*")):
+        if path.is_file():
+            lines.append(f"{sha256_of(path)}  {path.relative_to(directory).as_posix()}")
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest(), len(lines)
+
+
 def adopt(
     depot: Path,
     catalogue: dict[str, Any],
@@ -54,10 +68,13 @@ def adopt(
     title: str,
     licence: str,
     provenance: str = "",
+    bundle: bool = False,
 ) -> dict[str, Any]:
     """Write the manifest entry and the catalogue declaration. Returns a summary."""
     target = depot / relative_path
-    if not target.is_file():
+    if bundle and not target.is_dir():
+        raise SystemExit(f"{target} is not a directory")
+    if not bundle and not target.is_file():
         raise SystemExit(f"{target} does not exist")
     if not str(target.resolve()).startswith(str(depot.resolve())):
         raise SystemExit(f"{target} is outside the Depot")
@@ -66,17 +83,24 @@ def adopt(
     manifest = (
         json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
     )
-    digest = sha256_of(target)
+    if bundle:
+        digest, file_count = bundle_digest(target)
+        stats = {"sha256": digest, "files": file_count, "size_bytes": sum(
+            path.stat().st_size for path in target.rglob("*") if path.is_file()
+        )}
+    else:
+        digest = sha256_of(target)
+        stats = {"sha256": digest, "size_bytes": target.stat().st_size}
+
+    # An id that names two different things is worse than no id: refuse a silent repoint.
     existing = manifest.get(artifact_id)
     if existing and existing.get("sha256") != digest:
         raise SystemExit(
             f"{artifact_id} is already tracked with a different digest; adopt under a new id"
         )
-
-    stats = {"size_bytes": target.stat().st_size, "sha256": digest}
     manifest[artifact_id] = {
         "id": artifact_id,
-        "kind": kind,
+        "kind": "bundle" if bundle else kind,
         "version": version,
         "file_name": target.name,
         "relative_path": relative_path,
@@ -84,13 +108,18 @@ def adopt(
         "upstream_url": provenance,
         "added_at": datetime.now(UTC).isoformat(),
         "target_profiles": [],
-        "description": f"adopted from an untracked file at {relative_path}",
+        "description": (
+            f"adopted as a directory bundle at {relative_path}" if bundle
+            else f"adopted from an untracked file at {relative_path}"
+        ),
     }
     manifest_path.write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
 
-    title_id = artifact_id.rsplit("-", 1)[0] if "-" in artifact_id else artifact_id
+    # The artifact id is the honest title id: trimming its last segment produced
+    # titles called "retro" and "sonic-font" for two font collections.
+    title_id = artifact_id
     entry = next((item for item in catalogue["titles"] if item["id"] == title_id), None)
     if entry is None:
         entry = {
@@ -115,7 +144,7 @@ def adopt(
             "id": artifact_id,
             "kind": kind,
             "version": version,
-            "file_name": target.name,
+            "file_name": target.name if not bundle else relative_path,
             **stats,
         }],
     }
@@ -137,6 +166,7 @@ def main() -> int:
     parser.add_argument("--title", required=True)
     parser.add_argument("--licence", default="")
     parser.add_argument("--provenance", default="")
+    parser.add_argument("--bundle", action="store_true", help="Adopt a directory as one artifact.")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
@@ -159,11 +189,12 @@ def main() -> int:
         title=args.title,
         licence=args.licence,
         provenance=args.provenance,
+        bundle=args.bundle,
     )
     args.catalogue.write_text(json.dumps(catalogue, indent=2) + "\n", encoding="utf-8")
 
     RECEIPTS.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     receipt = RECEIPTS / f"depot-adopt-{stamp}.json"
     receipt.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
 

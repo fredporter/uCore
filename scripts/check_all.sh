@@ -25,6 +25,7 @@ step() {
 
 step "home path policy" python3 scripts/check_home_path_policy.py
 step "depot coverage (pins, capsules, lanes, host tools)" python3 scripts/depot_coverage.py
+step "depot reconcile (no undeclared files)" python3 scripts/depot_reconcile.py
 step "device dataset (schema, rungs, no identifiers)" python3 scripts/device_capabilities.py
 step "canon index matches the corpus (hashes)" python3 ~/Code/global-knowledge/bin/build_index.py --check
 step "published canon matches its manifest" python3 ~/Code/global-knowledge/bin/publish_canon.py --verify
@@ -55,7 +56,9 @@ step "cronova and ops tests" \
   backend/tests/test_library_index_content.py \
   backend/tests/test_vault_sync.py \
   backend/tests/test_canon_publish.py \
-  backend/tests/test_depot_adopt.py
+  backend/tests/test_depot_adopt.py \
+  backend/tests/test_depot_reconcile.py \
+  backend/tests/test_device_verify.py
 
 printf '\n'
 if [ "$status" -eq 0 ]; then
