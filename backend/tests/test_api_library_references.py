@@ -107,6 +107,16 @@ async def test_rebuild_then_search_and_resolve(env):
     assert status == 200
     assert resolved["state"] == "pinned"
     assert resolved["verified"] is True
+    assert "preview" not in resolved
+
+    status, opened = await _call(
+        "GET", "/api/library/references/resolve",
+        "?id=binder_source:baby-shark:src_tickets&preview=1",
+    )
+    assert status == 200
+    assert opened["verified"] is True
+    assert opened["preview"] == "ticket,spend\nT-1,1200\n"
+    assert opened["preview_truncated"] is False
 
     status, published = await _call(
         "GET",

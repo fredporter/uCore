@@ -6,8 +6,8 @@
 # over HTTP. Nothing is written outside the temporary root and port 8485 is never
 # used (that port belongs to the operator's frontend proof harness).
 #
-# Usage: scripts/verify_reference_routes.sh [port]
-set -u
+# Usage: scripts/verify_reference_routes.sh [port] [--serve]
+set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PORT=${1:-${AV02_PORT:-8486}}
@@ -26,14 +26,21 @@ export UCORE_DATA_DIR="$TMP/data"
 export UCORE_LOGS_DIR="$TMP/logs"
 export UCORE_HOST=127.0.0.1
 export PYTHONPATH="$ROOT/backend"
+export PYTHONDONTWRITEBYTECODE=1
 mkdir -p "$UDOS_HOME" "$UDOS_VAULT_ROOT" "$UDOS_SHARED_ROOT" "$UDOS_PUBLIC_ROOT" \
   "$UCORE_DATA_DIR" "$UCORE_LOGS_DIR"
 
 PY="$ROOT/.venv/bin/python"
 echo "temp root: $TMP"
 
+if [[ "${2:-}" == "--serve" ]]; then export AV02_DEMO=1; fi
+
 # 1. Seed a Binder with two sources, accept an edition and publish it.
 "$PY" - <<'PY'
+import json
+import os
+from pathlib import Path
+
 from app.flow import binder_engine
 from app.services import intake_service
 
@@ -62,6 +69,61 @@ data = binder_engine.get_binder("baby-shark")
 binder_engine.update_draft("baby-shark", "# Baby Shark\n\nTickets: 1\n", data["draft_sha256"])
 manifest = binder_engine.accept_edition("baby-shark")
 receipt = binder_engine.publish_edition("baby-shark")
+if os.environ.get("AV02_DEMO") == "1":
+    binder_engine.create_binder(
+        binder_id="tour-planning",
+        title="Tour Planning",
+        outcome="Synthetic tour schedule for the Library demo",
+    )
+    demo_binder = binder_engine._existing_binder_dir("tour-planning")
+    tour = intake_service.intake_binder_source(
+        binder_dir=demo_binder, file_name="tour_dates.md",
+        content_bytes=b"# Tour dates\n\nPerth rehearsal: 12 December.\n",
+        doc_id="tour_dates",
+    )
+    binder_engine.attach_source_to_binder(
+        binder_id="tour-planning", doc_id=tour["doc_id"], file_name=tour["file_name"],
+        source_sha256=tour["source_sha256"], markdown_path=tour["markdown_path"],
+        original_path=tour["original_path"],
+    )
+    data = binder_engine.get_binder("tour-planning")
+    binder_engine.update_draft("tour-planning", "# Tour Planning\n\nPerth rehearsal.\n", data["draft_sha256"])
+    current = binder_engine.accept_edition("tour-planning")
+    # A synthetic earlier edition references a commit absent from the disposable store.
+    missing_pin = {
+        **current["output_pins"][0],
+        "reference_id": "edition_output:tour-planning:0",
+        "revision": "00000000-0000-7000-8000-000000000000",
+    }
+    earlier = demo_binder / "editions" / "edition_0.manifest.json"
+    earlier.write_text(json.dumps({
+        "binder_id": "tour-planning", "edition": 0, "sha256": current["sha256"],
+        "output_pins": [missing_pin],
+    }), encoding="utf-8")
+    public = Path(os.environ["UDOS_PUBLIC_ROOT"])
+    for path, title, body in (
+        ("doc-sites/reference-library.md", "Reference Library",
+         "Search titles, citations and extracts. Use Binder and Reference type to narrow the catalogue. "
+         "Opening a result verifies its stored revision before displaying a preview."),
+        ("doc-sites/teletext-reader.md", "Teletext navigation",
+         "Enter three digits to open a page. Use F1 to F4 for the coloured links. "
+         "Controls opens the keypad, and Back returns to the previous page."),
+        ("global-knowledge/archives/pinned-revisions.md", "Pinned revisions",
+         "A pin identifies an immutable revision and its payload digest. A working file can change "
+         "after acceptance while the accepted edition still points to the earlier bytes."),
+        ("global-knowledge/archives/edition-receipts.md", "Edition receipts",
+         "A publication receipt identifies the accepted edition and its output digest. "
+         "Verify the receipt when comparing a publication with the archived edition."),
+        ("learning/read-a-source.md", "Read an archived source",
+         "Open the Reference Library, choose Baby Shark and filter to Source. Search for tickets. "
+         "Open tickets.jsonl and compare the preview with its revision and SHA-256."),
+        ("learning/compare-editions.md", "Compare two editions",
+         "In the Reference Library choose Tour Planning and set the type to Edition. Open the "
+         "current edition and compare it with the earlier entry whose stored revision is unavailable."),
+    ):
+        target = public / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(f"# {title}\n\n{body}\n", encoding="utf-8")
 print("seeded edition", manifest["edition"], "pins", len(manifest["source_pins"]))
 print("receipt", receipt["receipt_id"][:16], "output", receipt["output_sha256"][:12])
 PY
@@ -119,5 +181,9 @@ print(
 print("filtered:", filtered["count"], "of kind", filtered["filters"]["kind"])
 print("resolve:", resolve["reference_id"], "->", resolve["state"], "verified:", resolve["verified"])
 PY
+if [[ "${2:-}" == "--serve" ]]; then
+  echo "Reference demo backend ready on http://127.0.0.1:$PORT"
+  wait "$SERVER"
+fi
 echo "server log tail:"
 tail -4 "$TMP/server.log"

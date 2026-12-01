@@ -7,7 +7,7 @@ import {
 
 export const PUBLIC_LIBRARY_DEFS: PublicLibraryDef[] = [
   { id: "documentation", label: "Documentation", source: "public", tag: "doc-sites", page: 200, colour: 2 },
-  { id: "knowledge", label: "Global Knowledge", source: "global-knowledge", tag: null, page: 300, colour: 3 },
+  { id: "knowledge", label: "Global Knowledge", source: "public", tag: "global-knowledge", page: 300, colour: 3 },
   { id: "learning", label: "Learning", source: "public", tag: "learning", page: 400, colour: 6 },
 ];
 

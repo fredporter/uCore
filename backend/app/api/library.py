@@ -213,7 +213,10 @@ async def handle_library_reference_resolve(request: web.Request) -> web.Response
 
         from app.services.reference_catalogue import resolve_reference
 
-        resolved = await asyncio.to_thread(resolve_reference, reference_id)
+        resolved = await asyncio.to_thread(
+            resolve_reference, reference_id,
+            include_preview=request.query.get("preview") == "1",
+        )
         status = 404 if resolved.get("state") == "missing" else 200
         return web.json_response(resolved, status=status)
     except Exception as e:

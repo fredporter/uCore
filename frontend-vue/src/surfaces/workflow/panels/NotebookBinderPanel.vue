@@ -26,6 +26,9 @@
             </option>
           </select>
           <div class="binder-header__actions">
+            <RouterLink class="usx-btn" :to="{ name: 'reference-library', query: { binder: selectedBinderId || undefined } }">
+              <UIcon name="book" aria-hidden="true" /> Reference Library
+            </RouterLink>
             <BinderActions icon-only />
             <button class="usx-btn binder-header__new" type="button" @click="showCreateModal = true">
               <UIcon name="add" aria-hidden="true" /> New Binder

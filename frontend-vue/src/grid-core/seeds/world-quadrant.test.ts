@@ -1,0 +1,23 @@
+import { expect, it } from "vitest";
+import type { LayerMap } from "./layer-map";
+import { worldQuadrant } from "./world-quadrant";
+
+it("splits the source at shared bounds and preserves a sextant across the north–south seam", () => {
+  const parent: LayerMap = {
+    format: "ucode-layer-map-v1",
+    name: "Seam fixture",
+    projection: "equirectangular",
+    bounds: { lonMin: -180, lonMax: 180, latMin: -60, latMax: 85 },
+    cols: 2,
+    rows: 1,
+    layers: [{ id: "terrain", name: "Terrain", colour: 2, cells: [{ col: 0, row: 0, pattern: 12 }] }],
+  };
+
+  const northwest = worldQuadrant(parent, 0, 0);
+  const northeast = worldQuadrant(parent, 1, 0);
+  const southwest = worldQuadrant(parent, 0, 1);
+  expect(northwest.bounds.lonMax).toBe(northeast.bounds.lonMin);
+  expect(northwest.bounds.latMin).toBe(southwest.bounds.latMax);
+  expect(northwest.layers[0].cells.map(cell => cell.pattern)).toEqual([48, 48]);
+  expect(southwest.layers[0].cells.map(cell => cell.pattern)).toEqual([3, 3]);
+});
