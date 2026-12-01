@@ -27,6 +27,7 @@ step "home path policy" python3 scripts/check_home_path_policy.py
 step "depot coverage (pins, capsules, lanes, host tools)" python3 scripts/depot_coverage.py
 step "device dataset (schema, rungs, no identifiers)" python3 scripts/device_capabilities.py
 step "canon index matches the corpus (hashes)" python3 ~/Code/global-knowledge/bin/build_index.py --check
+step "published canon matches its manifest" python3 ~/Code/global-knowledge/bin/publish_canon.py --verify
 step "knowledge doctrine (generated drift, brand-as-subject, primitive routing)" python3 scripts/knowledge_lint.py
 step "uKnowledge index matches disk (content hashes)" python3 scripts/knowledge_index_check.py
 step "device docs match the capability dataset" python3 ~/Code/global-knowledge/bin/generate_device_docs.py --check
@@ -53,6 +54,7 @@ step "cronova and ops tests" \
   backend/tests/test_software_library.py \
   backend/tests/test_library_index_content.py \
   backend/tests/test_vault_sync.py \
+  backend/tests/test_canon_publish.py \
   backend/tests/test_depot_adopt.py
 
 printf '\n'
