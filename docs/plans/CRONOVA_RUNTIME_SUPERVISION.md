@@ -152,6 +152,20 @@ uncertain outcome and a wake burst as normal. Real reboot, DST and pools remain 
 [evidence](../handovers/CRONOVA_MILESTONE3_2026-12-01.md).
 | 4. Cutover and retirement review | Demonstrate one active dispatcher and rollback without duplicate effects. Verify installation, removal and Depot receipts. Record timers, wrappers and dashboards that can be retired, their owners, measured savings and any remaining dependencies. |
 
+**Milestone 4 begins with shadow mode, and the two surfaces need different treatment.**
+`/api/host/schedules/tick` is idempotent per occurrence, so two callers cannot
+double-admit: the timing wakeup needs a single owner flag, not a shadow period. The
+maintenance jobs have side effects and no occurrence ledger, so that clock gets a
+**seven-night shadow window** first: `POST /api/system/maintenance/shadow` projects
+what a second dispatcher would have run, compares it with the in-process state and
+appends a receipt, while running nothing. Cutover is gated on zero `owner-lagging`
+and zero `owner-ahead` verdicts across the window.
+
+**Retry policy at cutover:** a job interrupted by `executor lost` is retried
+automatically when it is retry-safe, and every retry carries a per-day idempotency
+key so a re-run cannot duplicate a completed effect. Duplicate management is the
+cutover acceptance, not an optimisation.
+
 Run uCore's timing, schedule administration and maintenance tests and the
 existing MCP protocol tests when changing those contracts. Run
 `python3 scripts/check_home_path_policy.py` from uCore before committing

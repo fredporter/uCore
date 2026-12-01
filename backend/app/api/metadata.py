@@ -245,6 +245,50 @@ def _get_tray_state() -> dict:
     return tray
 
 
+async def maintenance_shadow_handler(request: web.Request) -> web.Response:
+    """POST /api/system/maintenance/shadow — project due jobs without running any.
+
+    Evidence for the Cronova cutover: what a second dispatcher *would* have run,
+    compared with what the in-process scheduler recorded. It cannot admit work —
+    no skill is invoked and no state is written beyond the receipt line.
+    """
+    from app.services import maintenance_shadow
+    from app.services.execution_authority import active_identity
+    from app.services.maintenance_scheduler import (
+        DEFAULT_JOBS,
+        get_maintenance_scheduler,
+    )
+
+    identity = active_identity()
+    if not identity.get("authenticated", True):
+        return web.json_response({"error": "Authenticate a local profile to project maintenance"}, status=403)
+
+    scheduler = get_maintenance_scheduler()
+    jobs = scheduler.jobs if scheduler is not None else DEFAULT_JOBS
+    state = scheduler.state_snapshot() if scheduler is not None else {}
+    running = bool(scheduler is not None and scheduler.status().get("status") == "running")
+
+    projection = maintenance_shadow.project(
+        jobs,
+        state=state,
+        paused=not running,
+        owner="inproc" if scheduler is not None else "none",
+    )
+    path = maintenance_shadow.record(projection)
+    return web.json_response({**projection, "receipt": str(path)})
+
+
+async def maintenance_shadow_receipts_handler(request: web.Request) -> web.Response:
+    """GET /api/system/maintenance/shadow — agreement per day and every disagreement."""
+    from app.services import maintenance_shadow
+
+    try:
+        days = int(request.query.get("days", "7"))
+    except ValueError:
+        return web.json_response({"error": "days must be an integer"}, status=400)
+    return web.json_response(maintenance_shadow.summarise(days=days))
+
+
 async def maintenance_status_handler(request: web.Request) -> web.Response:
     """Return maintenance scheduler status and last-run information."""
     from app.services.maintenance_scheduler import get_maintenance_scheduler
