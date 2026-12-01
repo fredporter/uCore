@@ -161,8 +161,9 @@ def test_unclassified_tool_is_a_warning():
 def test_host_tools_load_from_the_repository_config():
     tools = coverage_mod.load_host_tools(coverage_mod.DEFAULT_TOOLS)
 
-    assert tools["node"]["provider"] == "lane:toolchains"
+    assert tools["node"]["provider"] == "depot:node-22.23.1-darwin-arm64"
     assert tools["git"]["provider"] == "os"
+    assert tools["ollama"]["installed_version"] == "0.24.0"
 
 
 def test_engine_can_be_a_host_package_that_reads_a_lane():

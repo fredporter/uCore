@@ -142,6 +142,14 @@ Feed — that write belongs in the cutover window. Details, including the strict
 schema finding, are in the
 [milestone 2 record](../handovers/CRONOVA_MILESTONE2_2026-12-01.md).
 | 3. Recovery and integration | Test scheduler loss with executor alive, executor loss, uCore outage, reboot, sleep/wake, DST, missed windows, overlap, timeouts and cancellation. Measure detection and recovery. Compare against existing timing behavior. Test viewer MCP only if it reduces diagnostic work. |
+
+Milestone 3 is **measured** for macOS arm64 against the pinned artifact: scheduler death
+with a live executor is transparent (run finished `success`); executor death fails the task
+explicitly with reason `executor lost` after a ~4/s probe loop; a 2.5-minute freeze drained
+two missed minutes in four seconds and realigned; overlap queues, timeouts fire and
+cancellation works. The consequence for uCore is that `executor lost` must be treated as an
+uncertain outcome and a wake burst as normal. Real reboot, DST and pools remain open —
+[evidence](../handovers/CRONOVA_MILESTONE3_2026-12-01.md).
 | 4. Cutover and retirement review | Demonstrate one active dispatcher and rollback without duplicate effects. Verify installation, removal and Depot receipts. Record timers, wrappers and dashboards that can be retired, their owners, measured savings and any remaining dependencies. |
 
 Run uCore's timing, schedule administration and maintenance tests and the
