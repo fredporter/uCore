@@ -112,6 +112,12 @@ watch([selected, reopen], async ([entry], _, onCleanup) => {
   }
 });
 
+function referenceKind(entry: Reference) {
+  if (entry.kind !== "binder_source") return kinds[entry.kind] || entry.kind;
+  const edition = /^edition-source:(\d+):/.exec(entry.reference_id);
+  return edition ? `Edition ${edition[1]} source` : "Binder source";
+}
+
 function referenceTitle(entry: Reference) {
   const segments = entry.path.split("/");
   const filename = segments.pop();
@@ -180,7 +186,7 @@ function binderTitle(id: string) {
               <UIcon :name="entry.kind === 'binder_source' ? 'description' : 'book'" aria-hidden="true" />
               <span class="row-label">
                 <strong>{{ referenceTitle(entry) }}</strong>
-                <small>{{ binderTitle(entry.binder_id) }} · {{ kinds[entry.kind] || entry.kind }}</small>
+                <small>{{ binderTitle(entry.binder_id) }} · {{ referenceKind(entry) }}</small>
               </span>
               <span class="pin-state" :data-state="entry.state">{{ entry.state }}</span>
             </button>

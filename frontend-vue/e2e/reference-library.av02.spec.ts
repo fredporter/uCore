@@ -32,7 +32,7 @@ test("searches the review backend, combines filters and opens verified pinned by
   expect((await searched).status()).toBe(200);
   const resolved = page.waitForResponse(response =>
     new URL(response.url()).searchParams.get("id") === "binder_source:baby-shark:src_tickets");
-  await page.getByRole("button", { name: /^tickets\.jsonl Baby Shark/ }).click();
+  await page.getByRole("button", { name: /^tickets\.jsonl Baby Shark · Binder source/ }).click();
   expect((await resolved).status()).toBe(200);
   await expect(page.getByRole("button", { name: /spend_windows/ })).toHaveCount(0);
   const reader = page.getByRole("region", { name: "Reference reader" });
@@ -59,7 +59,7 @@ test("shows loading, unavailable catalogue, error and live retry", async ({ page
   await page.getByRole("button", { name: "Retry search" }).click();
   await expect(page.getByRole("alert")).toContainText("Could not load references");
   await page.getByRole("button", { name: "Retry search" }).click();
-  await expect(page.getByRole("button", { name: /^tickets\.jsonl Baby Shark/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^tickets\.jsonl Baby Shark · Binder source/ })).toBeVisible();
 });
 
 test("opens an earlier edition from the live catalogue and shows that its pin is unavailable", async ({ page }) => {
@@ -77,7 +77,7 @@ test("refuses unverified content and retries against the review backend", async 
   }), { times: 1 });
   await page.goto("/library?binder=baby-shark");
   await expect(page.getByRole("combobox", { name: "Binder", exact: true })).toHaveValue("baby-shark");
-  await page.getByRole("button", { name: /^tickets\.jsonl Baby Shark/ }).click();
+  await page.getByRole("button", { name: /^tickets\.jsonl Baby Shark · Binder source/ }).click();
   await expect(page.getByRole("alert")).toContainText("Pinned revision unavailable");
   await expect(page.getByText("must not render")).toHaveCount(0);
   await page.getByRole("button", { name: "Retry opening" }).click();
