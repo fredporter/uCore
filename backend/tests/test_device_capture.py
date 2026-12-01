@@ -82,7 +82,10 @@ def test_the_manifest_records_provenance_and_redaction_counts(tmp_path, monkeypa
     assert manifest["schema"] == "udos.device.capture/1"
     assert manifest["redaction"]["totals"]["serial"] == 1
     assert manifest["probes"][0]["sha256_raw"] != manifest["probes"][0]["sha256_transcript"]
-    assert manifest["host"]["install_id"]
+    # A host identity may legitimately be empty (never initialised); what it must never be
+    # is invented. CI runners are uninitialised, this laptop is not — the contract is the
+    # type and the honesty, both covered by the identity tests.
+    assert isinstance(manifest["host"]["install_id"], str)
     assert (tmp_path / manifest["intake"] / "manifest.json").is_file()
 
 
