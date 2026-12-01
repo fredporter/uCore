@@ -70,6 +70,16 @@
       ]
     },
     {
+      "module": "device_research.py",
+      "owner": "uKnowledge",
+      "lifecycle": "active",
+      "risk": "read",
+      "lane": "knowledge",
+      "allowed_roots": [
+        "Code"
+      ]
+    },
+    {
       "module": "docs_mirror_sync.py",
       "owner": "uKnowledge",
       "lifecycle": "review",
