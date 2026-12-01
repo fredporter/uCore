@@ -32,9 +32,26 @@
       "used_by": ["container runtime on macOS"],
       "note": "Container runtime host bottle, pinned and matching the installed version."
     },
-    "node": { "provider": "lane:toolchains", "used_by": ["kanban toolchain", "frontend build"] },
-    "pnpm": { "provider": "lane:toolchains", "used_by": ["frontend build"] },
-    "npm": { "provider": "lane:toolchains", "used_by": ["kanban toolchain"] },
+    "node": {
+      "provider": "depot:node-22.23.1-darwin-arm64",
+      "version": "22.23.1",
+      "installed_version": "22.23.1",
+      "used_by": ["kanban toolchain", "frontend build"],
+      "note": "Runtime and npm both come from the pinned archive; the toolchains lane is rebuilt from it."
+    },
+    "pnpm": {
+      "provider": "depot:pnpm-10.33.0",
+      "version": "10.33.0",
+      "installed_version": "10.33.0",
+      "used_by": ["frontend build"],
+      "note": "Registry tarball pinned; runs on the pinned Node runtime."
+    },
+    "npm": {
+      "provider": "depot:node-22.23.1-darwin-arm64",
+      "version": "22.23.1",
+      "used_by": ["kanban toolchain"],
+      "note": "npm ships inside the Node archive, so it shares that pin rather than having its own."
+    },
     "nanocoder": { "provider": "depot:nanocoder", "used_by": ["Developer surface ACP runtime"] },
     "cline": { "provider": "depot:cline-3.0.76", "used_by": ["kanban CLI rounds"] },
     "kanban": { "provider": "depot:kanban-0.1.70", "used_by": ["Engineering board"] },
