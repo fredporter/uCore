@@ -268,11 +268,16 @@ async def maintenance_shadow_handler(request: web.Request) -> web.Response:
     state = scheduler.state_snapshot() if scheduler is not None else {}
     running = bool(scheduler is not None and scheduler.status().get("status") == "running")
 
+    # A CMMint drone runs the same code with UCORE_HOST_ROLE=drone: no logged-in
+    # session, so user-session jobs are ineligible rather than late.
+    role = os.environ.get("UCORE_HOST_ROLE", "laptop").strip().lower()
     projection = maintenance_shadow.project(
         jobs,
         state=state,
         paused=not running,
         owner="inproc" if scheduler is not None else "none",
+        host=plat.node() or role,
+        session=role != "drone",
     )
     path = maintenance_shadow.record(projection)
     return web.json_response({**projection, "receipt": str(path)})

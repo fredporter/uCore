@@ -21,6 +21,17 @@ class MaintenanceJob:
     # Standing grant for unattended execution. A job that writes owner data must
     # opt in explicitly; the skill confirmation gate is never bypassed globally.
     authorized: bool = False
+    #: Where this job is meaningful. ``host`` runs on any machine uCore runs on and
+    #: acts on that host's data, so a laptop and an always-on CMMint drone are both
+    #: valid owners. ``user-session`` needs a logged-in human (clipboard capture) and
+    #: is meaningless on a headless drone. ``macos`` needs macOS-only APIs. Ownership
+    #: still has to resolve to exactly one host at a time; scope only says where a job
+    #: is *eligible* to run.
+    scope: str = "host"
+
+
+#: Scopes a job may declare.
+JOB_SCOPES = frozenset({"host", "user-session", "macos"})
 
 
 DEFAULT_JOBS = (
@@ -57,6 +68,7 @@ DEFAULT_JOBS = (
         "04:30",
         {"capture_current": True},
         authorized=True,
+        scope="user-session",
     ),
     MaintenanceJob(
         "spool_prune",

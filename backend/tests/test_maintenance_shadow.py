@@ -131,6 +131,33 @@ def test_blocked_and_paused_do_not_count_as_disagreements():
     assert paused["disagreements"] == []
 
 
+def test_headless_host_marks_user_session_jobs_ineligible():
+    """A CMMint drone has no clipboard: the job is ineligible, not late."""
+    jobs = (
+        MaintenanceJob("backup", "03:00", {}, authorized=True),
+        MaintenanceJob("clipboard_maintenance", "04:30", {}, authorized=True, scope="user-session"),
+    )
+
+    laptop = shadow.project(jobs, state=state("backup"), now=at(6, 0), session=True)
+    drone = shadow.project(jobs, state=state("backup"), now=at(6, 0), session=False, host="drone-1")
+
+    assert laptop["counts"].get(shadow.VERDICT_BLOCKED) is None
+    assert drone["counts"][shadow.VERDICT_INELIGIBLE] == 1
+    assert drone["eligible"] == 1
+    assert drone["host"] == "drone-1"
+    assert drone["disagreements"] == []
+
+
+def test_scope_defaults_to_host_so_a_drone_can_own_it():
+    from app.services.maintenance_scheduler import DEFAULT_JOBS
+
+    portable = [job.skill_id for job in DEFAULT_JOBS if job.scope == "host"]
+    session_only = [job.skill_id for job in DEFAULT_JOBS if job.scope == "user-session"]
+
+    assert "backup" in portable and "flow_dedupe" in portable
+    assert session_only == ["clipboard_maintenance"]
+
+
 def test_lagging_is_a_disagreement():
     result = shadow.project((JOBS[0],), state={}, now=at(6, 0))
 
