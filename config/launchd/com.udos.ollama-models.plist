@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+		<key>PYTHONUNBUFFERED</key>
+		<string>1</string>
+		<key>UDOS_HOME</key>
+		<string>/Users/fredbook/Code/.udos</string>
+	</dict>
+	<key>Label</key>
+	<string>com.udos.ollama-models</string>
+	<key>ProcessType</key>
+	<string>Background</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/sh</string>
+		<string>-c</string>
+		<string>cd /Users/fredbook/Code/uCore &amp;&amp; .venv/bin/python scripts/ollama_models.py --autopilot --apply &gt;&gt; /Users/fredbook/Code/.udos/logs/ollama-models.log 2&gt;&amp;1</string>
+	</array>
+	<key>RunAtLoad</key>
+	<false/>
+	<key>StandardErrorPath</key>
+	<string>/Users/fredbook/Code/.udos/logs/ollama-models-stderr.log</string>
+	<key>StartCalendarInterval</key>
+	<dict>
+		<key>Weekday</key>
+		<integer>0</integer>
+		<key>Hour</key>
+		<integer>5</integer>
+		<key>Minute</key>
+		<integer>20</integer>
+	</dict>
+	<key>_comment</key>
+	<string>Weekly housekeeping of the local model library: expire what the plan marks stale, then rank the survivors so "best model for the job" stays measured rather than remembered. Sunday 05:20, before the working day and after the nightly receipts. This plist is the reviewed grant for the only automated action that deletes and downloads: --apply is deliberate, and auto_pull in config/model-policy.json is false, so it prunes and measures but does not fetch new weights until the ranking has proven stable. Every removal and every run writes a receipt under $UDOS_HOME/receipts. The manager holds a lock, so a long roundtable cannot collide with the 10-minute health probe.</string>
+</dict>
+</plist>

@@ -1,8 +1,29 @@
-"""Unit tests for the SecretStore (AES-256-GCM encrypted)."""
+"""Unit tests for the SecretStore (AES-256-GCM encrypted).
 
+Every test here is pointed at a temporary directory. The store writes by default to the
+live ``$UDOS_HOME/secrets`` file, and a test that forgets this destroys real keys: an
+earlier version of ``test_sync_from_env`` left ``sk-or-test`` in the production store and
+the writing pipeline failed with 401 for an hour afterwards, looking like an outage.
+"""
 from __future__ import annotations
 
+import pytest
+
+from app.secret import store as store_module
 from app.secret.store import SecretStore
+
+
+@pytest.fixture(autouse=True)
+def isolated_store(tmp_path, monkeypatch):
+    """Point the module at a temporary secrets directory for every test in this file."""
+    secrets_dir = tmp_path / "secrets"
+    secrets_dir.mkdir()
+    monkeypatch.setattr(store_module, "SECRETS_DIR", secrets_dir)
+    monkeypatch.setattr(store_module, "SECRETS_FILE", secrets_dir / "secrets.enc")
+    monkeypatch.setattr(store_module, "KEY_FILE", secrets_dir / ".store_key")
+    monkeypatch.setattr(store_module, "AUDIT_FILE", secrets_dir / "secrets.audit.jsonl")
+    monkeypatch.setattr(store_module, "DATA_DIR", tmp_path)
+    return secrets_dir
 
 
 class TestSecretStore:

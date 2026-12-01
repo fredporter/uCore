@@ -228,3 +228,38 @@ def test_sync_catalogue_makes_the_lane_match_disk(manager, monkeypatch, tmp_path
     assert "qwen3:4b" in lane["rejected"]
     assert result["added"] == ["mistral:7b"]
     assert result["changed"] == ["qwen3:4b"]
+
+
+
+def test_autopilot_prunes_first_then_ranks_only_what_is_installed(manager, monkeypatch):
+    """Ranking a model that is not on disk would pull it as a side effect of measuring."""
+    write_policy(manager, candidates=["mistral:7b", "absent:7b", "codegemma:2b"],
+                 keep=["mistral:7b", "format-smith:latest"])
+    monkeypatch.setattr(manager, "api_models", lambda: installed(
+        ("mistral:7b", 4 * GB, "aaa"),
+        ("codegemma:2b", 2 * GB, "bbb"),
+        ("format-smith:latest", 1 * GB, "ccc"),
+    ))
+    monkeypatch.setattr(manager, "free_disk_gb", lambda: 500.0)
+    manager.USAGE_FILE.write_text(json.dumps({"models": {
+        "mistral:7b": {"last_used": "2026-11-30T00:00:00Z"},
+        "codegemma:2b": {"last_used": "2026-11-30T00:00:00Z"},
+        "format-smith:latest": {"last_used": "2026-11-30T00:00:00Z"},
+    }}), encoding="utf-8")
+
+    ranked: list[str] = []
+
+    async def fake_roundtable(models, task="writing"):
+        ranked.extend(models)
+        return {"schema": "udos.ollama.ranking/1", "task": task, "order": list(models)}
+
+    monkeypatch.setattr(manager, "roundtable", fake_roundtable)
+
+    report = manager.autopilot(apply=False, rank_limit=3)
+
+    assert ranked == ["mistral:7b", "codegemma:2b", "format-smith:latest"]
+    # Candidates lead and the pinned remainder fills the limit; absent:7b is never measured.
+    assert "absent:7b" not in ranked
+    assert report["ranked"] == ranked
+    assert report["applied"] is False
+    assert "receipt" not in report  # a dry run leaves no receipt

@@ -10,7 +10,10 @@ import json
 import logging
 import os
 import secrets as pysecrets
+import sys
+import tempfile
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from app.core.settings import settings
@@ -30,6 +33,27 @@ SECRETS_FILE = settings.secrets_file
 KEY_FILE = settings.secret_key_file
 DATA_DIR = settings.data_dir
 AUDIT_FILE = settings.secrets_dir / "secrets.audit.jsonl"
+
+
+def _refuse_to_clobber_live_secrets() -> None:
+    """Stop a test from writing the production store.
+
+    ``test_sync_from_env`` built a store against the real ``$UDOS_HOME/secrets`` file and
+    left its placeholder key in place, which silently destroyed the working OpenRouter and
+    GitHub keys — the writing pipeline then failed with 401 an hour later and looked like an
+    upstream outage. Tests must point the module's paths at a temporary directory; if one
+    forgets, this stops it at the point of damage rather than after.
+    """
+    if "pytest" not in sys.modules or not os.environ.get("PYTEST_CURRENT_TEST"):
+        return
+    temp_root = tempfile.gettempdir()
+    try:
+        SECRETS_FILE.resolve().relative_to(Path(temp_root).resolve())
+    except ValueError:
+        raise RuntimeError(
+            "refusing to write live secrets during a test: point store.SECRETS_FILE "
+            f"and store.KEY_FILE at a temporary directory (was {SECRETS_FILE})"
+        ) from None
 
 
 def _derive_key(master_key: bytes) -> bytes:
@@ -182,6 +206,7 @@ class SecretStore:
         """Write encrypted data atomically; never fall back to plaintext."""
         if AESGCM is None:
             raise RuntimeError("Encrypted secret storage requires cryptography")
+        _refuse_to_clobber_live_secrets()
         if not self._dirty:
             return
         import tempfile

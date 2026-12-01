@@ -7,7 +7,27 @@ from pathlib import Path
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
+from app.secret import store as store_module
 from app.secret.store import SecretStore
+
+
+def setUpModule():  # noqa: N802 - unittest hook
+    """Never let this module's store touch the live secrets file.
+
+    The handlers below import the store and write to it; without this redirect a run of the
+    suite rewrites ``$UDOS_HOME/secrets`` with the placeholder values these tests use.
+    """
+    import atexit
+    import shutil
+    import tempfile
+
+    directory = Path(tempfile.mkdtemp(prefix="ucore-secret-api-test-"))
+    atexit.register(shutil.rmtree, directory, True)
+    store_module.SECRETS_DIR = directory
+    store_module.SECRETS_FILE = directory / "secrets.enc"
+    store_module.KEY_FILE = directory / ".store_key"
+    store_module.AUDIT_FILE = directory / "secrets.audit.jsonl"
+    store_module.DATA_DIR = directory
 
 
 class SecretsAPITest(AioHTTPTestCase):

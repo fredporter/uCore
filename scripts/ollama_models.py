@@ -357,6 +357,68 @@ def sync_catalogue(catalogue: Path, *, apply: bool = False) -> dict:
     }
 
 
+def candidates() -> list[str]:
+    """The pool the autopilot may rank, and the only models it may pull."""
+    return [str(name) for name in (ollama_policy().get("candidates") or [])]
+
+
+def autopilot(*, apply: bool = False, rank_limit: int = 3) -> dict:
+    """One housekeeping pass: expire what is stale, then rank what is left.
+
+    The order matters. Pruning first frees the disk and leaves fewer models loaded, so the
+    roundtable measures the library that will actually exist rather than one about to be
+    trimmed. Only installed models are ranked: ranking a model that is not on disk would
+    pull it as a side effect of measurement, which nobody asked for.
+    """
+    decision = plan()
+    pruned = prune(apply=apply) if decision["expire"] else {
+        "schema": "udos.ollama.prune/1", "applied": apply, "removed": [],
+        "reclaimed_gb": 0.0, "kept": decision["keep"],
+    }
+
+    installed = {row["name"] for row in api_models()}
+    # Candidates lead: the pool exists to test models that might serve the job, and the
+    # keep-list also contains non-generative models like a formatter that would otherwise
+    # pollute the writing ranking.
+    pool = [name for name in candidates() if name in installed]
+    pinned = [name for name in decision["keep"] if name in installed and name not in pool]
+    to_rank = (pool + pinned)[:max(1, rank_limit)]
+
+    ranked: dict = {}
+    if to_rank:
+        import asyncio
+
+        ranked = asyncio.run(roundtable(to_rank))
+
+    pulled: list[dict] = []
+    if apply and ollama_policy().get("auto_pull"):
+        for name in candidates():
+            if name in installed:
+                continue
+            result = pull(name, apply=True)
+            pulled.append(result)
+            if result.get("pulled"):
+                break  # one new model per week is plenty
+
+    report = {
+        "schema": "udos.ollama.autopilot/1",
+        "at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "applied": apply,
+        "prune": pruned,
+        "ranked": ranked.get("order") or [],
+        "pulled": pulled,
+        "kept": decision["keep"],
+        "free_disk_gb": decision["free_disk_gb"],
+    }
+    if apply:
+        RECEIPTS.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        path = RECEIPTS / f"ollama-autopilot-{stamp}.json"
+        path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        report["receipt"] = str(path)
+    return report
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--inventory", action="store_true")
@@ -365,6 +427,8 @@ def main() -> int:
     parser.add_argument("--models", help="Comma-separated models for the roundtable.")
     parser.add_argument("--pick", metavar="TASK", help="Best model for a task.")
     parser.add_argument("--prune", action="store_true")
+    parser.add_argument("--autopilot", action="store_true",
+                        help="Prune what is stale, then rank the survivors.")
     parser.add_argument("--pull", metavar="MODEL")
     parser.add_argument("--sync-catalogue", metavar="CATALOGUE",
                         help="Rewrite the ollama-models lane from the installed set.")
@@ -384,7 +448,7 @@ def main() -> int:
     try:
         if args.inventory or not any(
             (args.plan, args.roundtable, args.pick, args.prune, args.pull,
-             args.sync_catalogue)
+             args.sync_catalogue, args.autopilot)
         ):
             report = inventory()
         elif args.plan:
@@ -400,6 +464,8 @@ def main() -> int:
             report = sync_catalogue(Path(args.sync_catalogue).expanduser(), apply=args.apply)
         elif args.prune:
             report = prune(apply=args.apply)
+        elif args.autopilot:
+            report = autopilot(apply=args.apply)
         else:
             report = pull(str(args.pull), apply=args.apply)
     finally:
@@ -427,6 +493,17 @@ def main() -> int:
         for row in report["runs"]:
             state = f"{row['seconds']:5.1f}s {row['chars']:4d} chars" if row["ok"] else f"failed: {row['error'][:50]}"
             print(f"  {row['model']:28s} {state}")
+    elif "autopilot" in str(report.get("schema", "")):
+        prune_info = report["prune"]
+        print(f"autopilot {'applied' if report['applied'] else 'dry run'} · "
+              f"pruned {len(prune_info['removed'])} · ranked {len(report['ranked'])} · "
+              f"{report['free_disk_gb']} GB free")
+        for name in report["ranked"]:
+            print(f"  ranked {name}")
+        for item in report["pulled"]:
+            print(f"  pull {item['model']}: {'ok' if item.get('pulled') else item.get('refused') or 'skipped'}")
+        if report.get("receipt"):
+            print(f"  receipt {report['receipt']}")
     elif "catalogue" in report:
         if report.get("error"):
             print(f"error: {report['error']}")

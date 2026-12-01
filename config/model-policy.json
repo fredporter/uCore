@@ -37,6 +37,13 @@
     "expire_after_days": 30,
     "keep": ["mistral:7b", "format-smith:latest"],
     "writing_model": "mistral:7b",
+    "candidates": [
+      "mistral:7b",
+      "qwen2.5-coder:7b-instruct-q4_K_M",
+      "codegemma:2b"
+    ],
+    "auto_pull": false,
+    "why_candidates": "The pool the autopilot will rank each week, and the only models it may pull. auto_pull stays false until the ranking has proven stable on this machine; pruning is safe by comparison because a pruned model is one download away.",
     "rejected": {
       "qwen3:4b": "roundtable 2026-12-01: returned no text for rewrite — a reasoning model spends its budget in `thinking` and leaves the answer empty. Kept installed as a candidate for a code roundtable, not eligible for writing."
     },

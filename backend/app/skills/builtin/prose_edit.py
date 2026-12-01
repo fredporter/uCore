@@ -44,6 +44,8 @@ class ProseEdit(BaseSkill):
                        description="Replace the original, keeping a .orig copy"),
             SkillParam(name="dry_run", type="boolean", required=False, default=False,
                        description="Report what would happen without writing"),
+            SkillParam(name="agent", type="string", required=False, default="",
+                       description="Agent name from config/agents.json; resolves to a backend order"),
         ],
     )
 
@@ -85,6 +87,19 @@ class ProseEdit(BaseSkill):
             }
 
         try:
+            # An agent names a capability, so this skill never has to know or care which
+            # model is current: the policy picks the provider and the ranking picks the
+            # local model.
+            agent = str(kwargs.get("agent") or "").strip()
+            backend = ""
+            if agent:
+                resolved = writing_assist.agent_order(agent)
+                probe = await writing_assist.backends()   # probed once, not per candidate
+                backend = next(
+                    (name for name in resolved["order"]
+                     if probe["backends"].get(name, {}).get("generating")),
+                    "",
+                )
             result = await writing_assist.assist(
                 text,
                 mode=str(kwargs.get("mode") or "rewrite"),
@@ -92,6 +107,7 @@ class ProseEdit(BaseSkill):
                 style=str(kwargs.get("style") or "concise"),
                 format_type=str(kwargs.get("format_type") or "markdown"),
                 instruction=str(kwargs.get("instruction") or ""),
+                backend=backend,
             )
         except (writing_assist.WritingUnavailable, ValueError) as error:
             return {"success": False, "error": str(error)}
