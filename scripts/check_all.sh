@@ -25,6 +25,8 @@ step() {
 
 step "home path policy" python3 scripts/check_home_path_policy.py
 step "depot coverage (pins, capsules, lanes, host tools)" python3 scripts/depot_coverage.py
+step "knowledge doctrine (generated drift, brand-as-subject, primitive routing)" python3 scripts/knowledge_lint.py
+step "device docs match the capability dataset" python3 ~/Code/global-knowledge/bin/generate_device_docs.py --check
 step "depot drill (offline restore of every artifact)" python3 scripts/depot_drill.py
 step "cronova and ops tests" \
   "$PY" -m pytest -q \
@@ -35,7 +37,8 @@ step "cronova and ops tests" \
   backend/tests/test_maintenance_shadow.py \
   backend/tests/test_maintenance_shadow_api.py \
   backend/tests/test_maintenance_scheduler.py \
-  backend/tests/test_depot_coverage.py
+  backend/tests/test_depot_coverage.py \
+  backend/tests/test_knowledge_lint.py
 
 printf '\n'
 if [ "$status" -eq 0 ]; then
