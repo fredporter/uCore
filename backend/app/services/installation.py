@@ -1,20 +1,23 @@
-"""This installation's identity, and the loopback rule that keeps it local.
+"""Installation ownership and the loopback rule that keeps a host local.
 
 Two runtimes may run the same uCore build — a Mac and an always-on CMMint drone.
 Ownership of a day's work therefore has to name *which installation* owns it, not
 which codebase: a laptop waking up while the drone owns the night must not replay
-the job. That identity is a UUID minted once, stored beside the rest of the host's
-configuration and never derived from the machine name (a rename is not a new owner).
+the job.
 
-The loopback rule lives here too, because it is the same question: an installation
-is a local thing. Cronova already refuses a non-loopback base URL; uCore itself has
-been binding every interface by default, which is not the same guarantee.
+The identity is **not** minted here. ``identity.install_id`` already exists, is
+persisted under ``$UDOS_HOME/data/identity.json`` and is returned on every
+authenticated request, so this module reads it and adds what ownership needs on top:
+the scope of a host (does it have a logged-in user), the ownership key, and the rule
+that an installation stays on loopback.
+
+The loopback rule lives here because it is the same question: an installation is a
+local thing. Cronova refuses a non-loopback base URL; uCore used to bind every
+interface by default, which is not the same guarantee.
 """
 from __future__ import annotations
 
 import os
-
-SCHEMA = "ucore.installation/1"
 
 #: Hosts that mean "this machine only". A federated drone is *not* one of these,
 #: which is why federation needs authentication rather than a flag.

@@ -203,7 +203,8 @@ def record(projection: dict[str, Any], *, now: datetime | None = None) -> Path:
     return path
 
 
-def summarise(*, days: int = 7, now: datetime | None = None) -> dict[str, Any]:
+def summarise(*, days: int = 7, now: datetime | None = None,
+              installation: str = "") -> dict[str, Any]:
     """Read the receipts back: agreement per day, freshness and every disagreement.
 
     ``clean`` alone is not a gate: a dead supervisor writes nothing, and old clean
@@ -215,6 +216,7 @@ def summarise(*, days: int = 7, now: datetime | None = None) -> dict[str, Any]:
     files = sorted(receipts_dir().glob("*.jsonl"))[-bounded:]
     per_day: list[dict[str, Any]] = []
     disagreements: list[dict[str, Any]] = []
+    identities: dict[str, int] = {}
     last_receipt: datetime | None = None
     for path in files:
         ticks = 0
@@ -228,6 +230,8 @@ def summarise(*, days: int = 7, now: datetime | None = None) -> dict[str, Any]:
                 continue
             ticks += 1
             agrees += int(entry.get("agrees", 0))
+            recorded = str(entry.get("installation") or "(none)")
+            identities[recorded] = identities.get(recorded, 0) + 1
             stamp = str(entry.get("at", ""))
             if stamp:
                 try:
@@ -245,12 +249,16 @@ def summarise(*, days: int = 7, now: datetime | None = None) -> dict[str, Any]:
     stale = True
     if last_receipt is not None:
         stale = (moment - last_receipt) > STALE_AFTER
+    current = installation or ""
+    drift = sorted(uid for uid in identities if current and uid != current)
     return {
         "schema": "ucore.shadow.summary/1",
         "days": len(per_day),
         "per_day": per_day,
         "last_receipt_at": last_receipt.isoformat() if last_receipt else "",
         "stale": stale,
+        "identities": identities,
+        "identity_drift": drift,
         "disagreements": disagreements[:50],
         "clean": not disagreements,
     }
@@ -265,6 +273,11 @@ def cutover_ready(summary: dict[str, Any], *, nights: int = 7) -> dict[str, Any]
         reasons.append(f"{len(summary.get('disagreements', []))} disagreement(s) recorded")
     if int(summary.get("days", 0)) < nights:
         reasons.append(f"{summary.get('days', 0)} of {nights} nights observed")
+    drift = summary.get("identity_drift") or []
+    if drift:
+        reasons.append(
+            f"receipts from {len(drift)} other identity(ies): {', '.join(drift[:3])}"
+        )
     return {"ready": not reasons, "reasons": reasons, "nights": nights}
 
 

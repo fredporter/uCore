@@ -283,7 +283,7 @@ async def ops_summary_handler(request: web.Request) -> web.Response:
             base_url, expected_version=cronova_probe.pinned_version()
         )
 
-    receipts = maintenance_shadow.summarise(days=7)
+    receipts = maintenance_shadow.summarise(days=7, installation=install_id)
     return web.json_response({
         "schema": "ucore.ops/1",
         "installation": {

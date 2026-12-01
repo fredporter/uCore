@@ -228,6 +228,33 @@ def test_cutover_needs_nights_freshness_and_agreement(tmp_path, monkeypatch):
     assert ready["ready"] is True
 
 
+def test_identity_drift_is_detected(tmp_path, monkeypatch):
+    """Receipts from another installation mean the ownership key would not line up."""
+    monkeypatch.setattr(shadow, "receipts_dir", lambda: tmp_path / "shadow")
+    now = datetime.now(UTC)
+    mine = shadow.project(JOBS, state=state("backup", "vault_sync"), now=now, installation="install-a")
+    theirs = shadow.project(JOBS, state=state("backup", "vault_sync"), now=now, installation="install-b")
+    shadow.record(mine, now=now)
+    shadow.record(theirs, now=now)
+
+    summary = shadow.summarise(days=7, now=now, installation="install-a")
+
+    assert summary["identity_drift"] == ["install-b"]
+    verdict = shadow.cutover_ready(summary, nights=1)
+    assert verdict["ready"] is False
+    assert any("other identity" in reason for reason in verdict["reasons"])
+
+
+def test_receipts_without_an_identity_count_as_drift(tmp_path, monkeypatch):
+    monkeypatch.setattr(shadow, "receipts_dir", lambda: tmp_path / "shadow")
+    now = datetime.now(UTC)
+    shadow.record(shadow.project(JOBS, state={}, now=now), now=now)  # no installation
+
+    summary = shadow.summarise(days=7, now=now, installation="install-a")
+
+    assert summary["identity_drift"] == ["(none)"]
+
+
 def test_prune_removes_receipts_past_retention(tmp_path, monkeypatch):
     monkeypatch.setattr(shadow, "receipts_dir", lambda: tmp_path / "shadow")
     receipts = shadow.receipts_dir()
