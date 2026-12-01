@@ -173,9 +173,9 @@ def test_the_shipped_dataset_reports_a_real_corpus():
 
     assert report["records"] >= 17
     assert report["dangling_bindings"] == []
-    # Every record has a generated procedure document, and none is qualified:
-    # that gap is the honest state after procedure generation.
+    # Every record has a generated procedure document; at least one is now qualified
+    # (macbook-air, on a 21/21 offline drill) while the rest still are not.
     assert report["coverage"]["procedure"] == 1.0
-    assert report["coverage"]["procedure_qualified"] == 0.0
-    assert report["gaps"]["procedure_unqualified"] == report["records"]
+    assert 0.0 < report["coverage"]["procedure_qualified"] < 1.0
+    assert report["gaps"]["procedure_unqualified"] == report["records"] - 1
 

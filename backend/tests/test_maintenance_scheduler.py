@@ -92,6 +92,28 @@ def test_default_jobs_include_spool_prune():
     )
 
 
+def test_every_scheduled_job_holds_a_standing_grant():
+    """A job on the schedule with no grant is dead work that still looks scheduled.
+
+    Two jobs sat like that — docs_mirror_sync and spool_prune — and the shadow window
+    reported them blocked on every tick while nothing ever ran.
+    """
+    import app.services.maintenance_scheduler as mod
+
+    ungranted = [job.skill_id for job in mod.DEFAULT_JOBS if not job.authorized]
+
+    assert ungranted == []
+
+
+def test_every_scheduled_job_has_a_readable_time():
+    import app.services.maintenance_scheduler as mod
+
+    for job in mod.DEFAULT_JOBS:
+        hours, minutes = job.time_hhmm.split(":")
+        assert 0 <= int(hours) <= 23
+        assert 0 <= int(minutes) <= 59
+
+
 @pytest.mark.asyncio
 async def test_vault_sync_dry_run_reports_vault_roots():
     import app.skills.builtin.vault_sync as mod
@@ -183,6 +205,15 @@ def test_every_unattended_write_job_holds_a_standing_grant():
         # Reviewed 1 December 2026: Spool duplicate compact. It moves duplicate
         # archives aside with a sha256 manifest and index receipt before removal.
         "spool_compact",
+        # Reviewed 1 December 2026: Spool archive ageing. Distinct from spool_compact:
+        # that one merges duplicates, this one retires archives older than 14 days and
+        # archives completed tasks, so the spool cannot grow without bound. It was
+        # already on the schedule and had never run, because nobody had granted it.
+        "spool_prune",
+        # Reviewed 1 December 2026: docs mirror. Copies repository documentation into
+        # $UDOS_HOME/docs-mirror so the product serves docs it owns rather than reading
+        # a working tree; it writes only inside UDOS_HOME and never touches canon.
+        "docs_mirror_sync",
     }
 
 

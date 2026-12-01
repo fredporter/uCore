@@ -30,6 +30,10 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from depot_adopt import bundle_digest
+
 SCHEMA = "ucore.depot.drill/1"
 DEFAULT_DEPOT = Path(os.environ.get("SONIC_DEPOT_ROOT", "~/Code/Depot")).expanduser()
 DEFAULT_TOOLS = Path(__file__).resolve().parents[1] / "config" / "host-tools.json"
@@ -74,6 +78,23 @@ def restore(entry: dict, source: Path, workdir: Path) -> dict[str, Any]:
         "usable": False,
         "detail": "",
     }
+    if entry.get("kind") == "bundle":
+        source_dir = source  # the caller hands in the resolved path; bundles are directories
+        if not source_dir.is_dir():
+            result["detail"] = "bundle directory missing from the Depot"
+            return result
+        digest, count = bundle_digest(source_dir)
+        if digest != entry.get("sha256"):
+            result["detail"] = (
+                f"bundle digest mismatch: manifest {str(entry.get('sha256', ''))[:12]} "
+                f"directory {digest[:12]}"
+            )
+            return result
+        result["verified"] = True
+        result["usable"] = True
+        result["detail"] = f"bundle digest verified over {count} file(s)"
+        return result
+
     if not source.is_file():
         result["detail"] = "missing from the Depot"
         return result

@@ -107,7 +107,8 @@ def test_re_adopting_the_same_bytes_is_idempotent(tmp_path):
     assert len(data["titles"][0]["editions"]) == 1
 
 
-def test_the_title_is_derived_from_the_artifact_id(tmp_path):
+def test_the_title_is_the_artifact_id(tmp_path):
+    """Trimming the last segment produced titles called "retro" and "sonic-font"."""
     root = depot(tmp_path)
     data = catalogue()
 
@@ -115,5 +116,5 @@ def test_the_title_is_derived_from_the_artifact_id(tmp_path):
                     artifact_id="basic-runtime", kind="package", version="1",
                     title="Basic", licence="")
 
-    assert data["titles"][0]["id"] == "basic"
+    assert data["titles"][0]["id"] == "basic-runtime"
     assert data["titles"][0]["title"] == "Basic"
