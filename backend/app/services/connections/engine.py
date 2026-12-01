@@ -278,20 +278,29 @@ class SyncEngine:
 
         feed = FeedServer(str(profile_feed_path(profile)))
         try:
-            contacts: dict[str, tuple[str, str]] = {}
+            contacts: dict[str, tuple[str, str, bool, bool]] = {}
             for record in self.store.records(profile, kind="contacts"):
                 if record["data"].get("merged_into"):
                     continue
                 name = str(record["data"].get("title") or "")
+                flags = (
+                    record["id"],
+                    name,
+                    bool(record["data"].get("vip")),
+                    bool(record["data"].get("starred")),
+                )
                 for email in record["data"].get("emails") or []:
                     value = str(email).strip().casefold()
                     if value:
-                        contacts.setdefault(value, (record["id"], name))
+                        contacts.setdefault(value, flags)
             for record in self.store.records(profile):
                 if record["kind"] not in {"mail", "calendar", "bookmarks", "tasks"} or record["data"].get("merged_into"):
                     continue
                 data = record["data"]
-                contact_id, contact = self._contact_for(contacts, data)
+                contact_id, contact, vip, starred = self._contact_for(contacts, data)
+                importance = 0.85 if data.get("starred") or data.get("vip") or data.get("flags") else 0.65
+                if vip or starred:
+                    importance = max(importance, 0.9)
                 feed.ingest_activity_sync(
                     source=record["kind"],
                     external_id=record["id"],
@@ -299,15 +308,15 @@ class SyncEngine:
                     title=data["title"],
                     content=data.get("body") or data.get("url", ""),
                     contact_name=contact,
-                    importance=0.85
-                    if data.get("starred") or data.get("vip") or data.get("flags")
-                    else 0.65,
+                    importance=importance,
                     metadata={
                         "profile": profile,
                         "collection_id": record["id"],
                         "kind": record["kind"],
                         "contact_id": contact_id,
                         "contact": contact,
+                        "contact_vip": vip,
+                        "contact_starred": starred,
                         "favourite": bool(data.get("favourite")),
                         "vip": bool(data.get("vip")),
                         "is_flagged": bool(data.get("starred") or data.get("flags")),
@@ -318,7 +327,9 @@ class SyncEngine:
             feed.close()
 
     @staticmethod
-    def _contact_for(contacts: dict[str, tuple[str, str]], data: dict) -> tuple[str, str]:
+    def _contact_for(
+        contacts: dict[str, tuple[str, str, bool, bool]], data: dict
+    ) -> tuple[str, str, bool, bool]:
         """Attribute an activity to a contact by address, then by display name."""
         for email in data.get("emails") or []:
             match = contacts.get(str(email).strip().casefold())
@@ -333,10 +344,10 @@ class SyncEngine:
             if match:
                 return match
         title = str(data.get("title") or "").strip().casefold()
-        for contact_id, name in contacts.values():
-            if title and name.strip().casefold() == title:
-                return contact_id, name
-        return "", ""
+        for flags in contacts.values():
+            if title and flags[1].strip().casefold() == title:
+                return flags
+        return "", "", False, False
 
     def refresh_tasks(self, profile):
         """Mirror uFlow records, never another profile's task files."""
