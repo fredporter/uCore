@@ -63,3 +63,34 @@ def test_a_corrupt_state_file_does_not_crash_the_monitor(tmp_path, monkeypatch):
     monkeypatch.setattr(health, "STATE", state)
 
     assert health.previous_state() == {}
+
+
+def test_a_receipted_removal_is_not_a_disappearance(tmp_path, monkeypatch):
+    """Retiring a model on purpose must not look like the same event as losing one."""
+    receipts = tmp_path / "receipts"
+    receipts.mkdir()
+    monkeypatch.setattr(health, "RECEIPTS", receipts)
+
+    (receipts / "ollama-remove-qwen3-4b-20261201T115842Z.json").write_text(
+        json.dumps({"schema": "udos.ollama.remove/1", "model": "qwen3:4b",
+                    "removed": True}), encoding="utf-8")
+    (receipts / "ollama-prune-20261201T000000Z.json").write_text(
+        json.dumps({"schema": "udos.ollama.prune/1",
+                    "removed": [{"name": "old:7b", "size_gb": 3.0}]}), encoding="utf-8")
+
+    assert health.receipted_removals() == {"qwen3:4b", "old:7b"}
+
+
+def test_receipts_that_cannot_be_read_are_ignored(tmp_path, monkeypatch):
+    receipts = tmp_path / "receipts"
+    receipts.mkdir()
+    (receipts / "ollama-remove-x.json").write_text("{not json", encoding="utf-8")
+    monkeypatch.setattr(health, "RECEIPTS", receipts)
+
+    assert health.receipted_removals() == set()
+
+
+def test_an_absent_receipts_directory_is_not_an_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(health, "RECEIPTS", tmp_path / "nowhere")
+
+    assert health.receipted_removals() == set()

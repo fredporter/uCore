@@ -182,6 +182,70 @@ def test_pick_prefers_the_measured_ranking(manager):
     assert result["source"] == "roundtable"
 
 
+def test_pick_lets_policy_override_the_ranking(manager):
+    """Latency is not faithfulness: the fast model is not always the right one."""
+    write_policy(manager, keep=["mistral:7b", "llama3.2:3b"],
+                 prefer={"writing": "mistral:7b", "drafting": "llama3.2:3b"})
+    manager.RANKING_FILE.write_text(json.dumps({"order": ["llama3.2:3b", "mistral:7b"]}),
+                                    encoding="utf-8")
+
+    assert manager.pick("writing")["model"] == "mistral:7b"
+    assert manager.pick("writing")["source"] == "policy.prefer"
+    # A task policy is silent about falls through to the measurement.
+    assert manager.pick("summarise")["model"] == "llama3.2:3b"
+    assert manager.pick("summarise")["source"] == "roundtable"
+
+
+def test_pick_ignores_a_prefer_entry_for_a_model_it_does_not_keep(manager):
+    write_policy(manager, keep=["mistral:7b"], prefer={"writing": "gone:7b"})
+    manager.RANKING_FILE.write_text(json.dumps({"order": ["mistral:7b"]}), encoding="utf-8")
+
+    assert manager.pick("writing")["model"] == "mistral:7b"
+    assert manager.pick("writing")["source"] == "roundtable"
+
+
+def test_remove_refuses_a_pinned_model(manager, monkeypatch):
+    write_policy(manager, keep=["mistral:7b"])
+    monkeypatch.setattr(manager, "api_models", lambda: installed(("mistral:7b", 4 * GB, "aaa")))
+
+    result = manager.remove("mistral:7b", apply=True)
+
+    assert result["removed"] is False
+    assert "pinned" in result["refused"]
+
+
+def test_remove_deletes_and_writes_a_receipt(manager, monkeypatch):
+    write_policy(manager, keep=["mistral:7b"])
+    monkeypatch.setattr(manager, "api_models", lambda: installed(
+        ("mistral:7b", 4 * GB, "aaa"), ("broken:4b", 2 * GB, "bbb"),
+    ))
+    calls = []
+
+    class Done:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    monkeypatch.setattr(manager.subprocess, "run",
+                        lambda cmd, **kw: calls.append(cmd) or Done())
+
+    result = manager.remove("broken:4b", apply=True)
+
+    assert ["ollama", "rm", "broken:4b"] in calls
+    assert result["removed"] is True
+    assert result["size_gb"] == 2.0
+    assert Path(result["receipt"]).is_file()
+
+
+def test_remove_refuses_a_model_that_is_not_installed(manager, monkeypatch):
+    write_policy(manager)
+    monkeypatch.setattr(manager, "api_models", lambda: installed(("mistral:7b", 4 * GB, "aaa")))
+
+    assert manager.remove("absent:1b")["removed"] is False
+    dry = manager.remove("broken:4b")
+    assert dry["removed"] is False and "not installed" in dry["refused"]
+
+
 def test_pick_falls_back_to_policy_without_a_ranking(manager):
     write_policy(manager, keep=["mistral:7b"])
 

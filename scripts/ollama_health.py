@@ -42,6 +42,35 @@ STATE = (
     / "runtime/ollama/health.json"
 )
 CATALOGUE = Path("~/Code/global-knowledge/datasets/distribution_catalogue.json").expanduser()
+RECEIPTS = (
+    Path(os.environ.get("UDOS_HOME", "~/Code/.udos")).expanduser() / "receipts"
+)
+
+
+def receipted_removals() -> set[str]:
+    """Models removed deliberately, according to the manager's receipts.
+
+    The manager writes ``ollama-remove-<model>-<stamp>.json`` and
+    ``ollama-prune-<stamp>.json`` every time it deletes something. A model named in one of
+    those did not vanish: it was retired.
+    """
+    removed: set[str] = set()
+    if not RECEIPTS.is_dir():
+        return removed
+    for path in RECEIPTS.glob("ollama-*.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if data.get("model"):
+            removed.add(str(data["model"]))
+        rows = data.get("removed")
+        # A remove receipt says `removed: true`; a prune receipt says `removed: [...]`.
+        if isinstance(rows, list):
+            for row in rows:
+                if isinstance(row, dict) and row.get("name"):
+                    removed.add(str(row["name"]))
+    return removed
 
 
 def pinned_models() -> list[str]:
@@ -148,10 +177,14 @@ def main() -> int:
     report = asyncio.run(probe(deep=args.deep))
     before = previous_state()
     if before.get("models", {}).get("present") and report["service"]["up"]:
+        vanished = set(before["models"]["present"]) - set(report["models"]["present"])
+        # A removal the manager receipted is an intention, not a disappearance. Without this
+        # the health check reports every deliberate prune as a fault, which trains people to
+        # ignore the one warning that matters.
+        receipted = receipted_removals()
         report["changes"] = {
-            "vanished": sorted(
-                set(before["models"]["present"]) - set(report["models"]["present"])
-            ),
+            "vanished": sorted(vanished - receipted),
+            "intentionally_removed": sorted(vanished & receipted),
             "appeared": sorted(
                 set(report["models"]["present"]) - set(before["models"]["present"])
             ),

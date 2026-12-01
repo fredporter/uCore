@@ -35,17 +35,23 @@
     "min_free_disk_gb": 20,
     "max_library_gb": 60,
     "expire_after_days": 30,
-    "keep": ["mistral:7b", "format-smith:latest"],
+    "keep": ["mistral:7b", "format-smith:latest", "llama3.2:3b"],
     "writing_model": "mistral:7b",
+    "prefer": {
+      "writing": "mistral:7b",
+      "drafting": "llama3.2:3b"
+    },
     "candidates": [
+      "llama3.2:3b",
       "mistral:7b",
       "qwen2.5-coder:7b-instruct-q4_K_M",
       "codegemma:2b"
     ],
     "auto_pull": false,
     "why_candidates": "The pool the autopilot will rank each week, and the only models it may pull. auto_pull stays false until the ranking has proven stable on this machine; pruning is safe by comparison because a pruned model is one download away.",
+    "why_prefer": "A ranking measures latency, and latency is not faithfulness. llama3.2:3b answered a rewrite in 2.0s against mistral:7b's 4.3s, but it invented an owner for the broken pipe while mistral kept to the source. Writing therefore names its model; drafting, where speed matters more, takes the fast one.",
     "rejected": {
-      "qwen3:4b": "roundtable 2026-12-01: returned no text for rewrite — a reasoning model spends its budget in `thinking` and leaves the answer empty. Kept installed as a candidate for a code roundtable, not eligible for writing."
+      "qwen3:4b": "Removed 2026-12-01 (receipt ollama-remove-qwen3-4b-20261201T115842Z.json): returned no text for every rewrite, a reasoning model spending its budget in `thinking`. Replaced by llama3.2:3b, which answered in 1.6-2.0s."
     },
     "why": "A model library is a cache with taste: keep what the policy names, expire what nobody used, and never fill the disk."
   }
