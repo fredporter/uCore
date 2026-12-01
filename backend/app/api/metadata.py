@@ -245,6 +245,57 @@ def _get_tray_state() -> dict:
     return tray
 
 
+async def ops_summary_handler(request: web.Request) -> web.Response:
+    """GET /api/system/ops — one read-only view for the Snackbar Routines tab.
+
+    Answers the three questions an operator has without opening a console: which
+    installation is this, what does the maintenance clock owe today, and is the
+    supervisor healthy. Nothing here admits work, and the supervisor probe is
+    skipped unless a loopback URL is configured.
+    """
+    import os as _os
+
+    from app.services import cronova_probe, installation, maintenance_shadow
+    from app.services.maintenance_scheduler import DEFAULT_JOBS, get_maintenance_scheduler
+
+    scheduler = get_maintenance_scheduler()
+    jobs = scheduler.jobs if scheduler is not None else DEFAULT_JOBS
+    state = scheduler.state_snapshot() if scheduler is not None else {}
+    running = bool(scheduler is not None and scheduler.status().get("status") == "running")
+    record = installation.ensure()
+
+    projection = maintenance_shadow.project(
+        jobs,
+        state=state,
+        paused=not running,
+        owner="inproc" if scheduler is not None else "none",
+        host=record.get("host", ""),
+        session=installation.has_session(),
+        installation=str(record["uid"]),
+    )
+
+    supervisor = {"status": "not-configured", "base_url": ""}
+    base_url = _os.environ.get("UCORE_CRONOVA_URL", "").strip()
+    if base_url:
+        supervisor = await cronova_probe.probe(
+            base_url, expected_version=cronova_probe.pinned_version()
+        )
+
+    return web.json_response({
+        "schema": "ucore.ops/1",
+        "installation": {
+            "uid": record["uid"],
+            "role": installation.role(),
+            "host": record.get("host", ""),
+            "created_at": record.get("created_at", ""),
+        },
+        "loopback_only": True,
+        "maintenance": projection,
+        "supervisor": supervisor,
+        "receipts": maintenance_shadow.summarise(days=7),
+    })
+
+
 async def maintenance_shadow_handler(request: web.Request) -> web.Response:
     """POST /api/system/maintenance/shadow — project due jobs without running any.
 
@@ -271,6 +322,8 @@ async def maintenance_shadow_handler(request: web.Request) -> web.Response:
     # A CMMint drone runs the same code with UCORE_HOST_ROLE=drone: no logged-in
     # session, so user-session jobs are ineligible rather than late.
     role = os.environ.get("UCORE_HOST_ROLE", "laptop").strip().lower()
+    from app.services.installation import uid as installation_uid
+
     projection = maintenance_shadow.project(
         jobs,
         state=state,
@@ -278,6 +331,7 @@ async def maintenance_shadow_handler(request: web.Request) -> web.Response:
         owner="inproc" if scheduler is not None else "none",
         host=plat.node() or role,
         session=role != "drone",
+        installation=installation_uid(),
     )
     path = maintenance_shadow.record(projection)
     return web.json_response({**projection, "receipt": str(path)})

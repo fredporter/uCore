@@ -134,13 +134,20 @@ def project(
     owner: str = "inproc",
     host: str = "this-mac",
     session: bool = True,
+    installation: str = "",
 ) -> dict[str, Any]:
     """Whole-board projection plus the agreement counts a reviewer reads."""
     moment = now or datetime.now(UTC)
+    day = moment.astimezone().date().isoformat()
     evaluations = [
         evaluate(job, state=state, now=moment, paused=paused, session=session)
         for job in jobs
     ]
+    for item in evaluations:
+        # Ownership is per installation: the same job on the same day in another
+        # installation is a different owner, never a duplicate of this one.
+        item["owner_key"] = f"{installation}:{item['skill_id']}:{day}" if installation else ""
+        item["day"] = day
     counts: dict[str, int] = {}
     for item in evaluations:
         counts[item["verdict"]] = counts.get(item["verdict"], 0) + 1
@@ -156,6 +163,7 @@ def project(
         "schema": SCHEMA,
         "at": moment.astimezone(UTC).isoformat(),
         "owner": owner,
+        "installation": installation,
         "host": host,
         "session": session,
         "paused": paused,

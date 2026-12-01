@@ -77,7 +77,10 @@ class Settings:
     version: str = _distribution_version()
 
     # ── Server ───────────────────────────────────────────────
-    host: str = os.environ.get("UCORE_HOST", "0.0.0.0")
+    # Loopback by default: this console has no authentication of its own, and a
+    # laptop that joins public Wi-Fi should not be serving it to the coffee shop.
+    # UCORE_HOST=0.0.0.0 is refused at startup unless UCORE_ALLOW_REMOTE=1.
+    host: str = os.environ.get("UCORE_HOST", "127.0.0.1")
     port: int = int(os.environ.get("UCORE_PORT", "8484"))
     auto_start: bool = os.environ.get(
         "UCORE_AUTO_START",
