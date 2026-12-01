@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import platform
 import subprocess
+import tempfile
 
 from .reconcile import COLOURS
 
@@ -25,12 +27,22 @@ class AppleAdapter:
     def run(script):
         if platform.system() != "Darwin":
             raise RuntimeError("Apple connections require macOS")
-        result = subprocess.run(
-            ["osascript", "-l", "JavaScript", "-e", script],
-            capture_output=True,
-            text=True,
-            timeout=30,
+        # osascript -e mangles multi-line scripts, so run from a file.
+        handle = tempfile.NamedTemporaryFile(
+            "w", suffix=".js", delete=False, encoding="utf-8"
         )
+        try:
+            handle.write(script)
+            handle.close()
+            result = subprocess.run(
+                ["osascript", "-l", "JavaScript", handle.name],
+                capture_output=True,
+                text=True,
+                timeout=300,
+                check=False,
+            )
+        finally:
+            os.unlink(handle.name)
         if result.returncode:
             raise RuntimeError(
                 "Apple Automation permission is required, or the selected app is unavailable"

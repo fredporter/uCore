@@ -103,7 +103,9 @@ class SyncEngine:
     def _sync(self, connection):
         cid, profile = connection["id"], connection["profile"]
         adapter = self.adapters[connection["provider"]]
-        connection["_deadline"] = time.monotonic() + 90
+        collections = (connection.get("config") or {}).get("collections", {})
+        budget = 600 if "contacts" in collections else 90
+        connection["_deadline"] = time.monotonic() + budget
         self.refresh_tasks(profile)
         self.refresh_notes(profile)
         pulled = updated = pushed = unchanged = conflicts = automated = 0
