@@ -1,15 +1,31 @@
 {
   "schema": "ucore.host-tools/1",
-  "description": "Every external program uDOS invokes, and where its bytes come from. A tool is either provided by the operating system, restored from a pinned Depot artifact, or owned by an owner-managed lane that never copies into the Depot. Nothing here is installed by this file: it is the map the coverage check reads.",
+  "description": "Every external program uDOS invokes, and where its bytes come from. A tool is either provided by the operating system, restored from a pinned Depot artifact, or restored from an owner-managed lane. A lane key names the managed store the tool reads, which is separate from where the binary comes from: the Ollama and Docker engines are host packages, while their models and images live in owner-managed stores that never copy into the Depot.",
   "providers": {
     "os": "Provided by the host (macOS, Homebrew or the Linux distribution). Never pinned: the host upgrade path owns it.",
     "depot:<id>": "Restored offline from a pinned Depot artifact. The artifact must carry provenance in the distribution catalogue.",
-    "lane:<id>": "Owner-managed live store declared under managed_lanes. Digests or manifest evidence are recorded there, and the store is never copied into the Depot.",
+    "lane:<id>": "Restored from an owner-managed live store declared under managed_lanes, with the digest recorded there. Used for toolchains that live in UDOS_HOME.",
     "optional": "Integration or diagnostics tool that may be absent. Callers must degrade gracefully; absence is not an error."
   },
   "tools": {
-    "ollama": { "provider": "lane:ollama-models", "used_by": ["provider_router", "brain_sync", "developer_chat"] },
-    "docker": { "provider": "lane:oci-images", "used_by": ["container surfaces", "secret server"] },
+    "ollama": {
+      "provider": "os",
+      "version": "0.24.0",
+      "lane": "ollama-models",
+      "used_by": ["provider_router", "brain_sync", "developer_chat"]
+    },
+    "docker": {
+      "provider": "os",
+      "version": "29.5.3",
+      "lane": "oci-images",
+      "used_by": ["container surfaces", "secret server"]
+    },
+    "colima": {
+      "provider": "os",
+      "version": "installed",
+      "lane": "oci-images",
+      "used_by": ["container runtime on macOS"]
+    },
     "node": { "provider": "lane:toolchains", "used_by": ["kanban toolchain", "frontend build"] },
     "pnpm": { "provider": "lane:toolchains", "used_by": ["frontend build"] },
     "npm": { "provider": "lane:toolchains", "used_by": ["kanban toolchain"] },
