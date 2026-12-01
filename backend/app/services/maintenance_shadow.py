@@ -31,6 +31,10 @@ VERDICT_LAGGING = "owner-lagging"
 VERDICT_AHEAD = "owner-ahead"
 VERDICT_BLOCKED = "blocked"
 VERDICT_PAUSED = "paused"
+#: Scope says the job cannot run on this host at all (a headless drone has no
+#: user clipboard). It is neither late nor blocked by policy, so it never counts
+#: as a disagreement.
+VERDICT_INELIGIBLE = "ineligible-here"
 
 #: A job that became due inside this window is on time, not late. The scheduler
 #: ticks once a minute, so five minutes is five missed cycles before we care.
@@ -69,16 +73,28 @@ def evaluate(
     state: dict,
     now: datetime,
     paused: bool = False,
+    session: bool = True,
 ) -> dict[str, Any]:
-    """One job's verdict for today. Pure: reads state, never writes it."""
+    """One job's verdict for today. Pure: reads state, never writes it.
+
+    ``session`` says whether this host has a logged-in user. A headless drone passes
+    False, which makes ``user-session`` jobs ineligible here rather than late.
+    """
     local_now = now.astimezone() if now.tzinfo else now
     today = local_now.date()
     due_at = _job_due_at(job)
     ran_at = _ran_on(state, job.skill_id, today)
+    scope = getattr(job, "scope", "host")
+    eligible = scope == "host" or (scope == "user-session" and session)
 
     verdict = VERDICT_AGREES
     reason = ""
-    if not job.authorized:
+    if not eligible:
+        verdict, reason = (
+            VERDICT_INELIGIBLE,
+            f"scope {scope}: this host cannot run it",
+        )
+    elif not job.authorized:
         verdict, reason = VERDICT_BLOCKED, "no standing grant; the scheduler would refuse it"
     elif paused:
         verdict, reason = VERDICT_PAUSED, "scheduler stopped"
@@ -99,6 +115,8 @@ def evaluate(
     return {
         "skill_id": job.skill_id,
         "time": job.time_hhmm,
+        "scope": scope,
+        "eligible": eligible,
         "authorized": job.authorized,
         "retry_safe": job.retry_safe,
         "ran_at": ran_at,
@@ -114,16 +132,22 @@ def project(
     now: datetime | None = None,
     paused: bool = False,
     owner: str = "inproc",
+    host: str = "this-mac",
+    session: bool = True,
 ) -> dict[str, Any]:
     """Whole-board projection plus the agreement counts a reviewer reads."""
     moment = now or datetime.now(UTC)
-    evaluations = [evaluate(job, state=state, now=moment, paused=paused) for job in jobs]
+    evaluations = [
+        evaluate(job, state=state, now=moment, paused=paused, session=session)
+        for job in jobs
+    ]
     counts: dict[str, int] = {}
     for item in evaluations:
         counts[item["verdict"]] = counts.get(item["verdict"], 0) + 1
+    eligible = [item for item in evaluations if item["eligible"]]
     # Only lagging and ahead are true disagreements. A blocked job has no standing
-    # grant under either dispatcher, and a paused scheduler is not a fault, so
-    # neither may poison the seven-night gate.
+    # grant under either dispatcher, a paused scheduler is not a fault, and a job
+    # this host cannot run is not late, so none of them may poison the gate.
     disagreements = [
         item for item in evaluations
         if item["verdict"] in {VERDICT_LAGGING, VERDICT_AHEAD}
@@ -132,8 +156,11 @@ def project(
         "schema": SCHEMA,
         "at": moment.astimezone(UTC).isoformat(),
         "owner": owner,
+        "host": host,
+        "session": session,
         "paused": paused,
         "jobs": len(evaluations),
+        "eligible": len(eligible),
         "counts": counts,
         "agrees": counts.get(VERDICT_AGREES, 0) + counts.get(VERDICT_DUE, 0),
         "disagreements": disagreements,

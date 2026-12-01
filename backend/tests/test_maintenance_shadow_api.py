@@ -35,6 +35,22 @@ async def test_shadow_receipts_endpoint_summarises(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_drone_role_marks_session_jobs_ineligible(tmp_path, monkeypatch):
+    """UCORE_HOST_ROLE=drone is how the same build behaves on CMMint."""
+    monkeypatch.setattr(shadow, "receipts_dir", lambda: tmp_path / "shadow")
+    monkeypatch.setenv("UCORE_HOST_ROLE", "drone")
+    request = make_mocked_request("POST", "/api/system/maintenance/shadow")
+
+    response = await metadata.maintenance_shadow_handler(request)
+
+    body = json.loads(response.text)
+    assert body["session"] is False
+    counts = body["counts"]
+    assert counts.get(shadow.VERDICT_INELIGIBLE) == 1
+    assert body["disagreements"] == []
+
+
+@pytest.mark.asyncio
 async def test_shadow_receipts_rejects_a_bad_window():
     request = make_mocked_request("GET", "/api/system/maintenance/shadow?days=week")
 
