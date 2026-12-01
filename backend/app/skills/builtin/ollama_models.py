@@ -38,7 +38,7 @@ class OllamaModels(BaseSkill):
         timeout=600,
         params=[
             SkillParam(name="action", type="string", required=False, default="plan",
-                       description="inventory, plan, roundtable, pick, prune or pull"),
+                       description="inventory, plan, roundtable, pick, prune, pull or remove"),
             SkillParam(name="models", type="string", required=False, default="",
                        description="Comma-separated models for a roundtable"),
             SkillParam(name="task", type="string", required=False, default="writing",
@@ -76,6 +76,12 @@ class OllamaModels(BaseSkill):
             if not target:
                 raise ValueError("pull needs a model")
             return {"action": action, **module.pull(target, apply=apply)}
+        if action == "remove":
+            target = str(kwargs.get("model") or "").strip()
+            if not target:
+                raise ValueError("remove needs a model")
+            return {"action": action, **module.remove(target, apply=apply)}
         raise ValueError(
-            f"unknown action {action!r}; expected inventory, plan, roundtable, pick, prune or pull"
+            f"unknown action {action!r}; expected inventory, plan, roundtable, pick, prune, "
+            "pull or remove"
         )

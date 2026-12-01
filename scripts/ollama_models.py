@@ -253,9 +253,22 @@ def ranking() -> dict:
 
 
 def pick(task: str) -> dict:
-    """The best model for a job: measured ranking first, policy keep-list second."""
+    """The best model for a job.
+
+    Policy wins where someone has judged quality, because a ranking measures latency and
+    latency is not faithfulness: llama3.2:3b answered in 1.6s while mistral:7b took 9.4s,
+    but on a real rewrite llama3.2 invented an owner for the pipe and mistral did not. So
+    `prefer.<task>` names the quality choice, and the measured ranking answers when policy
+    is silent.
+    """
     order = ranking().get("order") or []
-    keep = [str(name) for name in (ollama_policy().get("keep") or [])]
+    config = ollama_policy()
+    keep = [str(name) for name in (config.get("keep") or [])]
+    prefer = (config.get("prefer") or {}).get(task)
+
+    if prefer and prefer in keep:
+        return {"task": task, "model": str(prefer), "source": "policy.prefer",
+                "ranking": order, "policy_keep": keep}
     if order:
         return {"task": task, "model": order[0], "source": "roundtable",
                 "ranking": order, "policy_keep": keep}
@@ -419,6 +432,47 @@ def autopilot(*, apply: bool = False, rank_limit: int = 3) -> dict:
     return report
 
 
+def remove(model: str, *, apply: bool = False) -> dict:
+    """Remove one named model, with a receipt.
+
+    ``prune`` only touches what the plan marks stale, which deliberately leaves a model we
+    have no evidence about alone. When the judgement is a measurement rather than a clock —
+    a model that returns nothing for the job — it has to be nameable, and it still has to
+    leave a receipt. A pinned model is refused: the policy says keep it, and a person who
+    means it can edit the policy first.
+    """
+    pinned = {str(name) for name in ollama_policy().get("keep") or []}
+    if model in pinned:
+        return {"model": model, "removed": False,
+                "refused": f"{model} is pinned in config/model-policy.json (ollama.keep)"}
+    installed = {row["name"]: row for row in api_models()}
+    row = installed.get(model)
+    if row is None:
+        return {"model": model, "removed": False, "refused": f"{model} is not installed"}
+
+    if apply:
+        result = subprocess.run(["ollama", "rm", model],
+                                capture_output=True, text=True, check=False)
+        if result.returncode != 0:
+            return {"model": model, "removed": False, "error": result.stderr[:160]}
+
+    receipt = {
+        "schema": "udos.ollama.remove/1",
+        "at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "model": model,
+        "size_gb": round(row["size"] / GB, 2),
+        "applied": apply,
+        "removed": apply,
+    }
+    if apply:
+        RECEIPTS.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        path = RECEIPTS / f"ollama-remove-{model.replace(':', '-').replace('/', '-')}-{stamp}.json"
+        path.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+        receipt["receipt"] = str(path)
+    return receipt
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--inventory", action="store_true")
@@ -430,6 +484,8 @@ def main() -> int:
     parser.add_argument("--autopilot", action="store_true",
                         help="Prune what is stale, then rank the survivors.")
     parser.add_argument("--pull", metavar="MODEL")
+    parser.add_argument("--remove", metavar="MODEL",
+                        help="Remove one named model, with a receipt (refuses pinned).")
     parser.add_argument("--sync-catalogue", metavar="CATALOGUE",
                         help="Rewrite the ollama-models lane from the installed set.")
     parser.add_argument("--apply", action="store_true", help="Perform prune/pull for real.")
@@ -448,7 +504,7 @@ def main() -> int:
     try:
         if args.inventory or not any(
             (args.plan, args.roundtable, args.pick, args.prune, args.pull,
-             args.sync_catalogue, args.autopilot)
+             args.sync_catalogue, args.autopilot, args.remove)
         ):
             report = inventory()
         elif args.plan:
@@ -464,6 +520,8 @@ def main() -> int:
             report = sync_catalogue(Path(args.sync_catalogue).expanduser(), apply=args.apply)
         elif args.prune:
             report = prune(apply=args.apply)
+        elif args.remove:
+            report = remove(str(args.remove), apply=args.apply)
         elif args.autopilot:
             report = autopilot(apply=args.apply)
         else:
@@ -513,6 +571,17 @@ def main() -> int:
             for label in ("added", "removed", "changed"):
                 if report[label]:
                     print(f"  {label}: {', '.join(report[label])}")
+    elif "removed" in report and "model" in report:
+        if report["removed"]:
+            state = "removed"
+        elif "refused" in report or "error" in report:
+            state = "not removed"
+        else:
+            state = "would remove (pass --apply)"
+        detail = report.get("refused") or report.get("error") or ""
+        print(f"{report['model']}: {state}{f' — {detail}' if detail else ''}")
+        if report.get("receipt"):
+            print(f"  receipt {report['receipt']}")
     elif "removed" in report:
         print(f"{'pruned' if report['applied'] else 'would prune'} "
               f"{len(report['removed'])} model(s), reclaiming {report['reclaimed_gb']} GB")
