@@ -18,7 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
@@ -51,7 +51,19 @@ def check(*, nights: int = WINDOW_NIGHTS, today: date | None = None) -> dict:
             "(the supervisor must tick daily or the cutover date slips)"
         )
     if summary.get("stale") and days:
-        problems.append("last receipt is older than the freshness bound")
+        # The cutover gate uses a five-minute freshness bound because it is asked at the
+        # moment of cutover. This check is about whether a *day* was collected, so a
+        # receipt from earlier today is fine; requiring a five-minute-old tick made a
+        # healthy window look stalled between scheduler ticks.
+        last_seen = summary.get("last_receipt_at") or ""
+        try:
+            seen = datetime.fromisoformat(last_seen) if last_seen else None
+        except ValueError:
+            seen = None
+        if seen is not None and moment - seen > timedelta(hours=26):
+            problems.append(
+                "no receipt in the last 26 hours: the supervisor has stopped writing"
+            )
 
     return {
         "schema": "udos.shadow.window/1",

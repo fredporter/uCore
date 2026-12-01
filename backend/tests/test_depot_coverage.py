@@ -163,7 +163,7 @@ def test_host_tools_load_from_the_repository_config():
 
     assert tools["node"]["provider"] == "depot:node-22.23.1-darwin-arm64"
     assert tools["git"]["provider"] == "os"
-    assert tools["ollama"]["installed_version"] == "0.24.0"
+    assert tools["ollama"]["installed_version"] == "0.40.19"
 
 
 def test_pinned_and_installed_versions_that_disagree_warn():

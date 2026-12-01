@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+		<key>PYTHONUNBUFFERED</key>
+		<string>1</string>
+		<key>UDOS_HOME</key>
+		<string>/Users/fredbook/Code/.udos</string>
+	</dict>
+	<key>Label</key>
+	<string>com.udos.ollama-health</string>
+	<key>ProcessType</key>
+	<string>Background</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/sh</string>
+		<string>-c</string>
+		<string>cd /Users/fredbook/Code/uCore &amp;&amp; .venv/bin/python scripts/ollama_health.py &gt;&gt; /Users/fredbook/Code/.udos/logs/ollama-health.log 2&gt;&amp;1</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>StandardErrorPath</key>
+	<string>/Users/fredbook/Code/.udos/logs/ollama-health-stderr.log</string>
+	<key>StartInterval</key>
+	<integer>600</integer>
+	<key>_comment</key>
+	<string>Watches the local Ollama models. They go quiet rather than fail: the service answers, /api/tags lists the weights, and a generation request returns empty because the model was loading. Every 10 minutes, shallow (tags + pinned models) unless a canary is requested; the state file records what changed.</string>
+</dict>
+</plist>

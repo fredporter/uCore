@@ -30,12 +30,13 @@ step "device dataset (schema, rungs, no identifiers)" python3 scripts/device_cap
 step "canon index matches the corpus (hashes)" python3 ~/Code/global-knowledge/bin/build_index.py --check
 step "published canon matches its manifest" python3 ~/Code/global-knowledge/bin/publish_canon.py --verify
 step "knowledge doctrine (generated drift, brand-as-subject, primitive routing)" python3 scripts/knowledge_lint.py
-step "uKnowledge index matches disk (content hashes)" python3 scripts/knowledge_index_check.py
+step "uKnowledge index matches disk (content hashes)" .venv/bin/python scripts/knowledge_index_check.py
 step "device docs match the capability dataset" python3 ~/Code/global-knowledge/bin/generate_device_docs.py --check
 step "software library matches its sources" python3 ~/Code/global-knowledge/bin/build_software_library.py --check
 step "software library doc matches the dataset" python3 ~/Code/global-knowledge/bin/generate_library_docs.py --check
 step "depot drill (offline restore of every artifact)" python3 scripts/depot_drill.py
-step "shadow window accruing daily receipts" python3 scripts/shadow_window_check.py
+step "shadow window accruing daily receipts" .venv/bin/python scripts/shadow_window_check.py
+step "local models healthy (skipped when ollama is absent)" bash -c 'command -v ollama >/dev/null || { echo "  ollama not installed; skipped"; exit 0; }; .venv/bin/python scripts/ollama_health.py --no-write'
 step "cronova and ops tests" \
   "$PY" -m pytest -q \
   backend/tests/test_cronova_probe.py \
@@ -44,6 +45,9 @@ step "cronova and ops tests" \
   backend/tests/test_installation.py \
   backend/tests/test_maintenance_shadow.py \
   backend/tests/test_cutover_window.py \
+  backend/tests/test_writing_assist.py \
+  backend/tests/test_prose_skills.py \
+  backend/tests/test_ollama_health.py \
   backend/tests/test_maintenance_shadow_api.py \
   backend/tests/test_maintenance_scheduler.py \
   backend/tests/test_depot_coverage.py \

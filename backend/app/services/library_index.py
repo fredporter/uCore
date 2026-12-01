@@ -55,6 +55,10 @@ EXCLUDE_DIRS = {
     ".git", "node_modules", "__pycache__", ".next",
     ".obsidian", ".vscode", "dist", ".mypy_cache",
     ".pytest_cache", ".venv", "venv", "Originals",
+    # Machine-written Feed state, not knowledge: ``Memory/Activity`` changes on every
+    # vault sync, so indexing it made the content-hash gate flap on schedule rather than
+    # on change. The activity is already pruned by ``activity_prune`` and belongs to Feed.
+    "Activity",
 }
 
 # Additional workspaces (user-registered vaults/folders) ---------------
