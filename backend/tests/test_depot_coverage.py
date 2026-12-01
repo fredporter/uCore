@@ -166,6 +166,24 @@ def test_host_tools_load_from_the_repository_config():
     assert tools["ollama"]["installed_version"] == "0.24.0"
 
 
+def test_pinned_and_installed_versions_that_disagree_warn():
+    """A rebuild would change behaviour; it must be visible, not recorded wrongly."""
+    tools = {"ollama": {"provider": "os", "version": "0.40.19", "installed_version": "0.24.0"}}
+
+    errors, warnings = coverage_mod.tool_findings(tools, manifest(), catalogue([title("example")]))
+
+    assert errors == []
+    assert any("runs 0.24.0 but is pinned at 0.40.19" in warning for warning in warnings)
+
+
+def test_matching_versions_stay_quiet():
+    tools = {"colima": {"provider": "os", "version": "0.10.3", "installed_version": "0.10.3"}}
+
+    errors, warnings = coverage_mod.tool_findings(tools, manifest(), catalogue([title("example")]))
+
+    assert errors == [] and warnings == []
+
+
 def test_engine_can_be_a_host_package_that_reads_a_lane():
     """Ollama and Docker are host packages; their models and images are lane contents."""
     tools = {"ollama": {"provider": "os", "version": "0.24.0", "lane": "ollama-models"}}
