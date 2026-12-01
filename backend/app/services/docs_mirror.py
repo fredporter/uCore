@@ -24,7 +24,7 @@ MIRROR_INDEX = MIRROR_ROOT / "_mirror.json"
 # Workflow and knowledge services are bundled in uCore, not sibling repos.
 CORE_DOC_ROOTS: dict[str, Path] = {
     name: settings.udos_root / name / "docs"
-    for name in ("uCore", "uCode", "uVector")
+    for name in ("uCore", "uCode", "uCodePlus")
 }
 
 # User-lane paths that must NEVER be mirrored.

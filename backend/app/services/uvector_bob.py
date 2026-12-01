@@ -60,7 +60,7 @@ MINIMAL_ANIMATED_GIF_32X32 = (
 
 def find_uvcore_binary() -> Optional[Path]:
     """Locate the uvcore binary in target directories or system PATH."""
-    repo_root = Path(__file__).resolve().parents[4] / "uVector"
+    repo_root = Path(__file__).resolve().parents[4] / "uCodePlus"
     candidates = [
         repo_root / "target" / "release" / "uvcore",
         repo_root / "target" / "debug" / "uvcore",

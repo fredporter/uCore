@@ -103,7 +103,7 @@ def get_active_launchers(include_absent: bool = False) -> List[Dict[str, Any]]:
             "icon": "draw",
             "description": "Spatial computing, vector illustration & image intelligence engine",
             "type": "repo",
-            "repo_path": code_root / "uCodePlus" if (code_root / "uCodePlus").exists() else code_root / "uVector",
+            "repo_path": code_root / "uCodePlus",
         },
         {
             "id": "groovebox",

@@ -384,9 +384,18 @@ def _list_repos(scope: str = "code", exclude_system: bool = False) -> list[dict]
     if not root.exists():
         return repos
 
+    seen: set[Path] = set()
     for child in sorted(root.iterdir(), key=lambda entry: entry.name.lower()):
+        if child.is_symlink():
+            # Aliases such as `uCode+` point at a real checkout. Only the
+            # checkout itself is a repository, so one repository has one entry.
+            continue
         if not child.is_dir() or not (child / ".git").exists():
             continue
+        resolved = child.resolve()
+        if resolved in seen:
+            continue
+        seen.add(resolved)
 
         kind = _classify_repo(child)
         if exclude_system and kind in ("core", "system"):

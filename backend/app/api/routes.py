@@ -695,14 +695,14 @@ def register_routes(app: web.Application) -> None:
     except ImportError as e:
         log.debug("Runtime Device Delivery routes not available: %s", e)
 
-    # ── uVector API (Vector Illustration & GridCore Engine) ───────────
+    # ── uCodePlus API (Vector Illustration & GridCore Engine) ──────────
     try:
         from .vector_api import register_vector_routes
 
         register_vector_routes(app)
-        log.debug("uVector API routes registered")
+        log.debug("uCodePlus API routes registered")
     except ImportError as e:
-        log.debug("uVector API routes not available: %s", e)
+        log.debug("uCodePlus API routes not available: %s", e)
 
     # ── Sovereign Dispatch & Device Capability API ────────────────────
     try:

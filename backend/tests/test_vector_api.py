@@ -51,7 +51,7 @@ async def test_vector_status(vector_client):
     assert "svg_generation" in data["capabilities"]
     assert "image_tracing" in data["capabilities"]
     assert "char_mapping_teletext" in data["capabilities"]
-    assert data["source_of_truth"] == "uVector"
+    assert data["source_of_truth"] == "uCodePlus"
 
 
 @pytest.mark.asyncio

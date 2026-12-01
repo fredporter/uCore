@@ -1,9 +1,13 @@
-"""uVector API — image generation, vector transformation, and GridCore character mapping.
+"""uCodePlus API — image generation, vector transformation, and GridCore character mapping.
 
-uVector is the high-performance tool layer (built in Rust) used to generate,
-trace, and pre-build vector illustrations and GridCore imports.
-uVector is the source of truth for canonical bundled color palettes (no Amber CRT).
+The uCodePlus checkout is the high-performance tool layer (the `uvcore` Rust engine)
+used to generate, trace, and pre-build vector illustrations and GridCore imports.
+uCodePlus is the source of truth for canonical bundled color palettes (no Amber CRT).
 uCore and uCode consume base presets only.
+
+The repository was renamed from `uVector` on 1 December 2026 (`uVector` now redirects
+to `uCodePlus`). The engine, binary and Python modules keep their `uvcore`/`uvector`
+names; every repository path resolves to `uCodePlus`.
 """
 
 from __future__ import annotations
@@ -24,10 +28,9 @@ from aiohttp import web
 
 log = logging.getLogger("ucore.vector")
 
-# Locate canonical palettes from uVector repo, falling back to local copy
-CANONICAL_PALETTES_PATH = (
-    (Path(__file__).resolve().parents[4] / "uCodePlus" if (Path(__file__).resolve().parents[4] / "uCodePlus").exists() else Path(__file__).resolve().parents[4] / "uVector") / "palettes" / "canonical_palettes.json"
-)
+# The uCodePlus checkout owns the canonical palettes and the uvcore binaries.
+UCODEPLUS_REPO = Path(__file__).resolve().parents[4] / "uCodePlus"
+CANONICAL_PALETTES_PATH = UCODEPLUS_REPO / "palettes" / "canonical_palettes.json"
 
 BASE_STYLE_PRESETS: Dict[str, Dict[str, Any]] = {
     "mono_teletext": {
@@ -89,18 +92,18 @@ BASE_STYLE_PRESETS: Dict[str, Dict[str, Any]] = {
 
 
 def _load_palettes() -> Dict[str, Any]:
-    """Load canonical palette registry from uVector repo or embedded fallback."""
+    """Load canonical palette registry from the uCodePlus checkout or embedded fallback."""
     if CANONICAL_PALETTES_PATH.is_file():
         try:
             return json.loads(CANONICAL_PALETTES_PATH.read_text(encoding="utf-8"))
         except Exception as e:
-            log.warning("Could not read uVector canonical palettes: %s", e)
+            log.warning("Could not read uCodePlus canonical palettes: %s", e)
 
-    # Embedded fallback (matches uVector source of truth, NO amber CRT)
+    # Embedded fallback (matches uCodePlus source of truth, NO amber CRT)
     return {
-        "title": "uVector Canonical Palette Registry",
+        "title": "uCodePlus Canonical Palette Registry",
         "version": "1.0.0",
-        "source_of_truth": "uVector",
+        "source_of_truth": "uCodePlus",
         "palettes": {
             "teletext_ceefax": {
                 "id": "teletext_ceefax",
@@ -371,7 +374,7 @@ def _generate_ascii_art(prompt: str) -> str:
     clean = prompt[:24]
     return f"""
 +------------------------------------------+
-|  uVector Technical Line Art              |
+|  uCodePlus Technical Line Art            |
 |  [ {clean:^34} ] |
 +------------------------------------------+
 |                 /\\                       |
@@ -408,7 +411,7 @@ async def handle_vector_status(_request: web.Request) -> web.Response:
             "ascii",
         ],
         "presets_count": len(BASE_STYLE_PRESETS),
-        "source_of_truth": "uVector",
+        "source_of_truth": "uCodePlus",
     })
 
 
@@ -569,13 +572,9 @@ async def handle_vector_convert(request: web.Request) -> web.Response:
 
     # 1. Try headless Rust engine if available
     if target in ("ascii", "teletext", "gridcore", "celx", "describe"):
-        uvcore_bin = (
-            (Path(__file__).resolve().parents[4] / "uCodePlus" if (Path(__file__).resolve().parents[4] / "uCodePlus").exists() else Path(__file__).resolve().parents[4] / "uVector") / "target" / "debug" / "uvcore"
-        )
+        uvcore_bin = UCODEPLUS_REPO / "target" / "debug" / "uvcore"
         if not uvcore_bin.exists():
-            uvcore_release = (
-                (Path(__file__).resolve().parents[4] / "uCodePlus" if (Path(__file__).resolve().parents[4] / "uCodePlus").exists() else Path(__file__).resolve().parents[4] / "uVector") / "target" / "release" / "uvcore"
-            )
+            uvcore_release = UCODEPLUS_REPO / "target" / "release" / "uvcore"
             if uvcore_release.exists():
                 uvcore_bin = uvcore_release
 
@@ -671,8 +670,8 @@ async def handle_vector_save(request: web.Request) -> web.Response:
         "style": style,
         "aspect_ratio": aspect_ratio,
         "created_at": datetime.now(timezone.utc).isoformat(),
-        "engine": "uVector",
-        "source_of_truth": "uVector",
+        "engine": "uCodePlus",
+        "source_of_truth": "uCodePlus",
         "citation_token": f"[FIG-{asset_id}]",
     }
     (asset_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
@@ -853,9 +852,9 @@ async def handle_vector_quantize_teletext_g1(request: web.Request) -> web.Respon
         return web.json_response({"error": "svg is required"}, status=400)
 
     # 1. Try headless uvcore binary
-    uvcore_bin = (Path(__file__).resolve().parents[4] / "uCodePlus" if (Path(__file__).resolve().parents[4] / "uCodePlus").exists() else Path(__file__).resolve().parents[4] / "uVector") / "target" / "debug" / "uvcore"
+    uvcore_bin = UCODEPLUS_REPO / "target" / "debug" / "uvcore"
     if not uvcore_bin.exists():
-        uvcore_bin = (Path(__file__).resolve().parents[4] / "uCodePlus" if (Path(__file__).resolve().parents[4] / "uCodePlus").exists() else Path(__file__).resolve().parents[4] / "uVector") / "target" / "release" / "uvcore"
+        uvcore_bin = UCODEPLUS_REPO / "target" / "release" / "uvcore"
 
     if uvcore_bin.exists():
         import tempfile
@@ -924,9 +923,9 @@ async def handle_vector_quantize_bob(request: web.Request) -> web.Response:
         return web.json_response({"error": "svg is required"}, status=400)
 
     # 1. Try headless uvcore binary
-    uvcore_bin = (Path(__file__).resolve().parents[4] / "uCodePlus" if (Path(__file__).resolve().parents[4] / "uCodePlus").exists() else Path(__file__).resolve().parents[4] / "uVector") / "target" / "debug" / "uvcore"
+    uvcore_bin = UCODEPLUS_REPO / "target" / "debug" / "uvcore"
     if not uvcore_bin.exists():
-        uvcore_bin = (Path(__file__).resolve().parents[4] / "uCodePlus" if (Path(__file__).resolve().parents[4] / "uCodePlus").exists() else Path(__file__).resolve().parents[4] / "uVector") / "target" / "release" / "uvcore"
+        uvcore_bin = UCODEPLUS_REPO / "target" / "release" / "uvcore"
 
     if uvcore_bin.exists():
         import tempfile

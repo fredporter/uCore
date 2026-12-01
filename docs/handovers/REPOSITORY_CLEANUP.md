@@ -2,7 +2,29 @@
 
 ## uCode+ rename
 
-The active `uCodePlus` checkout tracks `fredporter/uVector`. Its cached remote includes the spatial migration at `70953d4`. On a GitHub-connected host, check whether `fredporter/uCodePlus` already exists and confirm the source repository. Rename uVector in place to uCodePlus. Verify the new remote resolves to the same repository before changing the local origin. Preserve the dirty checkout. Keep uCode2 as historical source and compare its CLI, fixtures and consumers with the migrated implementation before retiring any remaining references.
+**Complete · 1 December 2026.** `fredporter/uVector` was renamed in place to
+`fredporter/uCodePlus`; the old URL resolves to the same repository (`gh repo view
+fredporter/uVector` reports `name: uCodePlus`, same `pushedAt`) and `git ls-remote`
+shows `main` at `1d405d9`. `~/Code/uCodePlus` and `~/Code/uCode+` are one checkout —
+`uCode+` is a symlink to `uCodePlus` — with `origin` on the new URL and a clean tree
+at `1d405d9`. The dirty checkout was preserved by committing the After Hours plan as
+its own commit (`1d405d9 docs: plan the After Hours Teletext collection`).
+
+uCore now resolves the repository by one name. `backend/app/api/vector_api.py`
+derives `UCODEPLUS_REPO` once instead of five separate `exists()`-tested path
+fallbacks; `app/services/uvector_bob.py` (which pointed at the now-absent `uVector`
+directory with **no** fallback), `app/api/dispatch_api.py`,
+`app/snackbar/modules/launchers.py`, `app/api/routes.py` and `app/services/docs_mirror.py`
+name `uCodePlus`; `source_of_truth` reports `uCodePlus`. The Developer surface skips
+symlinked aliases, so one repository has one entry instead of `uCode+` beside
+`uCodePlus`.
+
+Engine identifiers are unchanged: the `uvcore` binary, the `uvector_*.py` modules, the
+`ucode_plus` extension id and the `uvcore-extension.json` manifest keep their names.
+`docs/documentation_api.py` still maps a published `udos-docs/docs/uVector/` prefix,
+which is an upstream documentation path rather than this checkout. `uCode2` stays
+historical source: compare its CLI, fixtures and consumers with the migrated
+implementation before retiring the remaining references.
 
 ## Public extension preparation
 
