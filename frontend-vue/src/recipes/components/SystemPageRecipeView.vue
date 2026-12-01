@@ -83,7 +83,6 @@ function handleAction(action: string) {
 .system-recipe-container {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
   width: 100%;
 }
 
@@ -103,6 +102,9 @@ function handleAction(action: string) {
 }
 
 .system-page-shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--usx-spacing-md);
   width: 100%;
   max-width: 820px;
   margin: 0 auto;
@@ -118,7 +120,6 @@ function handleAction(action: string) {
   flex-direction: column;
   align-items: center;
   gap: var(--usx-spacing-sm, 0.75rem);
-  margin-bottom: var(--usx-spacing-lg, 1.5rem);
   text-align: center;
 }
 
@@ -136,14 +137,13 @@ function handleAction(action: string) {
 
 .system-page-note {
   color: var(--usx-color-on-surface-muted, #aaa);
-  font-size: var(--usx-font-size-base, 1rem);
+  font-size: var(--usx-font-size-sm);
   margin: 0;
   text-align: center;
   line-height: 1.5;
 }
 
 .system-page-body {
-  margin-top: var(--usx-spacing-md, 1rem);
   display: flex;
   flex-direction: column;
   gap: var(--usx-spacing-md, 1rem);

@@ -150,7 +150,7 @@ function handleKeydown(e: KeyboardEvent) {
 .story-recipe-container {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: var(--usx-spacing-md);
   width: 100%;
   max-width: 780px;
   margin: 0 auto;
@@ -179,7 +179,7 @@ function handleKeydown(e: KeyboardEvent) {
 }
 
 .story-tag {
-  font-size: 0.75rem;
+  font-size: var(--usx-font-size-xs);
   padding: 0.25rem 0.6rem;
   background: var(--usx-color-surface-variant, rgba(255, 255, 255, 0.08));
   border-radius: 4px;
@@ -188,7 +188,7 @@ function handleKeydown(e: KeyboardEvent) {
 }
 
 .story-step-badge {
-  font-size: 0.8rem;
+  font-size: var(--usx-font-size-sm);
   font-weight: 600;
   color: var(--usx-color-primary, #646cff);
 }
@@ -211,17 +211,17 @@ function handleKeydown(e: KeyboardEvent) {
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  font-size: 1rem;
+  font-size: var(--usx-font-size-sm);
   font-weight: 700;
   color: var(--usx-color-primary, #646cff);
 }
 
 .num-arrow {
-  font-size: 0.85rem;
+  font-size: var(--usx-font-size-sm);
 }
 
 .story-headline {
-  font-size: 1.65rem;
+  font-size: var(--usx-font-size-xl);
   font-weight: 600;
   line-height: 1.35;
   color: var(--usx-color-on-surface, #fff);
@@ -229,7 +229,7 @@ function handleKeydown(e: KeyboardEvent) {
 }
 
 .story-subtext {
-  font-size: 1rem;
+  font-size: var(--usx-font-size-sm);
   color: var(--usx-color-on-surface-muted, #aaa);
   margin: 0 0 0.5rem 0;
   line-height: 1.5;
@@ -278,7 +278,7 @@ function handleKeydown(e: KeyboardEvent) {
   padding: 0 4px;
   border: 1px solid var(--usx-color-border, rgba(255, 255, 255, 0.2));
   border-radius: 4px;
-  font-size: 0.75rem;
+  font-size: var(--usx-font-size-xs);
   font-weight: 700;
   font-family: var(--usx-font-family-mono, monospace);
   background: rgba(255, 255, 255, 0.05);
@@ -293,18 +293,18 @@ function handleKeydown(e: KeyboardEvent) {
 }
 
 .story-option-label {
-  font-size: 1rem;
+  font-size: var(--usx-font-size-sm);
   font-weight: 500;
 }
 
 .story-option-desc {
-  font-size: 0.8rem;
+  font-size: var(--usx-font-size-sm);
   color: var(--usx-color-on-surface-muted, #888);
 }
 
 .story-check-icon {
   color: var(--usx-color-primary, #646cff);
-  font-size: 1.25rem;
+  font-size: var(--usx-font-size-lg);
 }
 
 /* Textarea input */
@@ -323,7 +323,7 @@ function handleKeydown(e: KeyboardEvent) {
   border-radius: var(--usx-radius-md, 8px);
   color: var(--usx-color-on-surface, #fff);
   font-family: inherit;
-  font-size: 1.05rem;
+  font-size: var(--usx-font-size-sm);
   line-height: 1.5;
   resize: vertical;
   transition: border-color 150ms ease;
@@ -335,7 +335,7 @@ function handleKeydown(e: KeyboardEvent) {
 }
 
 .story-input-hint {
-  font-size: 0.75rem;
+  font-size: var(--usx-font-size-xs);
   color: var(--usx-color-on-surface-muted, #777);
 }
 
@@ -344,7 +344,7 @@ function handleKeydown(e: KeyboardEvent) {
   border: 1px solid var(--usx-color-border, rgba(255, 255, 255, 0.2));
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.05);
-  font-size: 0.7rem;
+  font-size: var(--usx-font-size-xs);
   font-family: var(--usx-font-family-mono, monospace);
 }
 
@@ -362,7 +362,7 @@ function handleKeydown(e: KeyboardEvent) {
   gap: 0.5rem;
   padding: 0.75rem 1.5rem;
   border-radius: var(--usx-radius-md, 8px);
-  font-size: 0.95rem;
+  font-size: var(--usx-font-size-sm);
   font-weight: 600;
   cursor: pointer;
   border: 1px solid transparent;
@@ -394,7 +394,7 @@ function handleKeydown(e: KeyboardEvent) {
 }
 
 .story-btn-hint {
-  font-size: 0.75rem;
+  font-size: var(--usx-font-size-xs);
   opacity: 0.75;
   margin-left: 0.25rem;
 }

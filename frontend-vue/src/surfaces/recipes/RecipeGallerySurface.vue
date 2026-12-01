@@ -47,23 +47,6 @@ const selectedRecipeKey = computed({
   },
 })
 
-// USX Appearance Mode: Strictly Light or Dark only (no retro or cross-over palettes)
-const usxMode = ref<'dark' | 'light'>('dark')
-function toggleUsxMode() {
-  usxMode.value = usxMode.value === 'dark' ? 'light' : 'dark'
-}
-
-// Viewport simulator
-const viewports = [
-  { width: '360px', label: 'Mobile (360px)', icon: 'smartphone' },
-  { width: '768px', label: 'Tablet (768px)', icon: 'tablet' },
-  { width: '1200px', label: 'Desktop (1200px)', icon: 'desktop_windows' },
-  { width: '100%', label: 'Fluid (100%)', icon: 'fit_screen' },
-]
-const themeAction = computed(() => usxMode.value === 'dark' ? 'Preview in light' : 'Preview in dark')
-const selectedViewport = ref<string>('100%')
-const showJson = ref<boolean>(false)
-
 const allRecipes: Record<string, AnyRecipe> = {
   'task-list': SAMPLE_TASK_LIST,
   'authoring-workbench': SAMPLE_AUTHORING_WORKBENCH,
@@ -78,50 +61,12 @@ const allRecipes: Record<string, AnyRecipe> = {
 }
 
 const currentRecipe = computed(() => allRecipes[selectedRecipeKey.value])
-const currentParadigm = computed(() => currentRecipe.value?.paradigm || selectedLane.value)
 </script>
 
 <template>
   <header class="gallery-topbar">
-    <div class="gallery-controls" role="group" aria-label="Recipe preview controls">
-      <button
-        v-for="viewport in viewports"
-        :key="viewport.width"
-        type="button"
-        class="usx-btn preview-control"
-        :aria-pressed="selectedViewport === viewport.width"
-        :aria-label="viewport.label"
-        :title="viewport.label"
-        @click="selectedViewport = viewport.width"
-      >
-        <UIcon :name="viewport.icon" />
-      </button>
-      <button
-        v-if="selectedLane === 'usx'"
-        type="button"
-        class="usx-btn preview-control"
-        :aria-label="themeAction"
-        :title="themeAction"
-        @click="toggleUsxMode"
-      >
-        <UIcon :name="usxMode === 'dark' ? 'light_mode' : 'dark_mode'" />
-      </button>
-      <button
-        type="button"
-        class="usx-btn preview-control"
-        aria-label="Recipe JSON"
-        title="Recipe JSON"
-        :aria-expanded="showJson"
-        @click="showJson = !showJson"
-      >
-        <UIcon name="data_object" />
-      </button>
-    </div>
-
-    <div class="gallery-brand">
-      <h3 class="gallery-title">Recipe Gallery</h3>
-      <p class="gallery-subtitle">{{ selectedLane === 'usx' ? 'Preview USX surface layouts.' : 'Preview GridCore character layouts.' }}</p>
-    </div>
+    <h3 class="gallery-title">Recipe Gallery</h3>
+    <p class="gallery-subtitle">{{ selectedLane === 'usx' ? 'Preview USX surface layouts.' : 'Preview GridCore character layouts.' }}</p>
   </header>
 
   <nav v-if="selectedLane === 'usx'" class="recipe-nav-tabs" aria-label="Prose recipes">
@@ -221,13 +166,10 @@ const currentParadigm = computed(() => currentRecipe.value?.paradigm || selected
     </button>
   </nav>
 
-  <!-- Main Inspection Stage -->
-  <div class="gallery-stage" :class="{ 'gallery-stage--task-list': selectedRecipeKey === 'task-list' }" :data-preview-theme="selectedLane === 'usx' ? usxMode : undefined">
-    <!-- Simulated Viewport Frame -->
+  <div class="gallery-stage">
     <div
       class="viewport-frame"
-      :class="{ 'gridcore-lane': selectedLane === 'gridcore' }"
-      :style="{ maxWidth: selectedViewport }"
+      :class="selectedLane === 'usx' ? 'prose-lane' : 'gridcore-lane'"
     >
         <!-- USX Recipe Components -->
       <template v-if="selectedLane === 'usx'">
@@ -277,59 +219,10 @@ const currentParadigm = computed(() => currentRecipe.value?.paradigm || selected
         />
       </template>
     </div>
-
-    <!-- JSON Inspector Drawer -->
-    <aside v-if="showJson" class="json-inspector-drawer">
-      <div class="json-drawer-header">
-        <h3>Declarative Recipe Payload</h3>
-        <span class="paradigm-pill">{{ currentParadigm.toUpperCase() }}</span>
-      </div>
-      <pre class="json-content"><code>{{ JSON.stringify(currentRecipe, null, 2) }}</code></pre>
-    </aside>
   </div>
 </template>
 
 <style scoped>
-/* ── USX Themes: Dark & Light Mode Only ── */
-[data-preview-theme="dark"] {
-  color-scheme: dark;
-  --usx-color-surface-hover: #2b2e35;
-  --usx-color-success: #75c994;
-  --usx-color-danger: #ff9b9b;
-  --usx-color-warning: #ffd17a;
-  --usx-color-background: #14161a;
-  --usx-color-surface-container: #282a30;
-  --usx-color-surface-container-high: #32353c;
-  --usx-color-on-surface-variant: var(--usx-color-on-surface-muted);
-  --usx-color-primary-container: #0842a0;
-  --usx-color-on-primary-container: #d3e3fd;
-  --usx-color-outline: var(--usx-color-on-surface-muted);
-  --usx-color-outline-variant: color-mix(in srgb, var(--usx-color-on-surface) 12%, transparent);
-  --usx-color-border: #32353c;
-  --usx-color-on-surface-muted: #a7aab2;
-}
-
-[data-preview-theme="light"] {
-  color-scheme: light;
-  --usx-color-surface-hover: #f0f2f5;
-  --usx-color-success: #237443;
-  --usx-color-danger: #b42935;
-  --usx-color-warning: #825800;
-  --usx-color-background: #f8f9fa;
-  --usx-color-surface: #ffffff;
-  --usx-color-surface-container: #edeef2;
-  --usx-color-surface-container-high: #e2e3e7;
-  --usx-color-on-surface: #191c20;
-  --usx-color-on-surface-variant: #44474e;
-  --usx-color-primary: #0b57d0;
-  --usx-color-primary-container: #d3e3fd;
-  --usx-color-on-primary-container: #041e49;
-  --usx-color-outline: #74777f;
-  --usx-color-outline-variant: color-mix(in srgb, var(--usx-color-scrim) 12%, transparent);
-  --usx-color-border: #d7d9df;
-  --usx-color-on-surface-muted: #595e68;
-}
-
 /* GridCore lane root container */
 .gridcore-lane {
   --usx-color-background: #0f1115;
@@ -341,25 +234,12 @@ const currentParadigm = computed(() => currentRecipe.value?.paradigm || selected
   --usx-color-outline-variant: color-mix(in srgb, var(--usx-color-on-surface) 12%, transparent);
 }
 
-/* Gallery controls inherit the active workspace theme. */
-.gallery-topbar,
-.gallery-brand {
+.gallery-topbar {
   display: grid;
   min-width: 0;
   gap: var(--usx-spacing-xs);
-}
-
-.gallery-topbar {
-  gap: 0;
   margin: 0;
-  padding: 0;
-}
-
-.gallery-brand {
-  padding: var(--usx-spacing-sm) var(--usx-spacing-md);
-  background: var(--usx-color-surface);
-  border: var(--usx-border-width) solid var(--usx-color-border);
-  border-radius: var(--usx-radius-md);
+  padding-block: var(--usx-spacing-sm);
 }
 
 .gallery-title,
@@ -370,37 +250,6 @@ const currentParadigm = computed(() => currentRecipe.value?.paradigm || selected
 .gallery-subtitle {
   font-size: var(--usx-font-size-sm);
   color: var(--usx-color-on-surface-muted);
-}
-
-.gallery-controls {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, var(--usx-touch-min-sm));
-  justify-content: start;
-  align-items: center;
-}
-
-.usx-btn.preview-control {
-  display: inline-grid;
-  place-items: center;
-  width: 100%;
-  min-width: 0;
-  min-height: var(--usx-touch-min-sm);
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  transform: none;
-  color: var(--usx-color-on-surface-muted);
-}
-
-.usx-btn.preview-control:hover,
-.usx-btn.preview-control[aria-pressed="true"],
-.usx-btn.preview-control[aria-expanded="true"] {
-  color: var(--usx-color-primary);
 }
 
 .recipe-nav-tabs {
@@ -502,74 +351,15 @@ const currentParadigm = computed(() => currentRecipe.value?.paradigm || selected
   box-sizing: border-box;
 }
 
-.gallery-stage[data-preview-theme] {
-  background: var(--usx-color-background);
-  color: var(--usx-color-on-surface);
-  border-radius: var(--usx-radius-md);
-}
-
-.gallery-stage--task-list[data-preview-theme="dark"] {
-  --usx-color-background: #121212;
-  --usx-color-surface: #1e1e1e;
+.prose-lane {
+  font-family: var(--usx-font-family-sans);
+  font-size: var(--usx-font-size-sm);
+  line-height: var(--usx-line-height-normal);
 }
 
 .viewport-frame {
   width: 100%;
   min-width: 0;
   color: var(--usx-color-on-surface);
-  transition: max-width 0.25s ease-in-out;
-}
-
-/* JSON Drawer */
-.json-inspector-drawer {
-  width: min(100%, 360px);
-  flex-shrink: 0;
-  border: 1px solid var(--usx-color-outline-variant, color-mix(in srgb, var(--usx-color-on-surface) 10%, transparent));
-  border-radius: 12px;
-  background: var(--usx-color-surface, var(--usx-color-surface));
-  display: flex;
-  flex-direction: column;
-  position: sticky;
-  top: 0;
-  max-height: calc(100vh - 160px);
-  z-index: 10;
-  overflow: hidden;
-}
-
-.json-drawer-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.85rem 1.25rem;
-  border-bottom: 1px solid var(--usx-color-outline-variant, color-mix(in srgb, var(--usx-color-on-surface) 10%, transparent));
-  flex-shrink: 0;
-}
-
-.json-drawer-header h3 {
-  margin: 0;
-  font-size: 0.9rem;
-  font-weight: 600;
-}
-
-.paradigm-pill {
-  font-size: 0.68rem;
-  font-family: var(--usx-font-family-mono, monospace);
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--usx-color-primary, var(--usx-color-primary));
-  color: #041e49;
-  font-weight: 700;
-}
-
-.json-content {
-  flex: 1;
-  margin: 0;
-  padding: 1rem;
-  font-family: var(--usx-font-family-mono, monospace);
-  font-size: 0.75rem;
-  color: var(--usx-color-on-surface-variant, var(--usx-color-on-surface-muted));
-  background: var(--usx-color-surface-container, #282a30);
-  overflow-y: auto;
-  line-height: 1.5;
 }
 </style>

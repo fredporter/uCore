@@ -16,6 +16,8 @@ from app.services.annotations import (
     AnnotationError,
     capture_path,
     capture_preview,
+    list_annotations,
+    retry_annotation,
     save_annotation,
 )
 from app.services.identity import get_full_identity
@@ -123,7 +125,10 @@ async def handle_preview_stop(request: web.Request) -> web.Response:
     """DELETE /api/approvals/{card}/preview — stop the preview this service started."""
     _require_owner(request)
     card = request.match_info["card"]
-    return web.json_response(await asyncio.to_thread(stop_preview, card))
+    try:
+        return web.json_response(await asyncio.to_thread(stop_preview, card))
+    except PreviewError as exc:
+        return web.json_response({"error": str(exc)}, status=409)
 
 
 async def handle_capture_start(request: web.Request) -> web.Response:
@@ -157,7 +162,7 @@ async def handle_annotate(request: web.Request) -> web.Response:
     """POST /api/approvals/{card}/annotate — store markup and deliver it to Cline."""
     _require_confirm(request)
     card = request.match_info["card"]
-    await asyncio.to_thread(_card_context, card)
+    item = await asyncio.to_thread(_card_context, card)
     try:
         body = await request.json()
     except ValueError:
@@ -170,9 +175,29 @@ async def handle_annotate(request: web.Request) -> web.Response:
             body.get("shapes") or [],
             body.get("image", ""),
             body.get("surface", ""),
+            workspace=item["board"],
         )
     except AnnotationError as exc:
         return web.json_response({"error": str(exc)}, status=400)
+    return web.json_response(result)
+
+
+async def handle_annotations_list(request: web.Request) -> web.Response:
+    _require_profile()
+    card = request.match_info["card"]
+    item = await asyncio.to_thread(_card_context, card)
+    notes = await asyncio.to_thread(list_annotations, card, item["board"])
+    return web.json_response({"items": notes})
+
+
+async def handle_annotation_retry(request: web.Request) -> web.Response:
+    _require_confirm(request)
+    card = request.match_info["card"]
+    item = await asyncio.to_thread(_card_context, card)
+    try:
+        result = await asyncio.to_thread(retry_annotation, card, request.match_info["annotation"], item["board"])
+    except AnnotationError as exc:
+        return web.json_response({"error": str(exc)}, status=409)
     return web.json_response(result)
 
 
@@ -185,8 +210,9 @@ async def handle_round_settle(request: web.Request) -> web.Response:
     except ValueError:
         return web.json_response({"error": "body must be JSON"}, status=400)
     try:
+        item = await asyncio.to_thread(_card_context, card)
         receipt = await asyncio.to_thread(
-            settle, card, body.get("intent", ""), actor, body.get("reason", "")
+            settle, card, body.get("intent", ""), actor, body.get("reason", ""), workspace=item["board"]
         )
     except RoundError as exc:
         return web.json_response({"error": str(exc)}, status=409)
@@ -207,4 +233,6 @@ def register_approvals_routes(app: web.Application) -> None:
     app.router.add_post("/api/approvals/{card}/capture", handle_capture_start)
     app.router.add_get("/api/approvals/{card}/capture", handle_capture_image)
     app.router.add_post("/api/approvals/{card}/annotate", handle_annotate)
+    app.router.add_get("/api/approvals/{card}/annotations", handle_annotations_list)
+    app.router.add_post("/api/approvals/{card}/annotations/{annotation}/retry", handle_annotation_retry)
     app.router.add_post("/api/approvals/{card}/round", handle_round_settle)

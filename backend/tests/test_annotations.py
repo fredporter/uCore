@@ -85,7 +85,7 @@ def test_no_live_session_queues_without_posting(home, monkeypatch) -> None:
         "attempted": False,
         "ok": False,
         "session_state": None,
-        "reason": "no live card session; queued",
+        "reason": "no live card session",
     }
 
 
@@ -136,3 +136,17 @@ def test_capture_writes_the_screenshot(home, monkeypatch, tmp_path) -> None:
     result = ann.capture_preview("69a7d", "http://127.0.0.1:5300/")
     assert result["bytes"] == 6
     assert ann.capture_path("69a7d").is_file()
+
+def test_text_only_note_uses_the_cards_board(home, monkeypatch) -> None:
+    delivered = []
+
+    def send(card, message, *, workspace):
+        delivered.append((card, message, workspace))
+        return {"ok": True}
+
+    monkeypatch.setattr(ann, "_send_session", send)
+    result = ann.save_annotation("3f238", "Review the pattern editor", [], "", workspace="groovebox")
+    assert result["image"] is None
+    assert delivered[0][0] == "3f238"
+    assert "Review the pattern editor" in delivered[0][1]
+    assert delivered[0][2] == "groovebox"

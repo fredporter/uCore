@@ -17,6 +17,7 @@ export interface UserIdentity {
   user_id: string;
   codeword: string;
   install_id: string;
+  device_name?: string;
   session_id: string;
   authenticated?: boolean;
   active_profile_id?: string;

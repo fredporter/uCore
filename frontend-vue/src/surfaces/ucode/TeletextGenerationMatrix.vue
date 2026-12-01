@@ -33,7 +33,8 @@ watch([draft, selected, preview], async () => {
   const layers = draft.value.layers.filter((layer) =>
     selected.value === "all" || layer.id === selected.value,
   );
-  const canvas = createGridUICanvas({ cols: 80, rows: 24, font: "bedstead", fitExact: true });
+  const canvas = createGridUICanvas({ cols: 80, rows: 24, font: "bedstead" });
+  canvas.setAttribute("fit-container", "false");
   canvas.setBuffer(composeTeletextGeneration(layers));
   preview.value.replaceChildren(canvas);
   await nextTick();
@@ -77,7 +78,7 @@ function exportApproved() {
           <option v-for="layer in draft.layers" :key="layer.id" :value="layer.id">{{ layer.id }}</option>
         </select>
       </label>
-      <div ref="preview" role="img" :aria-label="`Page ${draft.page} ${selected} preview`" />
+      <div ref="preview" class="teletext-generation-preview" role="img" :aria-label="`Page ${draft.page} ${selected} preview`" />
       <table aria-label="Layer decisions">
         <thead><tr><th scope="col">Layer</th><th scope="col">Decision</th></tr></thead>
         <tbody>
@@ -101,3 +102,22 @@ function exportApproved() {
     </template>
   </section>
 </template>
+
+<style scoped>
+.teletext-generation-preview {
+  width: 100%;
+  max-width: min(960px, 100vw);
+  contain: inline-size;
+}
+
+.teletext-generation-preview :deep(gridui-canvas) {
+  display: block;
+  max-width: 100%;
+  height: auto !important;
+}
+
+.teletext-generation-preview :deep(gridui-canvas)::part(canvas) {
+  width: 100% !important;
+  height: auto !important;
+}
+</style>

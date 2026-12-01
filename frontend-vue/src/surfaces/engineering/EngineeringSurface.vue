@@ -164,10 +164,10 @@ const shell = useShellStore();
 const route = useRoute();
 const router = useRouter();
 const tabs = [
-  { id: "tools", label: "Tools", icon: "terminal" },
+  { id: "tools", label: "Tools", icon: "terminal_prompt" },
   { id: "recipes", label: "Prose Recipes", icon: "article" },
-  { id: "grid-recipes", label: "Grid Recipes", icon: "grid_on" },
-  { id: "approvals", label: "Approvals", icon: "approval" },
+  { id: "grid-recipes", label: "Grid Recipes", icon: "grid_inverse" },
+  { id: "approvals", label: "Approvals", icon: "check_box" },
 ];
 const engineeringTab = computed({
   get: () => {
@@ -282,6 +282,7 @@ function statusText(status: ApiStatus): string {
 .doc-engineering-heading {
   gap: var(--usx-spacing-xs);
   margin: 0;
+  padding-block: var(--usx-spacing-sm);
 }
 
 .doc-engineering-heading .doc-engineering-note {
@@ -298,7 +299,6 @@ function statusText(status: ApiStatus): string {
   gap: var(--usx-spacing-md);
 }
 
-.doc-engineering-heading,
 .doc-tool-card,
 .doc-storage-list {
   padding: var(--usx-spacing-md);
@@ -318,10 +318,20 @@ function statusText(status: ApiStatus): string {
   display: flex;
   align-items: flex-start;
   gap: var(--usx-spacing-sm);
+  font-size: var(--usx-icon-size-lg);
+  line-height: var(--usx-line-height-tight);
 }
 
-.doc-tool-card-heading > :first-child {
-  flex-shrink: 0;
+.doc-tool-card-heading > .u-icon {
+  inline-size: 1em;
+  block-size: 1lh;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.doc-tool-card-heading h4 {
+  font-size: inherit;
+  line-height: inherit;
 }
 
 .doc-engineering-heading > *,

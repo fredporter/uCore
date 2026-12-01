@@ -7,9 +7,11 @@
     role="img"
     :aria-label="title || name"
   >
+    <span v-if="name === 'terminal_prompt'" class="u-icon__prompt" aria-hidden="true">&gt;_</span>
+    <span v-else-if="name === 'grid_inverse'" class="u-icon__grid-inverse" aria-hidden="true"></span>
     <!-- Material Symbols: self-hosted font, offline-first, ligature rendering -->
     <span
-      v-if="isMaterial"
+      v-else-if="isMaterial"
       class="material-symbols-outlined u-icon__glyph"
     >{{ materialName }}</span>
     <!-- Iconify: colon-prefixed names like "mdi:home" -->
@@ -109,6 +111,23 @@ const fallbackChar = computed(() => {
   line-height: 1;
   vertical-align: middle;
   font-size: 1em;
+}
+
+.u-icon__prompt {
+  font-family: var(--usx-font-family-mono, monospace);
+  font-weight: 700;
+  letter-spacing: -0.08em;
+  white-space: nowrap;
+}
+
+.u-icon__grid-inverse {
+  inline-size: 0.8em;
+  block-size: 0.8em;
+  background: currentColor;
+  mask-image:
+    linear-gradient(to right, #000 0 28%, transparent 28% 36%, #000 36% 64%, transparent 64% 72%, #000 72%),
+    linear-gradient(to bottom, #000 0 28%, transparent 28% 36%, #000 36% 64%, transparent 64% 72%, #000 72%);
+  mask-composite: intersect;
 }
 
 /* Material Symbols glyph — self-hosted woff2, uses ligatures */

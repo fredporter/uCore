@@ -19,6 +19,20 @@ export const terminologyPacks = {
 } as const
 export type TerminologyPack = keyof typeof terminologyPacks
 export type ReadingFont = 'serif' | 'sans' | 'mono'
+const pendingThemeKey = 'ucore.preferences.pending-theme'
+
+function pendingTheme(value?: ThemeMode | null): ThemeMode | null {
+  try {
+    const storage = globalThis.localStorage
+    if (value === null) storage?.removeItem(pendingThemeKey)
+    else if (value !== undefined) storage?.setItem(pendingThemeKey, value)
+    const stored = storage?.getItem(pendingThemeKey)
+    return stored === 'light' || stored === 'dark' || stored === 'auto' ? stored : null
+  } catch {
+    return null
+  }
+}
+
 const legacyTerminologyKey = 'ucore.document.terminology'
 
 /** Storage can be absent (Node test runs, privacy modes); preference sync must not care. */
@@ -60,6 +74,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const advancedView = ref(false)
   const initialized = ref(false)
   const syncError = ref('')
+  let saveQueue = Promise.resolve()
   let syncTimer: ReturnType<typeof setTimeout> | undefined
 
   function setFontStyle(style: FontStyle) {
@@ -75,6 +90,7 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   function setThemeMode(mode: ThemeMode) {
+    pendingTheme(mode)
     themeMode.value = mode
   }
 
@@ -99,13 +115,20 @@ export const useSettingsStore = defineStore('settings', () => {
     return { terminologyPack: terminologyPack.value, readingFont: readingFont.value, fontStyle: fontStyle.value, fontSize: fontSize.value, palette: palette.value, themeMode: themeMode.value, defaultModel: defaultModel.value, advancedView: advancedView.value }
   }
 
-  async function save() {
+  function save() {
+    const requested = snapshot()
+    saveQueue = saveQueue.then(() => saveSnapshot(requested))
+    return saveQueue
+  }
+
+  async function saveSnapshot(requested: ReturnType<typeof snapshot>) {
     try {
       const response = await fetch(`${UCORE_BASE}/api/user/preferences`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ preferences: snapshot() }), signal: AbortSignal.timeout(3000),
+        body: JSON.stringify({ preferences: requested }), signal: AbortSignal.timeout(3000),
       })
       if (!response.ok) throw new Error(`Preferences returned ${response.status}`)
+      if (pendingTheme() === requested.themeMode) pendingTheme(null)
       clearLegacyTerminology()
       syncError.value = ''
     } catch (exc) {
@@ -114,13 +137,21 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   async function initialize() {
+    const localTheme = pendingTheme()
+    if (localTheme) themeMode.value = localTheme
     try {
       const response = await fetch(`${UCORE_BASE}/api/user/preferences`, { signal: AbortSignal.timeout(3000) })
       if (!response.ok) throw new Error(`Preferences returned ${response.status}`)
       const data = await response.json()
       const saved = data.preferences
       if (saved && Object.keys(saved).length) {
+        const unsavedTheme = pendingTheme()
         applyPreferences(saved)
+        if (unsavedTheme) {
+          themeMode.value = unsavedTheme
+          await save()
+          return
+        }
         if (saved.terminologyPack === undefined && hasLegacyTerminology()) {
           await save()
           return

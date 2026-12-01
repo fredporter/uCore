@@ -201,6 +201,14 @@ async def setup(request):
             raise web.HTTPBadRequest(text="Choose a contact from this profile")
     completed = bool(body.get("completed", previous.get("completed", False)))
     save_profile = body.get("save_profile") is True
+    device_name = None
+    if "device_name" in body:
+        active_role = str((get_full_identity().get("active_profile") or {}).get("role", "")).casefold()
+        if not save_profile or active_role not in {"owner", "wizard"}:
+            raise web.HTTPForbidden(text="Only a local administrator can change the device name")
+        if not isinstance(body["device_name"], str) or len(body["device_name"].strip()) > 100:
+            raise web.HTTPBadRequest(text="Use a device name up to 100 characters")
+        device_name = body["device_name"].strip()
     if (completed or save_profile) and not name:
         name = f"user-{owner.rsplit('-', 1)[-1].lower()}"
     if "publishing_role" in clean and clean["publishing_role"] not in {"knight", "sorcerer", "wizard"}:
@@ -220,7 +228,13 @@ async def setup(request):
             from app.services.workflow_starters import install_starter
 
             await asyncio.to_thread(install_starter, owner, clean["starter_workflow"])
-        update_profile(owner, name=name)
+        try:
+            if device_name is None:
+                update_profile(owner, name=name)
+            else:
+                update_profile(owner, name=name, device_name=device_name)
+        except OSError:
+            raise web.HTTPInternalServerError(text="Could not save local identity") from None
         if "email" in clean:
             from app.services.settings_manager import get_settings_manager
 
@@ -240,7 +254,7 @@ async def setup(request):
                 owner,
                 {
                     **previous,
-                    **{key: value for key, value in body.items() if key != "save_profile"},
+                    **{key: value for key, value in body.items() if key not in {"save_profile", "device_name"}},
                     "display_name": name,
                     "completed": completed,
                     "story_id": story_id,

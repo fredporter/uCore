@@ -73,7 +73,7 @@ template.innerHTML = `
       image-rendering: crisp-edges;
     }
   </style>
-  <canvas></canvas>
+  <canvas part="canvas"></canvas>
 `;
 
 /* ─── Web Component ────────────────────────────────────────────── */

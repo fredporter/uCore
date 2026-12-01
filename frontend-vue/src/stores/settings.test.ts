@@ -4,7 +4,24 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useSettingsStore } from "./settings";
 
 describe("settings sync", () => {
-  beforeEach(() => setActivePinia(createPinia()));
+  beforeEach(() => {
+    localStorage.clear();
+    setActivePinia(createPinia());
+  });
+
+  it("replays a theme change after restart before applying stale server preferences", async () => {
+    useSettingsStore().setThemeMode("light");
+    setActivePinia(createPinia());
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ preferences: { themeMode: "dark" } }) })
+      .mockResolvedValueOnce({ ok: true });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const reopened = useSettingsStore();
+    await reopened.initialize();
+    expect(reopened.themeMode).toBe("light");
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).preferences.themeMode).toBe("light");
+  });
 
   it("loads server preferences on initialization", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ preferences: { themeMode: "light", fontStyle: "mono", fontSize: 18, palette: "forest", defaultModel: "mistral" } }) }));

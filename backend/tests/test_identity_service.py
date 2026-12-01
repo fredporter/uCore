@@ -52,6 +52,18 @@ def test_multi_profile_isolation_and_switching(tmp_path: Path, monkeypatch):
     assert reloaded.active_profile_id == "researcher"
 
 
+def test_saved_names_survive_identity_reload(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(identity.settings, "data_dir", tmp_path / "data")
+    original = identity.ensure_identity()
+
+    identity.update_profile("default", name="Local editor", device_name="Archive Mac")
+
+    reloaded = identity.load_identity()
+    assert reloaded.active_profile.name == "Local editor"
+    assert reloaded.device_name == "Archive Mac"
+    assert reloaded.install_id == original.install_id
+
+
 def test_logout_and_login_unauthenticated_state(tmp_path: Path, monkeypatch):
     data_dir = tmp_path / "data"
     monkeypatch.setattr(identity.settings, "data_dir", data_dir)

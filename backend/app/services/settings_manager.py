@@ -70,6 +70,7 @@ class SettingsManager:
             log.error("Failed saving settings to %s: %s", self.path, exc)
             if temp.exists():
                 temp.unlink(missing_ok=True)
+            raise
 
     def get_all(self, profile_id: str = "default") -> dict[str, Any]:
         """Return all settings merged with active profile-scoped user settings."""
