@@ -104,6 +104,7 @@ def register_routes(app: web.Application) -> None:
         maintenance_shadow_handler,
         maintenance_shadow_receipts_handler,
         maintenance_status_handler,
+        ops_summary_handler,
         system_info_handler,
         workflow_status_handler,
     )
@@ -287,6 +288,7 @@ def register_routes(app: web.Application) -> None:
     app.router.add_post("/api/gridsmith/location/latlon-to-ucode", handle_gridsmith_latlon_to_ucode)
     app.router.add_post("/api/gridsmith/location/ucode-to-latlon", handle_gridsmith_ucode_to_latlon)
     app.router.add_get("/api/system", system_info_handler)
+    app.router.add_get("/api/system/ops", ops_summary_handler)
     app.router.add_get("/api/system/maintenance", maintenance_status_handler)
     app.router.add_post("/api/system/maintenance/{skill_id}/run", maintenance_run_handler)
     app.router.add_post("/api/system/maintenance/shadow", maintenance_shadow_handler)

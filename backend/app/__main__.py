@@ -63,6 +63,22 @@ def main():
     if args.debug:
         settings.debug = True
 
+    # The console has no authentication story of its own, so binding beyond loopback
+    # is a decision, not a default. UCORE_ALLOW_REMOTE=1 is that decision.
+    from app.services.installation import ALLOW_REMOTE_ENV, BindingError, enforce_loopback
+
+    try:
+        enforce_loopback(settings.host)
+    except BindingError as exc:
+        log.error("%s", exc)
+        raise SystemExit(2) from exc
+    if settings.host.strip().casefold() not in {"127.0.0.1", "::1", "localhost"}:
+        log.warning(
+            "Binding %s: the console is reachable beyond this machine because %s is set",
+            settings.host,
+            ALLOW_REMOTE_ENV,
+        )
+
     log.info("╔══════════════════════════════════════════╗")
     log.info("║       uCore v%s — unified daemon        ║", settings.version)
     log.info("╚══════════════════════════════════════════╝")
