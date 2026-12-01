@@ -29,9 +29,11 @@
     <ul v-else class="wf-approvals__list">
       <li v-for="item in items" :key="item.card" class="wf-approvals__row">
         <div class="wf-approvals__head">
-          <code class="wf-approvals__id">{{ item.card }}</code>
-          <strong class="wf-approvals__title">{{ item.title || 'Untitled card' }}</strong>
-          <UBadge :type="badgeType(item.state)" size="sm">{{ stateLabel(item.state) }}</UBadge>
+          <div class="wf-approvals__identity">
+            <code class="wf-approvals__id">{{ item.card }}</code>
+            <strong class="wf-approvals__title">{{ item.title || 'Untitled card' }}</strong>
+          </div>
+          <UBadge class="wf-approvals__status" :type="badgeType(item.state)" size="sm">{{ stateLabel(item.state) }}</UBadge>
           <span class="wf-approvals__column">{{ item.column.replace('_', ' ') }}</span>
         </div>
         <p class="wf-approvals__meta">
@@ -72,8 +74,8 @@
             <UIcon name="error" /> {{ previewError }}
           </span>
         </div>
-        <p v-if="item.column === 'review' && !canApprove(item)" class="wf-approvals__path">
-          {{ item.commits ? 'Approval is available after the pending commits land on the base branch.' : 'This worktree has no commits to approve. You can leave a note or park the card.' }}
+        <p v-if="canPark(item) && !canApprove(item)" class="wf-approvals__path">
+          {{ approvalNextStep(item) }}
         </p>
         <div v-if="canApprove(item) || canPark(item) || actionNote[item.card]" class="wf-approvals__controls">
           <button
@@ -94,6 +96,10 @@
           >
             <UIcon name="sync_alt" /> Reconcile
           </button>
+          <a v-if="canPark(item) && !canApprove(item)" class="usx-btn"
+            :href="clineBoardUrl(item.board)" target="_blank" rel="noopener noreferrer">
+            <UIcon name="open_in_new" aria-hidden="true" /> Continue in Cline Kanban
+          </a>
           <button
             v-if="canPark(item)"
             class="usx-btn"
@@ -112,12 +118,12 @@
     </ul>
     <dialog ref="previewDialog" class="wf-approvals__dialog wf-approvals__preview" aria-label="Worktree preview" @close="previewCard = ''">
       <div v-if="previewCard && previewFor(previewCard)" class="wf-approvals__dialog-body wf-approvals__preview-body">
-        <header class="wf-approvals__head">
+        <header class="wf-approvals__head wf-approvals__preview-head">
           <strong>{{ previewTitle }}</strong>
           <button class="usx-btn" type="button" @click="previewDialog?.close()">Close preview</button>
         </header>
-        <p class="wf-approvals__path">Isolated preview from the card’s worktree. The app uses its own stylesheet.</p>
-        <iframe :src="previewFor(previewCard)!.url!" title="Card worktree preview" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>
+        <p class="wf-approvals__path">Isolated preview from the card’s worktree.</p>
+        <iframe ref="previewFrame" :src="previewFor(previewCard)!.url!" @load="syncPreviewTheme" title="Card worktree preview" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>
       </div>
     </dialog>
     <dialog ref="settlementDialog" class="wf-approvals__dialog" aria-label="Review decision">
@@ -186,7 +192,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import UBadge from '../../../skills/atoms/UBadge.vue';
 import UIcon from '../../../skills/atoms/UIcon.vue';
 
@@ -227,6 +233,26 @@ const items = ref<ApprovalItem[]>([]);
 const previews = ref<Record<string, PreviewState>>({});
 const previewCard = ref('');
 const previewDialog = ref<HTMLDialogElement | null>(null);
+
+const previewFrame = ref<HTMLIFrameElement | null>(null);
+
+function syncPreviewTheme() {
+  const frame = previewFrame.value;
+  if (!frame?.contentWindow) return;
+  const mode = document.documentElement.dataset.theme;
+  const theme = mode === 'light' || mode === 'dark'
+    ? mode
+    : window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  frame.contentWindow.postMessage({ type: 'ucore:preview-theme', theme }, new URL(frame.src).origin);
+}
+
+let themeObserver: MutationObserver | undefined;
+onMounted(() => {
+  themeObserver = new MutationObserver(syncPreviewTheme);
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+});
+onUnmounted(() => themeObserver?.disconnect());
+
 const previewTitle = computed(() => items.value.find(item => item.card === previewCard.value)?.title || previewCard.value);
 
 function showPreview(card: string) {
@@ -534,6 +560,18 @@ async function sendAnnotation(): Promise<void> {
 const actionBusy = ref('');
 const actionNote = ref<Record<string, string>>({});
 
+function clineBoardUrl(board: string): string {
+  return new URL(encodeURIComponent(board), boardUrl).href;
+}
+
+function approvalNextStep(item: ApprovalItem): string {
+  const base = item.main_ref || 'main';
+  if (item.state === 'no_worktree') return 'Open the board to check the card’s worktree and continue the round.';
+  if (!item.commits) return 'No commits to approve yet. Continue the round in Cline and commit the completed work.';
+  if (item.state !== 'landed') return `Land the pending commits on ${base}, then refresh Approvals.`;
+  return 'Move the card to Review in Cline Kanban, then refresh Approvals.';
+}
+
 function canApprove(item: ApprovalItem): boolean {
   return item.state === 'landed' && item.column === 'review';
 }
@@ -649,11 +687,35 @@ onMounted(() => {
 }
 .wf-approvals__head { display: flex; align-items: center; gap: var(--usx-spacing-sm); flex-wrap: wrap; }
 .wf-approvals__id { font-size: var(--usx-font-size-xs); color: var(--usx-color-on-surface-muted); }
-.wf-approvals__title { flex: 1 1 16rem; }
+.wf-approvals__identity {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+  flex: 0 0 100%;
+  min-width: 0;
+  gap: var(--usx-spacing-sm);
+}
+.wf-approvals__identity .wf-approvals__id {
+  box-sizing: border-box;
+  display: inline-grid;
+  place-items: center;
+  min-block-size: calc(var(--usx-font-size-base) * var(--usx-line-height-normal));
+  padding-block: 0;
+}
+.wf-approvals__title {
+  min-width: 0;
+  font-size: var(--usx-font-size-base);
+  line-height: var(--usx-line-height-normal);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.wf-approvals__head .wf-approvals__status,
 .wf-approvals__column {
-  font-size: var(--usx-font-size-xs);
+  font-size: 0.625rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
+}
+.wf-approvals__column {
   color: var(--usx-color-on-surface-muted);
 }
 .wf-approvals__meta {
@@ -694,6 +756,13 @@ onMounted(() => {
 }
 .wf-approvals__dialog::backdrop { background: rgb(0 0 0 / 0.55); }
 .wf-approvals__preview-body { width: 100%; min-width: 0; }
+.wf-approvals__preview-head { justify-content: space-between; }
+.wf-approvals__preview-head strong { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+.wf-approvals__preview-head button { margin: 0; margin-inline-start: auto; }
+.wf-approvals__row code {
+  background: var(--usx-color-surface-variant);
+  color: var(--usx-color-on-surface-muted);
+}
 .wf-approvals__preview iframe { display: block; width: 100%; height: 66vh; border: 0; margin-top: var(--usx-spacing-sm); }
 .wf-approvals__dialog-body { display: grid; gap: var(--usx-spacing-md); }
 .wf-approvals__stage { display: flex; justify-content: center; }

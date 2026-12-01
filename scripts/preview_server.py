@@ -20,6 +20,7 @@ the others:
 from __future__ import annotations
 
 import argparse
+import re
 from pathlib import Path
 
 from aiohttp import ClientSession, web
@@ -32,6 +33,39 @@ HOP_BY_HOP = {
     "keep-alive",
     "transfer-encoding",
 }
+
+
+# The preview and its parent run on different origins. Accept appearance
+# messages from the embedding window only and leave standalone visits alone.
+THEME_BRIDGE = """
+<style>
+html[data-ucore-preview-theme] .global-toolbar__theme-toggle { display: none !important; }
+</style>
+<script>
+(() => {
+  if (window.parent === window) return;
+  const root = document.documentElement;
+  let theme;
+  function applyTheme() {
+    if (root.dataset.theme !== theme) root.dataset.theme = theme;
+    root.style.colorScheme = theme;
+  }
+  window.addEventListener('message', (event) => {
+    if (event.source !== window.parent || event.data?.type !== 'ucore:preview-theme') return;
+    const next = event.data.theme;
+    if (next !== 'light' && next !== 'dark') return;
+    if (!theme) {
+      root.dataset.ucorePreviewTheme = '';
+      new MutationObserver(applyTheme).observe(root, {
+        attributes: true, attributeFilter: ['data-theme']
+      });
+    }
+    theme = next;
+    applyTheme();
+  });
+})();
+</script>
+"""
 
 
 def build_app(dist: Path, api: str = "", index: str = "index.html") -> web.Application:
@@ -61,9 +95,23 @@ def build_app(dist: Path, api: str = "", index: str = "index.html") -> web.Appli
         except OSError as exc:
             return web.json_response({"error": f"card backend unreachable: {exc}"}, status=502)
 
+    def serve(candidate: Path) -> web.StreamResponse:
+        if candidate.suffix.lower() != ".html":
+            return web.FileResponse(candidate)
+        if not candidate.is_file():
+            raise web.HTTPNotFound()
+        page = candidate.read_text(encoding="utf-8")
+        head = re.search(r"<head(?:\s[^>]*)?>", page, re.IGNORECASE)
+        offset = head.end() if head else len(page)
+        return web.Response(
+            text=page[:offset] + THEME_BRIDGE + page[offset:],
+            content_type="text/html",
+            headers={"Cache-Control": "no-store"},
+        )
+
     async def root_redirect(request: web.Request) -> web.StreamResponse:
         if entry == "index.html":
-            return web.FileResponse(root / "index.html")
+            return serve(root / "index.html")
         raise web.HTTPFound(f"/{entry}")
 
     async def spa(request: web.Request) -> web.StreamResponse:
@@ -82,8 +130,8 @@ def build_app(dist: Path, api: str = "", index: str = "index.html") -> web.Appli
         except ValueError:
             raise web.HTTPNotFound() from None
         if candidate.is_file():
-            return web.FileResponse(candidate)
-        return web.FileResponse(root / entry)
+            return serve(candidate)
+        return serve(root / entry)
 
     app = web.Application()
     app.router.add_route("*", "/api/{tail:.*}", proxy)

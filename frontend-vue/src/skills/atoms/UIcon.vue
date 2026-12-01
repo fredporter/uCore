@@ -7,7 +7,7 @@
     role="img"
     :aria-label="title || name"
   >
-    <span v-if="name === 'terminal_prompt'" class="u-icon__prompt" aria-hidden="true">&gt;_</span>
+    <span v-if="name === 'terminal_prompt'" class="u-icon__prompt" aria-hidden="true"></span>
     <span v-else-if="name === 'grid_inverse'" class="u-icon__grid-inverse" aria-hidden="true"></span>
     <!-- Material Symbols: self-hosted font, offline-first, ligature rendering -->
     <span
@@ -114,10 +114,26 @@ const fallbackChar = computed(() => {
 }
 
 .u-icon__prompt {
-  font-family: var(--usx-font-family-mono, monospace);
-  font-weight: 700;
-  letter-spacing: -0.08em;
-  white-space: nowrap;
+  position: relative;
+  inline-size: 0.8em;
+  block-size: 0.8em;
+}
+
+.u-icon__prompt::before,
+.u-icon__prompt::after {
+  position: absolute;
+  background: currentColor;
+  content: "";
+}
+
+.u-icon__prompt::before {
+  inset: 8% 36% 22% 0;
+  clip-path: polygon(0 0, 100% 42%, 100% 58%, 0 100%, 0 79%, 68% 50%, 0 21%);
+}
+
+.u-icon__prompt::after {
+  inset: auto 0 8% 48%;
+  block-size: 12%;
 }
 
 .u-icon__grid-inverse {
