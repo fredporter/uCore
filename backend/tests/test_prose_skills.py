@@ -23,7 +23,7 @@ def good_backend(monkeypatch):
         return {"backends": {"ollama": {"available": True, "generating": True}},
                 "preferred": "ollama"}
 
-    async def answer(prompt, *, max_tokens=400, attempts=2):
+    async def answer(prompt, *, max_tokens=400, attempts=2, model=""):
         return "The pipe is broken and its ownership is unclear."
 
     monkeypatch.setattr(writing_assist, "backends", probe)

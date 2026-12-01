@@ -1,0 +1,230 @@
+"""Tests for the model library manager: planning, ranking, locking, catalogue sync.
+
+The manager deletes things, so its plan is tested harder than its happy path: a plan that
+expires the model the policy names, or one that dumps a model it has no evidence about,
+would cost a re-download and a trust.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+
+import pytest
+
+MANAGER = Path(__file__).resolve().parents[2] / "scripts" / "ollama_models.py"
+GB = 1024 ** 3
+
+
+@pytest.fixture()
+def manager(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location("ollama_models_test", MANAGER)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    monkeypatch.setattr(module, "RUNTIME", runtime)
+    monkeypatch.setattr(module, "USAGE_FILE", runtime / "usage.json")
+    monkeypatch.setattr(module, "RANKING_FILE", runtime / "ranking.json")
+    monkeypatch.setattr(module, "LOCK_FILE", runtime / "manager.lock")
+    monkeypatch.setattr(module, "RECEIPTS", tmp_path / "receipts")
+    policy_file = tmp_path / "policy.json"
+    monkeypatch.setattr(module, "POLICY_FILE", policy_file)
+    return module
+
+
+def write_policy(manager, **ollama):
+    body = {"ollama": {
+        "min_free_disk_gb": 20, "max_library_gb": 60, "expire_after_days": 30,
+        "keep": ["mistral:7b"], **ollama,
+    }}
+    manager.POLICY_FILE.write_text(json.dumps(body), encoding="utf-8")
+
+
+def installed(*rows):
+    return [{"name": name, "size": size, "digest": digest}
+            for name, size, digest in rows]
+
+
+
+def test_plan_keeps_pinned_model_and_expires_only_with_evidence(manager, monkeypatch):
+    write_policy(manager)
+    monkeypatch.setattr(manager, "api_models", lambda: installed(
+        ("mistral:7b", 4 * GB, "aaa"),
+        ("old:7b", 3 * GB, "bbb"),
+        ("unknown:1b", 1 * GB, "ccc"),
+    ))
+    monkeypatch.setattr(manager, "free_disk_gb", lambda: 500.0)
+    manager.USAGE_FILE.write_text(json.dumps({"models": {
+        "mistral:7b": {"last_used": "2020-01-01T00:00:00Z", "calls": 1},
+        "old:7b": {"last_used": "2020-01-01T00:00:00Z", "calls": 1},
+    }}), encoding="utf-8")
+
+    result = manager.plan()
+
+    assert result["keep"] == ["mistral:7b", "unknown:1b"]
+    assert [row["name"] for row in result["expire"]] == ["old:7b"]
+    # No evidence is not evidence of staleness: an unused model is a candidate.
+    assert result["never_used"] == ["unknown:1b"]
+
+
+def test_plan_expires_least_recently_used_when_over_budget(manager, monkeypatch):
+    write_policy(manager, max_library_gb=5)
+    monkeypatch.setattr(manager, "api_models", lambda: installed(
+        ("mistral:7b", 2 * GB, "aaa"),
+        ("big:70b", 20 * GB, "bbb"),
+        ("small:1b", 1 * GB, "ccc"),
+    ))
+    monkeypatch.setattr(manager, "free_disk_gb", lambda: 500.0)
+    manager.USAGE_FILE.write_text(json.dumps({"models": {
+        "mistral:7b": {"last_used": "2026-11-30T00:00:00Z"},
+        "big:70b": {"last_used": "2026-11-01T00:00:00Z"},
+        "small:1b": {"last_used": "2026-11-29T00:00:00Z"},
+    }}), encoding="utf-8")
+
+    result = manager.plan()
+
+    assert result["over_budget"] is True
+    assert "big:70b" in [row["name"] for row in result["expire"]]
+    assert "mistral:7b" in result["keep"]  # pinned wins over recency
+
+
+def test_plan_trims_below_disk_floor(manager, monkeypatch):
+    write_policy(manager, max_library_gb=1000, min_free_disk_gb=30)
+    monkeypatch.setattr(manager, "api_models", lambda: installed(
+        ("mistral:7b", 2 * GB, "aaa"),
+        ("filler:7b", 40 * GB, "bbb"),
+    ))
+    monkeypatch.setattr(manager, "free_disk_gb", lambda: 5.0)
+    manager.USAGE_FILE.write_text(json.dumps({"models": {
+        "mistral:7b": {"last_used": "2026-11-30T00:00:00Z"},
+        "filler:7b": {"last_used": "2026-11-02T00:00:00Z"},
+    }}), encoding="utf-8")
+
+    result = manager.plan()
+
+    assert result["low_disk"] is True
+    assert [row["name"] for row in result["expire"]] == ["filler:7b"]
+    assert "free disk below floor" in result["expire"][0]["why"]
+
+
+
+def test_prune_without_apply_reports_and_writes_no_receipt(manager, monkeypatch):
+    write_policy(manager)
+    monkeypatch.setattr(manager, "api_models", lambda: installed(
+        ("mistral:7b", 4 * GB, "aaa"), ("old:7b", 3 * GB, "bbb"),
+    ))
+    monkeypatch.setattr(manager, "free_disk_gb", lambda: 500.0)
+    manager.USAGE_FILE.write_text(json.dumps({"models": {
+        "mistral:7b": {"last_used": "2026-11-30T00:00:00Z"},
+        "old:7b": {"last_used": "2020-01-01T00:00:00Z"},
+    }}), encoding="utf-8")
+
+    result = manager.prune(apply=False)
+
+    assert result["applied"] is False
+    assert result["removed"][0]["removed"] is False
+    assert result["removed"][0]["why"].startswith("unused for more than")
+    assert not manager.RECEIPTS.exists()
+
+
+def test_prune_apply_removes_and_writes_a_receipt(manager, monkeypatch):
+    write_policy(manager)
+    monkeypatch.setattr(manager, "api_models", lambda: installed(
+        ("mistral:7b", 4 * GB, "aaa"), ("old:7b", 3 * GB, "bbb"),
+    ))
+    monkeypatch.setattr(manager, "free_disk_gb", lambda: 500.0)
+    manager.USAGE_FILE.write_text(json.dumps({"models": {
+        "mistral:7b": {"last_used": "2026-11-30T00:00:00Z"},
+        "old:7b": {"last_used": "2020-01-01T00:00:00Z"},
+    }}), encoding="utf-8")
+
+    calls = []
+
+    class Done:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    monkeypatch.setattr(manager.subprocess, "run",
+                        lambda cmd, **kw: calls.append(cmd) or Done())
+
+    result = manager.prune(apply=True)
+
+    assert ["ollama", "rm", "old:7b"] in calls
+    assert result["reclaimed_gb"] == 3.0
+    receipt = json.loads(Path(result["receipt"]).read_text(encoding="utf-8"))
+    assert receipt["removed"][0]["name"] == "old:7b"
+    assert receipt["schema"] == "udos.ollama.prune/1"
+
+
+def test_pull_refuses_below_the_disk_floor(manager, monkeypatch):
+    write_policy(manager, min_free_disk_gb=30)
+    monkeypatch.setattr(manager, "free_disk_gb", lambda: 4.0)
+
+    result = manager.pull("mistral:7b", apply=True)
+
+    assert result["pulled"] is False
+    assert "below the 30 GB floor" in result["refused"]
+
+
+
+def test_pick_prefers_the_measured_ranking(manager):
+    write_policy(manager, keep=["mistral:7b"])
+    manager.RANKING_FILE.write_text(json.dumps({"order": ["codegemma:2b", "mistral:7b"]}),
+                                    encoding="utf-8")
+
+    result = manager.pick("writing")
+
+    assert result["model"] == "codegemma:2b"
+    assert result["source"] == "roundtable"
+
+
+def test_pick_falls_back_to_policy_without_a_ranking(manager):
+    write_policy(manager, keep=["mistral:7b"])
+
+    result = manager.pick("writing")
+
+    assert result["model"] == "mistral:7b"
+    assert result["source"] == "policy"
+
+
+def test_lock_refuses_a_second_run_and_ignores_a_stale_one(manager):
+    import os
+
+    manager.acquire_lock()
+    with pytest.raises(manager.Busy):
+        manager.acquire_lock()
+    manager.release_lock()
+
+    # A crashed run must not block the library forever.
+    manager.LOCK_FILE.write_text("999\n", encoding="utf-8")
+    old = manager.time.time() - manager.LOCK_MAX_AGE - 5
+    os.utime(manager.LOCK_FILE, (old, old))
+    manager.acquire_lock()
+    manager.release_lock()
+    assert not manager.LOCK_FILE.exists()
+
+
+def test_sync_catalogue_makes_the_lane_match_disk(manager, monkeypatch, tmp_path):
+    write_policy(manager, writing_model="mistral:7b",
+                 rejected={"qwen3:4b": "returned no text"})
+    monkeypatch.setattr(manager, "api_models", lambda: installed(
+        ("mistral:7b", 4 * GB, "aaa"), ("qwen3:4b", 2 * GB, "bbb"),
+    ))
+    catalogue = tmp_path / "catalogue.json"
+    catalogue.write_text(json.dumps({"managed_lanes": [
+        {"id": "ollama-models", "models": {"qwen3:4b": "stale"}},
+        {"id": "other", "models": {}},
+    ]}), encoding="utf-8")
+
+    result = manager.sync_catalogue(catalogue, apply=True)
+
+    lane = json.loads(catalogue.read_text(encoding="utf-8"))["managed_lanes"][0]
+    assert lane["models"] == {"mistral:7b": "aaa", "qwen3:4b": "bbb"}
+    assert lane["defaults"] == {"writing": "mistral:7b"}
+    assert "qwen3:4b" in lane["rejected"]
+    assert result["added"] == ["mistral:7b"]
+    assert result["changed"] == ["qwen3:4b"]

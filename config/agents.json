@@ -1,0 +1,39 @@
+{
+  "schema": "udos.agents/1",
+  "description": "Agents name a capability, never a model. Swapping which model serves a job is a policy edit in config/model-policy.json, and which of the installed models is fastest is measured into runtime/ollama/ranking.json by scripts/ollama_models.py --roundtable. An agent definition therefore survives every model change: it lists the skills it may use and the capability it needs, and the router resolves the rest.",
+  "routing": {
+    "policy": "config/model-policy.json",
+    "ranking": "runtime/ollama/ranking.json",
+    "rule": "backends come from tasks.<capability>.prefer; the local model within a backend comes from ranking.order, then policy.ollama.keep"
+  },
+  "agents": {
+    "writer": {
+      "capability": "writing",
+      "skills": ["prose_edit", "prose_summarise"],
+      "purpose": "Rewrite and summarise prose without leaving the machine unless it must.",
+      "never": ["publish canon without review"]
+    },
+    "summariser": {
+      "capability": "summarise",
+      "skills": ["prose_summarise"],
+      "purpose": "Condense long documents into proposals that a human still has to accept."
+    },
+    "coder": {
+      "capability": "code",
+      "skills": ["prose_edit"],
+      "purpose": "Draft and revise code-adjacent text; cheap cloud chat beats a 4B local model here.",
+      "never": ["commit without a passing check"]
+    },
+    "researcher": {
+      "capability": "code",
+      "skills": ["device_research"],
+      "purpose": "Gather device and software facts into proposals, not into canon."
+    },
+    "librarian": {
+      "capability": "maintenance",
+      "skills": ["ollama_models", "ollama_health", "depot_check", "depot_reconcile"],
+      "purpose": "Keep the model library and the Depot in the state their budgets allow.",
+      "frequency": "weekly"
+    }
+  }
+}

@@ -16,9 +16,12 @@
       "used_by": [
         "provider_router",
         "brain_sync",
-        "developer_chat"
+        "developer_chat",
+        "writing_assist"
       ],
-      "note": "Bottle pinned for offline reinstall, and installed from that bottle on 2026-12-01 so the running binary matches the pin. Model weights stay in the ollama-models lane and are never copied into the Depot."
+      "model_policy": "config/model-policy.json",
+      "writing_model": "mistral:7b",
+      "note": "Bottle pinned for offline reinstall, and installed from that bottle on 2026-12-01 so the running binary matches the pin. Model weights stay in the ollama-models lane and are never copied into the Depot; the lane is generated from `ollama list` by `scripts/ollama_models.py --sync-catalogue`, so it cannot drift. Which model serves which job lives in config/model-policy.json, not here. qwen3:4b is installed but not eligible for writing: the roundtable found it returns no text for a rewrite."
     },
     "docker": {
       "provider": "depot:docker-cli-29.10.1-darwin-arm64",

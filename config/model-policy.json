@@ -1,0 +1,45 @@
+{
+  "schema": "udos.model.policy/1",
+  "description": "Which model serves which job, across providers. Skills and agents ask for a capability, not a model, so swapping a model is a policy change rather than a code change.",
+  "openrouter": {
+    "base_url": "https://openrouter.ai/api/v1",
+    "models": {
+      "free": [
+        "openrouter/free",
+        "google/gemma-4-26b-a4b-it:free",
+        "nvidia/nemotron-3.5-lightning:free"
+      ],
+      "deepseek": "deepseek/deepseek-chat"
+    },
+    "daily_requests": {
+      "openrouter-free": 100,
+      "openrouter-deepseek": 500
+    },
+    "why_candidates": "Free routes rotate and some return empty bodies; a tier is a list, tried in order, so a dead free route costs nothing but a retry."
+  },
+  "tasks": {
+    "writing": {
+      "prefer": ["ollama", "apple-intelligence", "openrouter-free", "openrouter-deepseek"],
+      "why": "Local first: prose leaves the machine only if the local model cannot answer."
+    },
+    "summarise": {
+      "prefer": ["ollama", "apple-intelligence", "openrouter-free", "openrouter-deepseek"],
+      "why": "Summaries are cheap locally and the canary already proves the model generates."
+    },
+    "code": {
+      "prefer": ["openrouter-deepseek", "ollama", "openrouter-free"],
+      "why": "Cheap cloud chat beats a 4B local model on code, and stays far below premium tiers."
+    }
+  },
+  "ollama": {
+    "min_free_disk_gb": 20,
+    "max_library_gb": 60,
+    "expire_after_days": 30,
+    "keep": ["mistral:7b", "format-smith:latest"],
+    "writing_model": "mistral:7b",
+    "rejected": {
+      "qwen3:4b": "roundtable 2026-12-01: returned no text for rewrite — a reasoning model spends its budget in `thinking` and leaves the answer empty. Kept installed as a candidate for a code roundtable, not eligible for writing."
+    },
+    "why": "A model library is a cache with taste: keep what the policy names, expire what nobody used, and never fill the disk."
+  }
+}

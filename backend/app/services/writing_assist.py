@@ -18,7 +18,9 @@ This module is the honest adapter, and it is deliberately narrow:
 from __future__ import annotations
 
 import asyncio
+import json
 import os
+from pathlib import Path
 from typing import Any
 
 import aiohttp
@@ -29,9 +31,18 @@ OLLAMA_URL = os.environ.get("UCORE_OLLAMA_URL", "http://127.0.0.1:11434")
 #: budget thinking and returned an empty response (`thinking` held 952 characters, the
 #: answer held none). mistral:7b is an instruct model and answers directly.
 OLLAMA_MODEL = os.environ.get("UCORE_WRITING_MODEL", "mistral:7b")
+
+POLICY_FILE = Path("~/Code/uCore/config/model-policy.json").expanduser()
+OPENROUTER_DEFAULT_BASE = "https://openrouter.ai/api/v1"
+OPENROUTER_HEADERS = {
+    "HTTP-Referer": "https://udos.local",
+    "X-Title": "uCore writing assist",
+}
 MAX_INPUT = 10_000
+NUM_CTX = 8192
 TIMEOUT_SECONDS = 60
 OLLAMA_TIMEOUT_SECONDS = 240
+OPENROUTER_TIMEOUT_SECONDS = 90
 MODES = ("summarise", "rewrite", "format")
 TONES = ("professional", "casual", "technical", "creative")
 STYLES = ("concise", "detailed", "bullet_points")
@@ -47,7 +58,114 @@ CANARY = (
 
 
 class WritingUnavailable(RuntimeError):
-    """Raised when no on-device writing backend answers."""
+    """Raised when no writing backend can produce prose."""
+
+
+def policy() -> dict[str, Any]:
+    """Load the cross-model policy: which provider serves which job, and its budgets."""
+    if not POLICY_FILE.is_file():
+        return {}
+    try:
+        return json.loads(POLICY_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+AGENTS_FILE = Path("~/Code/uCore/config/agents.json").expanduser()
+
+
+def agents() -> dict[str, Any]:
+    """Agent definitions: what an agent may do, and which capability it needs."""
+    if not AGENTS_FILE.is_file():
+        return {}
+    try:
+        return json.loads(AGENTS_FILE.read_text(encoding="utf-8")).get("agents") or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def agent_order(agent: str) -> dict[str, Any]:
+    """Resolve an agent to its capability and therefore to a backend order.
+
+    An agent that named a model would break every time the library changed; naming a
+    capability means the policy and the measured ranking decide, and the agent does not
+    need editing when a model is pulled or expires.
+    """
+    definition = agents().get(agent)
+    if not definition:
+        raise ValueError(f"unknown agent {agent!r}")
+    capability = str(definition.get("capability") or "writing")
+    return {
+        "agent": agent,
+        "capability": capability,
+        "skills": definition.get("skills") or [],
+        "order": preference_order(capability),
+    }
+
+
+def preference_order(task: str = "writing") -> list[str]:
+    """The backend order for a task, from policy, with a sane default."""
+    tasks = policy().get("tasks") or {}
+    order = (tasks.get(task) or {}).get("prefer")
+    if isinstance(order, list) and order:
+        return [str(name) for name in order]
+    return ["ollama", "apple-intelligence", "openrouter-free", "openrouter-deepseek"]
+
+
+def openrouter_key() -> str:
+    """The OpenRouter key, from the encrypted secret store and nowhere else.
+
+    Keys belong to Settings > Secret Store. Reading ``os.environ`` here would quietly
+    re-introduce the environment as a second source of truth, so it is only allowed when
+    a test explicitly opts in.
+    """
+    try:
+        from app.secret.store import get_store
+
+        value = get_store().get("OPENROUTER_API_KEY", actor="writing_assist")
+        if value:
+            return value
+    except Exception:  # the store is optional at import time, never at call time
+        pass
+    if os.environ.get("UCORE_ALLOW_ENV_KEYS") == "1":
+        return os.environ.get("OPENROUTER_API_KEY", "")
+    return ""
+
+
+def openrouter_candidates(backend: str) -> list[str]:
+    """Every model id a backend may use, in order.
+
+    A tier is a list, not a name: free routes rotate and some answer with an empty body,
+    so trying three free models costs one retry and no money. ``openrouter:<model>`` pins
+    exactly one.
+    """
+    config = policy().get("openrouter") or {}
+    models = config.get("models") or {}
+    if backend.startswith("openrouter:"):
+        return [backend.split(":", 1)[1]]
+    key = "free" if backend == "openrouter-free" else "deepseek"
+    value = models.get(key)
+    if isinstance(value, list) and value:
+        return [str(item) for item in value]
+    if isinstance(value, str) and value:
+        return [value]
+    return ["openrouter/free"] if key == "free" else ["deepseek/deepseek-chat"]
+
+
+def openrouter_target(backend: str) -> tuple[str, str]:
+    """Resolve a backend to (first candidate model id, base url)."""
+    config = policy().get("openrouter") or {}
+    base = str(config.get("base_url") or OPENROUTER_DEFAULT_BASE)
+    return openrouter_candidates(backend)[0], base
+
+
+def daily_budget(backend: str) -> int:
+    config = policy().get("openrouter") or {}
+    budgets = config.get("daily_requests") or {}
+    try:
+        return int(budgets.get(backend) or 0)
+    except (TypeError, ValueError):
+        return 0
 
 
 async def _post(url: str, path: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -79,7 +197,8 @@ async def available(url: str | None = None) -> dict[str, Any]:
     }
 
 
-async def _ollama_generate(prompt: str, *, max_tokens: int = 400, attempts: int = 2) -> str:
+async def _ollama_generate(prompt: str, *, max_tokens: int = 400, attempts: int = 2,
+                           model: str = "") -> str:
     """Generate with the local model, tolerating a cold start.
 
     Ollama answers an empty body with ``done_reason: "load"`` when the model has to be
@@ -98,7 +217,7 @@ async def _ollama_generate(prompt: str, *, max_tokens: int = 400, attempts: int 
                 async with session.post(
                     f"{OLLAMA_URL.rstrip('/')}/api/generate",
                     json={
-                        "model": OLLAMA_MODEL,
+                        "model": model or OLLAMA_MODEL,
                         "prompt": prompt,
                         "stream": False,
                         "keep_alive": "30m",
@@ -145,6 +264,107 @@ def _is_passthrough(produced: str, sent: str) -> bool:
     same_length = abs(len(produced_clean) - len(sent_clean)) <= max(8, len(sent_clean) // 20)
     same_opening = produced_clean[:60] == sent_clean[:60]
     return same_length and same_opening
+
+
+USAGE_FILE = (
+    Path(os.environ.get("UDOS_HOME", "~/Code/.udos")).expanduser()
+    / "runtime/ollama/usage.json"
+)
+
+
+def record_usage(backend: str, model: str, seconds: float) -> None:
+    """Note that a model answered, so the library can be pruned on evidence.
+
+    A model nobody used is the definition of an expired model. Nothing in Ollama reports
+    last use, so the only honest source is our own calls.
+    """
+    from datetime import UTC, datetime
+
+    day = datetime.now(UTC).date().isoformat()
+    try:
+        data = json.loads(USAGE_FILE.read_text(encoding="utf-8")) if USAGE_FILE.is_file() else {}
+    except (OSError, ValueError):
+        data = {}
+    entry = data.setdefault("models", {}).setdefault(model or backend, {})
+    entry["last_used"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    entry["calls"] = int(entry.get("calls", 0)) + 1
+    entry["seconds"] = round(float(entry.get("seconds", 0.0)) + max(0.0, seconds), 3)
+    entry["backend"] = backend
+    days = data.setdefault("days", {})
+    days[day] = int(days.get(day, 0)) + 1
+    try:
+        USAGE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        USAGE_FILE.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    except OSError:
+        pass  # usage is evidence, not state anyone should crash over
+
+
+async def _openrouter(backend: str, prompt: str, *, max_tokens: int = 400) -> str:
+    """Ask an OpenRouter tier for prose, trying each candidate until one answers.
+
+    The key comes from the secret store. An empty body is not an answer: free routes
+    return them, so the next candidate is tried and the failures are reported only if all
+    of them fail.
+    """
+    key = openrouter_key()
+    if not key:
+        raise WritingUnavailable(
+            "OPENROUTER_API_KEY is not in the secret store: add it in Settings > Secret "
+            "Store (python3 scripts/secret_pin.py OPENROUTER_API_KEY)"
+        )
+    _, base = openrouter_target(backend)
+    timeout = aiohttp.ClientTimeout(total=OPENROUTER_TIMEOUT_SECONDS)
+    payload_base = {
+        "messages": [{"role": "user", "content": prompt}],
+        "max_tokens": max_tokens,
+        "temperature": 0.2,
+    }
+    failures: list[str] = []
+    for model in openrouter_candidates(backend):
+        try:
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                async with session.post(
+                    f"{base.rstrip('/')}/chat/completions",
+                    json={"model": model, **payload_base},
+                    headers={"Authorization": f"Bearer {key}", **OPENROUTER_HEADERS},
+                ) as response:
+                    body = await response.text()
+                    if response.status >= 400:
+                        failures.append(f"{model}: HTTP {response.status} {body[:80]}")
+                        continue
+                    data = json.loads(body)
+        except (aiohttp.ClientError, TimeoutError, ValueError) as error:
+            failures.append(f"{model}: {str(error)[:80]}")
+            continue
+        choices = data.get("choices") or []
+        text = str(((choices[0].get("message") or {}) if choices else {}).get("content") or "")
+        if text.strip():
+            return text.strip()
+        failures.append(f"{model}: empty body")
+    raise WritingUnavailable("; ".join(failures)[:300])
+
+
+async def _openrouter_probe(backend: str) -> dict[str, Any]:
+    entry: dict[str, Any] = {
+        "kind": "openrouter",
+        "model": openrouter_target(backend)[0],
+        "available": bool(openrouter_key()),
+        "generating": False,
+        "budget_per_day": daily_budget(backend),
+    }
+    if not entry["available"]:
+        entry["detail"] = "no key in the secret store"
+        return entry
+    try:
+        produced = await _openrouter(
+            backend, _ollama_prompt("summarise", CANARY, "professional", "concise",
+                                    "markdown", ""), max_tokens=200,
+        )
+        entry["generating"] = bool(produced) and not _is_passthrough(produced, CANARY)
+        entry["canary"] = produced[:120]
+    except (WritingUnavailable, aiohttp.ClientError, TimeoutError, ValueError) as error:
+        entry["detail"] = str(error)[:160]
+    return entry
 
 
 async def backends(url: str | None = None) -> dict[str, Any]:
@@ -195,14 +415,15 @@ async def backends(url: str | None = None) -> dict[str, Any]:
         ollama["detail"] = str(error)[:160]
     report["backends"]["ollama"] = ollama
 
+    for backend in ("openrouter-free", "openrouter-deepseek"):
+        report["backends"][backend] = await _openrouter_probe(backend)
+
+    order = preference_order("writing")
     report["preferred"] = next(
-        (
-            name
-            for name in ("apple-intelligence", "ollama")
-            if report["backends"][name]["generating"]
-        ),
+        (name for name in order if report["backends"].get(name, {}).get("generating")),
         "",
     )
+    report["policy_order"] = order
     return report
 
 
@@ -223,6 +444,7 @@ async def assist(
     instruction: str = "",
     url: str | None = None,
     backend: str = "",
+    model: str = "",
 ) -> dict[str, Any]:
     """Run one writing operation. Returns the text and which backend produced it.
 
@@ -255,12 +477,17 @@ async def assist(
                                           instruction, base)
     elif chosen == "ollama":
         produced, raw_keys = await _ollama(mode, bounded, tone, style, format_type,
-                                           instruction)
+                                           instruction, model=model)
+        model = model or OLLAMA_MODEL
+    elif chosen.startswith("openrouter"):
+        prompt = _ollama_prompt(mode, bounded, tone, style, format_type, instruction)
+        produced, raw_keys = await _openrouter(chosen, prompt), ["choices"]
     else:
         raise ValueError(f"unknown backend {chosen!r}")
 
     produced = produced.strip()
     passthrough = _is_passthrough(produced, text)
+    record_usage(chosen, model or chosen, 0.0)
 
     # An empty or echoed answer is not a result. This is the whole point of the module:
     # a backend that returns nothing must not be reported as success, and neither must
@@ -278,7 +505,7 @@ async def assist(
         "mode": mode,
         "backend": chosen,
         "url": base if chosen == "apple-intelligence" else OLLAMA_URL,
-        "model": OLLAMA_MODEL if chosen == "ollama" else "",
+        "model": model or (OLLAMA_MODEL if chosen == "ollama" else ""),
         "text": produced,
         "input_chars": len(text),
         "output_chars": len(produced),
@@ -340,9 +567,9 @@ def _ollama_prompt(mode: str, bounded: str, tone: str, style: str,
 
 
 async def _ollama(mode: str, bounded: str, tone: str, style: str, format_type: str,
-                  instruction: str) -> tuple[str, list[str]]:
+                  instruction: str, model: str = "") -> tuple[str, list[str]]:
     prompt = _ollama_prompt(mode, bounded, tone, style, format_type, instruction)
-    return await _ollama_generate(prompt), ["response"]
+    return await _ollama_generate(prompt, model=model), ["response"]
 
 
 def _extract_text(payload: Any) -> str:

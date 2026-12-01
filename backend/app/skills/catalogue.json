@@ -141,6 +141,16 @@
       ]
     },
     {
+      "module": "ollama_models.py",
+      "owner": "uCore",
+      "lifecycle": "active",
+      "risk": "write",
+      "lane": "maintenance",
+      "allowed_roots": [
+        "UDOS_HOME"
+      ]
+    },
+    {
       "module": "prose_edit.py",
       "owner": "uCore",
       "lifecycle": "active",
