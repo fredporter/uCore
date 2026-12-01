@@ -12,15 +12,7 @@ been binding every interface by default, which is not the same guarantee.
 """
 from __future__ import annotations
 
-import json
 import os
-import platform
-import uuid
-from datetime import UTC, datetime
-from pathlib import Path
-from typing import Any
-
-from app.core.settings import settings
 
 SCHEMA = "ucore.installation/1"
 
@@ -60,43 +52,18 @@ def enforce_loopback(host: str, *, environ: dict[str, str] | None = None) -> Non
     )
 
 
-def installation_path() -> Path:
-    return settings.udos_home / "config" / "installation.json"
+def uid() -> str:
+    """This installation's identifier, taken from uCore's existing identity.
 
+    ``identity.install_id`` is already minted once, persisted under
+    ``$UDOS_HOME/data/identity.json`` and returned by every authenticated request, so
+    ownership uses it rather than a second store of our own. An empty value means the
+    identity has not been initialised; callers should treat ownership as unresolvable
+    rather than inventing an id, because a made-up owner is worse than an unknown one.
+    """
+    from app.services.identity import get_full_identity
 
-def _read(path: Path) -> dict[str, Any] | None:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return data if isinstance(data, dict) and data.get("uid") else None
-
-
-def ensure(path: Path | None = None) -> dict[str, Any]:
-    """Read this installation's identity, minting it once if absent."""
-    target = path or installation_path()
-    existing = _read(target)
-    if existing is not None:
-        return existing
-
-    record = {
-        "schema": SCHEMA,
-        "uid": uuid.uuid4().hex,
-        "created_at": datetime.now(tz=UTC).isoformat(),
-        "host": platform.node(),
-        "role": role(),
-    }
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_suffix(".json.tmp")
-    temporary.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    temporary.chmod(0o600)
-    temporary.replace(target)
-    return record
-
-
-def uid(path: Path | None = None) -> str:
-    """The installation id used in ownership keys."""
-    return str(ensure(path)["uid"])
+    return str(get_full_identity().get("install_id") or "")
 
 
 def role() -> str:

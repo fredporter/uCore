@@ -1,7 +1,6 @@
 """Installation identity, ownership keys and the loopback rule."""
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 
@@ -10,33 +9,31 @@ import pytest
 from app.services import installation
 
 
-def test_uid_is_minted_once_and_persisted(tmp_path, monkeypatch):
-    monkeypatch.setattr(installation.settings, "udos_home", tmp_path)
+def test_uid_comes_from_the_existing_identity(monkeypatch):
+    """One identity, not two: ownership uses identity.install_id."""
+    import app.services.identity as identity
 
-    first = installation.uid()
-    second = installation.uid()
+    monkeypatch.setattr(identity, "get_full_identity", lambda: {"install_id": "mac-arm64-af6f24a3"})
 
-    assert first == second
-    record = json.loads(installation.installation_path().read_text(encoding="utf-8"))
-    assert record["uid"] == first
-    assert record["schema"] == installation.SCHEMA
+    assert installation.uid() == "mac-arm64-af6f24a3"
 
 
-def test_installation_file_is_private(tmp_path, monkeypatch):
-    monkeypatch.setattr(installation.settings, "udos_home", tmp_path)
-    installation.ensure()
+def test_uid_is_empty_when_identity_is_not_initialised(monkeypatch):
+    """An unknown owner is better than an invented one."""
+    import app.services.identity as identity
 
-    mode = installation.installation_path().stat().st_mode & 0o777
-    assert mode == 0o600
+    monkeypatch.setattr(identity, "get_full_identity", lambda: {})
+
+    assert installation.uid() == ""
+    assert installation.owner_key("backup", "2026-12-01", installation="") == ":backup:2026-12-01"
 
 
-def test_existing_identity_is_not_replaced(tmp_path, monkeypatch):
-    monkeypatch.setattr(installation.settings, "udos_home", tmp_path)
-    path = installation.installation_path()
-    path.parent.mkdir(parents=True)
-    path.write_text(json.dumps({"schema": installation.SCHEMA, "uid": "abc123"}), encoding="utf-8")
+def test_no_second_identity_store_is_written(tmp_path, monkeypatch):
+    """The duplicate installation.json is gone; nothing mints a rival id."""
+    monkeypatch.setattr(installation, "__file__", str(tmp_path / "installation.py"))
 
-    assert installation.uid() == "abc123"
+    assert not hasattr(installation, "ensure"), "installation must not mint its own identity"
+    assert not hasattr(installation, "installation_path")
 
 
 def test_owner_key_is_per_installation_job_and_day():

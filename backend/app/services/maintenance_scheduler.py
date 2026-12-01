@@ -267,10 +267,14 @@ class MaintenanceScheduler:
         if self._state.get("last_prune") == today:
             return
         try:
+            from app.services import maintenance_shadow
             from app.services.observation_intake import ObservationStore
             from app.services.timing import TimingStore
 
             removed = ObservationStore().prune() + TimingStore().prune_occurrences()
+            # Shadow receipts grow ~3 MB/day at a minute cadence; keep the window
+            # rather than the archive.
+            removed += maintenance_shadow.prune()
         except Exception as exc:
             log.warning("Gate B retention failed: %s", exc)
             return
