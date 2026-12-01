@@ -97,12 +97,38 @@ reports `loopback_only: true` so the UI can say so out loud.
 replaced, owner keys distinct per installation and per day, loopback accepted and public
 binds refused, consent required for `0.0.0.0`, drone role flipping session, ops view shape.
 
+## Window restarted (baseline 1 December, 12:48 local)
+
+The first day's receipts mixed four identity styles, which made ownership keys
+incomparable. Rather than rewrite evidence, the day was **archived with a manifest**:
+
+- `$UDOS_HOME/runtime/shadow-archive/2026-12-01-20261201T044822.jsonl` — 42 ticks,
+  105,325 B, sha256 `1530cb462eee…`
+- `…/manifest-20261201T044822.json` — reason, per-file digest, `baseline_starts`,
+  `nights_required: 7`
+
+The shadow directory is empty, and the first fresh tick wrote a single identity:
+
+```
+days 1 · stale False · clean True · identity_drift []
+identities {'macbook.local-arm64-af6f24a3': 1}
+cutover reasons ['1 of 7 nights observed']
+```
+
+From here the gate can only pass on a genuinely clean seven nights: fresh receipts,
+zero disagreements, and no identity other than this installation. The archive keeps the
+mixed day auditable if anyone later asks why the window starts on 1 December twice.
+
 ## Cutover gate
 
 Seven nights of receipts with:
+- **fresh** receipts (`stale: false`) — a dead supervisor writes nothing, and old clean
+  receipts must never satisfy a window;
 - **zero** `owner-lagging` — the in-process scheduler never missed a job, so Cronova
   taking the clock would not paper over an existing failure;
 - **zero** `owner-ahead` — nothing runs early by surprise;
+- **no identity drift** — every receipt carries this installation's `install_id`, or the
+  ownership key would not line up with a later retry;
 - `blocked` limited to the jobs that are genuinely unauthorised (`docs_mirror_sync`,
   `spool_prune` today), which stay blocked under either dispatcher.
 
