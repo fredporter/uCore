@@ -161,5 +161,24 @@ def test_unclassified_tool_is_a_warning():
 def test_host_tools_load_from_the_repository_config():
     tools = coverage_mod.load_host_tools(coverage_mod.DEFAULT_TOOLS)
 
-    assert tools["ollama"]["provider"] == "lane:ollama-models"
+    assert tools["node"]["provider"] == "lane:toolchains"
     assert tools["git"]["provider"] == "os"
+
+
+def test_engine_can_be_a_host_package_that_reads_a_lane():
+    """Ollama and Docker are host packages; their models and images are lane contents."""
+    tools = {"ollama": {"provider": "os", "version": "0.24.0", "lane": "ollama-models"}}
+    lanes = [{"id": "ollama-models", "verification": "manifest-ids", "models": {"qwen3:4b": "359d7dd4bcda"}}]
+
+    errors, warnings = coverage_mod.tool_findings(tools, {}, catalogue([title("example")], lanes))
+
+    assert errors == []
+    assert warnings == []
+
+
+def test_lane_reference_to_an_undeclared_store_is_an_error():
+    tools = {"docker": {"provider": "os", "lane": "oci-images"}}
+
+    errors, _ = coverage_mod.tool_findings(tools, {}, catalogue([title("example")]))
+
+    assert any("oci-images" in error for error in errors)

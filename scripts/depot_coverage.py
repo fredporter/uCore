@@ -95,6 +95,9 @@ def tool_findings(
 
     for name, spec in sorted(tools.items()):
         provider = str(spec.get("provider", "")).strip()
+        lane_ref = str(spec.get("lane", "")).strip()
+        if lane_ref and lane_ref not in lanes:
+            errors.append(f"host tool {name!r} reads managed lane {lane_ref!r}, which the catalogue does not declare")
         if not provider or provider == "unclassified":
             warnings.append(f"host tool {name!r} has no provider: nobody knows where its bytes come from")
             continue
