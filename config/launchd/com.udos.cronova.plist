@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+    "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Cronova scheduler — the clock for uCore's maintenance jobs.
+
+  Bound to loopback only. The console ships with authentication disabled, so 127.0.0.1
+  is load-bearing rather than cosmetic; a non-loopback bind here would expose an
+  unauthenticated scheduler on whatever network the machine happens to be on.
+
+  Started after the executor: the wait loop blocks until the socket exists, then execs
+  cronova so launchd supervises the real process (KeepAlive watches serve, not the shell).
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.udos.cronova</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>for i in $(seq 1 60); do [ -S /Users/fredbook/Code/.udos/cronova/sock/executor.sock ] &amp;&amp; break; sleep 1; done; exec /Users/fredbook/Code/.udos/toolchains/cronova-v0.5.0/cronova serve -dags /Users/fredbook/Code/.udos/cronova/dags -db /Users/fredbook/Code/.udos/cronova/data/cronova.db -logs /Users/fredbook/Code/.udos/cronova/logs -projects /Users/fredbook/Code/.udos/cronova/projects -http 127.0.0.1:8090 -executor unix:///Users/fredbook/Code/.udos/cronova/sock/executor.sock</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>/Users/fredbook/Code/.udos/cronova</string>
+
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>15</integer>
+
+  <key>StandardOutPath</key>
+  <string>/Users/fredbook/Code/.udos/logs/cronova-stdout.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/fredbook/Code/.udos/logs/cronova-stderr.log</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>UDOS_HOME</key>
+    <string>/Users/fredbook/Code/.udos</string>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+</dict>
+</plist>

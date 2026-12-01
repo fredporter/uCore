@@ -64,10 +64,26 @@ seven nights of nothing and looked like a quiet inbox. Fixed in `101feae`; a tes
 asserts the schedule survives the YAML round trip for all three builders. The first
 *autonomous* run fired at 04:08:00Z.
 
-**Durability caveat:** the instance runs under `nohup`, so it survives a shell exit but
-not a logout or reboot. Seven nights needs a launchd unit (`deploy/com.cronova.plist` ships
-with the release); that is a persistent service install and therefore a maintainer
-decision, not something to slip in.
+**Durability caveat — resolved 1 December 12:52.** The instance began under `nohup`, which
+survived a shell exit but not a logout. It is now a pair of `com.udos.*` launch agents
+installed from `config/launchd/` by `scripts/install_launchd_cronova.sh`, sitting alongside
+`com.udos.ucore-server` and `com.udos.ucore-menu` so the whole runtime is one family:
+
+| Agent | Role | KeepAlive |
+| --- | --- | --- |
+| `com.udos.cronova-executor` | runs DAG tasks over the private socket | onFailure |
+| `com.udos.cronova` | scheduler, loopback `:8090`, waits for the socket then `exec`s | onFailure |
+
+Two agents rather than one because launchd supervises one program per job, and milestone 3
+showed they must be separable: with the in-process executor a scheduler restart destroys
+running work. `serve` blocks until the executor socket exists and then `exec`s, so launchd
+supervises the real process rather than a wrapper.
+
+Verified: `kill -9` on the scheduler → `/readyz` 000 at 6 s, **200 at 20 s**, new pid, and
+the shadow window resumed without losing a tick (`clean`, no drift, receipts continuing).
+`scripts/install_launchd_cronova.sh status` shows all four agents, both listeners and both
+loopback bindings in one view.
+
 
 ## Installation identity and the loopback lock (1 December, second pass)
 

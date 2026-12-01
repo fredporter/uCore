@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+    "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Cronova executor — the process that actually runs DAG tasks.
+
+  Milestone 3 measured why this exists: with the in-process executor, restarting the
+  scheduler loses running work; with the socket executor, the scheduler can die and the
+  run still completes. So serve and executor are separate agents, and serve waits for
+  this socket before starting.
+
+  Owned by uCore Engineering, installed from config/launchd by
+  scripts/install_launchd_cronova.sh. The upstream release ships a LaunchDaemon version
+  that runs as root; this one is a per-user agent so tasks inherit the user's own
+  permissions and never need sudo.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.udos.cronova-executor</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/fredbook/Code/.udos/toolchains/cronova-v0.5.0/cronova-executor</string>
+    <string>-sock</string>
+    <string>/Users/fredbook/Code/.udos/cronova/sock/executor.sock</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>/Users/fredbook/Code/.udos/cronova</string>
+
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+
+  <key>StandardOutPath</key>
+  <string>/Users/fredbook/Code/.udos/logs/cronova-executor-stdout.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/fredbook/Code/.udos/logs/cronova-executor-stderr.log</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>UDOS_HOME</key>
+    <string>/Users/fredbook/Code/.udos</string>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+</dict>
+</plist>
