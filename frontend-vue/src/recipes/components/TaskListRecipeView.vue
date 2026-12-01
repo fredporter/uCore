@@ -68,7 +68,7 @@ const lanes = computed(() => Object.entries(statuses).map(([status, details]) =>
 .task-preview {
   display: grid;
   padding: 0;
-  gap: var(--usx-spacing-sm);
+  gap: var(--usx-spacing-md);
   color: var(--usx-color-on-surface);
 }
 
@@ -80,7 +80,7 @@ const lanes = computed(() => Object.entries(statuses).map(([status, details]) =>
 
 .preview-header {
   display: grid;
-  gap: var(--usx-spacing-sm);
+  gap: var(--usx-spacing-md);
 }
 
 .view-controls[role="group"] {

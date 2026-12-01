@@ -195,7 +195,7 @@ function triggerModalDialog() {
 .alerts-recipe-container {
   display: flex;
   flex-direction: column;
-  gap: 2rem;
+  gap: var(--usx-spacing-md);
   width: 100%;
   max-width: 860px;
   margin: 0 auto;
@@ -208,7 +208,7 @@ function triggerModalDialog() {
 }
 
 .alerts-tag {
-  font-size: 0.75rem;
+  font-size: var(--usx-font-size-xs);
   padding: 0.25rem 0.6rem;
   background: var(--usx-color-surface-variant, rgba(255, 255, 255, 0.08));
   border-radius: 4px;
@@ -252,7 +252,7 @@ function triggerModalDialog() {
 }
 
 .curtain-icon {
-  font-size: 1.5rem;
+  font-size: var(--usx-font-size-xl);
   flex-shrink: 0;
 }
 
@@ -263,13 +263,13 @@ function triggerModalDialog() {
 }
 
 .curtain-title {
-  font-size: 0.95rem;
+  font-size: var(--usx-font-size-base);
   font-weight: 600;
   color: var(--usx-color-on-surface, #fff);
 }
 
 .curtain-msg {
-  font-size: 0.85rem;
+  font-size: var(--usx-font-size-sm);
   color: var(--usx-color-on-surface-muted, #ccc);
 }
 
@@ -281,7 +281,7 @@ function triggerModalDialog() {
   border-radius: 4px;
   color: #fff;
   cursor: pointer;
-  font-size: 0.8rem;
+  font-size: var(--usx-font-size-sm);
   font-weight: 500;
   transition: all 150ms ease;
   white-space: nowrap;
@@ -320,7 +320,7 @@ function triggerModalDialog() {
   color: var(--usx-color-on-surface-muted, #aaa);
   padding: 0.35rem 0.75rem;
   border-radius: 20px;
-  font-size: 0.75rem;
+  font-size: var(--usx-font-size-xs);
   cursor: pointer;
 }
 
@@ -337,14 +337,14 @@ function triggerModalDialog() {
 }
 
 .section-title {
-  font-size: 1.15rem;
+  font-size: var(--usx-font-size-lg);
   font-weight: 600;
   color: var(--usx-color-on-surface, #fff);
   margin: 0;
 }
 
 .section-desc {
-  font-size: 0.85rem;
+  font-size: var(--usx-font-size-sm);
   color: var(--usx-color-on-surface-muted, #999);
   margin: 0;
 }
@@ -379,8 +379,12 @@ function triggerModalDialog() {
   border-left: 4px solid var(--usx-color-danger, #d32f2f);
 }
 
+.inline-alert-icon,
+.trigger-btn :deep(.u-icon) {
+  font-size: var(--usx-icon-size-lg);
+}
+
 .inline-alert-icon {
-  font-size: 1.25rem;
   margin-top: 0.1rem;
 }
 
@@ -403,20 +407,20 @@ function triggerModalDialog() {
 
 .inline-alert-title {
   margin: 0 0 0.2rem 0;
-  font-size: 0.95rem;
+  font-size: var(--usx-font-size-base);
   font-weight: 600;
   color: var(--usx-color-on-surface, #fff);
 }
 
 .inline-alert-message {
   margin: 0;
-  font-size: 0.85rem;
+  font-size: var(--usx-font-size-sm);
   color: var(--usx-color-on-surface-muted, #ccc);
   line-height: 1.4;
 }
 
 .inline-alert-badge {
-  font-size: 0.65rem;
+  font-size: var(--usx-font-size-xs);
   font-family: var(--usx-font-family-mono, monospace);
   padding: 0.15rem 0.4rem;
   border-radius: 3px;
@@ -427,7 +431,7 @@ function triggerModalDialog() {
 /* ─── 3. Triggers Grid ───────────────────────────────────────────── */
 .interactive-triggers-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: 0.75rem;
   margin-top: 0.5rem;
 }
@@ -443,7 +447,7 @@ function triggerModalDialog() {
   background: var(--usx-color-surface, #1e1e1e);
   color: var(--usx-color-on-surface, #fff);
   cursor: pointer;
-  font-size: 0.85rem;
+  font-size: var(--usx-font-size-sm);
   font-weight: 500;
   transition: all 180ms ease;
 }
@@ -482,28 +486,37 @@ function triggerModalDialog() {
 .dialog-trigger-card {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 1.5rem;
-  padding: 1rem 1.25rem;
+  gap: var(--usx-spacing-md);
+  padding: var(--usx-spacing-md);
   border-radius: var(--usx-radius-md, 8px);
   border: 1px solid var(--usx-color-border, rgba(255, 255, 255, 0.15));
   background: var(--usx-color-surface, #1e1e1e);
 }
 
+.dialog-trigger-card .trigger-btn {
+  flex: 0 0 auto;
+  max-inline-size: 100%;
+  margin: 0;
+}
+
 .dialog-preview-info {
+  flex: 1 1 18rem;
+  min-inline-size: 0;
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
 }
 
 .dialog-preview-info strong {
-  font-size: 0.95rem;
+  font-size: var(--usx-font-size-base);
   color: var(--usx-color-on-surface, #fff);
 }
 
 .dialog-preview-info p {
   margin: 0;
-  font-size: 0.85rem;
+  font-size: var(--usx-font-size-sm);
   color: var(--usx-color-on-surface-muted, #aaa);
 }
 

@@ -95,3 +95,58 @@ Self-healing means detecting stale state, retrying safe failures and resuming du
 - Restart the owned service using its existing lifecycle, confirm live readiness and complete representative actions after deployment. Record any remaining unverified controls explicitly.
 
 Delivery order: action inventory and critical repairs; background lifecycle fixes; surface-by-surface copy cleanup; complete action matrix and live verification. Each implementation batch should include its evidence and remaining limitations.
+
+## 6. Surface state and caching rollout
+
+Added 1 December 2026. Scope: every reachable uCore route and its embedded
+panels on Mac and Linux, including optional surfaces when their extensions
+are available. Treat external Cline Kanban as a separate application and
+track its cache changes through Depot card `2081d`.
+
+### Define what each surface restores
+
+- **Installation settings** belong to the local backend. Device name is a
+  uCore label. The hostname and device ID remain host and identity values.
+- **Profile settings** include username, appearance and other user choices.
+  The backend owns saved values. A profile-scoped local copy gives immediate
+  first paint. Keep an unsent preference change until the backend acknowledges
+  it, and validate it again when the service becomes available.
+- **Navigation** belongs in the URL where useful for deep links. An explicit
+  URL takes precedence over remembered state. Restore the previous view only
+  where it remains valid for the active profile and installed capabilities.
+- **Drafts and offline writes** use an explicit profile-scoped draft or save
+  queue with the source revision and visible unsaved or pending status.
+  Resolve conflicts before retrying a stale write.
+- **Read caches** are disposable snapshots with workspace and profile scope,
+  schema version, bounded retention and an age or freshness indicator.
+  Keep authorization, secrets, grants, live health, approval eligibility and
+  external side effects under their live authorities. Cached permissions
+  and readiness never enable an action.
+
+### Work in small batches
+
+| Batch | Surfaces | Deliverable and acceptance |
+|---|---|---|
+| 0 · Inventory | Router, shared shell, nested tabs, dialogs, optional extensions | Record each route, state key, owner, current storage, desired lifetime, sensitivity, invalidation and test. Cover reachable aliases without creating separate keys. |
+| 1 · Shared contract | Settings, Profiles, Setup, Dashboard, shell and filepicker | Reuse the settings API and Pinia. Give each persistent field an explicit allowlist and scope. Test theme, username, device name, sidebar and start view across reload and service restart. |
+| 2 · Private data boundary | Vault, Workflow Editor and workspace filepicker | Fix browser-wide file cache and save-queue keys first. Bind every cached file and pending write to the owning profile, workspace and revision. Hold legacy unscoped pending writes for review where ownership cannot be established. Audit service-worker rules for identity, settings and file responses and migrate or invalidate old caches. |
+| 3 · Work and review | Workflow Lists, Queue, Binder and Feeds; Snackbar; Engineering and Approvals | Restore meaningful filters, selected panels and read-only snapshots where appropriate. uFlow and Cline remain authoritative for runs and approvals. Revalidate permissions and revision before actions. Surface stale snapshots, offline states, and failed reconciliation. |
+| 4 · Specialist and reference views | uCode/GridCore, uCodePlus, Documentation, System pages, Groovebox, Sonic, HomeNest, Dreamscape, BitChat, Google Studio, Server and public Dispatch | Audit availability, then persist selected tools, appearance, layouts and navigation where useful. Keep terminal runtime, connector status and public link authorization with their existing owners. Keep public sessions isolated from private caches. |
+| 5 · Cutover and maintenance | Shared persistence, service worker and regression suite | Migrate validated legacy keys once, document cache clearing and rollback, and remove redundant writers after checking existing callers. Keep saved work recoverable through a schema change. |
+
+### Release gates
+
+For every batch, prove save and restore after a browser reload, browser reopen
+and local service restart. Test two profiles and two workspaces, a profile
+switch while a request is in flight, logout, offline reopen, reconnect, disk
+or browser-storage failure, and a stale revision. Verify an old tab cannot
+overwrite a newer decision or replay a write into another profile. Cover
+plain development and the installed web app. Use disposable data for write,
+approval, and retry tests.
+
+Record cold and warm first render, time to fresh data, bytes transferred and
+local storage growth on desktop and a narrow window. Set targets from the
+measured baseline before changing cache policy. Each inventory row ends with
+pass, fail, blocked, or an explicit decision to keep the field transient,
+plus its evidence. Start with the shared settings and isolation batches
+before adding first-paint snapshots to live boards.

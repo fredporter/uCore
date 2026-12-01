@@ -11,9 +11,11 @@ import hashlib
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import urllib.error
 import urllib.request
 import uuid
@@ -28,6 +30,8 @@ log = logging.getLogger("ucore.annotations")
 SCHEMA = "ucore.approval.annotation/1"
 MAX_NOTE = 4000
 MAX_SHAPES = 60
+_DELIVERY_LOCK = threading.Lock()
+_ANNOTATION_ID = re.compile(r"\d{8}T\d{6}-[a-f0-9]{8}")
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 BOARD_INPUT_URL = "http://127.0.0.1:3484/api/trpc/runtime.sendTaskSessionInput"
 BOARD_STATE_URL = (
@@ -122,9 +126,9 @@ def _decode_image(data_url: str) -> bytes:
     return raw
 
 
-def _session_state(card: str) -> str | None:
+def _session_state(card: str, *, workspace: str = "ucore") -> str | None:
     """The card's own session state, or None when the card has no session."""
-    request = urllib.request.Request(BOARD_STATE_URL, headers=BOARD_HEADERS)
+    request = urllib.request.Request(BOARD_STATE_URL, headers={**BOARD_HEADERS, "x-kanban-workspace-id": workspace})
     with urllib.request.urlopen(request, timeout=10) as response:
         body = json.loads(response.read() or b"{}")
     sessions = ((body.get("result") or {}).get("data") or {}).get("sessions") or {}
@@ -132,7 +136,7 @@ def _session_state(card: str) -> str | None:
     return session.get("state")
 
 
-def _send_session(card: str, text: str) -> dict[str, Any]:
+def _send_session(card: str, text: str, *, workspace: str = "ucore") -> dict[str, Any]:
     """Deliver to the card session. A card with no live session is queued.
 
     ``runtime.sendTaskSessionInput`` answers ``ok`` even when the card has no
@@ -140,7 +144,7 @@ def _send_session(card: str, text: str) -> dict[str, Any]:
     card's session is checked first and the answer is never trusted alone.
     """
     try:
-        state = _session_state(card)
+        state = _session_state(card) if workspace == "ucore" else _session_state(card, workspace=workspace)
     except (urllib.error.URLError, OSError, ValueError) as exc:
         return {"attempted": False, "ok": False, "reason": f"board runtime unavailable: {exc}"}
     if state != "running":
@@ -148,12 +152,12 @@ def _send_session(card: str, text: str) -> dict[str, Any]:
             "attempted": False,
             "ok": False,
             "session_state": state,
-            "reason": "no live card session; queued",
+            "reason": "no live card session",
         }
 
     payload = json.dumps({"taskId": card, "text": text}).encode()
     request = urllib.request.Request(
-        BOARD_INPUT_URL, data=payload, method="POST", headers=BOARD_HEADERS
+        BOARD_INPUT_URL, data=payload, method="POST", headers={**BOARD_HEADERS, "x-kanban-workspace-id": workspace}
     )
     try:
         with urllib.request.urlopen(request, timeout=15) as response:
@@ -169,11 +173,12 @@ def _send_session(card: str, text: str) -> dict[str, Any]:
     }
 
 
-def _message(card: str, note: str, surface: str, shapes: int, image: Path) -> str:
+def _message(card: str, note: str, surface: str, shapes: int, image: Path | None) -> str:
     lines = [f"Annotation on card {card} from the Approvals surface."]
     if surface:
         lines.append(f"Surface: {surface}")
-    lines.append(f"Markup: {shapes} region(s); image: {image}")
+    if image is not None:
+        lines.append(f"Markup: {shapes} region(s); image: {image}")
     lines.append("")
     lines.append(note)
     return "\n".join(lines)
@@ -185,6 +190,8 @@ def save_annotation(
     shapes: list[dict[str, Any]],
     image_data_url: str,
     surface: str = "",
+    *,
+    workspace: str = "ucore",
 ) -> dict[str, Any]:
     """Store the markup and deliver it to the card's session, with a receipt."""
     note = (note or "").strip()
@@ -195,14 +202,17 @@ def save_annotation(
     if not isinstance(shapes, list) or len(shapes) > MAX_SHAPES:
         raise AnnotationError(f"at most {MAX_SHAPES} markup shapes are allowed")
 
-    image = _decode_image(image_data_url or "")
+    if shapes and not image_data_url:
+        raise AnnotationError("markup requires a preview capture")
+    image = _decode_image(image_data_url) if image_data_url else b""
     annotation_id = (
         f"{datetime.now(tz=UTC).strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:8]}"
     )
     directory = card_root(card) / "annotations"
     directory.mkdir(parents=True, exist_ok=True)
-    image_path = directory / f"{annotation_id}.png"
-    image_path.write_bytes(image)
+    image_path = directory / f"{annotation_id}.png" if image else None
+    if image_path is not None:
+        image_path.write_bytes(image)
 
     receipt: dict[str, Any] = {
         "schema": SCHEMA,
@@ -212,13 +222,15 @@ def save_annotation(
         "surface": surface,
         "note": note,
         "note_sha256": hashlib.sha256(note.encode()).hexdigest(),
-        "image": str(image_path),
-        "image_sha256": hashlib.sha256(image).hexdigest(),
+        "image": str(image_path) if image_path is not None else None,
+        "image_sha256": hashlib.sha256(image).hexdigest() if image else None,
         "image_bytes": len(image),
         "shapes": shapes,
     }
+    delivery_options = {} if workspace == "ucore" else {"workspace": workspace}
+    receipt["workspace"] = workspace
     receipt["delivery"] = _send_session(
-        card, _message(card, note, surface, len(shapes), image_path)
+        card, _message(card, note, surface, len(shapes), image_path), **delivery_options
     )
     receipt_path = directory / f"{annotation_id}.json"
     _write_json(receipt_path, receipt)
@@ -227,9 +239,58 @@ def save_annotation(
         "id": annotation_id,
         "card": card,
         "created_at": receipt["created_at"],
-        "image": str(image_path),
+        "image": str(image_path) if image_path is not None else None,
         "image_sha256": receipt["image_sha256"],
         "shapes": len(shapes),
         "delivery": receipt["delivery"],
         "receipt": str(receipt_path),
     }
+
+
+def _annotation_path(card: str, annotation: str) -> Path:
+    if not _ANNOTATION_ID.fullmatch(annotation):
+        raise AnnotationError("Invalid annotation reference")
+    return card_root(card) / "annotations" / f"{annotation}.json"
+
+
+def list_annotations(card: str, workspace: str) -> list[dict[str, Any]]:
+    directory = card_root(card) / "annotations"
+    results = []
+    for path in sorted(directory.glob("*.json"), reverse=True)[:20]:
+        try:
+            receipt = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        if receipt.get("card") == card and receipt.get("workspace", "ucore") == workspace:
+            results.append({key: receipt[key] for key in ("id", "note", "delivery") if key in receipt})
+    return results
+
+
+def retry_annotation(card: str, annotation: str, workspace: str) -> dict[str, Any]:
+    """Retry an undelivered receipt without creating a second note."""
+    path = _annotation_path(card, annotation)
+    with _DELIVERY_LOCK:
+        try:
+            receipt = json.loads(path.read_text())
+        except (OSError, ValueError) as exc:
+            raise AnnotationError("Saved annotation unavailable") from exc
+        if receipt.get("card") != card or receipt.get("workspace", "ucore") != workspace:
+            raise AnnotationError("Saved annotation unavailable")
+        delivery = receipt.get("delivery") or {}
+        if delivery.get("ok"):
+            return {"id": annotation, "delivery": delivery}
+        if delivery.get("attempted"):
+            raise AnnotationError("A send was already attempted. Check the Cline session before sending again.")
+
+        # Persist in-flight delivery before posting so an interrupted request
+        # cannot replay a note whose previous delivery is uncertain.
+        receipt["delivery"] = {"attempted": True, "ok": False, "reason": "Delivery result unknown"}
+        _write_json(path, receipt)
+        image = path.with_suffix(".png") if receipt.get("image") else None
+        receipt["delivery"] = _send_session(
+            card,
+            _message(card, receipt["note"], receipt.get("surface", ""), len(receipt.get("shapes", [])), image),
+            workspace=workspace,
+        )
+        _write_json(path, receipt)
+        return {"id": annotation, "delivery": receipt["delivery"]}

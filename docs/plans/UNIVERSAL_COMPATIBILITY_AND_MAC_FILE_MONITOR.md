@@ -143,6 +143,57 @@ Run this round with fixtures. Live iCloud/Google data, account cleanup,
 tool installation on the host, boot media writes, publishing, wallet actions,
 and deployment need their own reviewed scope.
 
+## Development automation and API budget
+
+Advance coordinates engineering acceptance and successor eligibility from
+verified commits, evidence and receipts. Cline Kanban owns development
+cards, dependencies and worktrees. Cline executes the reviewed round.
+uFlow owns durable user workflows, approvals, Vault/Binder work and retries.
+Keep one authority for each run. Roundtable is an optional independent review
+pass for material disagreement or a high-risk decision. Record each reviewer
+and the resolved finding on the owning card. Qualify this chain using the
+existing tools before considering a third-party MCP orchestrator.
+
+Use an available, approved provider that passes the same Plan, tool-use and
+verification checks. Included allocations, named free models and
+`openrouter/free` are eligible. Record the effective provider and model
+on the run receipt. Treat quota, balance and rate-limit errors as bounded
+recovery events. Resume from the last accepted checkpoint and prevent a second
+launch of the same successor. Keep paid fallback off until the operator
+sets a per-round and daily USD cap. No automatic top-ups.
+
+Use the existing uCore BudgetManager for requests it controls. Confirm
+whether external Cline CLI calls bypass it. For a paid external route, use a
+dedicated Engineering key with a provider-enforced credit limit where
+available, reserve budget before concurrent launches and reconcile actual
+usage against provider records. Keep development and user-workflow keys and
+usage distinct. Keep secrets out of cards, prompts and receipts.
+
+First prove one local chain at zero incremental spend. Record provider/model,
+attempts, tokens or requests, billed usage, review settlement and the next
+card's worktree and launch count. Test a simulated exhausted allowance and
+a permitted fallback, then verify that a denied paid attempt remains
+resumable. Use the same evidence gate for every provider.
+
+### Automatic progression in Cline and uFlow
+
+Use the same acceptance behavior in both lanes. Once the current unit has
+verified completion evidence and its review or approval requirements are met,
+record the result and start each newly eligible successor once. A failed or
+paused unit stays visible and resumable. After restart, reconcile existing
+runs before starting work. Keep downstream work blocked until its prerequisites
+are complete. An already granted policy can carry the chain forward while
+fresh approvals pause it at the relevant step.
+
+For Cline, prove that Kanban plus Advance can settle one completed card and
+start the next eligible card in its own worktree without a manual button
+press. For uFlow, prove that a verified Vault intake can trigger an approved
+Binder follow-up, with a durable run ID and receipt for each step. Reuse the
+existing scheduler and approval records for each lane. Exercise duplicate
+completion messages, restart between completion and launch, revoked grants,
+and a provider or storage failure in fixtures. Verify exactly one successor
+run and a useful explanation when progression is blocked.
+
 ## Universal file and record index
 
 Maintain a profile-scoped local index across filesystem paths, synced-folder

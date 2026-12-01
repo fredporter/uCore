@@ -136,8 +136,6 @@ function getProvenanceIcon(type: CitationSourceItem['provenanceType']): string {
         </button>
       </div>
 
-      <div class="toolbar-divider"></div>
-
       <!-- Research & Citation Tools (Sprint 4C) -->
       <div class="toolbar-section research-group">
         <button
@@ -206,7 +204,7 @@ function getProvenanceIcon(type: CitationSourceItem['provenanceType']): string {
           </p>
 
           <!-- uKnowledge Citation Callout -->
-          <div class="usx-callout usx-callout-note citation-callout">
+          <div class="usx-callout usx-callout-note">
             <div class="usx-callout-header">
               <UIcon name="bookmark" />
               <span>Citation: Local-First Software: You own your data, in spite of the cloud</span>
@@ -234,7 +232,6 @@ function getProvenanceIcon(type: CitationSourceItem['provenanceType']): string {
 
           <!-- Footnotes Section -->
           <div class="document-footnotes">
-            <hr />
             <h4>Attribution & Footnotes</h4>
             <ol>
               <li id="fn1">
@@ -298,7 +295,6 @@ function getProvenanceIcon(type: CitationSourceItem['provenanceType']): string {
             v-for="item in recipe.citations"
             :key="item.id"
             class="citation-card"
-            :class="{ selected: selectedCitationIds.includes(item.id) }"
           >
             <div class="card-top-row">
               <div class="type-indicator">
@@ -383,6 +379,7 @@ function getProvenanceIcon(type: CitationSourceItem['provenanceType']): string {
   position: relative;
   display: flex;
   flex-direction: column;
+  gap: var(--usx-spacing-md);
   width: 100%;
   container-type: inline-size;
 }
@@ -421,7 +418,7 @@ function getProvenanceIcon(type: CitationSourceItem['provenanceType']): string {
 
 /* Frontmatter Bar */
 .authoring-frontmatter {
-  margin-block: var(--usx-spacing-sm);
+  margin-block: 0;
   display: flex;
   flex-wrap: wrap;
   gap: var(--usx-spacing-xs);
@@ -442,98 +439,73 @@ function getProvenanceIcon(type: CitationSourceItem['provenanceType']): string {
 }
 
 /* Enhanced Bangle Toolbar */
-.authoring-toolbar {
+.authoring-toolbar,
+.toolbar-section,
+.view-mode-toggle[role="group"] {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--usx-spacing-xs);
-}
-.toolbar-section {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem;
-}
-.authoring-toolbar button {
-  margin: 0;
-}
-
-.toolbar-divider {
-  width: 1px;
-  height: 22px;
-  background: var(--usx-color-border);
-  margin: 0 0.35rem;
-}
-.tb-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.35rem 0.5rem;
-  border: none;
-  background: transparent;
-  color: var(--usx-color-on-surface);
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 0.82rem;
-  transition: background 0.15s ease;
-}
-.tb-btn:hover {
-  background: var(--usx-color-surface-hover);
-}
-.tb-btn .material-symbols-outlined {
-  font-size: 1.15rem;
-}
-.tb-accent {
-  background: var(--usx-color-surface-hover);
-  color: var(--usx-color-primary);
-  font-weight: 500;
-  border: 1px solid var(--usx-color-border);
-}
-.tb-accent:hover {
-  background: var(--usx-color-surface-hover);
-  color: var(--usx-color-primary);
-}
-.tb-label {
-  font-size: 0.78rem;
-}
-
-/* Mode Switcher */
-.view-mode-toggle[role="group"] {
-  display: inline-flex;
-  flex: 0 0 auto;
-  width: max-content;
   margin: 0;
   padding: 0;
+}
+
+.view-mode-toggle[role="group"] {
+  flex: 0 0 auto;
+  width: auto;
   border: 0;
   box-shadow: none;
-  gap: var(--usx-spacing-xs);
 }
-.usx-btn.mode-btn {
-  display: inline-grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: var(--usx-touch-min-sm);
-  min-height: var(--usx-touch-min-sm);
+
+.authoring-toolbar .usx-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--usx-spacing-xs);
+  box-sizing: border-box;
   margin: 0;
-  padding: 0;
-  font-size: var(--usx-font-size-sm);
-  border: var(--usx-border-width) solid transparent;
+  min-inline-size: var(--usx-touch-min-sm);
+  block-size: var(--usx-touch-min-sm);
+  min-block-size: var(--usx-touch-min-sm);
+  padding: 0 var(--usx-spacing-xs);
+  border: 0;
   border-radius: var(--usx-radius-sm);
   background: transparent;
-  color: var(--usx-color-on-surface-muted);
-}
-.usx-btn.mode-btn[aria-pressed="true"] {
-  color: var(--usx-color-primary);
-}
-.usx-btn.mode-btn:focus {
   box-shadow: none;
+  font-size: var(--usx-font-size-sm);
 }
-.usx-btn.mode-btn:focus-visible {
+
+.authoring-toolbar .research-group .tb-btn {
+  gap: var(--usx-spacing-sm);
+  padding-inline: var(--usx-spacing-md);
+  border: var(--usx-border-width) solid var(--usx-color-border);
+}
+
+.authoring-toolbar :is(.format-group .tb-btn, .mode-btn) {
+  flex: 0 0 auto;
+  inline-size: var(--usx-touch-min-sm);
+  padding: 0;
+}
+
+.authoring-toolbar :deep(.u-icon) {
+  inline-size: var(--usx-icon-size-sm);
+  block-size: var(--usx-icon-size-sm);
+  font-size: var(--usx-icon-size-sm);
+}
+
+.authoring-toolbar .usx-btn:hover,
+.authoring-toolbar .usx-btn:active,
+.authoring-toolbar .usx-btn[aria-pressed="true"] {
+  background: var(--usx-color-surface-hover);
+}
+
+.authoring-toolbar .usx-btn:focus-visible {
   outline: var(--usx-border-width-thick) solid var(--usx-color-primary);
-  outline-offset: var(--usx-spacing-2);
+  outline-offset: -2px;
 }
-.mode-btn .material-symbols-outlined {
-  font-size: 1rem;
+
+.authoring-toolbar :is(.tb-accent, .mode-btn[aria-pressed="true"]) {
+  color: var(--usx-color-primary);
 }
 
 /* Workbench Two-Column Layout */
@@ -557,7 +529,27 @@ function getProvenanceIcon(type: CitationSourceItem['provenanceType']): string {
   padding: 0;
 }
 .prose-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--usx-spacing-md);
   width: 100%;
+  font-family: var(--usx-font-family-sans);
+  font-size: var(--usx-font-size-sm);
+  line-height: var(--usx-line-height-normal);
+}
+
+.prose-content > * {
+  margin-block: 0;
+}
+
+.prose-content :deep(h1) {
+  font-size: var(--usx-font-size-xl);
+}
+
+.prose-content :deep(h2) {
+  border-block-end: 0;
+  padding-block-end: 0;
+  font-size: var(--usx-font-size-lg);
 }
 .source-content {
   width: 100%;
@@ -567,9 +559,9 @@ function getProvenanceIcon(type: CitationSourceItem['provenanceType']): string {
   min-height: 440px;
   background: var(--usx-color-surface);
   color: var(--usx-color-on-surface);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.88rem;
-  line-height: 1.6;
+  font-family: var(--usx-font-family-mono);
+  font-size: var(--usx-font-size-sm);
+  line-height: var(--usx-line-height-code);
   border: 1px solid var(--usx-color-border);
   border-radius: 6px;
   padding: 1rem;
@@ -577,9 +569,6 @@ function getProvenanceIcon(type: CitationSourceItem['provenanceType']): string {
 }
 
 /* Callout Provenance Meta */
-.citation-callout {
-  margin: 1.25rem 0;
-}
 .callout-provenance-meta {
   display: flex;
   flex-wrap: wrap;
@@ -602,26 +591,20 @@ function getProvenanceIcon(type: CitationSourceItem['provenanceType']): string {
   cursor: pointer;
 }
 .document-footnotes {
-  margin-top: 2rem;
-  padding-top: 1rem;
-  font-size: 0.85rem;
+  display: grid;
+  gap: var(--usx-spacing-sm);
+  font-size: var(--usx-font-size-sm);
 }
-.document-footnotes hr {
-  border: 0;
-  height: 1px;
-  background: var(--usx-color-border);
-  margin-bottom: 1rem;
-}
-.document-footnotes h4 {
-  font-size: 0.95rem;
-  margin-bottom: 0.5rem;
+.document-footnotes h4,
+.document-footnotes ol,
+.document-footnotes li {
+  margin: 0;
 }
 .document-footnotes ol {
-  padding-left: 1.25rem;
+  display: grid;
+  gap: var(--usx-spacing-xs);
+  padding-inline-start: var(--usx-spacing-lg);
   color: var(--usx-color-on-surface-muted);
-}
-.document-footnotes li {
-  margin-bottom: 0.35rem;
 }
 
 /* Right Provenance Sidebar */
@@ -703,10 +686,6 @@ function getProvenanceIcon(type: CitationSourceItem['provenanceType']): string {
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
-  transition: border-color 0.15s ease;
-}
-.citation-card.selected {
-  border-inline-start-color: var(--usx-color-primary);
 }
 .card-top-row {
   display: flex;

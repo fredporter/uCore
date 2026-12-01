@@ -104,3 +104,22 @@ def test_foreign_board_is_refused(wiring, monkeypatch) -> None:
     monkeypatch.setattr(rounds, "_facts", lambda card: {**LANDED, "board": "uflow"})
     with pytest.raises(rounds.RoundError, match="not ucore"):
         rounds.settle("69a7d", "approve", "owner")
+
+def test_park_uses_the_cards_board(wiring, monkeypatch) -> None:
+    monkeypatch.setattr(rounds, "_facts", lambda card: {**LANDED, "board": "groovebox"})
+    loaded = []
+    written = []
+
+    def load(workspace):
+        loaded.append(workspace)
+        return {"board": json.loads(json.dumps(BOARD)), "sessions": {}, "revision": 186}
+
+    def save(board, sessions, revision, *, workspace):
+        written.append(workspace)
+        return {"board": board, "revision": revision + 1}
+
+    monkeypatch.setattr(rounds, "_board_state", load)
+    monkeypatch.setattr(rounds, "_save_board", save)
+    result = rounds.settle("69a7d", "park", "owner", "Review later", workspace="groovebox")
+    assert loaded == written == ["groovebox"]
+    assert result["after"]["column"] == "backlog"

@@ -28,38 +28,54 @@
     <section class="queue-section" aria-label="Workflow runs">
       <h3>Workflow runs</h3>
       <p v-if="!wf.workflowRuns.length">No workflow runs yet.</p>
-      <article v-for="run in wf.workflowRuns" :key="run.run_id" class="queue-run">
-        <UIcon name="pending_actions" aria-hidden="true" />
-        <div class="queue-run__copy">
-          <strong>{{ run.workflow_name || run.workflow_id }}</strong>
-          <small>
-            {{ run.status }}
-            <template v-if="run.started_at">
-              · <time :datetime="run.started_at">{{ new Date(run.started_at).toLocaleString() }}</time>
-            </template>
-          </small>
-        </div>
-        <div v-if="run.status === 'running'" class="queue-run__actions">
-          <button
-            class="usx-btn"
-            :disabled="busyRunId === run.run_id"
-            :aria-label="`Cancel run ${run.workflow_name || run.workflow_id}`"
-            @click="act(run.run_id, 'cancel')"
-          >
-            <UIcon name="stop_circle" aria-hidden="true" />Cancel
-          </button>
-        </div>
-        <div v-else-if="resumable(run.status)" class="queue-run__actions">
-          <button
-            class="usx-btn"
-            :disabled="busyRunId === run.run_id"
-            :aria-label="`Resume run ${run.workflow_name || run.workflow_id}`"
-            @click="act(run.run_id, 'resume')"
-          >
-            <UIcon name="play_circle" aria-hidden="true" />Resume
-          </button>
-        </div>
-      </article>
+      <div v-else class="run-board">
+        <section v-for="column in runColumns" :key="column.label" class="run-board__column" :aria-label="column.label">
+          <h4>{{ column.label }} <span>{{ column.runs.length }}</span></h4>
+          <article v-for="run in column.runs" :key="run.run_id" class="queue-run run-board__card">
+              <UIcon name="pending_actions" aria-hidden="true" />
+              <div class="queue-run__copy">
+                <strong>{{ run.workflow_name || run.workflow_id }}</strong>
+                <small>
+                  {{ run.status }}
+                  <template v-if="run.started_at">
+                    · <time :datetime="run.started_at">{{ new Date(run.started_at).toLocaleString() }}</time>
+                  </template>
+                </small>
+              </div>
+              <details class="run-board__details">
+                <summary>Run details</summary>
+                <p>Run ID <code>{{ run.run_id }}</code></p>
+                <ol v-if="run.steps?.length">
+                  <li v-for="step in run.steps" :key="step.index">
+                    {{ step.skill_id || step.type }} · {{ step.success ? "Completed" : "Needs attention" }}
+                    <p v-if="step.error">{{ step.error }}</p>
+                    <p v-if="typeof step.result?.receipt_id === 'string'">Receipt <code>{{ step.result.receipt_id }}</code></p>
+                  </li>
+                </ol>
+              </details>
+              <div v-if="run.status === 'running'" class="queue-run__actions">
+                <button
+                  class="usx-btn"
+                  :disabled="busyRunId === run.run_id"
+                  :aria-label="`Cancel run ${run.workflow_name || run.workflow_id}`"
+                  @click="act(run.run_id, 'cancel')"
+                >
+                  <UIcon name="stop_circle" aria-hidden="true" />Cancel
+                </button>
+              </div>
+              <div v-else-if="resumable(run.status)" class="queue-run__actions">
+                <button
+                  class="usx-btn"
+                  :disabled="busyRunId === run.run_id"
+                  :aria-label="`Resume run ${run.workflow_name || run.workflow_id}`"
+                  @click="act(run.run_id, 'resume')"
+                >
+                  <UIcon name="play_circle" aria-hidden="true" />Resume
+                </button>
+              </div>
+          </article>
+        </section>
+      </div>
     </section>
     <section class="queue-section" aria-label="Scheduled runs">
       <div class="queue-section__head">
@@ -119,7 +135,7 @@
       </form>
 
       <p v-if="!wf.schedules.length && !draft">No reviewed schedules.</p>
-      <article v-for="schedule in wf.schedules" :key="schedule.schedule_id" class="queue-run">
+      <article v-for="schedule in wf.schedules" :key="schedule.schedule_id" class="queue-run queue-run--schedule">
         <UIcon name="schedule" aria-hidden="true" />
         <div class="queue-run__copy">
           <strong>{{ schedule.schedule_id }}</strong>
@@ -172,6 +188,17 @@ const refreshing = ref(false);
 const busyRunId = ref('');
 const error = ref('');
 const RESUMABLE = ['interrupted', 'cancelled', 'timed_out'];
+
+const runColumns = computed(() => {
+  const runs = wf.workflowRuns;
+  const active = new Set(['queued', 'pending', 'running', 'completed', 'success']);
+  return [
+    { label: 'Ready', runs: runs.filter(run => run.status === 'queued' || run.status === 'pending') },
+    { label: 'Running', runs: runs.filter(run => run.status === 'running') },
+    { label: 'Needs attention', runs: runs.filter(run => !active.has(run.status)) },
+    { label: 'Completed', runs: runs.filter(run => run.status === 'completed' || run.status === 'success') },
+  ];
+});
 
 function resumable(status: string) {
   return RESUMABLE.includes(status);
@@ -331,6 +358,7 @@ async function refresh() {
 
 <style scoped>
 .workflow-queue {
+  container: workflow-queue / inline-size;
   display: grid;
   align-content: start;
   gap: var(--usx-spacing-md);
@@ -458,4 +486,32 @@ p, .queue-run__copy small {
   gap: var(--usx-spacing-sm);
   margin-inline-start: auto;
 }
+.queue-run--schedule {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+}
+
+.queue-run--schedule .queue-run__actions {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  margin-inline-start: 0;
+  min-width: 0;
+}
+
+@container workflow-queue (min-width: 44rem) {
+  .queue-run--schedule {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .queue-run--schedule .queue-run__actions {
+    grid-column: 3;
+  }
+}
+
+.run-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--usx-spacing-sm); }
+.run-board__column { display: grid; align-content: start; gap: var(--usx-spacing-xs); min-width: 0; }
+.run-board__column h4 { display: flex; justify-content: space-between; margin: 0; }
+.run-board__card { display: grid; align-items: start; overflow-wrap: anywhere; }
+.run-board__details { font-size: var(--usx-font-size-sm); }
 </style>

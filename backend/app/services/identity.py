@@ -100,10 +100,12 @@ class Identity:
         active_profile_id: str = "default",
         profiles: list[Profile] | None = None,
         authenticated: bool = True,
+        device_name: str = "",
     ):
         self.user_id = user_id
         self.codeword = codeword
         self.install_id = install_id
+        self.device_name = device_name
         self.active_profile_id = active_profile_id
         self.authenticated = authenticated
         if profiles:
@@ -126,6 +128,7 @@ class Identity:
             "user_id": self.user_id,
             "codeword": self.codeword,
             "install_id": self.install_id,
+            "device_name": self.device_name,
             "active_profile_id": self.active_profile_id,
             "authenticated": self.authenticated,
             "profiles": [p.to_dict() for p in self.profiles],
@@ -139,6 +142,7 @@ class Identity:
             user_id=data.get("user_id", ""),
             codeword=data.get("codeword", ""),
             install_id=data.get("install_id", ""),
+            device_name=data.get("device_name", ""),
             active_profile_id=data.get("active_profile_id", "default"),
             profiles=profiles,
             authenticated=data.get("authenticated", True),
@@ -301,6 +305,7 @@ def get_full_identity() -> dict[str, Any]:
         "user_id": identity.user_id,
         "codeword": identity.codeword,
         "install_id": identity.install_id,
+        "device_name": identity.device_name,
         "session_id": session.session_id,
         "started_at": session.started_at,
         "authenticated": identity.authenticated and session.authenticated,
@@ -368,7 +373,9 @@ def login(profile_id: str = "default") -> dict[str, Any]:
     return switch_profile(profile_id)
 
 
-def update_profile(profile_id: str, name: str | None = None, role: str | None = None) -> dict[str, Any]:
+def update_profile(
+    profile_id: str, name: str | None = None, role: str | None = None, *, device_name: str | None = None
+) -> dict[str, Any]:
     """Update profile metadata or add a new profile."""
     identity = ensure_identity()
     target = None
@@ -384,5 +391,8 @@ def update_profile(profile_id: str, name: str | None = None, role: str | None = 
             target.name = name
         if role:
             target.role = role
-    save_identity(identity)
+    if device_name is not None:
+        identity.device_name = device_name
+    if not save_identity(identity):
+        raise OSError("Could not persist local identity")
     return get_full_identity()

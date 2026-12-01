@@ -161,6 +161,21 @@
     </header>
 
     <div class="wiki-body">
+      <nav class="wiki-sidebar" aria-label="Knowledge navigation">
+        <button type="button" class="usx-btn wiki-sidebar__home" @click="openLibraryIndex">
+          Global Knowledge
+        </button>
+        <ul>
+          <li v-for="topic in libraryTopics" :key="topic.item.path">
+            <RouterLink :to="topicLocation(topic)" :aria-current="activeTopic?.item.path === topic.item.path ? 'true' : undefined">
+              {{ topic.item.name }}
+            </RouterLink>
+          </li>
+        </ul>
+        <button v-if="!zenMode" type="button" class="usx-btn wiki-index-browse" @click="browseFiles">
+          <UIcon name="folder_open" aria-hidden="true" /> Browse files
+        </button>
+      </nav>
       <!-- Main Article Reader -->
       <main class="wiki-content">
         <div v-if="loadingContent" class="wiki-loading-content">
@@ -168,21 +183,27 @@
         </div>
 
         <section v-else-if="!activePath" class="wiki-library-index" aria-labelledby="wiki-library-title">
-          <h1 id="wiki-library-title" ref="libraryTitle" tabindex="-1">Global Knowledge</h1>
+          <h1 id="wiki-library-title" ref="libraryTitle" tabindex="-1">{{ selectedTopic?.item.name || "Global Knowledge" }}</h1>
           <p v-if="loadingTree" role="status">Loading library…</p>
           <p v-else-if="treeError" role="alert">{{ treeError }}</p>
           <p v-else-if="!libraryEntries.length">The Global Knowledge collection is unavailable. Check the library in Public and refresh.</p>
           <template v-else>
-            <button v-if="!zenMode" type="button" class="usx-btn wiki-index-browse" @click="browseFiles">
-              <UIcon name="folder_open" aria-hidden="true" /> Browse files
-            </button>
-            <h2>Topics</h2>
-            <ul class="wiki-index-topics">
-              <li v-for="{ item, overview } in libraryTopics" :key="item.path">
-                <RouterLink v-if="overview" :to="articleLocation(overview.source, overview.path)">{{ item.name }}</RouterLink>
-                <span v-else>{{ item.name }}</span>
-              </li>
-            </ul>
+            <template v-if="selectedTopic">
+              <p v-if="!selectedTopic.documents.length">This topic has no documents yet.</p>
+              <ul v-else class="wiki-index-topics">
+                <li v-for="document in selectedTopic.documents" :key="document.path">
+                  <RouterLink :to="articleLocation(document.source, document.path)">{{ document.title || document.name }}</RouterLink>
+                </li>
+              </ul>
+            </template>
+            <template v-else>
+              <h2>Topics</h2>
+              <ul class="wiki-index-topics">
+                <li v-for="topic in libraryTopics" :key="topic.item.path">
+                  <RouterLink :to="topicLocation(topic)">{{ topic.item.name }}</RouterLink>
+                </li>
+              </ul>
+            </template>
           </template>
         </section>
 
@@ -738,8 +759,13 @@ const libraryEntries = computed(() => vaults.value
   .find(vault => vault.source === "public")?.items
   .find(item => item.is_dir && item.source === "public" && item.path === "global-knowledge")
   ?.children ?? []);
+function topicDocuments(items: TreeItem[]): TreeItem[] {
+  return items.flatMap(item => item.is_dir ? topicDocuments(item.children ?? []) : [item]);
+}
+
 const libraryTopics = computed(() => libraryEntries.value.filter(item => item.is_dir).map(item => ({
   item,
+  documents: topicDocuments(item.children ?? []),
   overview: item.children?.find(child => !child.is_dir && /^index\.md$/i.test(child.name))
     ?? item.children?.find(child => !child.is_dir && /^readme\.md$/i.test(child.name)),
 })));
@@ -1085,6 +1111,10 @@ function layerBadgeLabel(layer: number | null, isOverlaid: boolean) {
 
 const router = useRouter();
 const route = useRoute();
+const selectedTopic = computed(() => libraryTopics.value.find(topic => topic.item.path === route.query.topic));
+const activeTopic = computed(() => activeSource.value === "public" && activePath.value
+  ? libraryTopics.value.find(topic => activePath.value.startsWith(topic.item.path + "/"))
+  : selectedTopic.value);
 const workflow = useWorkflowStore();
 const documentLoaded = ref(false);
 
@@ -1103,7 +1133,12 @@ async function openInEditor() {
 let documentRequest = 0;
 
 function articleLocation(source: string, path: string, canonical = false) {
-  return { query: { ...route.query, tab: "wiki", source, article: path, canonical: canonical ? "true" : undefined } };
+  return { query: { ...route.query, tab: "wiki", topic: undefined, source, article: path, canonical: canonical ? "true" : undefined } };
+}
+
+function topicLocation(topic: typeof libraryTopics.value[number]) {
+  if (topic.overview) return articleLocation(topic.overview.source, topic.overview.path);
+  return { query: { ...route.query, tab: "wiki", topic: topic.item.path, source: undefined, article: undefined, canonical: undefined } };
 }
 
 function openArticle(source: string, path: string, canonical = false) {
@@ -1123,11 +1158,16 @@ function clearArticle() {
 }
 
 async function openLibraryIndex() {
-  await router.push({ query: { ...route.query, source: undefined, article: undefined, canonical: undefined } });
+  await router.push({ query: { ...route.query, topic: undefined, source: undefined, article: undefined, canonical: undefined } });
   await nextTick();
   readerRoot.value?.querySelector(".wiki-content")?.scrollTo({ top: 0 });
   libraryTitle.value?.focus();
 }
+
+watch(() => route.query.topic, async () => {
+  await nextTick();
+  readerRoot.value?.querySelector(".wiki-content")?.scrollTo?.({ top: 0 });
+});
 
 watch(() => [route.query.source, route.query.article, route.query.canonical], ([source, path, canonical]) => {
   if (typeof source === "string" && typeof path === "string" && path) {
@@ -1626,6 +1666,59 @@ onUnmounted(() => {
   display: flex;
   flex: 1;
   overflow: hidden;
+}
+
+.wiki-sidebar {
+  display: block;
+  box-sizing: border-box;
+  flex: 0 0 clamp(8rem, 29%, 16rem);
+  min-width: 0;
+  overflow: auto;
+  overflow-wrap: normal;
+  padding: var(--usx-spacing-xs);
+  border-inline-end: var(--usx-border-width) solid var(--usx-color-border);
+  background: var(--usx-color-surface);
+  font-size: var(--usx-font-size-sm);
+}
+
+.wiki-sidebar ul {
+  display: block;
+  list-style: none;
+  margin: var(--usx-spacing-xs) 0;
+  padding: 0;
+}
+
+.wiki-sidebar li {
+  display: block;
+  margin: 0;
+  padding: 0;
+}
+
+.wiki-sidebar a,
+.wiki-sidebar button.usx-btn {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--usx-touch-min);
+  padding: var(--usx-spacing-xs);
+  margin: 0;
+  color: inherit;
+  text-align: start;
+  white-space: normal;
+}
+
+.wiki-sidebar a {
+  display: flex;
+  align-items: center;
+}
+
+.wiki-sidebar a[aria-current] {
+  color: var(--usx-color-primary);
+  background: var(--usx-color-surface-variant);
+}
+
+.wiki-sidebar__home {
+  font-weight: var(--usx-font-weight-semibold);
 }
 
 .wiki-content {
@@ -2343,7 +2436,9 @@ onUnmounted(() => {
 }
 
 .wiki-library-index {
-  max-inline-size: 72ch;
+  box-sizing: border-box;
+  inline-size: min(100%, 72ch);
+  overflow-wrap: anywhere;
   padding: var(--usx-spacing-md);
   margin-inline: auto;
 }

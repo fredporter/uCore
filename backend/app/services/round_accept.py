@@ -44,8 +44,8 @@ class RoundError(RuntimeError):
     """The round cannot be settled as asked."""
 
 
-def _board_state() -> dict[str, Any]:
-    request = urllib.request.Request(BOARD_STATE_URL, headers=BOARD_HEADERS)
+def _board_state(workspace: str = "ucore") -> dict[str, Any]:
+    request = urllib.request.Request(BOARD_STATE_URL, headers={**BOARD_HEADERS, "x-kanban-workspace-id": workspace})
     with urllib.request.urlopen(request, timeout=10) as response:
         body = json.loads(response.read() or b"{}")
     data = (body.get("result") or {}).get("data")
@@ -54,7 +54,7 @@ def _board_state() -> dict[str, Any]:
     return data
 
 
-def _save_board(board: dict[str, Any], sessions: dict[str, Any], revision: int | None) -> dict:
+def _save_board(board: dict[str, Any], sessions: dict[str, Any], revision: int | None, *, workspace: str = "ucore") -> dict:
     payload: dict[str, Any] = {"board": board, "sessions": sessions}
     if isinstance(revision, int):
         payload["expectedRevision"] = revision
@@ -62,7 +62,7 @@ def _save_board(board: dict[str, Any], sessions: dict[str, Any], revision: int |
         BOARD_SAVE_URL,
         data=json.dumps(payload).encode(),
         method="POST",
-        headers=BOARD_HEADERS,
+        headers={**BOARD_HEADERS, "x-kanban-workspace-id": workspace},
     )
     with urllib.request.urlopen(request, timeout=20) as response:
         body = json.loads(response.read() or b"{}")
@@ -79,7 +79,7 @@ def _find_column(board: dict[str, Any], card: str) -> tuple[dict[str, Any], dict
         for entry in column.get("cards", []):
             if entry.get("id") == card:
                 return column, entry
-    raise RoundError(f"{card} is not on the ucore board")
+    raise RoundError(f"{card} is not on the requested board")
 
 
 def _facts(card: str) -> dict[str, Any]:
@@ -106,7 +106,7 @@ def _write_receipt(card: str, receipt: dict[str, Any]) -> str:
     return str(path)
 
 
-def settle(card: str, intent: str, actor: str, reason: str = "") -> dict[str, Any]:
+def settle(card: str, intent: str, actor: str, reason: str = "", *, workspace: str = "ucore") -> dict[str, Any]:
     """Settle one card: approve, reconcile or park, with a receipt."""
     if intent not in INTENTS:
         raise RoundError(f"intent must be one of {', '.join(INTENTS)}")
@@ -115,10 +115,10 @@ def settle(card: str, intent: str, actor: str, reason: str = "") -> dict[str, An
         raise RoundError("parking needs a reason of at least 8 characters")
 
     facts = _facts(card)
-    if facts["board"] != "ucore":
-        raise RoundError(f"{card} belongs to the {facts['board']} board, not ucore")
+    if facts["board"] != workspace:
+        raise RoundError(f"{card} belongs to the {facts['board']} board, not {workspace}")
 
-    state = _board_state()
+    state = _board_state() if workspace == "ucore" else _board_state(workspace)
     board = state["board"]
     sessions = state.get("sessions") or {}
     column, entry = _find_column(board, card)
@@ -153,13 +153,15 @@ def settle(card: str, intent: str, actor: str, reason: str = "") -> dict[str, An
     else:
         raise RoundError(f"board has no {target} column")
 
-    saved = _save_board(board, sessions, state.get("revision"))
+    board_options = {} if workspace == "ucore" else {"workspace": workspace}
+    saved = _save_board(board, sessions, state.get("revision"), **board_options)
 
     receipt: dict[str, Any] = {
         "schema": SCHEMA,
         "id": f"{datetime.now(tz=UTC).strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:8]}",
         "card": card,
         "intent": intent,
+        "workspace": workspace,
         "actor": actor,
         "at": datetime.now(tz=UTC).isoformat(),
         "reason": reason,

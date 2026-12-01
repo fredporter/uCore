@@ -63,7 +63,7 @@ it("opens an offline Markdown link at its exact path in the current source", asy
   });
   Object.defineProperty(Element.prototype, "scrollTo", { configurable: true, value: vi.fn() });
   vi.stubGlobal("fetch", fetchDocument);
-  const wrapper = mount(LocalWikiReader, { global: { plugins: [createPinia()], stubs: { RouterLink: true } } });
+  const wrapper = mount(LocalWikiReader, { global: { plugins: [createPinia()], stubs: { RouterLink: { template: "<a><slot /></a>" } } } });
   try {
     await flushPromises();
     expect(wrapper.get("main h1").text()).toBe("Global Knowledge");
@@ -73,6 +73,12 @@ it("opens an offline Markdown link at its exact path in the current source", asy
     await wrapper.get(".wiki-index-browse").trigger("click");
     expect(useShellStore().sidebarOpen).toBe(true);
     expect(useShellStore().sidebarMode).toBe("vault");
+
+    route.query = { tab: "wiki", topic: folder };
+    await flushPromises();
+    expect(wrapper.get("main h1").text()).toBe("Navigation");
+    expect(wrapper.get("main ul").text()).toContain("map_reading.md");
+    expect(wrapper.get('nav[aria-label="Knowledge navigation"]').text()).toContain("Navigation");
 
     route.query = { tab: "wiki", article: map, source: "public" };
     await flushPromises();

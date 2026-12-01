@@ -59,15 +59,49 @@ defineProps<{
 </template>
 
 <style scoped>
-
 .prose-recipe-container {
-  padding: 0.5rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--usx-spacing-md);
+  padding-block: var(--usx-spacing-xs);
   width: 100%;
+  font-family: var(--usx-font-family-sans);
+  font-size: var(--usx-font-size-sm);
+  line-height: var(--usx-line-height-normal);
 }
 
-.intro-paragraph {
-  font-size: 1.05rem;
-  color: var(--usx-color-on-surface-variant, #c4c6d0);
-  line-height: 1.6;
+.prose-recipe-container h1 {
+  font-size: var(--usx-font-size-xl);
+}
+
+.prose-recipe-container h2 {
+  padding-block-end: 0;
+  border-block-end: 0;
+  font-size: var(--usx-font-size-lg);
+}
+
+.prose-recipe-container > * {
+  margin-block: 0;
+}
+
+.prose-recipe-container .intro-paragraph {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.prose-recipe-container :is(.usx-frontmatter-card, .usx-callout) {
+  padding: var(--usx-spacing-sm);
+}
+
+.prose-recipe-container .usx-frontmatter-card {
+  gap: var(--usx-spacing-xs);
+}
+
+.prose-recipe-container :is(th, td) {
+  padding: var(--usx-spacing-xs) var(--usx-spacing-sm);
+}
+
+.prose-recipe-container pre {
+  padding: var(--usx-spacing-sm);
 }
 </style>

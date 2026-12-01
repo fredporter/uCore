@@ -25,6 +25,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -40,6 +41,7 @@ SCHEMA = "ucore.previews.registry/1"
 PREVIEW_PORTS = range(5300, 5400)
 BACKEND_PORTS = range(5400, 5500)
 READY_TIMEOUT_SECONDS = 25
+_LIFECYCLE_LOCK = threading.Lock()
 CARD_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 
 
@@ -116,9 +118,13 @@ def _owns(pid: int, needle: str) -> bool:
     return needle in result.stdout
 
 
-def _wait_http(url: str, timeout: int = READY_TIMEOUT_SECONDS) -> bool:
-    deadline = time.time() + timeout
-    while time.time() < deadline:
+def _wait_http(
+    url: str, timeout: int = READY_TIMEOUT_SECONDS, *, process: subprocess.Popen | None = None
+) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if process is not None and process.poll() is not None:
+            return False
         try:
             with urllib.request.urlopen(url, timeout=2) as response:
                 if response.status < 500:
@@ -416,11 +422,17 @@ def _stop_pid(pid, needle, label):
         pass
 
 
+def _running(entry: dict[str, Any]) -> bool:
+    if not _alive(entry.get("preview_pid", 0)):
+        return False
+    return not entry.get("backend_kind") or _alive(entry.get("backend_pid", 0))
+
+
 def _public(entry: dict[str, Any]) -> dict[str, Any]:
     return {
         "card": entry["card"],
         "url": entry["url"],
-        "status": "running" if _alive(entry.get("preview_pid", 0)) else "stopped",
+        "status": "running" if _running(entry) else "stopped",
         "strategy": entry.get("strategy"),
         "dist": entry.get("dist"),
         "index": entry.get("index", "index.html"),
@@ -467,15 +479,24 @@ def _seed_state(root: Path) -> list[str]:
 
 
 def start_preview(card: str, repo: Path, worktree: Path | None) -> dict[str, Any]:
-    """Start (or reuse) one preview for a card. Idempotent while it is alive."""
+    """Serialize port selection, build, process launch and registry publication."""
+    if not _LIFECYCLE_LOCK.acquire(timeout=3):
+        raise PreviewError("A preview is already starting or stopping. Wait for it to finish and try again.")
+    try:
+        return _start_preview(card, repo, worktree)
+    finally:
+        _LIFECYCLE_LOCK.release()
+
+
+def _start_preview(card: str, repo: Path, worktree: Path | None) -> dict[str, Any]:
     if not CARD_RE.match(card or ""):
         raise PreviewError("invalid card id")
     data = _load()
     existing = data["items"].get(card)
-    if existing and _alive(existing.get("preview_pid", 0)):
+    if existing and _running(existing):
         return _public(existing)
     if existing:
-        stop_preview(card)
+        _stop_preview(card)
         data = _load()
 
     taken = {
@@ -505,6 +526,13 @@ def start_preview(card: str, repo: Path, worktree: Path | None) -> dict[str, Any
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONUNBUFFERED": "1",
         "UDOS_HOME": str(root / "udos"),
+        "UCORE_HOST": "127.0.0.1",
+        "UCORE_AUTO_START": "0",
+        "UCORE_DATA_DIR": str(root / "udos" / "data"),
+        "UCORE_CONFIG_DIR": str(root / "udos" / "config"),
+        "UCORE_LOGS_DIR": str(root / "udos" / "logs"),
+        "UCORE_MEMORY_DIR": str(root / "udos" / "memory"),
+        "UCORE_SECRETS_DIR": str(root / "udos" / "secrets"),
         "UDOS_VAULT_ROOT": str(root / "Vault"),
         "UDOS_SHARED_ROOT": str(root / "Shared"),
         "UDOS_PUBLIC_ROOT": str(root / "Public"),
@@ -527,7 +555,7 @@ def start_preview(card: str, repo: Path, worktree: Path | None) -> dict[str, Any
                 root / "backend.log",
             )
             health = f"http://127.0.0.1:{backend_port}{backend_spec['health']}"
-            if not _wait_http(health):
+            if not _wait_http(health, process=backend):
                 raise PreviewError(
                     f"card backend did not become ready; see {root / 'backend.log'}"
                 )
@@ -551,7 +579,7 @@ def start_preview(card: str, repo: Path, worktree: Path | None) -> dict[str, Any
         if backend_port is not None:
             args += ["--api", f"http://127.0.0.1:{backend_port}"]
         preview = _spawn(args, repo, env, root / "preview.log")
-        if not _wait_http(f"http://127.0.0.1:{preview_port}/"):
+        if not _wait_http(f"http://127.0.0.1:{preview_port}/", process=preview):
             raise PreviewError(f"preview host did not become ready; see {root / 'preview.log'}")
     except Exception:
         if backend is not None:
@@ -584,6 +612,15 @@ def start_preview(card: str, repo: Path, worktree: Path | None) -> dict[str, Any
 
 
 def stop_preview(card: str) -> dict[str, Any]:
+    if not _LIFECYCLE_LOCK.acquire(timeout=3):
+        raise PreviewError("A preview is already starting or stopping. Wait for it to finish and try again.")
+    try:
+        return _stop_preview(card)
+    finally:
+        _LIFECYCLE_LOCK.release()
+
+
+def _stop_preview(card: str) -> dict[str, Any]:
     data = _load()
     entry = data["items"].pop(card, None)
     if not entry:

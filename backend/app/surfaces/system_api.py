@@ -106,7 +106,10 @@ def register_system_api_routes(app: web.Application) -> None:  # noqa: C901
         if not isinstance(values, dict):
             return web.json_response({"error": "preferences must be an object"}, status=400)
         profile_id = request.headers.get("X-Udos-Profile") or request.query.get("profile") or body.get("profile_id") or "default"
-        prefs = get_settings_manager().update_user_preferences(values, profile_id=profile_id)
+        try:
+            prefs = get_settings_manager().update_user_preferences(values, profile_id=profile_id)
+        except OSError:
+            return web.json_response({"error": "Could not save preferences"}, status=500)
         return web.json_response({"status": "ok", "preferences": prefs})
 
     # ── Services (dedicated system services endpoint) ──────────

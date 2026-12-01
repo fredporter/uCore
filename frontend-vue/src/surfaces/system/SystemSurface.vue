@@ -315,6 +315,7 @@
           <h2 id="profile-card-heading" class="surface__panel-title">Profile</h2>
           <div class="system-settings-form">
             <div class="settings-row"><label for="profile-name">Username</label><input id="profile-name" type="text" v-model="userSettings.displayName" /></div>
+            <div v-if="canRenameDevice" class="settings-row"><label for="profile-device-name">Device name</label><input id="profile-device-name" type="text" v-model="userSettings.deviceName" :placeholder="installationName" maxlength="100" /></div>
             <div class="settings-row">
               <label for="profile-role">Role</label>
               <select id="profile-role" v-model="userSettings.publishingRole" :disabled="!identityStore.authenticated">
@@ -563,7 +564,10 @@ function goTo(path: string) {
 
 // ── Variables ────────────────────────────────────────────────────
 const installVariables = ref<Record<string, string>>({});
-const installationName = computed(() => installVariables.value.hostname?.trim().replace(/\.local$/i, ""));
+const installationName = computed(() => identityStore.identity?.device_name ||
+  installVariables.value.hostname?.trim().replace(/\.local$/i, ""));
+const canRenameDevice = computed(() => identityStore.authenticated &&
+  ["owner", "wizard"].includes(identityStore.activeProfile?.role?.toLowerCase() || ""));
 interface MachineHealth {
   platform?: string;
   machine?: string;
@@ -683,6 +687,7 @@ async function importSecretsFromEnv() {
 // ── User Settings ────────────────────────────────────────────────
 const userSettings = reactive({
   displayName: "",
+  deviceName: "",
   email: "",
   publishingRole: "wizard",
 });
@@ -722,7 +727,9 @@ const googleEditors = [
 watch([currentTab, () => identityStore.activeProfileId], async ([tab, profile], _old, onCleanup) => {
   editorAccount.value = "";
   profileLocation.value = "";
-  userSettings.displayName = "";
+  userSettings.displayName = identityStore.activeProfile?.name || "";
+  const loadedName = userSettings.displayName;
+  userSettings.deviceName = identityStore.identity?.device_name || "";
   userSettings.email = "";
   userSettings.publishingRole = normalizeRole(profileRole.value);
   if (tab !== "identity" || !profile) return;
@@ -738,7 +745,7 @@ watch([currentTab, () => identityStore.activeProfileId], async ([tab, profile], 
     editorAccount.value = google.length === 1 ? google[0].health.account : "";
     const story = state.setup_story?.responses || {};
     const variables = state.user_profile || {};
-    if (!userSettings.displayName) {
+    if (userSettings.displayName === loadedName) {
       userSettings.displayName = String(state.setup?.display_name || variables.display_name || identityStore.activeProfile?.name || "").trim()
         || `user-${profile.split("-").at(-1)?.toLowerCase()}`;
     }
@@ -761,6 +768,7 @@ async function saveUserSettings(openSetup: boolean) {
       body: JSON.stringify({
         save_profile: true,
         display_name: userSettings.displayName,
+        ...(canRenameDevice.value ? { device_name: userSettings.deviceName } : {}),
         answers: { email: userSettings.email, publishing_role: userSettings.publishingRole },
       }),
     });
@@ -975,25 +983,6 @@ async function fetchSecrets() {
   loadingSecrets.value = false;
 }
 
-async function loadSettings() {
-  try {
-    const profileId = identityStore.activeProfileId || "default";
-    const res = await fetch(`${API_BASE}/api/system/settings?profile=${encodeURIComponent(profileId)}`, {
-      headers: { "X-Udos-Profile": profileId },
-      signal: AbortSignal.timeout(3000),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      const settings = data.settings || {};
-      if (settings.user) {
-        userSettings.displayName =
-          identityStore.displayName || settings.user.displayName || "Local user";
-        userSettings.email = settings.user.email || "";
-      }
-    }
-  } catch {}
-}
-
 function loadAdvancedSettings() {
   void fetchPages();
 }
@@ -1019,27 +1008,12 @@ onMounted(async () => {
   }
   await identityStore.load();
   if (preferences.advancedView) loadAdvancedSettings();
-  loadSettings();
 });
 
 watch(() => identityStore.authenticated, authenticated => {
   if (authenticated && currentTab.value === "identity") void fetchSecrets();
 });
 
-watch(() => identityStore.activeProfileId, () => {
-  loadSettings();
-});
-
-// Persist to localStorage as cache
-watch(
-  userSettings,
-  (v) => {
-    try {
-      localStorage.setItem("ucore-user-settings", JSON.stringify(v));
-    } catch {}
-  },
-  { deep: true },
-);
 </script>
 
 <style scoped>

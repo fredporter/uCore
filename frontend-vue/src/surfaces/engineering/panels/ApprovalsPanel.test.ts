@@ -60,6 +60,7 @@ it("offers Open preview when a preview is running", async () => {
   });
   const wrapper = mount(ApprovalsPanel);
   await flushPromises();
+  await wrapper.findAll("button").find(button => button.text().includes("Open preview"))!.trigger("click");
   const html = wrapper.html();
   expect(html).toContain("Open preview");
   expect(html).toContain("http://127.0.0.1:5301/");
@@ -68,7 +69,7 @@ it("offers Open preview when a preview is running", async () => {
 
 it("reconciles a landed review card through the board runtime", async () => {
   const calls: { url: string; init?: RequestInit }[] = [];
-  vi.stubGlobal('confirm', () => true);
+
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -91,6 +92,7 @@ it("reconciles a landed review card through the board runtime", async () => {
   const reconcile = wrapper.findAll('button').find((button) => button.text().includes('Reconcile'));
   expect(reconcile).toBeTruthy();
   await reconcile!.trigger('click');
+  await wrapper.get('form button[type=submit]').trigger('submit');
   await flushPromises();
   const posted = calls.find((call) => call.url.endsWith('/round'));
   expect(posted).toBeTruthy();

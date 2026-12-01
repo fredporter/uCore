@@ -63,7 +63,7 @@ defineProps<{
 .card-matrix-container {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: var(--usx-spacing-md);
   width: 100%;
 }
 
@@ -71,8 +71,6 @@ defineProps<{
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  padding-bottom: 1rem;
-  border-bottom: 1px solid var(--usx-color-outline-variant, rgba(255, 255, 255, 0.1));
   flex-wrap: wrap;
   gap: 0.75rem;
 }
@@ -90,14 +88,14 @@ defineProps<{
 
 .recipe-title {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: var(--usx-font-size-xl);
   font-weight: 600;
   color: var(--usx-color-on-surface, #e2e2e6);
 }
 
 .recipe-desc {
   margin: 0.25rem 0 0;
-  font-size: 0.85rem;
+  font-size: var(--usx-font-size-sm);
   color: var(--usx-color-on-surface-variant, #8e9199);
 }
 
@@ -124,7 +122,7 @@ defineProps<{
 }
 
 .card-tag {
-  font-size: 0.7rem;
+  font-size: var(--usx-font-size-xs);
   padding: 0.2rem 0.5rem;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.06);
@@ -134,14 +132,14 @@ defineProps<{
 
 .card-title {
   margin: 0 0 0.5rem;
-  font-size: 1.05rem;
+  font-size: var(--usx-font-size-base);
   font-weight: 600;
   color: var(--usx-color-on-surface, #e2e2e6);
 }
 
 .card-description {
   margin: 0 0 1.25rem;
-  font-size: 0.85rem;
+  font-size: var(--usx-font-size-sm);
   line-height: 1.45;
   color: var(--usx-color-on-surface-variant, #9aa0a6);
   flex: 1;
@@ -152,11 +150,10 @@ defineProps<{
   align-items: center;
   justify-content: space-between;
   padding-top: 0.75rem;
-  border-top: 1px solid var(--usx-color-outline-variant, rgba(255, 255, 255, 0.06));
 }
 
 .card-metric {
-  font-size: 0.78rem;
+  font-size: var(--usx-font-size-xs);
   font-family: var(--usx-font-family-mono, monospace);
   color: #3fb950;
   font-weight: 600;
@@ -169,7 +166,7 @@ defineProps<{
 
 .m3-button {
   padding: 0.35rem 0.75rem;
-  font-size: 0.8rem;
+  font-size: var(--usx-font-size-sm);
   font-weight: 500;
   border-radius: 6px;
   border: 1px solid var(--usx-color-outline-variant, rgba(255, 255, 255, 0.15));
