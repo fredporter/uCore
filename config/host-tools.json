@@ -9,22 +9,28 @@
   },
   "tools": {
     "ollama": {
-      "provider": "os",
-      "version": "0.24.0",
+      "provider": "depot:ollama-0.40.19-darwin-arm64",
+      "version": "0.40.19",
+      "installed_version": "0.24.0",
       "lane": "ollama-models",
-      "used_by": ["provider_router", "brain_sync", "developer_chat"]
+      "used_by": ["provider_router", "brain_sync", "developer_chat"],
+      "note": "Bottle pinned for offline reinstall. The running binary is older than the pin; `brew upgrade ollama` brings it to 0.40.19, and model weights stay in the lane."
     },
     "docker": {
-      "provider": "os",
-      "version": "29.5.3",
+      "provider": "depot:docker-cli-29.10.1-darwin-arm64",
+      "version": "29.10.1",
+      "installed_version": "29.5.3",
       "lane": "oci-images",
-      "used_by": ["container surfaces", "secret server"]
+      "used_by": ["container surfaces", "secret server"],
+      "note": "CLI bottle pinned. Image layers stay in the oci-images lane under the Docker gate."
     },
     "colima": {
-      "provider": "os",
-      "version": "installed",
+      "provider": "depot:colima-0.10.3-darwin-arm64",
+      "version": "0.10.3",
+      "installed_version": "0.10.3",
       "lane": "oci-images",
-      "used_by": ["container runtime on macOS"]
+      "used_by": ["container runtime on macOS"],
+      "note": "Container runtime host bottle, pinned and matching the installed version."
     },
     "node": { "provider": "lane:toolchains", "used_by": ["kanban toolchain", "frontend build"] },
     "pnpm": { "provider": "lane:toolchains", "used_by": ["frontend build"] },
