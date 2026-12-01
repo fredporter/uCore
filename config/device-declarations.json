@@ -1,0 +1,62 @@
+[
+  {
+    "id": "imac-m2",
+    "class": "desktop",
+    "vendor": "Apple",
+    "model": "iMac (M2)",
+    "why": "in use: declared by the Wizard as one of three working machines",
+    "profile_fit": ["workstation"],
+    "caveats": [
+      "not yet captured: model identifier and support facts need a device_capture run on the machine",
+      "Apple Silicon: uDos runs natively, no Linux install is wanted or needed"
+    ]
+  },
+  {
+    "id": "dell-2020-pc",
+    "class": "desktop",
+    "vendor": "Dell",
+    "model": "Dell PC (2020)",
+    "why": "in use: declared by the Wizard, running CMMint Linux",
+    "profile_fit": ["cinnamon-full"],
+    "caveats": [
+      "exact model unrecorded: capture on the machine will produce a precise record",
+      "the precise record will not match this declaration by model string, so archive this one after capture"
+    ]
+  },
+  {
+    "id": "ipad-pro",
+    "class": "tablet",
+    "vendor": "Apple",
+    "model": "iPad Pro",
+    "why": "planned: declared as a uCore client device",
+    "profile_fit": ["browser-client"],
+    "caveats": [
+      "client only: hosts uCore surfaces in a browser, does not run uDos",
+      "remote access is refused by default; the uCore API is loopback-only unless UCORE_ALLOW_REMOTE=1"
+    ]
+  },
+  {
+    "id": "ipad",
+    "class": "tablet",
+    "vendor": "Apple",
+    "model": "iPad",
+    "why": "planned: declared as a uCore client device",
+    "profile_fit": ["browser-client"],
+    "caveats": [
+      "client only: hosts uCore surfaces in a browser, does not run uDos",
+      "remote access is refused by default; the uCore API is loopback-only unless UCORE_ALLOW_REMOTE=1"
+    ]
+  },
+  {
+    "id": "android-tablet",
+    "class": "tablet",
+    "vendor": "Google",
+    "model": "Android tablet",
+    "why": "planned: declared as a uCore client device",
+    "profile_fit": ["browser-client"],
+    "caveats": [
+      "client only: hosts uCore surfaces in a browser, does not run uDos",
+      "remote access is refused by default; the uCore API is loopback-only unless UCORE_ALLOW_REMOTE=1"
+    ]
+  }
+]

@@ -29,7 +29,9 @@ GAPS = {
     "no_support": "no support matrix: nothing is known about what runs on it",
     "no_bindings": "no bindings: no pinned artifact is attached",
     "no_procedure": "no procedure: nothing tells anyone what to do with it",
+    "procedure_unqualified": "has a procedure, but no profile has been reproduced",
     "spec_sourced": "spec-sourced: rests on a datasheet, not a device",
+    "declared_only": "declared by the Wizard, never observed",
     "revival_unqualified": "declared revival target that nobody has qualified",
 }
 
@@ -52,18 +54,21 @@ def gaps(record: dict[str, Any]) -> list[str]:
     """Return the gap keys for one record, most fundamental first."""
     found: list[str] = []
     evidence = (record.get("verification") or {}).get("evidence") or {}
+    level = (record.get("verification") or {}).get("level")
     if not record.get("support"):
         found.append("no_support")
     if not record.get("bindings"):
         found.append("no_bindings")
     if not record.get("procedure"):
         found.append("no_procedure")
+    elif level not in ("verified", "qualified"):
+        found.append("procedure_unqualified")
     if evidence.get("kind") == "spec":
         found.append("spec_sourced")
+    elif evidence.get("kind") == "declared":
+        found.append("declared_only")
     provisioning = record.get("provisioning") or {}
-    if provisioning.get("flash_eligible") and (
-        (record.get("verification") or {}).get("level") in ("unverified", "observed")
-    ):
+    if provisioning.get("flash_eligible") and level in ("unverified", "observed"):
         found.append("revival_unqualified")
     return found
 
@@ -123,6 +128,16 @@ def report(
             "support": round(sum(1 for r in records if r.get("support")) / total, 3),
             "bindings": round(sum(1 for r in records if r.get("bindings")) / total, 3),
             "procedure": round(sum(1 for r in records if r.get("procedure")) / total, 3),
+            "procedure_qualified": round(
+                sum(
+                    1
+                    for r in records
+                    if r.get("procedure")
+                    and (r.get("verification") or {}).get("level") in ("verified", "qualified")
+                )
+                / total,
+                3,
+            ),
             "observed_or_better": round(
                 sum(
                     1
