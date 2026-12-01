@@ -180,9 +180,10 @@ def apply(observation: dict[str, Any], dataset: dict[str, Any], *, create: bool)
         entry["platform"] = observation["platform"]
     if (entry.get("mesh") or {}).get("kind") == "candidate":
         entry["mesh"] = {"kind": "owned", "why": "captured on this host"}
-    entry["caveats"] = [
-        caveat for caveat in entry.get("caveats", []) if "not yet established" not in caveat
-    ] + ["observed once; verified needs a reproduced profile on this class"]
+    entry["caveats"] = list(dict.fromkeys(
+        [c for c in entry.get("caveats", []) if "not yet established" not in c]
+        + ["observed once; verified needs a reproduced profile on this class"]
+    ))
     return entry["id"]
 
 

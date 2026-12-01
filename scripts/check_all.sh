@@ -44,7 +44,8 @@ step "cronova and ops tests" \
   backend/tests/test_device_capture.py \
   backend/tests/test_device_observe.py \
   backend/tests/test_device_bind.py \
-  backend/tests/test_device_research.py
+  backend/tests/test_device_research.py \
+  backend/tests/test_device_curate.py
 
 printf '\n'
 if [ "$status" -eq 0 ]; then

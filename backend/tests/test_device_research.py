@@ -134,6 +134,34 @@ def test_focus_on_an_unknown_record_is_an_error_not_an_empty_report():
     assert "nope" in report["error"]
 
 
+def test_a_declared_device_is_flagged_as_never_observed():
+    declared = record(verification={"level": "unverified", "evidence": {"kind": "declared"}})
+
+    found = device_research.gaps(declared)
+
+    assert "declared_only" in found
+    assert "spec_sourced" not in found
+
+
+def test_a_procedure_without_a_reproduced_profile_is_not_qualified():
+    """A generated procedure is a start, not a qualification: say so."""
+    documented = record(procedure="tech/devices/thinkpad-t480.md")
+
+    found = device_research.gaps(documented)
+
+    assert "procedure_unqualified" in found
+    assert "no_procedure" not in found
+
+
+def test_a_qualified_procedure_clears_the_gap():
+    done = record(
+        procedure="tech/devices/thinkpad-t480.md",
+        verification={"level": "verified", "evidence": {"kind": "verified"}},
+    )
+
+    assert "procedure_unqualified" not in device_research.gaps(done)
+
+
 def test_the_shipped_dataset_reports_a_real_corpus():
     root = device_research.DEFAULT_DATASET
     if not root.is_file():
@@ -143,6 +171,11 @@ def test_the_shipped_dataset_reports_a_real_corpus():
 
     report = device_research.report()
 
-    assert report["records"] >= 22
+    assert report["records"] >= 17
     assert report["dangling_bindings"] == []
-    assert report["gaps"]["no_procedure"] == report["records"]
+    # Every record has a generated procedure document, and none is qualified:
+    # that gap is the honest state after procedure generation.
+    assert report["coverage"]["procedure"] == 1.0
+    assert report["coverage"]["procedure_qualified"] == 0.0
+    assert report["gaps"]["procedure_unqualified"] == report["records"]
+

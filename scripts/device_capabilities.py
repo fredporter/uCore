@@ -27,7 +27,7 @@ DEFAULT_CATALOGUE = Path(
 SCHEMA = "udos.device.capabilities/1"
 RUNGS = ("unverified", "observed", "verified", "qualified")
 MESH_KINDS = ("owned", "candidate")
-EVIDENCE_KINDS = ("spec", "observed", "verified", "qualified")
+EVIDENCE_KINDS = ("spec", "declared", "observed", "verified", "qualified")
 LICENCE_FLAGS = ("local", "bundled")
 PIN_CLASSES = ("public", "shared", "personal")
 
@@ -200,6 +200,10 @@ def validate(
         if evidence.get("kind") == "spec" and rung != "unverified":
             problems.append(
                 f"{rid}: spec-sourced record cannot sit at {rung!r}; nobody has held the device"
+            )
+        if evidence.get("kind") == "declared" and rung != "unverified":
+            problems.append(
+                f"{rid}: a declared device cannot sit at {rung!r}; a declaration is not evidence"
             )
 
         for binding in record.get("bindings") or []:
