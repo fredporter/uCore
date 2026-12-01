@@ -43,6 +43,20 @@ def _load_env_file(path: Path) -> None:
                 os.environ[key] = val
 
 
+def _key_from_store(name: str) -> str:
+    """Read a provider key from the encrypted secret store, or return ''.
+
+    Import inside the function: the store is optional at import time and a router that
+    cannot start because the store is unavailable would take the whole surface with it.
+    """
+    try:
+        from app.secret.store import get_store
+
+        return get_store().get(name, actor="provider_router") or ""
+    except Exception:
+        return ""
+
+
 # Load env files on import
 _env_paths = [
     settings.udos_home / ".env",
@@ -71,11 +85,14 @@ class ProviderConfig:
         """Create ProviderConfig from a YAML config dictionary."""
         provider_type = data.get("type", "ollama")
 
-        # Resolve api_key: explicit value > env var {NAME}_API_KEY
+        # Resolve api_key: explicit value > secret store > env var {NAME}_API_KEY.
+        # The store is the home for keys, so the environment is the last resort rather than
+        # the first: pinning a key there should not require editing a shell profile, and
+        # retiring the profile entry should not break the router.
         api_key = data.get("api_key")
         if api_key is None:
             env_key = f"{name.upper()}_API_KEY"
-            api_key = os.environ.get(env_key)
+            api_key = _key_from_store(env_key) or os.environ.get(env_key)
 
         # Default base_url by type
         base_url = data.get("base_url", "")

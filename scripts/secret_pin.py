@@ -22,9 +22,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
-#: Keys the ecosystem expects to find in the store. Anything else can still be pinned by
-#: name; this is the set worth reporting on.
-EXPECTED = ("OPENROUTER_API_KEY", "GITHUB_TOKEN", "OLLAMA_API_KEY")
+#: Keys the ecosystem expects to find in the store, and whether the absence is a problem.
+#: Ollama needs no key; listing it as optional stops the check from crying wolf.
+EXPECTED = (
+    ("OPENROUTER_API_KEY", True),
+    ("GITHUB_TOKEN", True),
+    ("OLLAMA_API_KEY", False),
+)
 
 
 def mask(value: str) -> str:
@@ -48,20 +52,21 @@ def main() -> int:
     present = {item["name"] for item in store.list()}
 
     if args.check or (not args.names and not args.from_env_all):
-        for name in EXPECTED:
+        for name, required in EXPECTED:
             stored = name in present
             in_env = bool(os.environ.get(name))
-            location = []
-            if stored:
-                location.append("store")
-            if in_env:
-                location.append("env")
-            print(f"{name:24s} {' + '.join(location) if location else 'MISSING'}")
+            location = " + ".join(
+                part for part, yes in (("store", stored), ("env", in_env)) if yes
+            )
+            if not location:
+                location = "MISSING" if required else "not needed"
+            print(f"{name:24s} {location}")
         return 0
 
     names = list(args.names)
     if args.from_env_all:
-        names += [name for name in EXPECTED if os.environ.get(name) and name not in names]
+        names += [name for name, _ in EXPECTED
+                  if os.environ.get(name) and name not in names]
 
     failures = 0
     for name in names:
