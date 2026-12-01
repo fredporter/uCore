@@ -265,6 +265,20 @@ Remove superseded prefixes after review and use Sonic's retention workflow and
 receipts for the corresponding Depot artifacts. Board and session data stay with
 Cline.
 
+For `2081d`, the Depot retention receipt is
+`Depot/receipts/2081d-kanban-toolchain-retention.json`. Sonic verification
+passed for both upstream tarballs and the macOS arm64 npm cache
+(`kanban-cline-npm-cache-macos-arm64`). The tarballs match the npm lock's
+upstream URLs and integrity values. All three artifacts match the published
+catalogue's SHA-256 digests and byte counts.
+
+At the operator checkpoint, confirm there are no active board sessions.
+Restart the board through the supervisor with the verified prefix selected
+and keep `--skip-shutdown-cleanup` on the board invocation. Confirm the listener
+uses the selected entry point, the loopback board returns HTTP 200, and
+`python3 scripts/dev_kanban.py --verify` passes. If a check fails, restore the
+previous supervisor selection, restart the board, and repeat the checks.
+
 The pinned Kanban 0.1.70 native runtime does not ship a `cline-pass` provider.
 Saving the card settings does not validate runtime support. The live smoke
 reported an unknown or disabled provider, and a disposable fixture stopped at
