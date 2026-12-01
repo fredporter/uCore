@@ -74,8 +74,30 @@ def observe(bundle: Path) -> dict[str, Any]:
         "model": model,
         "class": "laptop" if "book" in label.casefold() else "desktop",
         "support": support,
+        "platform": platform_of(manifest_host(bundle)),
         "manifest": json.loads((bundle / "manifest.json").read_text(encoding="utf-8")),
     }
+
+
+def manifest_host(bundle: Path) -> dict[str, Any]:
+    manifest = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
+    return manifest.get("host") or {}
+
+
+def platform_of(host: dict[str, Any]) -> dict[str, str]:
+    """Normalise the host platform into the triple that capsule editions encode.
+
+    ``platform.system()`` and ``platform.machine()`` are the observed truth; the names
+    are folded to the catalogue's vocabulary (``darwin``/``linux``, ``arm64``/``x86_64``)
+    so a binding can be computed instead of guessed.
+    """
+    os_name = str(host.get("platform", "")).strip().casefold()
+    machine = str(host.get("machine", "")).strip().casefold()
+    os_name = {"darwin": "darwin", "linux": "linux"}.get(os_name, os_name)
+    machine = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x86_64", "amd64": "x86_64"}.get(
+        machine, machine
+    )
+    return {"os": os_name, "arch": machine} if os_name and machine else {}
 
 
 def slug(text: str) -> str:
@@ -129,6 +151,7 @@ def apply(observation: dict[str, Any], dataset: dict[str, Any], *, create: bool)
             "hardware_revision": None,
             "mesh": {"kind": "owned", "why": "captured on this host"},
             "library_ids": [],
+            "platform": observation["platform"],
             "identifiers": {},
             "support": observation["support"],
             "bindings": [],
@@ -153,6 +176,8 @@ def apply(observation: dict[str, Any], dataset: dict[str, Any], *, create: bool)
         entry["verification"] = {"level": "observed", "evidence": evidence, "at": created}
     if observation["support"]:
         entry["support"] = {**entry.get("support", {}), **observation["support"]}
+    if observation.get("platform"):
+        entry["platform"] = observation["platform"]
     if (entry.get("mesh") or {}).get("kind") == "candidate":
         entry["mesh"] = {"kind": "owned", "why": "captured on this host"}
     entry["caveats"] = [
