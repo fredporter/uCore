@@ -1,5 +1,61 @@
 [
   {
+    "id": "udos-platform",
+    "class": "platform",
+    "vendor": "uDos",
+    "model": "uDos",
+    "mesh": "owned",
+    "why": "in use: the universal layer this whole library describes",
+    "support": {"role": "layer", "baseline": "uCore principles apply to global-knowledge"},
+    "profile_fit": ["platform"],
+    "caveats": [
+      "not a device: this record describes the layer that runs on the devices below",
+      "docs: tech/README.md and tech/software-library.md"
+    ]
+  },
+  {
+    "id": "ucore-platform",
+    "class": "platform",
+    "vendor": "uDos",
+    "model": "uCore",
+    "mesh": "owned",
+    "why": "in use: the UI and service host on the MacBook Air",
+    "support": {"role": "host", "language": "Python 3.12", "repo": "~/Code/uCore"},
+    "profile_fit": ["platform"],
+    "caveats": [
+      "boots the surfaces, skills and Developer workbench",
+      "API binds 127.0.0.1 and refuses non-loopback unless UCORE_ALLOW_REMOTE=1"
+    ]
+  },
+  {
+    "id": "ucode-platform",
+    "class": "platform",
+    "vendor": "uCode",
+    "model": "uCode",
+    "mesh": "owned",
+    "why": "in use: the tech stack for global-knowledge, on BBC BASIC",
+    "support": {"role": "tech-stack", "language": "BBC BASIC (BBCSDL)", "repo": "~/Code/uCode"},
+    "profile_fit": ["platform"],
+    "caveats": [
+      "uCode is the tech stack for global-knowledge; other systems' tooling is not",
+      "manual: ~/Code/uCode/docs/uCode-User-Manual.md, chapters in docs/manual/"
+    ]
+  },
+  {
+    "id": "sonic-platform",
+    "class": "platform",
+    "vendor": "uDos",
+    "model": "Sonic Screwdriver",
+    "mesh": "owned",
+    "why": "in use: device discovery, profiles and revival media",
+    "support": {"role": "device-tool", "language": "Python", "repo": "~/Code/SonicScrewdriver"},
+    "profile_fit": ["platform"],
+    "caveats": [
+      "sonic scan is read-only by design; nothing here flashes without a qualified profile",
+      "the CLI is not on PATH by default: run it from the repo or install it first"
+    ]
+  },
+  {
     "id": "imac-m2",
     "class": "desktop",
     "vendor": "Apple",

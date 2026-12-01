@@ -26,6 +26,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,12 @@ DEFAULT_TOOLS = Path(__file__).resolve().parents[1] / "config" / "host-tools.jso
 SMOKE = {
     "cronova-v0.5.0-darwin-arm64": [["cronova", "version"]],
     "node-22.23.1-darwin-arm64": [["bin/node", "--version"], ["bin/npm", "--version"]],
+}
+
+#: Artifacts whose content must be proven, not just unpacked. A zip of BBC BASIC that
+#: unpacked to an empty directory would otherwise pass as "content readable".
+REQUIRED_MEMBERS = {
+    "bbcbasic-sdl-linux": ["examples/keywords.txt", "examples/general/bbcbasic.txt"],
 }
 
 
@@ -82,6 +89,24 @@ def restore(entry: dict, source: Path, workdir: Path) -> dict[str, Any]:
     size = copy.stat().st_size
     if size > 512 * 1024 * 1024:
         result["detail"] = "digest verified; not unpacked (oversized media)"
+        result["usable"] = True
+        return result
+
+    if source.name.endswith(".zip"):
+        target = workdir / (source.name + ".d")
+        target.mkdir()
+        with zipfile.ZipFile(copy) as archive:
+            archive.extractall(target)
+        result["unpacked_files"] = sum(1 for _ in target.rglob("*") if _.is_file())
+        required = REQUIRED_MEMBERS.get(entry["id"], [])
+        missing = [member for member in required if not (target / member).is_file()]
+        if missing:
+            result["detail"] = f"unpacked, but missing {', '.join(missing)}"
+            return result
+        result["detail"] = (
+            f"unpacked {result['unpacked_files']} file(s); "
+            f"{len(required)} expected member(s) present"
+        )
         result["usable"] = True
         return result
 
