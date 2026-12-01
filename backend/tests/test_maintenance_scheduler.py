@@ -180,6 +180,9 @@ def test_every_unattended_write_job_holds_a_standing_grant():
         # activities. It only merges identical content and archives every removal
         # under $UDOS_HOME/flow/archive before deleting the duplicate row.
         "flow_dedupe",
+        # Reviewed 1 December 2026: Spool duplicate compact. It moves duplicate
+        # archives aside with a sha256 manifest and index receipt before removal.
+        "spool_compact",
     }
 
 
