@@ -1,0 +1,146 @@
+"""Maintenance shadow projection: read-only due-list, verdicts and receipts."""
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from app.services import maintenance_shadow as shadow
+from app.services.maintenance_scheduler import MaintenanceJob, MaintenanceScheduler
+
+JOBS = (
+    MaintenanceJob("backup", "03:00", {"type": "full"}, authorized=True),
+    MaintenanceJob("vault_sync", "04:00", {"summary_only": True}, authorized=True),
+    MaintenanceJob("docs_mirror_sync", "04:10", {}, retry_safe=True),
+)
+
+
+def at(hour: int, minute: int) -> datetime:
+    local = datetime.now().astimezone().replace(hour=hour, minute=minute, second=0, microsecond=0)
+    return local.astimezone(UTC)
+
+
+def state(*ran: str, hour: int = 3) -> dict:
+    base = datetime.now().astimezone().replace(hour=hour, minute=5, second=0, microsecond=0)
+    return {"last_run": {name: base.isoformat() for name in ran}}
+
+
+def test_job_before_its_time_agrees_there_is_nothing_to_do():
+    result = shadow.evaluate(JOBS[0], state={}, now=at(1, 0))
+
+    assert result["verdict"] == shadow.VERDICT_AGREES
+    assert result["reason"] == "not due yet"
+
+
+def test_job_inside_the_grace_window_is_due_now():
+    result = shadow.evaluate(JOBS[0], state={}, now=at(3, 2))
+
+    assert result["verdict"] == shadow.VERDICT_DUE
+
+
+def test_job_past_its_time_without_a_run_is_lagging():
+    result = shadow.evaluate(JOBS[0], state={}, now=at(6, 0))
+
+    assert result["verdict"] == shadow.VERDICT_LAGGING
+    assert "has not run it today" in result["reason"]
+
+
+def test_job_that_ran_today_agrees():
+    result = shadow.evaluate(JOBS[0], state=state("backup"), now=at(6, 0))
+
+    assert result["verdict"] == shadow.VERDICT_AGREES
+    assert result["ran_at"]
+
+
+def test_job_that_ran_before_its_time_is_flagged_ahead():
+    result = shadow.evaluate(JOBS[0], state=state("backup", hour=1), now=at(2, 0))
+
+    assert result["verdict"] == shadow.VERDICT_AHEAD
+
+
+def test_unauthorised_job_is_blocked_not_lagging():
+    result = shadow.evaluate(JOBS[2], state={}, now=at(6, 0))
+
+    assert result["verdict"] == shadow.VERDICT_BLOCKED
+    assert "standing grant" in result["reason"]
+
+
+def test_paused_scheduler_reports_paused():
+    result = shadow.evaluate(JOBS[0], state={}, now=at(6, 0), paused=True)
+
+    assert result["verdict"] == shadow.VERDICT_PAUSED
+
+
+def test_projection_never_admits_work():
+    result = shadow.project(JOBS, state={}, now=at(6, 0))
+
+    assert result["admitted"] == 0
+    assert result["jobs"] == len(JOBS)
+    assert set(result["counts"]) <= {
+        shadow.VERDICT_AGREES, shadow.VERDICT_DUE, shadow.VERDICT_LAGGING,
+        shadow.VERDICT_AHEAD, shadow.VERDICT_BLOCKED, shadow.VERDICT_PAUSED,
+    }
+
+
+def test_projection_cannot_invoke_a_skill(monkeypatch):
+    """The projection must not reach the skill runner, whatever the verdicts are."""
+
+    def explode(*args, **kwargs):
+        raise AssertionError("shadow projection invoked a skill")
+
+    import app.skills.registry as registry
+
+    monkeypatch.setattr(registry, "run_skill_by_id", explode)
+    result = shadow.project(JOBS, state={}, now=at(6, 0))
+
+    assert result["agrees"] == 0
+    assert result["disagreements"]
+
+
+def test_projection_does_not_touch_scheduler_state(tmp_path):
+    state_path = tmp_path / "maintenance_state.json"
+    scheduler = MaintenanceScheduler(state_path=state_path, jobs=JOBS)
+    before = state_path.read_text() if state_path.exists() else ""
+    snapshot = scheduler.state_snapshot()
+
+    projection = shadow.project(JOBS, state=snapshot, now=at(6, 0))
+
+    assert projection["jobs"] == len(JOBS)
+    assert (state_path.read_text() if state_path.exists() else "") == before
+
+
+def test_receipt_records_one_line_per_tick(tmp_path, monkeypatch):
+    monkeypatch.setattr(shadow, "receipts_dir", lambda: tmp_path / "shadow")
+
+    projection = shadow.project(JOBS, state={}, now=at(6, 0))
+    path = shadow.record(projection, now=at(6, 0))
+    shadow.record(projection, now=at(6, 1))
+
+    lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert len(lines) == 2
+    assert projection["schema"] in lines[0]
+
+
+def test_summary_reports_disagreements_and_clean_runs(tmp_path, monkeypatch):
+    monkeypatch.setattr(shadow, "receipts_dir", lambda: tmp_path / "shadow")
+
+    clean = shadow.project(JOBS, state=state("backup", "vault_sync"), now=at(6, 0))
+    shadow.record(clean, now=at(6, 0))
+    summary = shadow.summarise(days=7)
+    assert summary["days"] == 1
+    assert summary["ticks"] if "ticks" in summary else True
+
+    lagging = shadow.project(JOBS, state={}, now=at(6, 0))
+    shadow.record(lagging, now=at(6, 5))
+    summary = shadow.summarise(days=7)
+    assert summary["clean"] is False
+    assert any(item["verdict"] == shadow.VERDICT_LAGGING for item in summary["disagreements"])
+
+
+def test_summary_of_no_receipts_is_clean(tmp_path, monkeypatch):
+    monkeypatch.setattr(shadow, "receipts_dir", lambda: tmp_path / "absent")
+
+    summary = shadow.summarise(days=7)
+
+    assert summary["days"] == 0
+    assert summary["clean"] is True

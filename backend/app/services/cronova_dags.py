@@ -24,7 +24,10 @@ TIMING_DAG_ID = "ucore_timing_wakeup"
 FEED_DAG_ID = "ucore_feed_poll"
 
 TICK_PATH = "/api/host/schedules/tick"
+SHADOW_PATH = "/api/system/maintenance/shadow"
 FEED_INGEST_PATH = "/api/feed/ingest"
+
+SHADOW_DAG_ID = "ucore_maintenance_shadow"
 
 MAX_RETRIES = 5
 MIN_TIMEOUT = 5
@@ -109,6 +112,34 @@ def feed_poll_dag(base_url: str, *, staged_file: str, schedule: str = "*/15 * * 
                 "type": "shell",
                 "command": _curl(f"{base}{FEED_INGEST_PATH}", timeout=timeout,
                                  body=f"--data-binary @{staged_file}"),
+                "retries": retries,
+                "timeout": timeout,
+            }
+        ],
+    }
+
+
+def shadow_dag(base_url: str, *, schedule: str = "* * * * *", retries: int = 2,
+               timeout: int = 60) -> dict:
+    """Ask uCore what maintenance it owes today, without running any of it.
+
+    Shadow mode only: the endpoint projects due jobs and writes a comparison
+    receipt. It cannot admit work, which is why this DAG may run beside the live
+    scheduler for the seven-night window before any cutover.
+    """
+    base = validate_base_url(base_url)
+    return {
+        "schema": SCHEMA,
+        "dag_id": SHADOW_DAG_ID,
+        "start_date": "2026-12-01",
+        "catchup": False,
+        "max_active_runs": 1,
+        "default_retries": retries,
+        "tasks": [
+            {
+                "id": "project",
+                "type": "shell",
+                "command": _curl(f"{base}{SHADOW_PATH}", timeout=timeout),
                 "retries": retries,
                 "timeout": timeout,
             }

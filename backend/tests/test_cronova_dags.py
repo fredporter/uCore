@@ -105,6 +105,23 @@ def test_validate_rejects_a_non_loopback_target():
         dags.validate_dag(dag)
 
 
+def test_shadow_dag_projects_without_admitting():
+    dag = dags.shadow_dag(BASE)
+
+    assert dag["dag_id"] == dags.SHADOW_DAG_ID
+    assert dags.SHADOW_PATH in dag["tasks"][0]["command"]
+    assert dags.validate_dag(dag)["max_active_runs"] == 1
+
+
+def test_shadow_dag_cannot_trigger_a_job():
+    """Shadow mode is read-only, so its command must target the projection path."""
+    command = dags.shadow_dag(BASE)["tasks"][0]["command"]
+
+    assert "/shadow" in command
+    assert "/run" not in command
+    assert "tick" not in command
+
+
 def test_yaml_round_trip_stays_valid():
     for dag in (dags.timing_wakeup_dag(BASE), dags.feed_poll_dag(BASE, staged_file="/tmp/s.json")):
         text = dags.as_yaml(dag)

@@ -177,6 +177,15 @@ class MaintenanceScheduler:
         temporary.write_text(json.dumps(self._state, indent=2, sort_keys=True), encoding="utf-8")
         temporary.replace(self.state_path)
 
+    def state_snapshot(self) -> dict:
+        """Read-only copy of the persisted state, for shadow comparison."""
+        return {
+            "last_run": dict(self._state.get("last_run") or {}),
+            "last_success": dict(self._state.get("last_success") or {}),
+            "last_result": dict(self._state.get("last_result") or {}),
+            "attempts": dict(self._state.get("attempts") or {}),
+        }
+
     def status(self) -> dict:
         return {
             "status": "running" if self._task and not self._task.done() else "stopped",

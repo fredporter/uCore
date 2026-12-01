@@ -101,6 +101,8 @@ def register_routes(app: web.Application) -> None:
     )
     from .metadata import (
         maintenance_run_handler,
+        maintenance_shadow_handler,
+        maintenance_shadow_receipts_handler,
         maintenance_status_handler,
         system_info_handler,
         workflow_status_handler,
@@ -287,6 +289,8 @@ def register_routes(app: web.Application) -> None:
     app.router.add_get("/api/system", system_info_handler)
     app.router.add_get("/api/system/maintenance", maintenance_status_handler)
     app.router.add_post("/api/system/maintenance/{skill_id}/run", maintenance_run_handler)
+    app.router.add_post("/api/system/maintenance/shadow", maintenance_shadow_handler)
+    app.router.add_get("/api/system/maintenance/shadow", maintenance_shadow_receipts_handler)
     app.router.add_get("/api/system/workflow", workflow_status_handler)
     app.router.add_get(
         "/api/user/workflow/status",
