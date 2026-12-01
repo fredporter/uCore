@@ -35,6 +35,8 @@ import {
   type CellRegister,
 } from "@udos/gridcore/coordinates/dot";
 
+import { MOSAIC_COLS, MOSAIC_ROWS } from "./mosaic-bitmap";
+
 /* ─── Glyph Renderers (singletons) ──────────────────────────────── */
 const terminalAtlas = new GlyphAtlas(terminalAtlasJson);
 const bedsteadAtlas = new GlyphAtlas(bedsteadAtlasJson);
@@ -128,6 +130,7 @@ export class GridUICanvasElement extends HTMLElement {
       "font",
       "palette",
       "gridlines",
+      "mosaic-gridlines",
       "square-cells",
       "fit-exact",
       "glyph-fit",
@@ -573,22 +576,27 @@ export class GridUICanvasElement extends HTMLElement {
 
     // Gridlines: draw 1px lines at cell boundaries (device-pixel crisp)
     if (this._gridlines) {
-      ctx.strokeStyle = "rgba(255,255,255,0.30)";
+      const grouped = this.hasAttribute("mosaic-gridlines");
       ctx.lineWidth = 1;
       const gw = this._cols * cellW;
       const gh = this._rows * cellH;
-      ctx.beginPath();
-      for (let c = 1; c < this._cols; c++) {
-        const lx = Math.round(c * cellW) + 0.5;
-        ctx.moveTo(lx, 0);
-        ctx.lineTo(lx, gh);
-      }
-      for (let r = 1; r < this._rows; r++) {
-        const ly = Math.round(r * cellH) + 0.5;
-        ctx.moveTo(0, ly);
-        ctx.lineTo(gw, ly);
-      }
-      ctx.stroke();
+      const drawLines = (colStep: number, rowStep: number, opacity: number) => {
+        ctx.strokeStyle = `rgba(255,255,255,${opacity})`;
+        ctx.beginPath();
+        for (let c = colStep; c < this._cols; c += colStep) {
+          const x = c * cellW + 0.5;
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, gh);
+        }
+        for (let r = rowStep; r < this._rows; r += rowStep) {
+          const y = r * cellH + 0.5;
+          ctx.moveTo(0, y);
+          ctx.lineTo(gw, y);
+        }
+        ctx.stroke();
+      };
+      drawLines(1, 1, grouped ? 0.14 : 0.30);
+      if (grouped) drawLines(MOSAIC_COLS, MOSAIC_ROWS, 0.32);
     }
   }
 

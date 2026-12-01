@@ -23,12 +23,12 @@
 import type { GridBuffer, GridCell } from "@udos/gridcore/buffer/cell";
 import type { ColumnSpec, GridPreset } from "@udos/gridcore/types";
 
-import { registerDotsH, registerDotsW, SQUARE_CELL, TALL_CELL } from "@udos/gridcore/coordinates/dot";
-import { DEFAULT_TELETEXT_COLS, DEFAULT_TELETEXT_ROWS } from "@udos/gridcore/teletext";
+import { DEFAULT_TELETEXT_COLS, DEFAULT_TELETEXT_ROWS } from "@udos/gridcore/teletext/teletext-surface";
+import { MOSAIC_COLS, MOSAIC_ROWS } from "./mosaic-bitmap";
 
-// Preserve the base page's dot footprint using complete square cells.
-export const DEFAULT_GRID_EDITOR_COLS = Math.floor(DEFAULT_TELETEXT_COLS * registerDotsW(TALL_CELL) / registerDotsW(SQUARE_CELL));
-export const DEFAULT_GRID_EDITOR_ROWS = Math.floor(DEFAULT_TELETEXT_ROWS * registerDotsH(TALL_CELL) / registerDotsH(SQUARE_CELL));
+// Expand each logical page tile into its square sextant cells.
+export const DEFAULT_GRID_EDITOR_COLS = DEFAULT_TELETEXT_COLS * MOSAIC_COLS;
+export const DEFAULT_GRID_EDITOR_ROWS = DEFAULT_TELETEXT_ROWS * MOSAIC_ROWS;
 
 /** Viewport dimensions for character-grid rendering (Grid Algebra / Prose lane). */
 export interface Viewport {

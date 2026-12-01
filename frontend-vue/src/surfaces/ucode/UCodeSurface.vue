@@ -437,7 +437,7 @@
         </div>
       </div>
       <div class="grid-editor-main">
-        <EditorProseHeading title="Grid Editor" :measurements="[`${layerCols}×${layerRows} cells`, `${gridDotsW}×${gridDotsH} dots per cell`, `${layerCols * gridDotsW}×${layerRows * gridDotsH} dots`]" />
+        <EditorProseHeading title="Grid Editor" :measurements="gridMeasurements" />
         <!-- Layer Editor — full layer as primary editing surface -->
         <div class="layer-editor-primary">
           <div v-if="false" class="layer-editor__toolbar" aria-hidden="true">
@@ -907,7 +907,7 @@ import {
   type LayerProjectDocument,
 } from "@udos/gridcore/layers";
 import type { BitmapGlyphRenderer } from "../../grid-core/g0-renderer";
-import { rasterizeMosaic } from "../../grid-core/mosaic-bitmap";
+import { MOSAIC_COLS, MOSAIC_ROWS, rasterizeMosaic } from "../../grid-core/mosaic-bitmap";
 import type { GridBuffer, GridCell } from "@udos/gridcore/buffer/cell";
 import {
   CHARACTER_CATALOGUE,
@@ -1928,6 +1928,7 @@ function initGridEditor() {
     squareCells: true,
   });
   layerCanvas.setAttribute("gridlines", "");
+  if (!editingWorldAddress.value) layerCanvas.setAttribute("mosaic-gridlines", "");
   layerCanvas.style.flexShrink = "0";
   layerCanvas.addEventListener("cell-click", onLayerCellClick as EventListener);
   layerViewportRef.value.appendChild(layerCanvas);
@@ -4714,6 +4715,13 @@ const worldStackReady = ref(false);
 const editingWorldAddress = ref<string | null>(null);
 const gridDotsW = squareDotsW;
 const gridDotsH = squareDotsH;
+const gridMeasurements = computed(() => [
+  ...(!editingWorldAddress.value && layerCols.value % MOSAIC_COLS === 0 && layerRows.value % MOSAIC_ROWS === 0
+    ? [`${layerCols.value / MOSAIC_COLS}×${layerRows.value / MOSAIC_ROWS} tiles`]
+    : []),
+  `${layerCols.value}×${layerRows.value} cells`,
+  `${layerCols.value * gridDotsW}×${layerRows.value * gridDotsH} dots`,
+]);
 const activeWorldAddress = computed(() => worldStack.value.activeAddress);
 const worldGrids = computed(() => worldStack.value.grids);
 
