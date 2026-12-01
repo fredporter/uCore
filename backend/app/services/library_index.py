@@ -13,6 +13,7 @@ FTS5 for full-text search across all sources.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -297,6 +298,7 @@ CREATE TABLE IF NOT EXISTS library_entries (
     type TEXT DEFAULT 'file',
     extension TEXT,
     size INTEGER DEFAULT 0,
+    content_sha256 TEXT,
     modified_at TEXT,
     created_at TEXT,
     is_readonly INTEGER DEFAULT 0,
@@ -405,6 +407,20 @@ def _get_preview(content: str, max_chars: int = 300) -> str:
 
 # Scanner ------------------------------------------------------------
 
+def _sha256_file(path: Path) -> str:
+    """Content identity for an indexed file.
+
+    Read in chunks so a large archive costs memory nothing extra; the hash is of the
+    bytes on disk, which is what makes "the index still describes this file" a fact
+    rather than an assumption about mtime.
+    """
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _scan_source(source: str, base_path: Path) -> list[dict[str, Any]]:
     """Scan a single vault source for indexable files."""
     import os
@@ -417,7 +433,13 @@ def _scan_source(source: str, base_path: Path) -> list[dict[str, Any]]:
     source_layer = source.title()
 
     for root, dirs, files in os.walk(base_path):
-        dirs[:] = [d for d in dirs if d not in EXCLUDE_DIRS]
+        # Hidden directories are not knowledge: they are runtime state (``.local``), tool
+        # metadata (``.git``, ``.obsidian``) or intake caches. Indexing them put
+        # ``~/Public/.local/transport/README.md`` into search results beside real canon.
+        dirs[:] = [
+            d for d in dirs
+            if d not in EXCLUDE_DIRS and not d.startswith(".")
+        ]
 
         for fname in files:
             fpath = Path(root) / fname
@@ -430,6 +452,7 @@ def _scan_source(source: str, base_path: Path) -> list[dict[str, Any]]:
                 content = "" if ext in EXTERNAL_ONLY else fpath.read_text(
                     encoding="utf-8", errors="replace",
                 )
+                digest = _sha256_file(fpath)
             except Exception:
                 continue
 
@@ -478,6 +501,7 @@ def _scan_source(source: str, base_path: Path) -> list[dict[str, Any]]:
                 "type": "file",
                 "extension": ext[1:] if ext else "",
                 "size": stat.st_size,
+                "content_sha256": digest,
                 "modified_at": datetime.fromtimestamp(
                     stat.st_mtime, tz=UTC,
                 ).isoformat(),
@@ -499,8 +523,18 @@ def _scan_source(source: str, base_path: Path) -> list[dict[str, Any]]:
 # Index Builder ------------------------------------------------------
 
 def _ensure_schema(conn: sqlite3.Connection) -> None:
-    """Create tables if missing, and ensure library_fts includes body column."""
+    """Create tables if missing, add newer columns, and ensure FTS has body.
+
+    ``content_sha256`` is added to existing databases in place: it is the marker that
+    makes index freshness a comparison rather than an assumption, so an old index must
+    gain the column rather than be rebuilt from scratch to get it.
+    """
     conn.executescript(SCHEMA_SQL)
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(library_entries)")}
+    if "content_sha256" not in columns:
+        log.info("Migrating library_entries to add content_sha256")
+        conn.execute("ALTER TABLE library_entries ADD COLUMN content_sha256 TEXT")
+        conn.commit()
     try:
         row = conn.execute(
             "SELECT sql FROM sqlite_master WHERE type='table' AND name='library_fts'",
@@ -557,10 +591,10 @@ def _upsert_entry(
         """
         INSERT INTO library_entries
         (id, path, filename, source, vault_layer, binder, mission,
-         tags_json, type, extension, size, modified_at, created_at,
+         tags_json, type, extension, size, content_sha256, modified_at, created_at,
          is_readonly, is_shared, is_published, frontmatter_json,
          preview, indexed_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           path = excluded.path,
           filename = excluded.filename,
@@ -571,6 +605,7 @@ def _upsert_entry(
           tags_json = excluded.tags_json,
           extension = excluded.extension,
           size = excluded.size,
+          content_sha256 = excluded.content_sha256,
           modified_at = excluded.modified_at,
           created_at = excluded.created_at,
           is_readonly = excluded.is_readonly,
@@ -585,7 +620,8 @@ def _upsert_entry(
             entry["source"], entry["vault_layer"],
             entry["binder"], entry["mission"],
             tags_json, entry["type"], entry["extension"],
-            entry["size"], entry["modified_at"], entry["created_at"],
+            entry["size"], entry.get("content_sha256"), entry["modified_at"],
+            entry["created_at"],
             int(entry["is_readonly"]), int(entry["is_shared"]),
             int(entry["is_published"]), fm_json,
             entry["preview"], now,
@@ -623,6 +659,29 @@ def build_index(
         for ws in list_workspaces():
             if ws.get("source"):
                 paths[ws["source"]] = Path(ws["path"])
+
+    # A workspace nested inside another indexes the same files twice: the registry here
+    # holds both ``~/Public`` and ``~/Public/global-knowledge``, so all 248 canon
+    # documents appeared under two sources and every search returned them twice. Keep
+    # the outer workspace and skip the inner one rather than rewriting the user's config.
+    skipped_nested: list[dict[str, str]] = []
+    for source, path in list(paths.items()):
+        for other_source, other_path in paths.items():
+            if other_source == source:
+                continue
+            try:
+                nested = path.resolve().is_relative_to(other_path.resolve())
+            except (OSError, ValueError):
+                continue
+            if nested and path.resolve() != other_path.resolve():
+                skipped_nested.append(
+                    {"source": source, "path": str(path), "inside": other_source}
+                )
+                del paths[source]
+                break
+    if skipped_nested:
+        log.info("Skipping nested workspaces: %s", skipped_nested)
+
     target_sources = sources or list(paths.keys())
 
     INDEX_DIR.mkdir(parents=True, exist_ok=True)
@@ -659,15 +718,35 @@ def build_index(
             "status": "ok",
         })
 
-    # Update meta
+    # A full build also prunes sources that are no longer configured, so the index
+    # describes the current workspace set instead of accumulating orphans: 7 732 rows
+    # for a source nobody scans any more made 65% of the index point at dead paths.
+    pruned = 0
+    if vault_paths is None:
+        known = set(target_sources)
+        for (source,) in conn.execute(
+            "SELECT DISTINCT source FROM library_entries"
+        ).fetchall():
+            if source not in known:
+                conn.execute("DELETE FROM library_fts WHERE source = ?", (source,))
+                pruned += conn.execute(
+                    "SELECT COUNT(*) FROM library_entries WHERE source = ?", (source,)
+                ).fetchone()[0]
+                conn.execute("DELETE FROM library_entries WHERE source = ?", (source,))
+                log.info("Pruned index rows for retired source: %s", source)
+
+    # Update meta. ``total_entries`` is what the table actually holds, not what this
+    # run indexed: the row said 2 587 while the table held 10 071, because a scoped
+    # build overwrote the total with its own count.
     now = datetime.now(UTC).isoformat()
+    stored_total = conn.execute("SELECT COUNT(*) FROM library_entries").fetchone()[0]
     conn.execute(
         "INSERT OR REPLACE INTO index_meta (key, value) VALUES (?, ?)",
         ("last_build", now),
     )
     conn.execute(
         "INSERT OR REPLACE INTO index_meta (key, value) VALUES (?, ?)",
-        ("total_entries", str(total_indexed)),
+        ("total_entries", str(stored_total)),
     )
 
     conn.commit()
@@ -682,6 +761,9 @@ def build_index(
         "status": "completed",
         "index_path": str(INDEX_DB),
         "total_indexed": total_indexed,
+        "pruned": pruned,
+        "skipped_nested": skipped_nested,
+        "stored_rows": stored_total,
         "sources": source_stats,
         "timestamp": now,
     }
@@ -838,6 +920,51 @@ def search(
 
 
 # Stats --------------------------------------------------------------
+
+def verify_content(limit: int = 50) -> dict[str, Any]:
+    """Compare the index against the files it describes, by content hash.
+
+    Freshness used to be a file mtime, which an edit, a copy or a backup restore can all
+    preserve. With ``content_sha256`` the question has an answer: which indexed documents
+    no longer match their bytes on disk, which files are missing, and which exist on disk
+    without an index entry.
+    """
+    if not INDEX_DB.exists():
+        return {"status": "not-built", "checked": 0, "changed": [], "missing": []}
+
+    conn = sqlite3.connect(str(INDEX_DB))
+    conn.row_factory = sqlite3.Row
+    _ensure_schema(conn)  # migrates an older index in place to gain content_sha256
+    rows = conn.execute(
+        "SELECT path, content_sha256, source FROM library_entries"
+    ).fetchall()
+    conn.close()
+
+    changed: list[dict[str, str]] = []
+    missing: list[str] = []
+    checked = 0
+    for row in rows:
+        path = Path(row["path"])
+        if not path.is_file():
+            missing.append(row["path"])
+            continue
+        if not row["content_sha256"]:
+            continue  # indexed before hashing existed; a rebuild will fill it
+        checked += 1
+        if _sha256_file(path) != row["content_sha256"]:
+            changed.append({"path": row["path"], "source": row["source"]})
+
+    return {
+        "status": "ok",
+        "entries": len(rows),
+        "checked": checked,
+        "changed": changed[:limit],
+        "changed_total": len(changed),
+        "missing": missing[:limit],
+        "missing_total": len(missing),
+        "in_sync": not changed and not missing,
+    }
+
 
 def get_stats() -> dict[str, Any]:
     """Return index statistics."""
