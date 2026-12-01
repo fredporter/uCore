@@ -28,6 +28,8 @@ step "depot coverage (pins, capsules, lanes, host tools)" python3 scripts/depot_
 step "device dataset (schema, rungs, no identifiers)" python3 scripts/device_capabilities.py
 step "knowledge doctrine (generated drift, brand-as-subject, primitive routing)" python3 scripts/knowledge_lint.py
 step "device docs match the capability dataset" python3 ~/Code/global-knowledge/bin/generate_device_docs.py --check
+step "software library matches its sources" python3 ~/Code/global-knowledge/bin/build_software_library.py --check
+step "software library doc matches the dataset" python3 ~/Code/global-knowledge/bin/generate_library_docs.py --check
 step "depot drill (offline restore of every artifact)" python3 scripts/depot_drill.py
 step "cronova and ops tests" \
   "$PY" -m pytest -q \
@@ -45,7 +47,9 @@ step "cronova and ops tests" \
   backend/tests/test_device_observe.py \
   backend/tests/test_device_bind.py \
   backend/tests/test_device_research.py \
-  backend/tests/test_device_curate.py
+  backend/tests/test_device_curate.py \
+  backend/tests/test_software_library.py \
+  backend/tests/test_depot_adopt.py
 
 printf '\n'
 if [ "$status" -eq 0 ]; then

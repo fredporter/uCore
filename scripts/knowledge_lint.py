@@ -48,9 +48,11 @@ UNIVERSAL_MARKER = re.compile(
     r"\b(universal|uDos way|any device|arbitrary|portable)\b", re.IGNORECASE
 )
 
-#: The primitives a uDos procedure routes through.
+#: The primitives a uDos procedure routes through. ``ucode`` belongs here because it is
+#: the declared tech stack for this knowledge base: a procedure that teaches programming
+#: without naming it is teaching a different stack.
 PRIMITIVES = (
-    "sonic", "ucore", "uflow", "vault", "depot", "binder", "gridcore",
+    "sonic", "ucore", "ucode", "uflow", "vault", "depot", "binder", "gridcore",
     "teletext", "uknowledge", "spool", "feed",
 )
 REFERENCE_STATUS = {"reference", "generated", "archive"}
