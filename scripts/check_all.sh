@@ -35,6 +35,7 @@ step "device docs match the capability dataset" python3 ~/Code/global-knowledge/
 step "software library matches its sources" python3 ~/Code/global-knowledge/bin/build_software_library.py --check
 step "software library doc matches the dataset" python3 ~/Code/global-knowledge/bin/generate_library_docs.py --check
 step "depot drill (offline restore of every artifact)" python3 scripts/depot_drill.py
+step "shadow window accruing daily receipts" python3 scripts/shadow_window_check.py
 step "cronova and ops tests" \
   "$PY" -m pytest -q \
   backend/tests/test_cronova_probe.py \

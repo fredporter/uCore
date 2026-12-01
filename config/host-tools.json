@@ -11,70 +11,210 @@
     "ollama": {
       "provider": "depot:ollama-0.40.19-darwin-arm64",
       "version": "0.40.19",
-      "installed_version": "0.24.0",
+      "installed_version": "0.40.19",
       "lane": "ollama-models",
-      "used_by": ["provider_router", "brain_sync", "developer_chat"],
-      "note": "Bottle pinned for offline reinstall. The running binary is older than the pin; `brew upgrade ollama` brings it to 0.40.19, and model weights stay in the lane."
+      "used_by": [
+        "provider_router",
+        "brain_sync",
+        "developer_chat"
+      ],
+      "note": "Bottle pinned for offline reinstall, and installed from that bottle on 2026-12-01 so the running binary matches the pin. Model weights stay in the ollama-models lane and are never copied into the Depot."
     },
     "docker": {
       "provider": "depot:docker-cli-29.10.1-darwin-arm64",
       "version": "29.10.1",
-      "installed_version": "29.5.3",
+      "installed_version": "29.10.1",
       "lane": "oci-images",
-      "used_by": ["container surfaces", "secret server"],
-      "note": "CLI bottle pinned. Image layers stay in the oci-images lane under the Docker gate."
+      "used_by": [
+        "container surfaces",
+        "secret server"
+      ],
+      "note": "CLI bottle pinned and installed from that bottle on 2026-12-01. Image layers stay in the oci-images lane under the Docker gate."
     },
     "colima": {
       "provider": "depot:colima-0.10.3-darwin-arm64",
       "version": "0.10.3",
-      "installed_version": "0.10.1",
+      "installed_version": "0.10.3",
       "lane": "oci-images",
-      "used_by": ["container runtime on macOS"],
-      "note": "Container runtime host bottle. The running binary is older than the pin; a rebuild would restore 0.10.3."
+      "used_by": [
+        "container runtime on macOS"
+      ],
+      "note": "Bottle pinned and installed from that bottle on 2026-12-01; the VM was restarted so the runtime matches the CLI."
     },
     "node": {
       "provider": "depot:node-22.23.1-darwin-arm64",
       "version": "22.23.1",
       "installed_version": "22.23.1",
-      "used_by": ["kanban toolchain", "frontend build"],
+      "used_by": [
+        "kanban toolchain",
+        "frontend build"
+      ],
       "note": "Runtime and npm both come from the pinned archive; the toolchains lane is rebuilt from it."
     },
     "pnpm": {
       "provider": "depot:pnpm-10.33.0",
       "version": "10.33.0",
       "installed_version": "10.33.0",
-      "used_by": ["frontend build"],
+      "used_by": [
+        "frontend build"
+      ],
       "note": "Registry tarball pinned; runs on the pinned Node runtime."
     },
     "npm": {
       "provider": "depot:node-22.23.1-darwin-arm64",
       "version": "22.23.1",
-      "used_by": ["kanban toolchain"],
+      "used_by": [
+        "kanban toolchain"
+      ],
       "note": "npm ships inside the Node archive, so it shares that pin rather than having its own."
     },
-    "nanocoder": { "provider": "depot:nanocoder", "used_by": ["Developer surface ACP runtime"] },
-    "cline": { "provider": "depot:cline-3.0.76", "used_by": ["kanban CLI rounds"] },
-    "kanban": { "provider": "depot:kanban-0.1.70", "used_by": ["Engineering board"] },
-    "cronova": { "provider": "depot:cronova-v0.5.0-darwin-arm64", "used_by": ["supervisor pilot"] },
-    "git": { "provider": "os", "used_by": ["vault history", "source control"] },
-    "curl": { "provider": "os", "used_by": ["DAG tasks", "connection probes"] },
-    "tar": { "provider": "os", "used_by": ["Depot staging", "toolchain install"] },
-    "shasum": { "provider": "os", "used_by": ["depot verification receipts"] },
-    "python3": { "provider": "os", "used_by": ["backend runtime", "scripts"] },
-    "osascript": { "provider": "os", "used_by": ["Apple Contacts and Mail bridges"] },
-    "say": { "provider": "os", "used_by": ["assistant speech"] },
-    "shortcuts": { "provider": "os", "used_by": ["macOS shortcut bridge"] },
-    "notify-send": { "provider": "optional", "used_by": ["Linux notifications"] },
-    "spd-say": { "provider": "optional", "used_by": ["Linux speech"] },
-    "gh": { "provider": "optional", "used_by": ["repository administration"] },
-    "zen-browser": { "provider": "optional", "used_by": ["Web3 routing surface"] },
-    "zen": { "provider": "optional", "used_by": ["Web3 routing surface"] },
-    "uvcore": { "provider": "optional", "used_by": ["vector surface"] },
-    "ruff": { "provider": "optional", "used_by": ["development lint"] },
-    "oxlint": { "provider": "optional", "used_by": ["development lint"] },
-    "npx": { "provider": "optional", "used_by": ["ad-hoc node tooling"] },
-    "lsusb": { "provider": "optional", "used_by": ["Sonic device scan (Linux)"] },
-    "lspci": { "provider": "optional", "used_by": ["Sonic device scan (Linux)"] },
-    "lsblk": { "provider": "optional", "used_by": ["Sonic media planning (Linux)"] }
+    "nanocoder": {
+      "provider": "depot:nanocoder",
+      "used_by": [
+        "Developer surface ACP runtime"
+      ]
+    },
+    "cline": {
+      "provider": "depot:cline-3.0.76",
+      "used_by": [
+        "kanban CLI rounds"
+      ]
+    },
+    "kanban": {
+      "provider": "depot:kanban-0.1.70",
+      "used_by": [
+        "Engineering board"
+      ]
+    },
+    "cronova": {
+      "provider": "depot:cronova-v0.5.0-darwin-arm64",
+      "used_by": [
+        "supervisor pilot"
+      ]
+    },
+    "git": {
+      "provider": "os",
+      "used_by": [
+        "vault history",
+        "source control"
+      ]
+    },
+    "curl": {
+      "provider": "os",
+      "used_by": [
+        "DAG tasks",
+        "connection probes"
+      ]
+    },
+    "tar": {
+      "provider": "os",
+      "used_by": [
+        "Depot staging",
+        "toolchain install"
+      ]
+    },
+    "shasum": {
+      "provider": "os",
+      "used_by": [
+        "depot verification receipts"
+      ]
+    },
+    "python3": {
+      "provider": "os",
+      "used_by": [
+        "backend runtime",
+        "scripts"
+      ]
+    },
+    "osascript": {
+      "provider": "os",
+      "used_by": [
+        "Apple Contacts and Mail bridges"
+      ]
+    },
+    "say": {
+      "provider": "os",
+      "used_by": [
+        "assistant speech"
+      ]
+    },
+    "shortcuts": {
+      "provider": "os",
+      "used_by": [
+        "macOS shortcut bridge"
+      ]
+    },
+    "notify-send": {
+      "provider": "optional",
+      "used_by": [
+        "Linux notifications"
+      ]
+    },
+    "spd-say": {
+      "provider": "optional",
+      "used_by": [
+        "Linux speech"
+      ]
+    },
+    "gh": {
+      "provider": "optional",
+      "used_by": [
+        "repository administration"
+      ]
+    },
+    "zen-browser": {
+      "provider": "optional",
+      "used_by": [
+        "Web3 routing surface"
+      ]
+    },
+    "zen": {
+      "provider": "optional",
+      "used_by": [
+        "Web3 routing surface"
+      ]
+    },
+    "uvcore": {
+      "provider": "optional",
+      "used_by": [
+        "vector surface"
+      ]
+    },
+    "ruff": {
+      "provider": "optional",
+      "used_by": [
+        "development lint"
+      ]
+    },
+    "oxlint": {
+      "provider": "optional",
+      "used_by": [
+        "development lint"
+      ]
+    },
+    "npx": {
+      "provider": "optional",
+      "used_by": [
+        "ad-hoc node tooling"
+      ]
+    },
+    "lsusb": {
+      "provider": "optional",
+      "used_by": [
+        "Sonic device scan (Linux)"
+      ]
+    },
+    "lspci": {
+      "provider": "optional",
+      "used_by": [
+        "Sonic device scan (Linux)"
+      ]
+    },
+    "lsblk": {
+      "provider": "optional",
+      "used_by": [
+        "Sonic media planning (Linux)"
+      ]
+    }
   }
 }
