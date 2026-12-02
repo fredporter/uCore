@@ -202,6 +202,7 @@ test("uses square Grid Editor cells and square world map tiles", async ({ page }
   expect(panel.y).toBeLessThan(editorBounds.y + editorBounds.height);
   await expect(page.getByRole("heading", { name: "Grid Editor", exact: true })).toBeVisible();
   await expect(page.getByText("160×150 dots", { exact: true })).toBeVisible();
+  await page.getByLabel("Footprint").selectOption("1×1");
   await editor.press("ArrowRight");
   await editor.press("X");
   await expect(page.getByText("Cell (1, 0) · Dot (2, 0) · Modified", { exact: true })).toBeVisible();
@@ -426,18 +427,17 @@ test("centers bitmap assets and fills square cells with teletext mosaics", async
   await page.goto("/ucode?tab=grid");
   const editor = page.getByRole("region", { name: "Grid editor canvas" });
   const grid = editor.locator("gridui-canvas");
-  const category = page.getByLabel("Grid asset category");
-  const search = page.getByLabel("Search Grid glyph library");
+  const search = page.getByLabel("Search glyphs");
+  await expect(page.getByLabel("Grid asset category")).toHaveCount(0);
+  await page.getByLabel("Footprint").selectOption("1×1");
   const paint = async (col: number) => {
     const bounds = (await grid.boundingBox())!;
     await page.mouse.click(bounds.x + bounds.width * (col + .5) / 80, bounds.y + bounds.height / 150);
     await editor.press("ArrowDown");
   };
-  await category.selectOption("sprite");
   await search.fill("Arrow");
   await page.getByTitle(/^Arrow ·/).click();
   await paint(1);
-  await category.selectOption("teletext-mosaic");
   await search.fill("Mosaic 63 contiguous");
   await page.getByTitle(/^Mosaic 63 contiguous ·/).click();
   await paint(2);
@@ -453,4 +453,115 @@ test("centers bitmap assets and fills square cells with teletext mosaics", async
   expect(data.spriteTop.every(value => value === 0)).toBe(true);
   expect(data.spriteMiddle.some(value => value > 100)).toBe(true);
   expect(data.mosaicTop.every(value => value > 100)).toBe(true);
+});
+
+test("draws one glyph over a multi-cell footprint and changes gridline spacing independently", async ({ page }) => {
+  await page.setViewportSize({ width: 522, height: 606 });
+  await page.goto("/ucode?tab=grid");
+  const grid = page.locator(".layer-editor__viewport gridui-canvas");
+  const search = page.getByLabel("Search glyphs");
+  await expect(search).toBeInViewport();
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeInViewport();
+  await expect(page.getByRole("button", { name: "Redo", exact: true })).toBeInViewport();
+  await expect(page.getByRole("button", { name: "Clear grid" })).toBeInViewport();
+  const guides = page.getByLabel("Gridlines", { exact: true });
+  await guides.selectOption("2×3");
+  await expect(grid).toHaveAttribute("grid-step-x", "2");
+  await expect(grid).toHaveAttribute("grid-step-y", "3");
+  await guides.selectOption("off");
+  await expect(grid).not.toHaveAttribute("gridlines", "");
+
+  await page.getByLabel("Footprint").selectOption("4×4");
+  await page.getByLabel("Active brush grapheme").fill("█");
+  const canvas = grid.locator("canvas");
+  const bounds = (await canvas.boundingBox())!;
+  await canvas.click({ position: { x: bounds.width * 8.5 / 80, y: bounds.height * 8.5 / 75 } });
+  await page.getByRole("region", { name: "Grid editor canvas" }).press("ArrowRight");
+  const glyph = await grid.evaluate(element => {
+    const { buffer } = element as HTMLElement & { buffer: { char: string; span?: { w: number; h: number } }[][] };
+    const canvas = element.shadowRoot!.querySelector("canvas")!;
+    const context = canvas.getContext("2d")!;
+    const pixel = (col: number, row: number) =>
+      context.getImageData(Math.floor((col + .5) * canvas.width / 80), Math.floor((row + .5) * canvas.height / 75), 1, 1).data[0];
+    return {
+      anchor: buffer[8][8].char,
+      span: buffer[8][8].span,
+      coveredCell: buffer[10][10].char,
+      coveredInk: pixel(10, 10),
+      outsideInk: pixel(12, 10),
+    };
+  });
+  expect(glyph).toMatchObject({ anchor: "█", span: { w: 4, h: 4 }, coveredCell: " ", outsideInk: 0 });
+  expect(glyph.coveredInk).toBeGreaterThan(100);
+
+  await guides.selectOption("1×1");
+  await expect(grid).toHaveAttribute("gridlines", "");
+  await expect(grid).toHaveAttribute("grid-step-y", "1");
+});
+
+test("snaps teletext mosaics to the 2×3 Auto footprint during clicks and drags", async ({ page }) => {
+  await page.setViewportSize({ width: 522, height: 606 });
+  await page.goto("/ucode?tab=grid");
+  const grid = page.locator(".layer-editor__viewport gridui-canvas");
+  const guides = page.getByLabel("Gridlines", { exact: true });
+  await guides.selectOption("2×3");
+  await page.getByRole("button", { name: "Mosaic 63 contiguous", exact: true }).click();
+  await expect(page.getByLabel("Footprint").locator("option:checked")).toHaveText("Auto (2×3)");
+
+  const bounds = (await grid.locator("canvas").boundingBox())!;
+  const pointer = (col: number, row: number) => ({
+    x: bounds.x + bounds.width * (col + .5) / 80,
+    y: bounds.y + bounds.height * (row + .5) / 75,
+  });
+  const hit = pointer(9, 8);
+  const end = pointer(15, 8);
+  await page.mouse.move(hit.x, hit.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x, end.y);
+  await page.mouse.up();
+
+  await guides.selectOption("off");
+  const hidden = pointer(17, 11);
+  await page.mouse.click(hidden.x, hidden.y);
+
+  const stamps = await grid.evaluate(element => {
+    const { buffer } = element as HTMLElement & { buffer: { assetId?: string; span?: { w: number; h: number } }[][] };
+    return buffer.flatMap((row, y) => row.flatMap((cell, x) => cell.assetId === "teletext-mosaic:contiguous:63" ? [{ x, y, span: cell.span }] : []));
+  });
+  expect(stamps).toEqual([
+    ...[8, 10, 12, 14].map(x => ({ x, y: 6, span: { w: 2, h: 3 } })),
+    { x: 16, y: 9, span: { w: 2, h: 3 } },
+  ]);
+});
+
+test("hides Latin-1 entries and uses square Auto footprints for drawing and Press Start 2P glyphs", async ({ page }) => {
+  await page.setViewportSize({ width: 522, height: 606 });
+  await page.goto("/ucode?tab=grid");
+  const search = page.getByLabel("Search glyphs");
+  const library = page.locator(".grid-editor-sidebar .sidebar-section--glyphs");
+  await search.fill("Ù");
+  await expect(library.getByRole("button")).toHaveCount(0);
+
+  await page.getByLabel("Gridlines", { exact: true }).selectOption("2×3");
+  const grid = page.locator(".layer-editor__viewport gridui-canvas");
+  const canvas = grid.locator("canvas");
+  const bounds = (await canvas.boundingBox())!;
+  for (const [query, name, col] of [["┡", "box drawing U+2521", 9], ["ASCII A", "ASCII A", 13]] as const) {
+    await search.fill(query);
+    const chip = library.getByRole("button", { name, exact: true });
+    const chipBounds = (await chip.boundingBox())!;
+    expect(chipBounds.width).toBeCloseTo(chipBounds.height, 0);
+    if (query === "ASCII A") {
+      await expect(chip).toHaveAttribute("title", /Press Start 2P/);
+      expect(await chip.locator(".catalogue-bitmap i.active").count()).toBeGreaterThan(0);
+    }
+    await chip.click();
+    await expect(page.getByLabel("Footprint").locator("option:checked")).toHaveText("Auto (2×2)");
+    await canvas.click({ position: { x: bounds.width * (col + .5) / 80, y: bounds.height * 9.5 / 75 } });
+  }
+  const stamps = await grid.evaluate(element => {
+    const { buffer } = element as HTMLElement & { buffer: { char: string; span?: { w: number; h: number } }[][] };
+    return [8, 12].map(col => ({ char: buffer[8][col].char, span: buffer[8][col].span }));
+  });
+  expect(stamps).toEqual([{ char: "┡", span: { w: 2, h: 2 } }, { char: "A", span: { w: 2, h: 2 } }]);
 });

@@ -440,122 +440,6 @@
         <EditorProseHeading title="Grid Editor" :measurements="gridMeasurements" />
         <!-- Layer Editor — full layer as primary editing surface -->
         <div class="layer-editor-primary">
-          <div v-if="false" class="layer-editor__toolbar" aria-hidden="true">
-            <div class="layer-editor__dims">
-              <input
-                class="layer-editor__input"
-                type="number"
-                v-model.number="layerCols"
-                min="4"
-                max="256"
-                @change="onLayerResize"
-              />
-              <span class="layer-editor__sep">×</span>
-              <input
-                class="layer-editor__input"
-                type="number"
-                v-model.number="layerRows"
-                min="4"
-                max="256"
-                @change="onLayerResize"
-              />
-            </div>
-            <div class="layer-editor__tools">
-              <button
-                v-for="t in GRID_PRIMARY_TOOLS"
-                :key="t.id"
-                class="pixel-tool-btn"
-                :class="{ active: currentTool === t.id }"
-                :title="t.label"
-                :aria-label="t.label"
-                @click="currentTool = t.id"
-              >
-                <UIcon :name="t.icon" />
-              </button>
-            </div>
-            <div class="layer-editor__actions">
-              <button
-                class="pixel-toolbar__action-btn"
-                @click="clearLayer"
-                title="Clear layer"
-              >
-                Clr
-              </button>
-              <button
-                class="pixel-toolbar__action-btn"
-                :disabled="!gridCanUndo"
-                @click="undoGridEdit"
-                title="Undo"
-              >
-                Undo
-              </button>
-              <button
-                class="pixel-toolbar__action-btn"
-                :disabled="!gridCanRedo"
-                @click="redoGridEdit"
-                title="Redo"
-              >
-                Redo
-              </button>
-            </div>
-            <div class="layer-editor__palette">
-              <button
-                class="pixel-tool-btn"
-                :class="{ active: showLayerColorPopover }"
-                title="Colour Picker"
-                @click="showLayerColorPopover = !showLayerColorPopover"
-                @blur="hideLayerColorPopover"
-              >
-                <UIcon name="palette" />
-              </button>
-              <!-- 3×3 colour grid popover -->
-              <div
-                class="layer-colour-popover"
-                v-if="showLayerColorPopover"
-                @mousedown.prevent
-              >
-                <button
-                  v-for="(c, i) in PALETTE"
-                  :key="i"
-                  class="layer-colour-popover__swatch"
-                  :class="[
-                    `layer-colour-popover__swatch--${i}`,
-                    {
-                      'fg-active': selectedFg === i,
-                      'bg-active': selectedBg === i,
-                    },
-                  ]"
-                  :title="
-                    c.name +
-                    (selectedFg === i ? ' FG' : selectedBg === i ? ' BG' : '') +
-                    ' | L-click FG · R-click BG'
-                  "
-                  @click="selectedFg = i"
-                  @click.right.prevent="selectedBg = i"
-                >
-                  <span v-if="selectedBg === i" class="colour-marker bg"
-                    >B</span
-                  >
-                </button>
-                <!-- 9th cell: transparent/empty -->
-                <button
-                  class="layer-colour-popover__swatch layer-colour-popover__swatch--empty"
-                  :class="{ 'bg-active': selectedBg === -1 }"
-                  title="Transparent / Empty | R-click BG"
-                  @click="selectedFg = -1"
-                  @click.right.prevent="selectedBg = -1"
-                >
-                  <span v-if="selectedBg === -1" class="colour-marker bg"
-                    >B</span
-                  >
-                </button>
-              </div>
-            </div>
-            <span class="layer-editor__info"
-              >{{ currentTool }} · ({{ layerCursorCol }},
-              {{ layerCursorRow }}) · {{ gridDirty ? "Modified" : "Saved" }}</span
-            >
-          </div>
           <div
             class="layer-editor__viewport"
             ref="layerViewportRef"
@@ -565,70 +449,86 @@
             @keydown="onLayerKeydown"
             @pointerdown="onLayerPointerDown"
           ></div>
-          <input
-            ref="importInputRef"
-            type="file"
-            accept=".json"
-            class="ucode-import-input"
-            @change="onImportFile"
-          />
+          <button type="button" class="usx-btn usx-btn--primary grid-import-btn" @click="triggerImport">
+            <UIcon name="upload" aria-hidden="true" />
+            Import grid
+          </button>
+          <input ref="importInputRef" type="file" accept=".json" hidden @change="onImportFile" />
         </div>
       </div>
-      <!-- Sidebar: brush palette for placing chars into grid -->
-      <aside class="editor-sidebar">
-        <div class="sidebar-section">
-          <h4 class="sidebar-title">Grid size</h4>
-          <div class="layer-editor__dims">
+      <aside class="editor-sidebar grid-editor-sidebar" aria-label="Grid Editor tools">
+        <div class="grid-toolstrip">
+          <div role="group" aria-label="Drawing tools">
+            <button
+              v-for="tool in GRID_PRIMARY_TOOLS"
+              :key="tool.id"
+              type="button"
+              class="usx-btn pixel-tool-btn"
+              :class="{ active: currentTool === tool.id }"
+              :aria-pressed="currentTool === tool.id"
+              :title="tool.label"
+              :aria-label="tool.label"
+              @click="currentTool = tool.id"
+            ><UIcon :name="tool.icon" /></button>
+          </div>
+          <div role="group" aria-label="Edit actions">
+            <button type="button" class="usx-btn pixel-tool-btn" aria-label="Undo" title="Undo" :disabled="!gridCanUndo" @click="undoGridEdit"><UIcon name="undo" /></button>
+            <button type="button" class="usx-btn pixel-tool-btn" aria-label="Redo" title="Redo" :disabled="!gridCanRedo" @click="redoGridEdit"><UIcon name="redo" /></button>
+            <button type="button" class="usx-btn pixel-tool-btn" aria-label="Clear grid" title="Clear grid" @click="clearLayer"><UIcon name="delete_sweep" /></button>
+          </div>
+        </div>
+        <div class="grid-tool-options">
+          <div role="group" aria-label="Grid size" class="layer-editor__dims grid-tool-size">
+            <span class="sidebar-title">Size</span>
             <input class="layer-editor__input" type="number" v-model.number="layerCols" min="4" max="256" aria-label="Grid columns" @change="onLayerResize" />
-            <span class="layer-editor__sep">×</span>
+            <span aria-hidden="true">×</span>
             <input class="layer-editor__input" type="number" v-model.number="layerRows" min="4" max="256" aria-label="Grid rows" @change="onLayerResize" />
           </div>
-          <span class="sidebar-meta">{{ LAYER_GRID.cols }} × {{ LAYER_GRID.rows }} sub-cells · {{ LAYER_GRID.cols / MOSAIC.cols }} × {{ LAYER_GRID.rows / MOSAIC.rows }} cells · {{ LAYER_DOTS.cols }} × {{ LAYER_DOTS.rows }} dots</span>
-          <span class="sidebar-meta">Cell ({{ layerCursorCol }}, {{ layerCursorRow }}) · Dot ({{ layerCursorCol * gridDotsW }}, {{ layerCursorRow * gridDotsH }}) · {{ gridDirty ? "Modified" : "Saved" }}</span>
-        </div>
-        <div class="sidebar-section">
-          <h4 class="sidebar-title">Tools</h4>
-          <div class="sidebar-tool-grid">
-            <button v-for="t in GRID_PRIMARY_TOOLS" :key="t.id" class="pixel-tool-btn" :class="{ active: currentTool === t.id }" :title="t.label" :aria-label="t.label" @click="currentTool = t.id"><UIcon :name="t.icon" /></button>
+          <div class="grid-tool-option">
+            <label for="grid-brush-size" class="sidebar-title">Footprint</label>
+            <select id="grid-brush-size" v-model="gridBrushSize" class="asset-panel__select">
+              <option value="auto">Auto ({{ automaticBrushFootprint.w }}×{{ automaticBrushFootprint.h }})</option>
+              <option v-for="ratio in gridRatios" :key="ratio" :value="ratio">{{ ratio }}</option>
+            </select>
+          </div>
+          <div class="grid-tool-option">
+            <label for="gridline-spacing" class="sidebar-title">Gridlines</label>
+            <select id="gridline-spacing" v-model="gridlineSpacing" class="asset-panel__select">
+              <option value="off">Off</option>
+              <option v-for="ratio in gridRatios" :key="ratio" :value="ratio">{{ ratio }}</option>
+            </select>
           </div>
         </div>
-        <div class="sidebar-section">
-          <h4 class="sidebar-title">Actions</h4>
-          <div class="sidebar-action-grid">
-            <button class="sidebar-font-btn" @click="clearLayer">Clear</button>
-            <button class="sidebar-font-btn" :disabled="!gridCanUndo" @click="undoGridEdit">Undo</button>
-            <button class="sidebar-font-btn" :disabled="!gridCanRedo" @click="redoGridEdit">Redo</button>
+        <div class="grid-brush-controls">
+          <input
+            class="sidebar-char-input"
+            v-model="selectedChar"
+            @input="selectedGridAssetId = undefined"
+            :title="selectedCharCode"
+            aria-label="Active brush grapheme"
+          />
+          <div class="sidebar-chars-grid" role="group" aria-label="Brush colours">
+            <button v-for="(c, i) in PALETTE" :key="i" type="button" class="usx-btn sidebar-char-chip sidebar-colour-swatch" :class="{ 'fg-active': selectedFg === i, 'bg-active': selectedBg === i }" :style="{ background: c.hex }" :title="`${c.name} · click foreground · right-click background`" :aria-label="c.name" :aria-pressed="selectedFg === i" @click="selectedFg = i" @click.right.prevent="selectedBg = i"><span v-if="selectedBg === i" class="colour-marker bg">B</span></button>
           </div>
         </div>
-        <div class="sidebar-section">
-          <h4 class="sidebar-title">Colours</h4>
-          <div class="sidebar-chars-grid">
-            <button v-for="(c, i) in PALETTE" :key="i" class="sidebar-char-chip sidebar-colour-swatch" :class="{ 'fg-active': selectedFg === i, 'bg-active': selectedBg === i }" :style="{ background: c.hex }" :title="`${c.name} · click foreground · right-click background`" @click="selectedFg = i" @click.right.prevent="selectedBg = i"><span v-if="selectedBg === i" class="colour-marker bg">B</span></button>
-          </div>
-        </div>
-        <div class="sidebar-section">
-          <h4 class="sidebar-title">Active Char</h4>
-          <div class="sidebar-char-row">
-            <input
-              class="sidebar-char-input"
-              v-model="selectedChar" @input="selectedGridAssetId = undefined"
-              placeholder="Char"
-              aria-label="Active brush grapheme"
-            />
-            <span class="sidebar-char-code">{{ selectedCharCode }}</span>
-          </div>
-        </div>
-        <p class="sidebar-help">Choose a character, then click or drag to draw. Type directly on the canvas. Select uses ⌘/Ctrl+C, X and V.</p>
+        <span class="sidebar-meta">Cell ({{ layerCursorCol }}, {{ layerCursorRow }}) · Dot ({{ layerCursorCol * gridDotsW }}, {{ layerCursorRow * gridDotsH }}) · {{ gridDirty ? "Modified" : "Saved" }}</span>
         <div class="sidebar-section sidebar-font-chars sidebar-section--glyphs">
           <h4 class="sidebar-title">Glyph library</h4>
-          <input v-model="glyphSearch" class="asset-panel__search" type="search" placeholder="Search assets…" aria-label="Search Grid glyph library" />
-          <select v-model="glyphCategory" class="asset-panel__select" aria-label="Grid asset category">
-            <option value="all">All</option><option value="glyph">Glyphs</option><option value="symbol">Symbols</option><option value="icon">Icons</option><option value="emoji">Emoji</option><option value="teletext-mosaic">Mosaics</option><option value="sprite">Sprites</option><option value="bob">BOBs</option>
-          </select>
+          <input v-model="glyphSearch" class="asset-panel__search" type="search" placeholder="Search glyphs" aria-label="Search glyphs" />
           <div class="sidebar-chars-grid">
-            <button v-for="item in glyphAllMatches" :key="item.id" class="sidebar-char-chip" :class="{ selected: selectedGridAssetId === item.id }" :title="`${item.label} · ${item.rendering}`" :aria-pressed="selectedGridAssetId === item.id" @click="selectGridAsset(item)">
-              <span v-if="item.bitmap" class="catalogue-bitmap" :style="{ gridTemplateColumns: `repeat(${item.bitmap.width}, 1fr)`, gridTemplateRows: `repeat(${item.bitmap.height}, 1fr)` }" aria-hidden="true">
-                <i v-for="(pixel, index) in item.bitmap.pixels" :key="index" :class="{ active: pixel }"></i>
+            <button
+              v-for="{ item, bitmap, square } in gridGlyphMatches"
+              :key="item.id"
+              type="button"
+              class="usx-btn sidebar-char-chip"
+              :class="{ selected: selectedGridAssetId === item.id, 'grid-glyph-chip--square': square }"
+              :title="`${item.label} · ${item.family === 'terminal' ? 'Press Start 2P' : item.rendering}`"
+              :aria-label="item.label"
+              :aria-pressed="selectedGridAssetId === item.id"
+              @click="selectGridAsset(item)"
+            >
+              <span v-if="bitmap" class="catalogue-bitmap" :style="{ gridTemplateColumns: `repeat(${bitmap.width}, 1fr)`, gridTemplateRows: `repeat(${bitmap.height}, 1fr)` }" aria-hidden="true">
+                <i v-for="(pixel, index) in bitmap.pixels" :key="index" :class="{ active: pixel }"></i>
               </span>
               <template v-else>{{ item.preview }}</template>
             </button>
@@ -903,13 +803,7 @@ import {
   clear as clearBuffer,
 } from "../../grid-core/buffer";
 import { scaleBuffer, GRID_PRESETS, DEFAULT_GRID_EDITOR_COLS, DEFAULT_GRID_EDITOR_ROWS } from "../../grid-core/algebra";
-import {
-  LAYER_DOTS,
-  LAYER_GRID,
-  MOSAIC,
-  subCellFootprintFromPx,
-} from "@udos/gridcore/layers/layer-grid";
-import { stampBuffer } from "../../grid-core/stamp";
+import { intersectingStamps, stampBuffer, type GridStampCell } from "../../grid-core/stamp";
 import { PALETTE_DARK, PALETTE_PIXEL_32 } from "@udos/gridcore/palette";
 import { GridEditor } from "@udos/gridcore/editor";
 import {
@@ -1390,19 +1284,12 @@ const pixelTool = ref<
   "pencil" | "fill" | "erase" | "eyedropper" | "select"
 >("pencil");
 const showColorPopover = ref(false);
-const showLayerColorPopover = ref(false);
 
 function hideColorPopover() {
   setTimeout(() => {
     showColorPopover.value = false;
   }, 200);
 }
-function hideLayerColorPopover() {
-  setTimeout(() => {
-    showLayerColorPopover.value = false;
-  }, 200);
-}
-
 // Pixel Editor — fixed 24×24 sub-cell colour bitmap (per gridcore spec)
 const pixelColor = ref(7);
 const pixelIsDragging = ref(false);
@@ -1545,7 +1432,7 @@ const selectedCharCode = computed(() =>
     : "",
 );
 
-type GridAssetCell = GridCell & { assetId?: string };
+type GridAssetCell = GridStampCell & { assetId?: string };
 const selectedGridAssetId = ref<string>();
 function selectGridAsset(item: CharacterCatalogueEntry) {
   selectedGridAssetId.value = item.id;
@@ -1560,21 +1447,62 @@ function gridBrush(): GridAssetCell {
   };
 }
 
-/**
- * Footprint of the selected glyph, in sub-cells.
- *
- * A glyph keeps its own size on the layer: a 12 × 20 px character is 2 × 3 sub-cells,
- * an 8 × 8 px terminal glyph 2 × 2, and a mosaic ornament is already measured in
- * sub-cells. With no asset selected the brush is a single sub-cell.
- */
-function brushFootprint(): { w: number; h: number } {
-  const id = selectedGridAssetId.value;
-  const asset = id ? glyphAllMatches.value.find((item) => item.id === id) : undefined;
-  const bitmap = asset?.bitmap;
-  if (!bitmap) return { w: 1, h: 1 };
-  if (asset?.kind === "teletext-mosaic") return { w: bitmap.width, h: bitmap.height };
-  return subCellFootprintFromPx({ width: bitmap.width, height: bitmap.height });
+const gridRatios = ["1×1", "2×2", "2×3", "3×2", "4×4", "8×8"];
+const gridBrushSize = ref("auto");
+const gridlineSpacing = ref("2×2");
+const singleCell = { w: 1, h: 1 };
+let gridClipboard: GridBuffer | null = null;
+
+const gridPitch = ref({ w: 2, h: 2 });
+
+function parseGridRatio(ratio: string) {
+  const [w, h] = ratio.split("×").map(Number);
+  return { w, h };
 }
+
+function isDrawingGlyph(char: string): boolean {
+  const code = symbolCodePoint(char);
+  return code !== null && code >= 0x2500 && code <= 0x259f;
+}
+
+function usesSquareFootprint(char: string, asset?: CharacterCatalogueEntry): boolean {
+  if (asset) return (asset.kind === "glyph" && asset.family === "terminal") ||
+    (asset.kind === "symbol" && isDrawingGlyph(char));
+  const code = symbolCodePoint(char);
+  return (code !== null && code >= 0x20 && code <= 0x7e) || isDrawingGlyph(char);
+}
+
+function autoFootprint(char: string, asset?: CharacterCatalogueEntry) {
+  const { w, h } = gridPitch.value;
+  const side = Math.min(w, h);
+  return usesSquareFootprint(char, asset) ? { w: side, h: side } : gridPitch.value;
+}
+
+const automaticBrushFootprint = computed(() => {
+  const id = selectedGridAssetId.value;
+  return autoFootprint(selectedChar.value, id ? gridAssetsById.value.get(id) : undefined);
+});
+
+function brushFootprint() {
+  return gridBrushSize.value === "auto" ? automaticBrushFootprint.value : parseGridRatio(gridBrushSize.value);
+}
+
+function footprintOrigin(col: number, row: number, size = brushFootprint()) {
+  return { col: col - col % size.w, row: row - row % size.h };
+}
+
+function updateGridlines() {
+  if (!layerCanvas) return;
+  layerCanvas.setAttribute("grid-step-x", String(gridPitch.value.w));
+  layerCanvas.setAttribute("grid-step-y", String(gridPitch.value.h));
+  layerCanvas.toggleAttribute("gridlines", gridlineSpacing.value !== "off");
+}
+
+watch(gridlineSpacing, (spacing) => {
+  if (spacing !== "off") gridPitch.value = parseGridRatio(spacing);
+  updateGridlines();
+});
+watch([automaticBrushFootprint, gridBrushSize, currentTool], () => renderLayerBuffer());
 
 /* ─── Grid Layer State ────────────────────────────────────────────── */
 let LAYER_COLS: number = DEFAULT_GRID_EDITOR_COLS;
@@ -1970,11 +1898,9 @@ function initGridEditor() {
     cellSize: 24,
     squareCells: true,
   });
-  layerCanvas.setAttribute("gridlines", "mosaic");
-  layerCanvas.setAttribute("dot-overlay", selectedGridAssetId.value ? "" : "false");
+  updateGridlines();
   layerCanvas.setAttribute("glyph-fit", "contain");
   layerCanvas.style.flexShrink = "0";
-  layerCanvas.addEventListener("cell-click", onLayerCellClick as EventListener);
   layerViewportRef.value.appendChild(layerCanvas);
 
   if (!gridInitialized) {
@@ -2022,17 +1948,6 @@ function renderLayerBuffer() {
       }
     }
   }
-  // Highlight cursor cell
-  const cr = layerCursorRow.value;
-  const cc = layerCursorCol.value;
-  if (cr >= 0 && cr < LAYER_ROWS && cc >= 0 && cc < LAYER_COLS) {
-    const cell = buf[cr][cc];
-    buf[cr][cc] = {
-      ...cell,
-      fg: cell.bg,
-      bg: cell.fg === cell.bg ? (cell.fg === 0 ? 7 : 0) : cell.fg,
-    };
-  }
   const previews = new Map<number, GlyphPreview>();
   buf.forEach((row, y) => row.forEach((cell: GridAssetCell, x) => {
     const asset = cell.assetId ? gridAssetsById.value.get(cell.assetId) : undefined;
@@ -2043,12 +1958,20 @@ function renderLayerBuffer() {
       previews.set(y * LAYER_COLS + x, { pattern: charToPattern(cell.char), separated: false });
     }
   }));
-  layerCanvas.setBuffer(buf, previews);
+  const size = currentTool.value === "pencil" ? brushFootprint() : singleCell;
+  const { col, row } = footprintOrigin(layerCursorCol.value, layerCursorRow.value, size);
+  layerCanvas.setBuffer(buf, previews, {
+    x: col,
+    y: row,
+    w: Math.min(size.w, LAYER_COLS - col),
+    h: Math.min(size.h, LAYER_ROWS - row),
+  });
 }
 
 function resetGridDocument(buffer: GridBuffer, saved = true): void {
   layerBuffer = cloneBuffer(buffer);
   gridDocument = new GridEditor(layerBuffer);
+  gridClipboard = null;
   if (saved) gridDocument.markSaved();
   gridHistoryTick.value++;
 }
@@ -2133,15 +2056,15 @@ function onLayerKeydown(e: KeyboardEvent) {
     default:
       if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
-        const lx = layerCursorCol.value;
-        const ly = layerCursorRow.value;
+        const size = gridBrushSize.value === "auto" ? autoFootprint(e.key) : brushFootprint();
+        const { col: lx, row: ly } = footprintOrigin(layerCursorCol.value, layerCursorRow.value, size);
         if (lx >= 0 && lx < LAYER_COLS && ly >= 0 && ly < LAYER_ROWS) {
           commitGridEdit((draft) => {
-            draft[ly][lx] = {
+            stampBuffer(draft, lx, ly, size, {
               char: e.key,
               fg: selectedFg.value,
               bg: selectedBg.value,
-            };
+            });
           });
         }
       }
@@ -2150,25 +2073,37 @@ function onLayerKeydown(e: KeyboardEvent) {
 }
 
 function onLayerPointerDown(e: PointerEvent) {
-  layerIsDragging = true;
   const start = layerCellFromMouse(e);
-  if (currentTool.value === "select" && start) {
+  if (!start || e.button !== 0) return;
+  layerIsDragging = true;
+  layerCursorCol.value = start.col;
+  layerCursorRow.value = start.row;
+  const pencilStroke = currentTool.value === "pencil";
+  const spacing = pencilStroke ? brushFootprint() : singleCell;
+  let lastCell = footprintOrigin(start.col, start.row, spacing);
+  if (currentTool.value === "select") {
     gridSelectionStart = start;
-    gridDocument.select(start.col, start.row, 1, 1);
+    selectGridRegion(start.col, start.row, 1, 1);
     gridHistoryTick.value++;
     renderLayerBuffer();
+  } else {
+    doLayerPaint();
   }
   const onMove = (ev: PointerEvent) => {
     if (!layerIsDragging || !layerCanvas) return;
-    const cell = layerCellFromMouse(ev);
-    if (cell) {
+    const hit = layerCellFromMouse(ev);
+    if (!hit) return;
+    const cell = footprintOrigin(hit.col, hit.row, spacing);
+    if (cell.col !== lastCell.col || cell.row !== lastCell.row) {
+      const previous = lastCell;
+      lastCell = cell;
       const { col, row } = cell;
       layerCursorCol.value = col;
       layerCursorRow.value = row;
       if (currentTool.value === "select" && gridSelectionStart) {
         const x = Math.min(gridSelectionStart.col, col);
         const y = Math.min(gridSelectionStart.row, row);
-        gridDocument.select(
+        selectGridRegion(
           x,
           y,
           Math.abs(col - gridSelectionStart.col) + 1,
@@ -2176,6 +2111,18 @@ function onLayerPointerDown(e: PointerEvent) {
         );
         gridHistoryTick.value++;
         renderLayerBuffer();
+      } else if (pencilStroke) {
+        const dx = (col - previous.col) / spacing.w;
+        const dy = (row - previous.row) / spacing.h;
+        const steps = Math.max(Math.abs(dx), Math.abs(dy));
+        const brush = gridBrush();
+        commitGridEdit((draft) => {
+          for (let step = 1; step <= steps; step++) {
+            const x = previous.col + Math.round(dx * step / steps) * spacing.w;
+            const y = previous.row + Math.round(dy * step / steps) * spacing.h;
+            stampBuffer(draft, x, y, spacing, brush);
+          }
+        });
       } else {
         doLayerPaint();
       }
@@ -2204,86 +2151,56 @@ function layerCellFromMouse(event: PointerEvent): { col: number; row: number } |
     : null;
 }
 
+function selectGridRegion(x: number, y: number, w: number, h: number): void {
+  let right = x + w;
+  let bottom = y + h;
+  // Widen the selection until every intersected glyph is fully included.
+  while (true) {
+    const before = [x, y, right, bottom];
+    for (const stamp of intersectingStamps(layerBuffer, x, y, { w: right - x, h: bottom - y })) {
+      x = Math.min(x, stamp.x);
+      y = Math.min(y, stamp.y);
+      right = Math.min(LAYER_COLS, Math.max(right, stamp.x + stamp.span.w));
+      bottom = Math.min(LAYER_ROWS, Math.max(bottom, stamp.y + stamp.span.h));
+    }
+    if (before[0] === x && before[1] === y && before[2] === right && before[3] === bottom) break;
+  }
+  gridDocument.select(x, y, right - x, bottom - y);
+}
+
 function doLayerPaint() {
-  const lx = layerCursorCol.value;
-  const ly = layerCursorRow.value;
-  if (lx < 0 || lx >= LAYER_COLS || ly < 0 || ly >= LAYER_ROWS) return;
-  const tool = currentTool.value;
-  if (tool === "select") {
-    return;
-  }
-  if (tool === "eyedropper") {
-    const cell = layerBuffer[ly][lx];
+  const col = layerCursorCol.value;
+  const row = layerCursorRow.value;
+  if (!layerBuffer[row]?.[col]) return;
+  if (currentTool.value === "select") return;
+  if (currentTool.value === "eyedropper") {
+    const cell: GridAssetCell = intersectingStamps(layerBuffer, col, row, singleCell)[0]?.cell ?? layerBuffer[row][col];
     selectedFg.value = cell.fg;
     selectedBg.value = cell.bg;
     selectedChar.value = cell.char;
-    selectedGridAssetId.value = (cell as GridAssetCell).assetId;
-    currentTool.value = "pencil";
-    return;
-  }
-  if (tool === "erase") {
-    commitGridEdit((draft) => {
-      draft[ly][lx] = { char: " ", fg: 7, bg: 0 };
-    });
-    return;
-  }
-  commitGridEdit((draft) => {
-    draft[ly][lx] = gridBrush();
-  });
-}
-
-function onLayerCellClick(e: CustomEvent) {
-  const { col, row } = e.detail;
-  layerCursorCol.value = col;
-  layerCursorRow.value = row;
-  if (col < 0 || col >= LAYER_COLS || row < 0 || row >= LAYER_ROWS) return;
-  const tool = currentTool.value;
-  if (tool === "select") {
-    if (!gridSelectionStart) gridDocument.select(col, row, 1, 1);
-    gridHistoryTick.value++;
-    renderLayerBuffer();
-    return;
-  }
-  if (tool === "eyedropper") {
-    const cell = layerBuffer[row][col];
-    selectedFg.value = cell.fg;
-    selectedBg.value = cell.bg;
-    selectedChar.value = cell.char;
-    selectedGridAssetId.value = (cell as GridAssetCell).assetId;
+    selectedGridAssetId.value = cell.assetId;
+    const ratio = cell.span ? `${cell.span.w}×${cell.span.h}` : "1×1";
+    gridBrushSize.value = gridRatios.includes(ratio) ? ratio : "auto";
     currentTool.value = "pencil";
     renderLayerBuffer();
     return;
   }
-  if (tool === "erase") {
-    commitGridEdit((draft) => {
-      draft[row][col] = { char: " ", fg: 7, bg: 0 };
-    });
-    return;
-  }
-  if (tool === "fill") {
-    commitGridEdit((draft) =>
-      floodFillBuffer(
-        draft,
-        col,
-        row,
-        gridBrush(),
-      ),
-    );
-    return;
-  }
-  const footprint = brushFootprint();
   commitGridEdit((draft) => {
-    stampBuffer(draft, col, row, footprint, gridBrush());
+    switch (currentTool.value) {
+      case "erase":
+        stampBuffer(draft, col, row, singleCell, { char: " ", fg: 7, bg: 0 });
+        break;
+      case "fill":
+        floodFillBuffer(draft, col, row, gridBrush());
+        break;
+      default: {
+        const size = brushFootprint();
+        const origin = footprintOrigin(col, row, size);
+        stampBuffer(draft, origin.col, origin.row, size, gridBrush());
+      }
+    }
   });
 }
-
-/**
- * While a glyph is selected the canvas shows the dot lattice, because that is the
- * grid the glyph snaps to. With no glyph selected the mosaic grid alone is shown.
- */
-watch(selectedGridAssetId, (id) => {
-  layerCanvas?.setAttribute("dot-overlay", id ? "" : "false");
-});
 
 function floodFillBuffer(
   buffer: GridBuffer,
@@ -2291,6 +2208,18 @@ function floodFillBuffer(
   startY: number,
   brush: GridAssetCell,
 ) {
+  const occupied = new Set<number>();
+  for (const { x, y, span } of intersectingStamps(buffer, 0, 0, { w: LAYER_COLS, h: LAYER_ROWS })) {
+    for (let row = y; row < Math.min(y + span.h, LAYER_ROWS); row++) {
+      for (let col = x; col < Math.min(x + span.w, LAYER_COLS); col++) {
+        occupied.add(row * LAYER_COLS + col);
+      }
+    }
+  }
+  if (occupied.has(startY * LAYER_COLS + startX)) {
+    stampBuffer(buffer, startX, startY, singleCell, brush);
+    return;
+  }
   const target: GridAssetCell = buffer[startY][startX];
   const matches = (cell: GridAssetCell) =>
     cell.char === target.char && cell.fg === target.fg && cell.bg === target.bg &&
@@ -2300,10 +2229,10 @@ function floodFillBuffer(
   const visited = new Set<number>();
   while (stack.length > 0) {
     const [cx, cy] = stack.pop()!;
-    const key = cy * LAYER_COLS + cx;
-    if (visited.has(key)) continue;
-    visited.add(key);
     if (cx < 0 || cx >= LAYER_COLS || cy < 0 || cy >= LAYER_ROWS) continue;
+    const key = cy * LAYER_COLS + cx;
+    if (visited.has(key) || occupied.has(key)) continue;
+    visited.add(key);
     const cell = buffer[cy][cx];
     if (!matches(cell)) continue;
     buffer[cy][cx] = { ...brush };
@@ -2319,22 +2248,36 @@ function clearLayer() {
 }
 
 function copyGridSelection(): void {
-  gridDocument.copy();
+  const selection = gridDocument.getSelection();
+  if (!selection) return;
+  selectGridRegion(selection.x, selection.y, selection.w, selection.h);
+  gridClipboard = gridDocument.copy();
   gridHistoryTick.value++;
 }
 
 function cutGridSelection(): void {
-  gridDocument.cut();
-  layerBuffer = gridDocument.buffer;
-  gridHistoryTick.value++;
-  renderLayerBuffer();
+  copyGridSelection();
+  const selection = gridDocument.getSelection();
+  if (!selection) return;
+  commitGridEdit((draft) => {
+    for (let y = selection.y; y < selection.y + selection.h; y++) {
+      for (let x = selection.x; x < selection.x + selection.w; x++) {
+        draft[y][x] = { char: " ", fg: 7, bg: 0 };
+      }
+    }
+  });
 }
 
 function pasteGridSelection(): void {
-  gridDocument.paste(layerCursorCol.value, layerCursorRow.value);
-  layerBuffer = gridDocument.buffer;
-  gridHistoryTick.value++;
-  renderLayerBuffer();
+  if (!gridClipboard) return;
+  const clipboard = gridClipboard;
+  commitGridEdit((draft) => {
+    clipboard.forEach((row, y) => row.forEach((cell: GridStampCell, x) => {
+      if (cell.char !== " " || cell.bg !== 0) {
+        stampBuffer(draft, layerCursorCol.value + x, layerCursorRow.value + y, cell.span ?? singleCell, cell);
+      }
+    }));
+  });
 }
 function fillLayer() {
   commitGridEdit((draft) => {
@@ -2348,6 +2291,16 @@ function fillLayer() {
   });
 }
 
+function scaleGridBuffer(buffer: GridBuffer, cols: number, rows: number): GridBuffer {
+  const stamps = intersectingStamps(buffer, 0, 0, { w: buffer[0].length, h: buffer.length });
+  for (const { x, y } of stamps) buffer[y][x] = { char: " ", fg: 7, bg: 0 };
+  const resized = scaleBuffer(buffer, cols, rows);
+  for (const { x, y, cell, span } of stamps) {
+    stampBuffer(resized, Math.floor(x * cols / buffer[0].length), Math.floor(y * rows / buffer.length), span, cell);
+  }
+  return resized;
+}
+
 function onPresetChange(name: string) {
   const p = GRID_PRESETS.find((x) => x.name === name);
   if (!p) return;
@@ -2357,7 +2310,7 @@ function onPresetChange(name: string) {
   layerCols.value = p.cols;
   layerRows.value = p.rows;
   if (activeTab.value === "grid" || activeTab.value === "layer") {
-    layerBuffer = scaleBuffer(oldBuffer, p.cols, p.rows);
+    layerBuffer = scaleGridBuffer(oldBuffer, p.cols, p.rows);
     resetGridDocument(layerBuffer, false);
     layerCursorCol.value = 0;
     layerCursorRow.value = 0;
@@ -2389,7 +2342,7 @@ function onLayerResize() {
   LAYER_ROWS = newRows;
   layerCols.value = newCols;
   layerRows.value = newRows;
-  layerBuffer = scaleBuffer(oldBuffer, newCols, newRows);
+  layerBuffer = scaleGridBuffer(oldBuffer, newCols, newRows);
   resetGridDocument(layerBuffer, false);
   layerCursorCol.value = Math.min(layerCursorCol.value, newCols - 1);
   layerCursorRow.value = Math.min(layerCursorRow.value, newRows - 1);
@@ -2595,7 +2548,7 @@ function exportGrid() {
     format: "ucode-grid-v1",
     cols,
     rows,
-    cells: buf.map((row) => row.map((c: GridAssetCell) => ({ c: c.char, f: c.fg, b: c.bg, asset: c.assetId, mosaic: c.mosaic }))),
+    cells: buf.map((row) => row.map((c: GridAssetCell) => ({ c: c.char, f: c.fg, b: c.bg, asset: c.assetId, mosaic: c.mosaic, span: c.span }))),
   };
   downloadJson(data, `ucode-grid-${cols}x${rows}.json`);
   if (activeTab.value === "grid") {
@@ -2662,7 +2615,14 @@ function onImportFile(e: Event) {
             const cell: GridAssetCell = { char: src.c || " ", fg: src.f ?? 7, bg: src.b ?? 0 };
             if (typeof src.asset === "string") cell.assetId = src.asset;
             if (src.mosaic === true) cell.mosaic = true;
-            imported[row][col] = cell;
+            const { w, h } = src.span ?? {};
+            if (Number.isInteger(w) && Number.isInteger(h) && w > 0 && h > 0) {
+              stampBuffer(imported, col, row, { w, h }, cell);
+            } else if (cell.char !== " " || cell.bg !== 0) {
+              stampBuffer(imported, col, row, singleCell, cell);
+            } else {
+              imported[row][col] = cell;
+            }
           }
         }
         LAYER_COLS = cols;
@@ -5173,6 +5133,23 @@ const glyphAllMatches = computed(() =>
   }),
 );
 
+const gridGlyphMatches = computed(() =>
+  searchCharacterCatalogue(glyphCatalogue.value, { text: glyphSearch.value })
+    .filter(item => item.kind !== "glyph" || !item.tags?.includes("latin-1"))
+    .map(item => {
+      const code = symbolCodePoint(item.preview);
+      const terminal = item.kind === "glyph" && item.family === "terminal";
+      const bitmap = terminal && code !== null && terminalGlyphRenderer.hasGlyph(code)
+        ? {
+            width: terminalGlyphRenderer.glyphW,
+            height: terminalGlyphRenderer.glyphH,
+            pixels: terminalGlyphRenderer.getBitmap(code),
+          }
+        : item.bitmap;
+      return { item, bitmap, square: usesSquareFootprint(item.preview, item) };
+    }),
+);
+
 const GLYPH_SETS = [
   { id: "characters", label: "Characters", category: "glyph" },
   { id: "pressstart2p", label: "Press Start 2P", category: "glyph", font: "pressstart2p" },
@@ -6102,19 +6079,6 @@ function clearGrid() {
   padding: var(--gridcore-space-sm);
   background: var(--gridcore-color-background);
 }
-.layer-editor__toolbar {
-  display: flex;
-  align-items: center;
-  gap: var(--gridcore-toolbar-gap-lg);
-  padding: var(--gridcore-toolbar-padding-y) var(--gridcore-toolbar-padding-x);
-  flex-shrink: 0;
-  border: var(--gridcore-border);
-  border-bottom: none;
-  border-radius: var(--gridcore-radius-md) var(--gridcore-radius-md) 0 0;
-  background: var(--gridcore-color-surface);
-  min-height: var(--gridcore-toolbar-min-height);
-  flex-wrap: nowrap;
-}
 .layer-editor__dims {
   display: flex;
   align-items: center;
@@ -6143,23 +6107,6 @@ function clearGrid() {
   justify-content: center;
   line-height: 1;
 }
-.layer-editor__tools {
-  display: flex;
-  gap: var(--gridcore-control-inline-gap);
-  padding: 0 var(--gridcore-control-segment-pad-x);
-  border-left: var(--gridcore-border);
-}
-.layer-editor__actions {
-  display: flex;
-  gap: var(--gridcore-actions-gap);
-}
-.layer-editor__palette {
-  position: relative;
-  display: flex;
-  align-items: center;
-  padding-left: var(--gridcore-control-divider-pad-left);
-  border-left: var(--gridcore-border);
-}
 .layer-editor__info {
   margin-left: auto;
   font-size: var(--gridcore-font-size-sm);
@@ -6167,6 +6114,9 @@ function clearGrid() {
   color: var(--gridcore-color-text-muted);
   opacity: 0.7;
   white-space: nowrap;
+}
+.grid-import-btn {
+  align-self: flex-start;
 }
 .layer-editor__viewport {
   touch-action: none;
@@ -6188,73 +6138,6 @@ function clearGrid() {
 }
 
 /* ─── Layer Colour Picker Popover ────────────────────────────────── */
-.layer-colour-popover {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  margin-top: var(--gridcore-popover-offset-y);
-  display: grid;
-  grid-template-columns: repeat(3, var(--gridcore-popover-cell-size));
-  grid-template-rows: repeat(3, var(--gridcore-popover-cell-size));
-  gap: var(--gridcore-popover-gap);
-  padding: var(--gridcore-popover-padding);
-  background: var(--gridcore-color-surface);
-  border: var(--gridcore-border);
-  border-radius: var(--gridcore-radius-md);
-  box-shadow: var(--gridcore-popover-shadow);
-  z-index: 100;
-}
-.layer-colour-popover__swatch {
-  width: var(--gridcore-popover-cell-size);
-  height: var(--gridcore-popover-cell-size);
-  border-radius: var(--gridcore-popover-radius);
-  border: var(--gridcore-border);
-  cursor: pointer;
-  position: relative;
-  flex-shrink: 0;
-}
-.layer-colour-popover__swatch:hover {
-  border-color: var(--gridcore-color-text-muted);
-}
-.layer-colour-popover__swatch.fg-active {
-  box-shadow: inset 0 0 0 var(--gridcore-active-ring-width)
-    var(--gridcore-marker-fg-color);
-}
-.layer-colour-popover__swatch.bg-active {
-  box-shadow: inset 0 0 0 var(--gridcore-active-ring-width)
-    var(--gridcore-marker-bg-color);
-}
-.layer-colour-popover__swatch--empty {
-  background-image:
-    linear-gradient(45deg, var(--gridcore-checker-color) 25%, transparent 25%),
-    linear-gradient(-45deg, var(--gridcore-checker-color) 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, var(--gridcore-checker-color) 75%),
-    linear-gradient(-45deg, transparent 75%, var(--gridcore-checker-color) 75%);
-  background-size: var(--gridcore-checker-size) var(--gridcore-checker-size);
-  background-position:
-    0 0,
-    0 calc(var(--gridcore-checker-size) / 2),
-    calc(var(--gridcore-checker-size) / 2)
-      calc(var(--gridcore-checker-size) / -2),
-    calc(var(--gridcore-checker-size) / -2) 0;
-}
-.layer-colour-popover__swatch .colour-marker {
-  position: absolute;
-  font-size: var(--gridcore-marker-font-size);
-  font-weight: var(--gridcore-font-weight-bold);
-  font-family: var(--gridcore-font-family-mono);
-  line-height: 1;
-  padding: var(--gridcore-marker-pad-y) var(--gridcore-marker-pad-x);
-  border-radius: var(--gridcore-sidebar-char-radius);
-  pointer-events: none;
-}
-.layer-colour-popover__swatch .colour-marker.bg {
-  bottom: var(--gridcore-marker-offset-sm);
-  right: var(--gridcore-marker-offset-md);
-  color: var(--gridcore-marker-bg-color);
-}
-
-/* ─── Sidebar ───────────────────────────────────────────────────── */
 .editor-sidebar {
   width: var(--gridcore-sidebar-width);
   flex-shrink: 0;
@@ -6860,6 +6743,80 @@ function clearGrid() {
 }
 .editor-prose-layout input[type="range"] {
   margin-block: 0;
+}
+.grid-toolstrip,
+.grid-toolstrip > div,
+.grid-brush-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .2rem;
+}
+.grid-toolstrip {
+  gap: .35rem;
+}
+.grid-toolstrip .pixel-tool-btn {
+  width: 1.5rem;
+  min-width: 1.5rem;
+  min-height: 1.75rem;
+  height: 1.75rem;
+}
+.grid-toolstrip .pixel-tool-btn :deep(.u-icon) {
+  font-size: 1rem;
+}
+.grid-tool-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .25rem .4rem;
+}
+.grid-tool-option {
+  display: grid;
+  align-content: start;
+  gap: .15rem;
+}
+.grid-tool-option > label {
+  min-height: 0;
+  line-height: 1.2;
+}
+.grid-tool-size {
+  grid-column: 1 / -1;
+}
+.grid-tool-size .layer-editor__input {
+  width: 3.25rem;
+}
+.grid-tool-options .asset-panel__select {
+  width: 100%;
+}
+.grid-brush-controls .sidebar-char-input {
+  width: 1.75rem;
+  min-width: 0;
+}
+.grid-brush-controls .sidebar-chars-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .125rem;
+}
+.grid-brush-controls .sidebar-colour-swatch {
+  width: 1rem;
+  min-width: 1rem;
+  height: 1.35rem;
+  padding: 0;
+}
+.grid-editor-sidebar .grid-glyph-chip--square {
+  aspect-ratio: 1;
+  height: auto;
+}
+.grid-glyph-chip--square .catalogue-bitmap {
+  width: min(100%, 1rem);
+  height: auto;
+  aspect-ratio: 1;
+}
+.grid-tool-options .asset-panel__select,
+.grid-editor-sidebar .asset-panel__search {
+  font-size: var(--gridcore-font-size-xs);
+}
+.grid-editor-sidebar .sidebar-meta {
+  font-size: .65rem;
 }
 .editor-prose-layout--glyphs > .asset-panel--glyphs {
   grid-column: 2;

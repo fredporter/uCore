@@ -24,6 +24,7 @@ import {
 } from "@udos/gridcore/palette";
 import { BitmapGlyphRenderer } from "./g0-renderer";
 import { GlyphAtlas } from "./glyph-atlas";
+import type { GridStampCell } from "./stamp";
 import bedsteadAtlasJson from "@ucode-seeds/glyph-atlas.bedstead.json";
 import terminalAtlasJson from "@ucode-seeds/glyph-atlas.terminal.json";
 // Grid Cell Algebra — canonical source of truth is @udos/gridcore/coordinates/dot.
@@ -91,6 +92,7 @@ export class GridUICanvasElement extends HTMLElement {
   private _canvas: HTMLCanvasElement;
   private _ctx: CanvasRenderingContext2D | null;
   private _buffer: GridBuffer = [];
+  private _placementOutline?: { x: number; y: number; w: number; h: number };
   private _glyphPreviews?: ReadonlyMap<number, GlyphPreview>;
   private _cols: number = 40;
   private _rows: number = 25;
@@ -133,6 +135,8 @@ export class GridUICanvasElement extends HTMLElement {
       "font",
       "palette",
       "gridlines",
+      "grid-step-x",
+      "grid-step-y",
       "dot-overlay",
       "square-cells",
       "fit-exact",
@@ -344,9 +348,14 @@ export class GridUICanvasElement extends HTMLElement {
    * Set the grid buffer and re-render.
    * This is the primary API for external code to update the display.
    */
-  setBuffer(buf: GridBuffer, glyphPreviews?: ReadonlyMap<number, GlyphPreview>): void {
+  setBuffer(
+    buf: GridBuffer,
+    glyphPreviews?: ReadonlyMap<number, GlyphPreview>,
+    placementOutline?: { x: number; y: number; w: number; h: number },
+  ): void {
     this._buffer = buf;
     this._glyphPreviews = glyphPreviews;
+    this._placementOutline = placementOutline;
     this._cols = buf.length > 0 ? buf[0].length : this._cols;
     this._rows = buf.length;
     this._render();
@@ -463,15 +472,7 @@ export class GridUICanvasElement extends HTMLElement {
     // in its cell, with zero anti-aliasing.
     const glyphRenderer = this._getGlyphRenderer();
     const containGlyph = this.getAttribute("glyph-fit") === "contain";
-    const inset = containGlyph ? Math.max(1, Math.round(Math.min(cellW, cellH) * .12)) : 0;
-    const scale = Math.min(
-      Math.max(1, cellW - 2 * inset) / glyphRenderer.glyphW,
-      Math.max(1, cellH - 2 * inset) / glyphRenderer.glyphH,
-    );
-    const glyphW = containGlyph ? Math.max(1, Math.round(glyphRenderer.glyphW * scale)) : cellW;
-    const glyphH = containGlyph ? Math.max(1, Math.round(glyphRenderer.glyphH * scale)) : cellH;
-    const glyphOffsetX = Math.floor((cellW - glyphW) / 2);
-    const glyphOffsetY = Math.floor((cellH - glyphH) / 2);
+    const drawStamps: (() => void)[] = [];
 
     // Draw each cell — ZERO gaps between cells.
     // Background fills overlap by 1px to eliminate anti-aliased seam lines
@@ -498,112 +499,137 @@ export class GridUICanvasElement extends HTMLElement {
         ctx.fillStyle = getColour(cell.bg, this._palette);
         ctx.fillRect(x, y, cellW + 1, cellH + 1);
 
+        const span = (cell as GridStampCell).span;
         const preview = this._glyphPreviews?.get(r * this._cols + c);
-        if (preview === "icon" || preview === "emoji") {
-          const size = Math.max(1, Math.floor(Math.min(cellW, cellH) * .68));
-          const family = preview === "emoji"
-            ? '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif'
-            : 'system-ui, sans-serif';
-          ctx.save();
-          ctx.font = `${size}px ${family}`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillStyle = getColour(cell.fg, this._palette);
-          ctx.fillText(cell.char, x + cellW / 2, y + cellH / 2, cellW - inset * 2);
-          ctx.restore();
-          continue;
-        }
-
-        if (preview && "pattern" in preview) {
-          const bitmap = rasterizeMosaic(cellW, cellH, preview.pattern, preview.separated);
-          ctx.fillStyle = getColour(cell.fg, this._palette);
-          for (let i = 0; i < bitmap.length; i++) {
-            if (bitmap[i]) ctx.fillRect(x + i % cellW, y + Math.floor(i / cellW), 1, 1);
+        if (!span && cell.char === " " && !preview) continue;
+        const drawGlyph = () => {
+          const width = cellW * Math.min(span?.w ?? 1, this._cols - c);
+          const height = cellH * Math.min(span?.h ?? 1, this._rows - r);
+          if (span) {
+            ctx.fillStyle = getColour(cell.bg, this._palette);
+            ctx.fillRect(x, y, width, height);
           }
-          continue;
-        }
+          const inset = containGlyph ? Math.max(1, Math.round(Math.min(width, height) * .12)) : 0;
+          if (preview === "icon" || preview === "emoji") {
+            const size = Math.max(1, Math.floor(Math.min(width, height) * .68));
+            const family = preview === "emoji"
+              ? '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif'
+              : 'system-ui, sans-serif';
+            ctx.save();
+            ctx.font = `${size}px ${family}`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillStyle = getColour(cell.fg, this._palette);
+            ctx.fillText(cell.char, x + width / 2, y + height / 2, width - inset * 2);
+            ctx.restore();
+            return;
+          }
 
-        const bitmap = preview;
-        if (bitmap && bitmap.width > 0 && bitmap.height > 0) {
+          if (preview && "pattern" in preview) {
+            const bitmap = rasterizeMosaic(width, height, preview.pattern, preview.separated);
+            ctx.fillStyle = getColour(cell.fg, this._palette);
+            for (let i = 0; i < bitmap.length; i++) {
+              if (bitmap[i]) ctx.fillRect(x + i % width, y + Math.floor(i / width), 1, 1);
+            }
+            return;
+          }
+
+          const bitmap = preview;
+          if (bitmap && bitmap.width > 0 && bitmap.height > 0) {
+            const scale = Math.min(
+              Math.max(1, width - 2 * inset) / bitmap.width,
+              Math.max(1, height - 2 * inset) / bitmap.height,
+            );
+            const originX = x + Math.floor((width - bitmap.width * scale) / 2);
+            const originY = y + Math.floor((height - bitmap.height * scale) / 2);
+            ctx.fillStyle = getColour(cell.fg, this._palette);
+            bitmap.pixels.forEach((on, index) => {
+              if (!on) return;
+              const col = index % bitmap.width;
+              const row = Math.floor(index / bitmap.width);
+              const left = Math.round(col * scale);
+              const top = Math.round(row * scale);
+              ctx.fillRect(
+                originX + left, originY + top,
+                Math.round((col + 1) * scale) - left,
+                Math.round((row + 1) * scale) - top,
+              );
+            });
+            return;
+          }
+
           const scale = Math.min(
-            Math.max(1, cellW - 2 * inset) / bitmap.width,
-            Math.max(1, cellH - 2 * inset) / bitmap.height,
+            Math.max(1, width - 2 * inset) / glyphRenderer.glyphW,
+            Math.max(1, height - 2 * inset) / glyphRenderer.glyphH,
           );
-          const originX = x + Math.floor((cellW - bitmap.width * scale) / 2);
-          const originY = y + Math.floor((cellH - bitmap.height * scale) / 2);
-          ctx.fillStyle = getColour(cell.fg, this._palette);
-          bitmap.pixels.forEach((on, index) => {
-            if (!on) return;
-            const col = index % bitmap.width;
-            const row = Math.floor(index / bitmap.width);
-            const left = Math.round(col * scale);
-            const top = Math.round(row * scale);
-            ctx.fillRect(
-              originX + left, originY + top,
-              Math.round((col + 1) * scale) - left,
-              Math.round((row + 1) * scale) - top,
-            );
-          });
-          continue;
-        }
-
-        // Draw character glyph (bitmap, square pixels, centred)
-        if (cell.char && cell.char !== " " && glyphRenderer) {
-          const fg = getColour(cell.fg, this._palette);
-          // Use the full Unicode code point (supports astral glyphs such as
-          // the U+1FB00 block sextants used for mosaic graphics).
-          const charCode = cell.char.codePointAt(0) ?? cell.char.charCodeAt(0);
-          if (cell.dh === "top" || cell.dh === "bottom") {
-            // Double-height glyph: render only this cell's half, stretched
-            // vertically so a top/bottom pair forms one 2×-tall character.
-            glyphRenderer.renderHalfStretched(
-              ctx,
-              x,
-              y,
-              cellW,
-              cellH,
-              charCode,
-              fg,
-              cell.dh,
-            );
-          } else {
-            glyphRenderer.renderStretched(
-              ctx,
-              x + glyphOffsetX,
-              y + glyphOffsetY,
-              glyphW,
-              glyphH,
-              charCode,
-              fg,
-            );
-            if (cell.bold) {
-              // Double-stroke: shift one device pixel right.
+          const glyphW = containGlyph ? Math.max(1, Math.round(glyphRenderer.glyphW * scale)) : width;
+          const glyphH = containGlyph ? Math.max(1, Math.round(glyphRenderer.glyphH * scale)) : height;
+          const glyphOffsetX = Math.floor((width - glyphW) / 2);
+          const glyphOffsetY = Math.floor((height - glyphH) / 2);
+          // Draw character glyph (bitmap, square pixels, centred)
+          if (cell.char && cell.char !== " " && glyphRenderer) {
+            const fg = getColour(cell.fg, this._palette);
+            // Use the full Unicode code point (supports astral glyphs such as
+            // the U+1FB00 block sextants used for mosaic graphics).
+            const charCode = cell.char.codePointAt(0) ?? cell.char.charCodeAt(0);
+            if (cell.dh === "top" || cell.dh === "bottom") {
+              // Double-height glyph: render only this cell's half, stretched
+              // vertically so a top/bottom pair forms one 2×-tall character.
+              glyphRenderer.renderHalfStretched(
+                ctx,
+                x,
+                y,
+                width,
+                height,
+                charCode,
+                fg,
+                cell.dh,
+              );
+            } else {
               glyphRenderer.renderStretched(
                 ctx,
-                x + glyphOffsetX + dpr,
+                x + glyphOffsetX,
                 y + glyphOffsetY,
                 glyphW,
                 glyphH,
                 charCode,
                 fg,
               );
+              if (cell.bold) {
+                // Double-stroke: shift one device pixel right.
+                glyphRenderer.renderStretched(
+                  ctx,
+                  x + glyphOffsetX + dpr,
+                  y + glyphOffsetY,
+                  glyphW,
+                  glyphH,
+                  charCode,
+                  fg,
+                );
+              }
             }
           }
-        }
+        };
+        if (span) drawStamps.push(drawGlyph);
+        else drawGlyph();
       }
     }
+
+    drawStamps.forEach(draw => draw());
 
     // Gridlines: draw 1px lines at cell boundaries (device-pixel crisp)
     if (this._gridlines !== "off") {
       ctx.strokeStyle = "rgba(255,255,255,0.30)";
       ctx.lineWidth = 1;
       ctx.beginPath();
-      for (let col = 1; col < this._cols; col++) {
+      const stepX = Math.max(1, Math.floor(Number(this.getAttribute("grid-step-x"))) || 1);
+      const stepY = Math.max(1, Math.floor(Number(this.getAttribute("grid-step-y"))) || 1);
+      for (let col = stepX; col < this._cols; col += stepX) {
         const x = col * cellW + 0.5;
         ctx.moveTo(x, 0);
         ctx.lineTo(x, this._rows * cellH);
       }
-      for (let row = 1; row < this._rows; row++) {
+      for (let row = stepY; row < this._rows; row += stepY) {
         const y = row * cellH + 0.5;
         ctx.moveTo(0, y);
         ctx.lineTo(this._cols * cellW, y);
@@ -647,6 +673,13 @@ export class GridUICanvasElement extends HTMLElement {
         ctx.lineTo(this._cols * cellW, y);
       }
       ctx.stroke();
+    }
+
+    if (this._placementOutline) {
+      const { x, y, w, h } = this._placementOutline;
+      ctx.strokeStyle = getComputedStyle(this).getPropertyValue("--usx-color-accent").trim() || "#00aaff";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x * cellW + .5, y * cellH + .5, w * cellW - 1, h * cellH - 1);
     }
   }
 

@@ -1,37 +1,33 @@
 import { describe, expect, it } from "vitest";
 import { createBuffer } from "../buffer";
-import { stampBuffer, stampFits } from "../stamp";
+import { intersectingStamps, stampBuffer, stampFits } from "../stamp";
 
-const brush = { char: "█", fg: 3, bg: 0 };
+const brush = { char: "█", fg: 3, bg: 0, assetId: "glyph-42" };
 
 describe("glyph stamping", () => {
-  it("writes the glyph's own footprint, not one cell", () => {
+  it("stores one glyph that can be picked up from any cell it covers", () => {
     const buffer = createBuffer(80, 75);
-    const result = stampBuffer(buffer, 10, 10, { w: 2, h: 3 }, brush);
-    expect(result).toEqual({ written: 6, clipped: 0 });
-    for (let dy = 0; dy < 3; dy++) {
-      for (let dx = 0; dx < 2; dx++) {
-        expect(buffer[10 + dy][10 + dx]).toMatchObject({ char: "█", fg: 3 });
-      }
-    }
-    // Outside the footprint is untouched.
-    expect(buffer[10][12].char).toBe(" ");
-    expect(buffer[13][10].char).toBe(" ");
+    stampBuffer(buffer, 10, 10, { w: 2, h: 3 }, brush);
+    expect(buffer[10][10]).toEqual({ ...brush, span: { w: 2, h: 3 } });
+    expect(buffer[12][11].char).toBe(" ");
+    expect(intersectingStamps(buffer, 11, 12, { w: 1, h: 1 })).toMatchObject([
+      { x: 10, y: 10, cell: brush },
+    ]);
+    expect(intersectingStamps(buffer, 12, 12, { w: 1, h: 1 })).toEqual([]);
   });
 
-  it("carries the asset id on every cell so the glyph can be picked up again", () => {
+  it("replaces the entire previous glyph when a covered cell is edited", () => {
     const buffer = createBuffer(80, 75);
-    stampBuffer(buffer, 0, 0, { w: 2, h: 2 }, { ...brush, assetId: "glyph-42" } as never);
-    expect((buffer[0][0] as unknown as { assetId?: string }).assetId).toBe("glyph-42");
-    expect((buffer[1][1] as unknown as { assetId?: string }).assetId).toBe("glyph-42");
+    stampBuffer(buffer, 10, 10, { w: 2, h: 3 }, brush);
+    stampBuffer(buffer, 11, 12, { w: 3, h: 2 }, { ...brush, char: "A" });
+    expect(buffer[10][10].char).toBe(" ");
+    expect(buffer[12][11]).toMatchObject({ char: "A", span: { w: 3, h: 2 } });
   });
 
-  it("clips at the layer edge and counts what it could not draw", () => {
+  it("clips the footprint at the layer edge", () => {
     const buffer = createBuffer(80, 75);
-    const result = stampBuffer(buffer, 79, 74, { w: 2, h: 3 }, brush);
-    // Only the anchor cell fits in a 2 × 3 footprint at the far corner.
-    expect(result).toEqual({ written: 1, clipped: 5 });
-    expect(buffer[74][79].char).toBe("█");
+    stampBuffer(buffer, 78, 74, { w: 3, h: 2 }, brush);
+    expect(buffer[74][78]).toEqual({ ...brush, span: { w: 2, h: 1 } });
   });
 
   it("reports whether a footprint fits before drawing", () => {

@@ -1,11 +1,3 @@
-/**
- * Stamping — write a glyph's footprint into a layer buffer.
- *
- * A glyph occupies its own size on the layer, not one cell: a 12 × 20 px character is
- * 2 × 3 sub-cells, an 8 × 8 px terminal glyph is 2 × 2, a 2 × 3 mosaic ornament is
- * itself. The stamp is clipped at the layer edge rather than wrapped or rejected, and
- * every written cell carries the asset id so the glyph can be picked up again.
- */
 import type { GridBuffer, GridCell } from "@udos/gridcore/buffer/cell";
 
 export interface StampSize {
@@ -13,46 +5,47 @@ export interface StampSize {
   h: number;
 }
 
-/** Cells written by the last stamp, for a caller that wants to report a miss. */
-export interface StampResult {
-  written: number
-  /** Cells the footprint wanted to touch but could not, because of the layer edge. */
-  clipped: number
+export type GridStampCell = GridCell & { span?: StampSize };
+
+export function stampFits(buffer: GridBuffer, col: number, row: number, size: StampSize): boolean {
+  const line = buffer[row];
+  return Boolean(line) && col >= 0 && row >= 0 && col + size.w <= line.length && row + size.h <= buffer.length;
 }
 
-/**
- * Write `brush` across a `size` footprint anchored at (col,row).
- *
- * Clipping is silent per cell but counted, so a caller can say "doesn't fit" instead of
- * discovering a half-drawn glyph later.
- */
+/** Find multi-cell glyphs intersecting a rectangle, including their anchors. */
+export function intersectingStamps(buffer: GridBuffer, x: number, y: number, size: StampSize) {
+  const stamps: { x: number; y: number; cell: GridStampCell; span: StampSize }[] = [];
+  for (let row = 0; row < y + size.h && row < buffer.length; row++) {
+    for (let col = 0; col < x + size.w && col < buffer[row].length; col++) {
+      const cell: GridStampCell = buffer[row][col];
+      const span = cell.span;
+      if (span && col + span.w > x && row + span.h > y) {
+        stamps.push({ x: col, y: row, cell, span });
+      }
+    }
+  }
+  return stamps;
+}
+
+/** Write one glyph at the top-left of its clipped footprint. */
 export function stampBuffer(
   buffer: GridBuffer,
   col: number,
   row: number,
   size: StampSize,
   brush: GridCell,
-): StampResult {
-  let written = 0;
-  let clipped = 0;
-  for (let dy = 0; dy < size.h; dy++) {
-    for (let dx = 0; dx < size.w; dx++) {
-      const targetRow = row + dy;
-      const targetCol = col + dx;
-      const line = buffer[targetRow];
-      if (!line || targetCol < 0 || targetCol >= line.length) {
-        clipped++;
-        continue;
-      }
-      line[targetCol] = { ...brush };
-      written++;
+): void {
+  if (!stampFits(buffer, col, row, { w: 1, h: 1 })) return;
+  const w = Math.min(size.w, buffer[row].length - col);
+  const h = Math.min(size.h, buffer.length - row);
+  for (const stamp of intersectingStamps(buffer, col, row, { w, h })) {
+    buffer[stamp.y][stamp.x] = { char: " ", fg: 7, bg: 0 };
+  }
+  for (let y = row; y < row + h; y++) {
+    for (let x = col; x < col + w; x++) {
+      buffer[y][x] = { char: " ", fg: 7, bg: 0 };
     }
   }
-  return { written, clipped };
-}
-
-/** Does the whole footprint fit? */
-export function stampFits(buffer: GridBuffer, col: number, row: number, size: StampSize): boolean {
-  const line = buffer[row];
-  return Boolean(line) && col >= 0 && row >= 0 && col + size.w <= line.length && row + size.h <= buffer.length;
+  const anchor: GridStampCell = { ...brush, span: w > 1 || h > 1 ? { w, h } : undefined };
+  buffer[row][col] = anchor;
 }
