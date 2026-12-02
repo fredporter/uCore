@@ -32,7 +32,7 @@ REVIEW_MODES = ("pr", "commit")
 DEFAULT_REVIEW_MODE = "pr"
 DEFAULT_BASE_REF = "main"
 PROVIDER = "cline"
-MODEL = "deepseek/deepseek-v4-flash"
+MODEL = "deepseek/deepseek-v4.1-flash-1017"
 
 
 class SettingsError(RuntimeError):

@@ -26,7 +26,7 @@ from app.services.round_accept import (
 from app.services.round_advance import load_config, open_chain, read_result
 
 PROVIDER = "cline"
-MODEL = "deepseek/deepseek-v4-flash"
+MODEL = "deepseek/deepseek-v4.1-flash-1017"
 PLAN_TIMEOUT = 180
 MANUAL_DISPATCH = {"ac963", "b8c39", "f919b"}
 

@@ -284,10 +284,10 @@ previous supervisor selection, restart the board, and repeat the checks.
 The pinned Kanban 0.1.70 native runtime does not ship a `cline-pass` provider.
 That failed route remains historical evidence on `b8c39`; do not select it for
 new rounds. Card `2081d` was reopened on 2 December with Cline usage billing and
-the verified DeepSeek V4 Flash route.
+the verified DeepSeek route.
 
 The active automated route uses topped-up Cline Credits with provider `cline`
-and model `deepseek/deepseek-v4-flash`, the cheapest reviewed current DeepSeek option.
+and model `deepseek/deepseek-v4.1-flash-1017`, the cheapest model verified through the Cline CLI (`deepseek/deepseek-chat` returns 404 on the gateway; `deepseek/deepseek-v4-flash` returned 403 on some surfaces).
 Card `2081d` records that choice. Cline Pass remains historical qualification
 evidence only; it is not the default automated provider.
 

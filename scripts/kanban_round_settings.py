@@ -67,8 +67,8 @@ def main() -> int:
     parser.add_argument("--card", help="Configure one card explicitly.")
     parser.add_argument("--provider", default="cline", help="Provider for --card (default: cline).")
     parser.add_argument(
-        "--model", default="deepseek/deepseek-v4-flash",
-        help="Model for --card (default: deepseek/deepseek-v4-flash).",
+        "--model", default="deepseek/deepseek-v4.1-flash-1017",
+        help="Model for --card (default: deepseek/deepseek-v4.1-flash-1017).",
     )
     parser.add_argument("--reopen", action="store_true", help="Move a settled --card back to backlog.")
     args = parser.parse_args()
