@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createBuffer } from "../buffer";
 import type { GridSeed } from "../seeds/grid-seed";
-import frameSeed from "../seeds/grids/panel-frame.json";
-import wordmarkSeed from "../seeds/grids/uCode-wordmark.json";
+import frameSeed from "@ucode-seeds/grids/panel-frame.json";
+import wordmarkSeed from "@ucode-seeds/grids/uCode-wordmark.json";
 import { patternToChar, placeSeed, renderSeed } from "../seeds/render-seed";
 
 describe("renderSeed (Sprint B)", () => {

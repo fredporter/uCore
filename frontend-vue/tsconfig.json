@@ -16,7 +16,8 @@
       "@/*": ["./src/*"],
       "@udos/gridcore": ["../../uCode/packages/gridcore/src/index.ts"],
       "@udos/gridcore/*": ["../../uCode/packages/gridcore/src/*"],
-      "@uCodePlus/*": ["../../uCodePlus/*"]
+      "@uCodePlus/*": ["../../uCodePlus/*"],
+      "@ucode-seeds/*": ["../../uCode/seeds/gridcore/*"]
     },
     "types": ["node", "vite/client"]
   },

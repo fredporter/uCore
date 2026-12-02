@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GlyphAtlas } from "../glyph-atlas";
-import bedsteadAtlasJson from "../seeds/glyph-atlas.bedstead.json";
-import terminalAtlasJson from "../seeds/glyph-atlas.terminal.json";
+import bedsteadAtlasJson from "@ucode-seeds/glyph-atlas.bedstead.json";
+import terminalAtlasJson from "@ucode-seeds/glyph-atlas.terminal.json";
 
 describe("GlyphAtlas (Sprint A)", () => {
   it("loads the terminal atlas (PressStart2P 8x8) with 95 glyphs", () => {

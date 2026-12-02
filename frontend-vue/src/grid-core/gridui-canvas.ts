@@ -23,8 +23,8 @@ import {
 } from "@udos/gridcore/palette";
 import { BitmapGlyphRenderer } from "./g0-renderer";
 import { GlyphAtlas } from "./glyph-atlas";
-import bedsteadAtlasJson from "./seeds/glyph-atlas.bedstead.json";
-import terminalAtlasJson from "./seeds/glyph-atlas.terminal.json";
+import bedsteadAtlasJson from "@ucode-seeds/glyph-atlas.bedstead.json";
+import terminalAtlasJson from "@ucode-seeds/glyph-atlas.terminal.json";
 // Grid Cell Algebra — canonical source of truth is @udos/gridcore/coordinates/dot.
 import {
   DOT_PX,

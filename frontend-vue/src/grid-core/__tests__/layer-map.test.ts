@@ -7,9 +7,9 @@ import {
   rowToLat,
   type LayerMap,
 } from "../seeds/layer-map";
-import moonMapSeed from "../seeds/layers/moon.json";
-import regionMapSeed from "../seeds/layers/region.json";
-import worldMapSeed from "../seeds/layers/world-map.json";
+import moonMapSeed from "@ucode-seeds/layers/moon.json";
+import regionMapSeed from "@ucode-seeds/layers/region.json";
+import worldMapSeed from "@ucode-seeds/layers/world-map.json";
 import { loadLayerMap, loadLayerMapBuffers } from "../seeds/load-layer-map";
 
 describe("layer maps (Sprint C)", () => {

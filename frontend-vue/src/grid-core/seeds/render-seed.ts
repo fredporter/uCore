@@ -12,7 +12,7 @@
 import type { GridBuffer, GridCell } from "@udos/gridcore/buffer/cell";
 import { createBuffer } from "../buffer";
 import type { GridSeed } from "./grid-seed";
-import sextantPatternsJson from "./sextant-patterns.json";
+import sextantPatternsJson from "@ucode-seeds/sextant-patterns.json";
 
 /** Build the 6-bit pattern → Unicode codepoint map from the pattern table. */
 function buildPatternMap(): Map<number, number> {
