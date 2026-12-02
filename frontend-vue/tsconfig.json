@@ -15,7 +15,8 @@
     "paths": {
       "@/*": ["./src/*"],
       "@udos/gridcore": ["../../uCode/packages/gridcore/src/index.ts"],
-      "@udos/gridcore/*": ["../../uCode/packages/gridcore/src/*"]
+      "@udos/gridcore/*": ["../../uCode/packages/gridcore/src/*"],
+      "@uCodePlus/*": ["../../uCodePlus/*"]
     },
     "types": ["node", "vite/client"]
   },

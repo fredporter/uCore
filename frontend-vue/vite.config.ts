@@ -149,7 +149,16 @@ export default defineConfig({
     port: PORT,
     strictPort: true,
     host: "localhost",
-    fs: { allow: [path.resolve(HERE, ".."), path.resolve(CODE_ROOT, "uCode/packages"), ...fontAssetRoots] },
+    fs: {
+      allow: [
+        path.resolve(HERE, ".."),
+        path.resolve(CODE_ROOT, "uCode/packages"),
+        // The approvals matrix draws the shared After Hours fixtures from the
+        // uCodePlus checkout, which is outside this project root.
+        path.resolve(CODE_ROOT, "uCodePlus/fixtures"),
+        ...fontAssetRoots,
+      ],
+    },
     hmr: { host: "localhost" },
     proxy: {
       // Route API calls to aiohttp backend in local dev.

@@ -274,7 +274,7 @@
               <span class="sidebar-char-code">{{ pixelSymbolCode }}</span>
             </div>
             <div class="sidebar-font-btns">
-              <button class="sidebar-font-btn" @click="loadGlyphFromFont">
+              <button class="sidebar-font-btn" @click="() => loadGlyphFromFont()">
                 Load
               </button>
               <button class="sidebar-font-btn" @click="saveGlyphToMap">

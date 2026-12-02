@@ -2,11 +2,18 @@ import { describe, expect, it } from "vitest";
 import {
   composeTeletextGeneration,
   runTeletextGeneration,
+  teletextPages,
   type GenerationPage,
 } from "./teletextGeneration";
 
+const pages: GenerationPage[] = [300, 301, 302, 303, 304, 305];
+
 describe("After Hours Teletext runner", () => {
-  it.each<GenerationPage>([301, 302])("generates independent 80 × 24 layers for P%s", (page) => {
+  it("draws every shared fixture once", () => {
+    expect(Object.keys(teletextPages).map(Number)).toEqual(pages);
+  });
+
+  it.each(pages)("generates independent 80 × 24 layers for P%s", (page) => {
     const draft = runTeletextGeneration(page);
     expect(draft).toEqual(runTeletextGeneration(page));
     const [header, scene, subject] = draft.layers;
@@ -19,8 +26,19 @@ describe("After Hours Teletext runner", () => {
     const buffer = composeTeletextGeneration(draft.layers);
     expect(buffer).toHaveLength(24);
     expect(buffer.every((row) => row.length === 80)).toBe(true);
-    expect(buffer[0].map(({ char }) => char).join("")).toMatch(/^P30[12] AFTER HOURS/);
+    expect(buffer[0].map(({ char }) => char).join("")).toMatch(/^P3\d\d AFTER HOURS/);
     expect(composeTeletextGeneration([subject])[0].every(({ char }) => char === " ")).toBe(true);
     expect(buffer.some((row) => row.some(({ mosaic }) => mosaic))).toBe(true);
+  });
+
+  it("keeps the P302 subject current instead of a stale copy", () => {
+    // The matrix used to draw its own P302 subject; the engine's dragon is 198
+    // cells. Sharing the fixture is what stops the two drifting again.
+    const dragon = runTeletextGeneration(302).layers[2];
+    expect(dragon.cells.length).toBe(198);
+  });
+
+  it("refuses a page it has no fixture for", () => {
+    expect(() => runTeletextGeneration(399)).toThrow(/no page 399/);
   });
 });
