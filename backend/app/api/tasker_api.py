@@ -425,6 +425,24 @@ def _task_metadata_from_record(task: dict[str, Any]) -> dict[str, Any]:
     return metadata
 
 
+def _record_task_evidence(
+    before: dict[str, Any],
+    after: dict[str, Any],
+    patch: dict[str, Any],
+) -> None:
+    """Append a status transition to uFlow evidence without touching the task file.
+
+    The import is local on purpose: ``app.flow`` re-exports its route module,
+    which imports this one, so a module-level import would close the cycle.
+    """
+    try:
+        from app.flow.task_evidence import record_status_change
+
+        record_status_change(before, after, patch)
+    except Exception:  # an audit trail must never block a task write
+        log.debug("Task evidence append skipped", exc_info=True)
+
+
 def _update_task_file(
     *,
     base: Path,
@@ -510,6 +528,7 @@ def _update_task_file(
         source_path.unlink(missing_ok=True)
 
     updated = _parse_markdown_task(target_path)
+    _record_task_evidence(current, updated, patch)
     return {
         "updated": updated,
         "path": str(target_path),

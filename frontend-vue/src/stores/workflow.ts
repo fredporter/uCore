@@ -65,6 +65,28 @@ export interface WorkflowStep {
   assetPaths?: string[];
 }
 
+export interface WorkflowEvidenceRecord {
+  ts: string;
+  kind: string;
+  actor: string;
+  title: string;
+  detail?: string;
+  refs?: string[];
+  capabilities?: string[];
+  model?: string;
+  cost?: number;
+}
+
+export interface DelegationResult {
+  run_id: string;
+  task_id: string;
+  provider: string;
+  model: string;
+  content: string;
+  refs: string[];
+  context: { notes: number; characters: number; retrieval: string | null; truncated: boolean };
+}
+
 interface WorkflowTaskPatch {
   mission?: string;
   status?: string;
@@ -500,6 +522,102 @@ export const useWorkflowStore = defineStore("workflow", () => {
       }
       return false;
     }
+  }
+
+  // ── Task desk: evidence trail and bounded delegation ──────────────
+  const evidenceSummary = ref<Record<string, WorkflowEvidenceRecord | null>>({});
+  const taskEvidence = ref<WorkflowEvidenceRecord[]>([]);
+  const evidenceLoading = ref(false);
+  const evidenceError = ref("");
+  const deskPane = ref<"artifact" | "evidence">("artifact");
+  const deskThreadOpen = ref(false);
+  const delegationBusy = ref(false);
+  const delegationError = ref("");
+  const delegationGaps = ref<Record<string, CapabilityPreflightResult>>({});
+
+  /** One-line trail summary for a collapsed rail card. */
+  function evidenceLine(taskId: string): string {
+    const record = evidenceSummary.value[taskId];
+    return record ? `${record.kind}: ${record.title}` : "";
+  }
+
+  async function fetchEvidenceSummary(ids?: string[]): Promise<void> {
+    const list = (ids ?? [...new Set(relatedTasks.value.map(task => task.id))]).slice(0, 200);
+    if (!list.length) return;
+    try {
+      const response = await fetch(
+        `${API}/api/workflow/tasks/evidence-summary?ids=${encodeURIComponent(list.join(","))}`,
+        { signal: AbortSignal.timeout(8000) },
+      );
+      if (!response.ok) return; // The rail line is context, never a blocker.
+      const data = await response.json();
+      evidenceSummary.value = { ...evidenceSummary.value, ...(data.summaries || {}) };
+    } catch { /* a missing trail must not break the task list */ }
+  }
+
+  async function fetchTaskEvidence(taskId: string, limit = 100): Promise<WorkflowEvidenceRecord[]> {
+    evidenceLoading.value = true;
+    evidenceError.value = "";
+    try {
+      const response = await fetch(
+        `${API}/api/workflow/tasks/${encodeURIComponent(taskId)}/evidence?limit=${limit}`,
+        { signal: AbortSignal.timeout(8000) },
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Could not load the task trail");
+      taskEvidence.value = Array.isArray(data.records) ? data.records : [];
+      return taskEvidence.value;
+    } catch (failure) {
+      evidenceError.value = failure instanceof Error ? failure.message : "Could not load the task trail";
+      taskEvidence.value = [];
+      return [];
+    } finally { evidenceLoading.value = false; }
+  }
+
+  function setDeskPane(pane: "artifact" | "evidence") {
+    deskPane.value = pane;
+    if (pane === "evidence" && selectedTask.value) void fetchTaskEvidence(selectedTask.value.id);
+  }
+
+  function toggleDeskThread(open?: boolean) {
+    deskThreadOpen.value = open ?? !deskThreadOpen.value;
+  }
+
+  async function delegateTask(
+    taskId: string,
+    instruction: string,
+    capabilities?: string[],
+  ): Promise<DelegationResult | null> {
+    delegationBusy.value = true;
+    delegationError.value = "";
+    delegationGaps.value = {};
+    try {
+      const response = await fetch(
+        `${API}/api/workflow/tasks/${encodeURIComponent(taskId)}/delegate`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            instruction,
+            ...(capabilities?.length ? { capabilities } : {}),
+          }),
+          signal: AbortSignal.timeout(130_000),
+        },
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (data?.capabilities && typeof data.capabilities === "object") {
+          delegationGaps.value = data.capabilities;
+        }
+        throw new Error(data?.error || `Delegation failed (HTTP ${response.status})`);
+      }
+      await fetchTaskEvidence(taskId);
+      await fetchEvidenceSummary([taskId]);
+      return data as DelegationResult;
+    } catch (failure) {
+      delegationError.value = failure instanceof Error ? failure.message : "Delegation failed";
+      return null;
+    } finally { delegationBusy.value = false; }
   }
 
   const recheckingCapabilities = ref(false);
@@ -1130,6 +1248,22 @@ export const useWorkflowStore = defineStore("workflow", () => {
     flowLogTasks,
     missions, activeMissionId, missionTasks, selectMission, fetchMissions, createMission, updateMission,
     selectedTask,
+    // Task desk: evidence + bounded delegation
+    evidenceSummary,
+    taskEvidence,
+    evidenceLoading,
+    evidenceError,
+    deskPane,
+    deskThreadOpen,
+    delegationBusy,
+    delegationError,
+    delegationGaps,
+    evidenceLine,
+    fetchEvidenceSummary,
+    fetchTaskEvidence,
+    setDeskPane,
+    toggleDeskThread,
+    delegateTask,
     selectedFile,
     editorOpen,
 

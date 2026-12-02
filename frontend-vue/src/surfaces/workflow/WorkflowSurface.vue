@@ -84,12 +84,31 @@
           <WorkflowSkillsPanel v-else-if="wf.activeTab === 'skills'" />
         </div>
 
-        <!-- Editor tab: full-width document workspace -->
+        <!-- Editor tab: task desk (rail | draft/evidence | delegator) -->
         <div
           v-if="wf.activeTab === 'editor'"
           class="workflow-panel workflow-panel--editor"
-          @click="openBinderNotebookLink"
         >
+          <div class="task-desk" :class="{ 'task-desk--active': Boolean(wf.selectedTask) }">
+            <TaskRail v-if="wf.selectedTask" class="task-desk__rail" />
+            <div class="task-desk__artifact" @click="openBinderNotebookLink">
+              <nav v-if="wf.selectedTask" class="task-desk__panes" aria-label="Task pane">
+                <button type="button" class="usx-btn" :aria-pressed="wf.deskPane === 'artifact'" @click="wf.setDeskPane('artifact')">
+                  <UIcon name="description" aria-hidden="true" /> Draft
+                </button>
+                <button type="button" class="usx-btn" :aria-pressed="wf.deskPane === 'evidence'" @click="wf.setDeskPane('evidence')">
+                  <UIcon name="history" aria-hidden="true" /> Evidence
+                </button>
+                <button type="button" class="usx-btn" :aria-pressed="wf.deskThreadOpen" @click="wf.toggleDeskThread()">
+                  <UIcon name="forum" aria-hidden="true" /> Delegator
+                </button>
+              </nav>
+              <TaskEvidencePanel
+                v-if="wf.selectedTask && wf.deskPane === 'evidence'"
+                :task="wf.selectedTask"
+                class="task-desk__evidence"
+              />
+              <template v-else>
           <details v-if="activeWorkflowFile && !editorReadOnly && officeEditor(activeWorkflowFile.filename, true) === 'document'">
             <summary>External editor</summary>
             <OfficeFileActions :key="activeWorkflowFile.path" :path="activeWorkflowFile.path" :filename="activeWorkflowFile.filename" editor="document" />
@@ -144,6 +163,14 @@
               </UButton>
             </div>
           </div>
+              </template>
+            </div>
+            <TaskDelegatorPanel
+              v-if="wf.selectedTask && wf.deskThreadOpen"
+              :task="wf.selectedTask"
+              class="task-desk__thread"
+            />
+          </div>
         </div>
       </div>
     </div>
@@ -181,6 +208,9 @@ import { getEditorSurface } from "../../composables/useEditorSurface";
 import SurfaceTabNav from "../../skills/molecules/SurfaceTabNav.vue";
 import CapabilityRepairPanel from "../../skills/molecules/CapabilityRepairPanel.vue";
 import WorkflowDashboardPanel from "./panels/WorkflowDashboardPanel.vue";
+import TaskRail from "./panels/TaskRail.vue";
+import TaskEvidencePanel from "./panels/TaskEvidencePanel.vue";
+import TaskDelegatorPanel from "./panels/TaskDelegatorPanel.vue";
 const TasksPanel = defineAsyncComponent(
   () => import("./panels/TasksPanel.vue"),
 );
@@ -597,6 +627,40 @@ function onRetryPreflight() {
 }
 
 .workflow-panel--editor { position: relative; overflow: hidden; }
+
+/* ─── Task desk: rail | draft-or-evidence | delegator ─────────────── */
+.task-desk { display: flex; flex: 1; min-width: 0; min-height: 0; }
+.task-desk__rail { flex: 0 0 clamp(13rem, 22vw, 17rem); min-width: 0; min-height: 0; }
+.task-desk__artifact {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.task-desk__artifact > :not(.task-desk__panes):not(.workflow-publish-drawer) {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.task-desk__thread { flex: 0 0 clamp(18rem, 28vw, 24rem); min-width: 0; min-height: 0; }
+.task-desk__panes {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--usx-spacing-xs);
+  padding: var(--usx-spacing-xs) var(--usx-spacing-sm);
+  border-bottom: var(--usx-border-width) solid var(--usx-color-border);
+}
+.task-desk__panes .usx-btn { min-height: 30px; margin: 0; padding: 2px 8px; border: 0; background: transparent; font-size: var(--usx-font-size-xs); }
+.task-desk__panes [aria-pressed="true"] { background: var(--usx-color-surface-hover); color: var(--usx-color-primary); }
+
+@media (max-width: 900px) {
+  .task-desk { flex-direction: column; }
+  .task-desk__rail { flex: 0 0 auto; max-height: 34vh; border-right: 0; border-bottom: var(--usx-border-width) solid var(--usx-color-border); }
+  .task-desk__thread { flex: 0 0 auto; max-height: 60vh; border-left: 0; border-top: var(--usx-border-width) solid var(--usx-color-border); }
+}
 .workflow-publish-drawer__header { display: flex; align-items: center; justify-content: space-between; gap: var(--usx-spacing-sm); padding: var(--usx-spacing-md); border-bottom: var(--usx-border-width) solid var(--usx-color-border); }
 .workflow-publish-drawer__header > div { display: grid; gap: 2px; min-width: 0; }
 .workflow-publish-drawer__header span { overflow: hidden; color: var(--usx-color-on-surface-muted); font-size: var(--usx-font-size-xs); text-overflow: ellipsis; white-space: nowrap; }

@@ -15,6 +15,9 @@ def register_routes(app) -> None:
     """Register workflow routes expected by uCore."""
     from app.api.tasker_api import handle_workflow_tasks, register_tasker_routes
 
+    from .context_routes import handle_task_context
+    from .delegate_routes import handle_task_delegate
+    from .evidence_routes import handle_evidence_summary, handle_task_evidence
     from .workflow_api import (
         handle_board_health,
         handle_cancel_run,
@@ -49,4 +52,18 @@ def register_routes(app) -> None:
 
     register_tasker_routes(app)
     app.router.add_get("/api/workflow/tasks", handle_workflow_tasks)
+    # Evidence is read-only and task-scoped: the summary serves the collapsed
+    # rail in one bounded request instead of one file read per card.
+    app.router.add_get(
+        "/api/workflow/tasks/evidence-summary", handle_evidence_summary
+    )
+    app.router.add_get(
+        "/api/workflow/tasks/{task_id}/evidence", handle_task_evidence
+    )
+    app.router.add_get(
+        "/api/workflow/tasks/{task_id}/context", handle_task_context
+    )
+    app.router.add_post(
+        "/api/workflow/tasks/{task_id}/delegate", handle_task_delegate
+    )
     log.info("uFlow routes registered")
