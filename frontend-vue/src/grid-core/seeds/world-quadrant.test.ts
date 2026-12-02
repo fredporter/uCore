@@ -4,7 +4,7 @@ import { worldQuadrant } from "./world-quadrant";
 
 it("splits the source at shared bounds and preserves a sextant across the north–south seam", () => {
   const parent: LayerMap = {
-    format: "ucode-layer-map-v1",
+    format: "ucode-layer-map-v2",
     name: "Seam fixture",
     projection: "equirectangular",
     bounds: { lonMin: -180, lonMax: 180, latMin: -60, latMax: 85 },

@@ -1,3 +1,5 @@
+import { LAYER_GRID } from "@udos/gridcore/layers/layer-grid"
+
 /**
  * Layer Map — multi-layer seed dataset schema (ucode-layer-map-v1).
  *
@@ -61,9 +63,11 @@ export function isLayerMap(value: unknown): value is LayerMap {
   if (typeof value !== 'object' || value === null) return false
   const map = value as Partial<LayerMap>
   return (
-    map.format === 'ucode-layer-map-v1' &&
+    map.format === 'ucode-layer-map-v2' &&
     typeof map.cols === 'number' &&
     typeof map.rows === 'number' &&
+    map.cols === LAYER_GRID.cols &&
+    map.rows === LAYER_GRID.rows &&
     Array.isArray(map.layers) &&
     !!map.bounds
   )

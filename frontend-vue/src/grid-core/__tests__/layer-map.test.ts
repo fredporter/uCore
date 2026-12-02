@@ -13,10 +13,14 @@ import worldMapSeed from "../seeds/layers/world-map.json";
 import { loadLayerMap, loadLayerMapBuffers } from "../seeds/load-layer-map";
 
 describe("layer maps (Sprint C)", () => {
-  it("validates the ucode-layer-map-v1 documents", () => {
+  it("validates the ucode-layer-map-v2 documents at the pinned layer grid", () => {
     expect(isLayerMap(worldMapSeed)).toBe(true);
     expect(isLayerMap(moonMapSeed)).toBe(true);
     expect(isLayerMap(regionMapSeed)).toBe(true);
+    // Pinned: 80 × 75 mosaic sub-cells, and a 40 × 25 document is no longer valid.
+    expect((worldMapSeed as LayerMap).cols).toBe(80);
+    expect((worldMapSeed as LayerMap).rows).toBe(75);
+    expect(isLayerMap({ ...(worldMapSeed as LayerMap), cols: 40, rows: 25 })).toBe(false);
   });
 
   it("loads the world map as six independently editable buffers", () => {
@@ -62,17 +66,19 @@ describe("layer maps (Sprint C)", () => {
   it("Australia region map has land in the middle and sea at the edges", () => {
     const map = regionMapSeed as LayerMap;
     const buf = loadLayerMap(map);
-    const mid = buf[12][20];
+    // Coordinates are dots now: a character cell (row 12, col 20) is the 2 × 3
+    // sub-cell block at (row 36, col 40).
+    const mid = buf[12 * 3][20 * 2];
     expect(mid.char).not.toBe(" ");
     // Top-left corner is ocean (Indian Ocean north-west of Australia).
-    expect(buf[2][2].char).toBe(" ");
+    expect(buf[2 * 3][2 * 2].char).toBe(" ");
   });
 
   it("moon map is a filled disk with an empty surround", () => {
     const map = moonMapSeed as LayerMap;
     const buf = loadLayerMap(map);
-    expect(buf[12][10].char).not.toBe(" "); // disk, clear of craters
+    expect(buf[12 * 3][10 * 2].char).not.toBe(" "); // disk, clear of craters
     expect(buf[0][0].char).toBe(" "); // outside disk
-    expect(buf[0][20].char).toBe(" "); // outside disk
+    expect(buf[0][20 * 2].char).toBe(" "); // outside disk
   });
 });

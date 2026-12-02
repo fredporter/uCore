@@ -1,0 +1,51 @@
+{
+  "schema": "ucore.layer-map.adoption/1",
+  "adopted_at": "2026-12-02T02:46:36.486403+00:00",
+  "files": [
+    {
+      "file": "world-map.json",
+      "sha256Before": "16de0ad5bf7ba2c86c51d1a9281ea6fdd02077e2c6977f7433775a3451a4ebb2",
+      "sha256After": "690a4d564d427f36f7cc990cd36f3cb7c065a5811dd1593c3ad69f3058f3b950",
+      "cols": [
+        40,
+        80
+      ],
+      "rows": [
+        25,
+        75
+      ],
+      "cellsBefore": 455,
+      "cellsAfter": 1874
+    },
+    {
+      "file": "moon.json",
+      "sha256Before": "49f822b930b39854325b3c06238d29ac235a2fc4d0e927c0ab4a662bb94d392c",
+      "sha256After": "3acc57e1b742a2a1724c2a724dcb76d9a77c3f4bc00dfa32ba3901f2953cde80",
+      "cols": [
+        40,
+        80
+      ],
+      "rows": [
+        25,
+        75
+      ],
+      "cellsBefore": 596,
+      "cellsAfter": 3576
+    },
+    {
+      "file": "region.json",
+      "sha256Before": "5b3be018106067edcb8a6e6af2585ab1326079b20518db1027daae15559ea37c",
+      "sha256After": "3db954ee90f7adcfae9e8a0e08030bb8c9cd1a3310fa053c375805f9d9b7123f",
+      "cols": [
+        40,
+        80
+      ],
+      "rows": [
+        25,
+        75
+      ],
+      "cellsBefore": 487,
+      "cellsAfter": 2660
+    }
+  ]
+}
