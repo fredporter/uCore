@@ -515,15 +515,19 @@
         <div class="sidebar-section sidebar-font-chars sidebar-section--glyphs">
           <h4 class="sidebar-title">Glyph library</h4>
           <input v-model="glyphSearch" class="asset-panel__search" type="search" placeholder="Search glyphs" aria-label="Search glyphs" />
+          <div class="asset-panel__row" role="group" aria-label="Glyph family">
+            <button type="button" class="usx-btn layer-map-selector__btn" :class="{ active: gridFamily === 'all' }" :aria-pressed="gridFamily === 'all'" @click="gridFamily = 'all'">All</button>
+            <button v-for="family in GLYPH_FAMILIES" :key="family" type="button" class="usx-btn layer-map-selector__btn" :class="{ active: gridFamily === family }" :aria-pressed="gridFamily === family" @click="gridFamily = family">{{ family }}</button>
+          </div>
           <div class="sidebar-chars-grid">
             <button
-              v-for="{ item, bitmap, square } in gridGlyphMatches"
+              v-for="{ item, bitmap, square, badge } in gridGlyphMatches"
               :key="item.id"
               type="button"
               class="usx-btn sidebar-char-chip"
               :class="{ selected: selectedGridAssetId === item.id, 'grid-glyph-chip--square': square }"
-              :title="`${item.label} · ${item.family === 'terminal' ? 'Press Start 2P' : item.rendering}`"
-              :aria-label="item.label"
+              :title="`${item.label} · ${badge} sub-cells · ${item.family === 'terminal' ? 'Press Start 2P' : item.rendering}`"
+              :aria-label="`${item.label} (${badge} sub-cells)`"
               :aria-pressed="selectedGridAssetId === item.id"
               @click="selectGridAsset(item)"
             >
@@ -531,6 +535,7 @@
                 <i v-for="(pixel, index) in bitmap.pixels" :key="index" :class="{ active: pixel }"></i>
               </span>
               <template v-else>{{ item.preview }}</template>
+              <span class="sidebar-char-badge" aria-hidden="true">{{ badge }}</span>
             </button>
           </div>
         </div>
@@ -848,11 +853,15 @@ import { rasterizeMosaic } from "../../grid-core/mosaic-bitmap";
 import type { GridBuffer, GridCell } from "@udos/gridcore/buffer/cell";
 import {
   CHARACTER_CATALOGUE,
+  GLYPH_FAMILIES,
+  collectionBadge,
   deserializeCharacterCatalogue,
+  glyphCollection,
   searchCharacterCatalogue,
   serializeCharacterCatalogue,
   type CharacterCatalogueCategory,
   type CharacterCatalogueEntry,
+  type GlyphFamily,
 } from "@udos/gridcore/characters";
 import {
   actionFromKey,
@@ -5276,10 +5285,12 @@ const glyphAllMatches = computed(() =>
   }),
 );
 
+const gridFamily = ref<GlyphFamily | "all">("all");
 const gridGlyphMatches = computed(() =>
-  searchCharacterCatalogue(glyphCatalogue.value, { text: glyphSearch.value })
-    .filter(item => item.kind !== "glyph" || !item.tags?.includes("latin-1"))
-    .map(item => {
+  glyphCollection(glyphCatalogue.value, {
+    families: gridFamily.value === "all" ? undefined : [gridFamily.value],
+    text: glyphSearch.value,
+  }).map(item => {
       const code = symbolCodePoint(item.preview);
       const terminal = item.kind === "glyph" && item.family === "terminal";
       const bitmap = terminal && code !== null && terminalGlyphRenderer.hasGlyph(code)
@@ -5289,7 +5300,7 @@ const gridGlyphMatches = computed(() =>
             pixels: terminalGlyphRenderer.getBitmap(code),
           }
         : item.bitmap;
-      return { item, bitmap, square: usesSquareFootprint(item.preview, item) };
+      return { item, bitmap, square: usesSquareFootprint(item.preview, item), badge: collectionBadge(item) };
     }),
 );
 
@@ -6664,6 +6675,7 @@ function clearGrid() {
   gap: var(--gridcore-sidebar-char-gap);
 }
 .sidebar-char-chip {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -6687,6 +6699,17 @@ function clearGrid() {
 .sidebar-char-chip:hover {
   background: var(--gridcore-hover-bg);
   border-color: var(--gridcore-color-primary);
+}
+
+/* Footprint badge: the sub-cell size the stamp will write, so the chip and the
+   click cannot disagree. */
+.sidebar-char-badge {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  font: 8px/1 ui-monospace, monospace;
+  color: var(--gridcore-color-dim, #888);
+  pointer-events: none;
 }
 .sidebar-char-chip.selected {
   border-color: var(--gridcore-color-primary);
