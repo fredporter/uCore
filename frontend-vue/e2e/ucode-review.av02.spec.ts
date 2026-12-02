@@ -67,8 +67,55 @@ test("centres the Terminal canvas inside the full pane below its status bar", as
   }
 });
 
+test("types a BASIC expression using the Terminal keyboard bubble", async ({ page }) => {
+  await page.setViewportSize({ width: 522, height: 606 });
+  const output: string[] = [];
+  page.on("websocket", socket => {
+    if (!socket.url().includes("/api/terminal/runtime/ws")) return;
+    socket.on("framereceived", ({ payload }) => {
+      const message = JSON.parse(String(payload));
+      if (message.type === "output") output.push(message.data);
+    });
+  });
+  await page.goto("/ucode?tab=terminal");
+  await expect(page.locator("[data-prompt-state=idle]")).toBeVisible();
+  await page.getByRole("button", { name: "Terminal keyboard" }).click();
+  const keyboard = page.getByRole("group", { name: "On-screen Terminal keyboard" });
+  for (const key of ["p", "r", "i", "n", "t"]) await keyboard.getByRole("button", { name: `Type ${key}`, exact: true }).click();
+  await keyboard.getByRole("button", { name: "Space", exact: true }).click();
+  await keyboard.getByRole("button", { name: "Type 2", exact: true }).click();
+  await keyboard.getByRole("button", { name: "Shift", exact: true }).click();
+  await keyboard.getByRole("button", { name: "Type +", exact: true }).click();
+  await keyboard.getByRole("button", { name: "Shift", exact: true }).click();
+  await keyboard.getByRole("button", { name: "Type 2", exact: true }).click();
+  await keyboard.getByRole("button", { name: "Enter", exact: true }).click();
+  await expect.poll(() => output.join("")).toMatch(/\b4\r?\n>/);
+});
+
+test("gives Teletext sections and the archive distinct mastheads", async ({ page }) => {
+  await page.setViewportSize({ width: 522, height: 606 });
+  const canvas = page.locator(".ucode-viewport--teletext gridui-canvas:visible");
+  const read = () => canvas.evaluate(element => {
+    const { buffer } = element as HTMLElement & { buffer: { char: string; bg: number; dh?: string }[][] };
+    return {
+      header: buffer[0].map(cell => cell.char).join(""),
+      colour: buffer[0][0].bg,
+      titleStart: buffer[3].findIndex(cell => cell.dh === "top"),
+    };
+  });
+  const mastheads = [];
+  for (const number of [100, 200, 300, 700]) {
+    await page.goto(`/ucode?tab=teletext&page=${number}`);
+    await expect.poll(async () => (await read()).header).toContain(`P${number}`);
+    mastheads.push(await read());
+  }
+  expect(mastheads.map(masthead => masthead.colour)).toEqual([4, 2, 3, 6]);
+  expect(mastheads[1].titleStart).toBe(3);
+  expect(mastheads[3].titleStart).toBeGreaterThan(3);
+});
+
 test("navigates seeded Teletext through the keypad and preserves the page on reload", async ({ page }) => {
-  await page.setViewportSize({ width: 604, height: 606 });
+  await page.setViewportSize({ width: 522, height: 606 });
   await page.goto("/ucode?tab=teletext");
   const controls = page.locator(".viewport-controls--teletext");
   await expect(controls).toHaveCSS("border-top-width", "0px");
@@ -95,6 +142,10 @@ test("navigates seeded Teletext through the keypad and preserves the page on rel
   expect(expanded!.width).toBeLessThan(230);
   expect(expanded!.height).toBeLessThan(320);
   expect(await toggle.boundingBox()).toEqual(button);
+  for (const digit of "0123456789") {
+    await expect(page.getByRole("button", { name: `Enter page digit ${digit}` })).toBeInViewport({ ratio: 1 });
+  }
+  await expect(page.getByRole("button", { name: "Back", exact: true })).toBeInViewport({ ratio: 1 });
   for (const digit of "350") await page.getByRole("button", { name: `Enter page digit ${digit}` }).click();
   await expect(page).toHaveURL(/page=350/);
   const viewport = page.locator(".ucode-viewport");
@@ -684,4 +735,40 @@ test("browses numbered map levels and zooms through Earth, Moon, and Australia",
   }
   await map.selectOption({ label: "World overview" });
   await expect(canvas).toHaveAttribute("cols", "160");
+});
+
+test("uses the compact editor controls and defaults the Glyphs set to All", async ({ page }) => {
+  await page.setViewportSize({ width: 522, height: 606 });
+  await page.goto("/ucode?tab=glyphs");
+  const sidebar = page.getByRole("complementary", { name: "Glyph and asset library" });
+  const search = sidebar.getByRole("searchbox", { name: "Search glyphs" });
+  const set = sidebar.getByRole("combobox", { name: "Glyph set" });
+  await expect(set).toHaveValue("all");
+  await expect(search).toHaveAttribute("placeholder", "Search glyphs");
+  await expect(search).toHaveCSS("font-size", await set.evaluate(element => getComputedStyle(element).fontSize));
+  await search.fill("Ù");
+  await expect(sidebar.getByRole("listbox").getByRole("button")).toHaveCount(0);
+
+  await page.goto("/ucode?tab=pixel");
+  const pixel = page.getByRole("complementary", { name: "Pixel Editor tools" });
+  const tools = pixel.getByRole("group", { name: "Drawing tools" }).getByRole("button");
+  await expect(tools).toHaveCount(5);
+  expect(await tools.evaluateAll(buttons => new Set(buttons.map(button => button.getBoundingClientRect().top)).size)).toBe(1);
+  await expect(pixel.getByRole("slider", { name: "Frame duration" })).toBeInViewport();
+});
+
+test("keeps the World map settings and layer-link fields compact", async ({ page }) => {
+  await page.setViewportSize({ width: 522, height: 606 });
+  await page.goto("/ucode?tab=layer");
+  const stack = page.getByRole("complementary", { name: "World stack" });
+  const map = await stack.getByLabel("Map", { exact: true }).boundingBox();
+  const guides = await stack.getByLabel("Gridlines", { exact: true }).boundingBox();
+  expect(map!.y).toBeCloseTo(guides!.y, 0);
+  const links = stack.getByRole("group", { name: "Layer links" });
+  const offset = links.getByRole("spinbutton", { name: "Offset" });
+  await offset.scrollIntoViewIfNeeded();
+  await expect(offset).toBeInViewport();
+  const add = await links.getByRole("button", { name: "Add link" }).boundingBox();
+  const field = await offset.boundingBox();
+  expect(field!.y).toBeCloseTo(add!.y, 0);
 });

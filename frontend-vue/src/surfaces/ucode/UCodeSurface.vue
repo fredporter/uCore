@@ -204,53 +204,49 @@
           </div>
         </div>
         <!-- Sidebar: colours, font, symbol map, library -->
-        <aside class="editor-sidebar">
-          <div class="sidebar-section">
-            <h4 class="sidebar-title">Tools</h4>
-            <div class="sidebar-tool-grid">
-              <button v-for="t in PIXEL_TOOLS" :key="t.id" class="pixel-tool-btn" :class="{ active: pixelTool === t.id }" :title="t.label" :aria-label="t.label" @click="pixelTool = t.id"><UIcon :name="t.icon" /></button>
+        <aside class="editor-sidebar pixel-editor-sidebar" aria-label="Pixel Editor tools">
+          <div class="grid-toolstrip">
+            <div role="group" aria-label="Drawing tools">
+              <button v-for="t in PIXEL_TOOLS" :key="t.id" class="usx-btn pixel-tool-btn" :class="{ active: pixelTool === t.id }" :aria-pressed="pixelTool === t.id" :title="t.label" :aria-label="t.label" @click="pixelTool = t.id"><UIcon :name="t.icon" /></button>
+            </div>
+            <div role="group" aria-label="Edit actions">
+              <button class="usx-btn pixel-tool-btn" aria-label="Fill" title="Fill" @click="fillPixelEditor"><UIcon name="format_paint" aria-hidden="true" /></button>
+              <button class="usx-btn pixel-tool-btn" aria-label="Clear" title="Clear" @click="clearPixelEditor"><UIcon name="delete_sweep" aria-hidden="true" /></button>
+              <button class="usx-btn pixel-tool-btn" aria-label="Undo" title="Undo" :disabled="!pixelCanUndo" @click="undoPixel"><UIcon name="undo" aria-hidden="true" /></button>
+              <button class="usx-btn pixel-tool-btn" aria-label="Redo" title="Redo" :disabled="!pixelCanRedo" @click="redoPixel"><UIcon name="redo" aria-hidden="true" /></button>
+              <button class="usx-btn pixel-tool-btn" aria-label="Export" title="Export" @click="exportPixelData"><UIcon name="download" aria-hidden="true" /></button>
+              <button class="usx-btn pixel-tool-btn" aria-label="Import" title="Import" @click="triggerSymbolImport"><UIcon name="upload" aria-hidden="true" /></button>
             </div>
           </div>
-          <div class="sidebar-section">
-            <h4 class="sidebar-title">Actions</h4>
-            <div class="sidebar-icon-actions">
-              <button class="pixel-tool-btn" aria-label="Fill" title="Fill" @click="fillPixelEditor"><UIcon name="format_paint" aria-hidden="true" /></button>
-              <button class="pixel-tool-btn" aria-label="Clear" title="Clear" @click="clearPixelEditor"><UIcon name="delete_sweep" aria-hidden="true" /></button>
-              <button class="pixel-tool-btn" aria-label="Undo" title="Undo" :disabled="!pixelCanUndo" @click="undoPixel"><UIcon name="undo" aria-hidden="true" /></button>
-              <button class="pixel-tool-btn" aria-label="Redo" title="Redo" :disabled="!pixelCanRedo" @click="redoPixel"><UIcon name="redo" aria-hidden="true" /></button>
-              <button class="pixel-tool-btn" aria-label="Export" title="Export" @click="exportPixelData"><UIcon name="download" aria-hidden="true" /></button>
-              <button class="pixel-tool-btn" aria-label="Import" title="Import" @click="triggerSymbolImport"><UIcon name="upload" aria-hidden="true" /></button>
-            </div>
-            <span class="sidebar-meta">{{ pixelDirty ? "Modified" : "Saved" }}</span>
-          </div>
+          <span class="sidebar-meta">{{ pixelDirty ? "Modified" : "Saved" }}</span>
           <div v-if="pixelSelection || pixelHasClipboard" class="sidebar-section">
             <h4 class="sidebar-title">Selection</h4>
-            <div class="sidebar-icon-actions">
-              <button class="pixel-tool-btn" aria-label="Copy" title="Copy" :disabled="!pixelSelection" @click="copyPixelSelection"><UIcon name="content_copy" aria-hidden="true" /></button>
-              <button class="pixel-tool-btn" aria-label="Cut" title="Cut" :disabled="!pixelSelection" @click="cutPixelSelection"><UIcon name="content_cut" aria-hidden="true" /></button>
-              <button class="pixel-tool-btn" aria-label="Paste" title="Paste" :disabled="!pixelHasClipboard" @click="pastePixelSelection"><UIcon name="content_paste" aria-hidden="true" /></button>
-              <button class="pixel-tool-btn" aria-label="Flip horizontally" title="Flip horizontally" :disabled="!pixelSelection" @click="flipPixelSelection(true)"><UIcon name="flip" aria-hidden="true" /></button>
-              <button class="pixel-tool-btn" aria-label="Flip vertically" title="Flip vertically" :disabled="!pixelSelection" @click="flipPixelSelection(false)"><UIcon name="flip_camera_android" aria-hidden="true" /></button>
-              <button class="pixel-tool-btn" aria-label="Rotate" title="Rotate" :disabled="!pixelSelection" @click="rotatePixelSelection(true)"><UIcon name="rotate_right" aria-hidden="true" /></button>
+            <div class="grid-toolstrip">
+              <button class="usx-btn pixel-tool-btn" aria-label="Copy" title="Copy" :disabled="!pixelSelection" @click="copyPixelSelection"><UIcon name="content_copy" aria-hidden="true" /></button>
+              <button class="usx-btn pixel-tool-btn" aria-label="Cut" title="Cut" :disabled="!pixelSelection" @click="cutPixelSelection"><UIcon name="content_cut" aria-hidden="true" /></button>
+              <button class="usx-btn pixel-tool-btn" aria-label="Paste" title="Paste" :disabled="!pixelHasClipboard" @click="pastePixelSelection"><UIcon name="content_paste" aria-hidden="true" /></button>
+              <button class="usx-btn pixel-tool-btn" aria-label="Flip horizontally" title="Flip horizontally" :disabled="!pixelSelection" @click="flipPixelSelection(true)"><UIcon name="flip" aria-hidden="true" /></button>
+              <button class="usx-btn pixel-tool-btn" aria-label="Flip vertically" title="Flip vertically" :disabled="!pixelSelection" @click="flipPixelSelection(false)"><UIcon name="flip_camera_android" aria-hidden="true" /></button>
+              <button class="usx-btn pixel-tool-btn" aria-label="Rotate" title="Rotate" :disabled="!pixelSelection" @click="rotatePixelSelection(true)"><UIcon name="rotate_right" aria-hidden="true" /></button>
             </div>
-            <div class="sidebar-tool-grid">
-              <button class="pixel-tool-btn" :disabled="!pixelSelection" aria-label="Move left" @click="movePixelSelection(-1, 0)">←</button>
-              <button class="pixel-tool-btn" :disabled="!pixelSelection" aria-label="Move up" @click="movePixelSelection(0, -1)">↑</button>
-              <button class="pixel-tool-btn" :disabled="!pixelSelection" aria-label="Move down" @click="movePixelSelection(0, 1)">↓</button>
-              <button class="pixel-tool-btn" :disabled="!pixelSelection" aria-label="Move right" @click="movePixelSelection(1, 0)">→</button>
+            <div class="grid-toolstrip">
+              <button class="usx-btn pixel-tool-btn" :disabled="!pixelSelection" aria-label="Move left" @click="movePixelSelection(-1, 0)"><UIcon name="arrow_back" aria-hidden="true" /></button>
+              <button class="usx-btn pixel-tool-btn" :disabled="!pixelSelection" aria-label="Move up" @click="movePixelSelection(0, -1)"><UIcon name="arrow_upward" aria-hidden="true" /></button>
+              <button class="usx-btn pixel-tool-btn" :disabled="!pixelSelection" aria-label="Move down" @click="movePixelSelection(0, 1)"><UIcon name="arrow_downward" aria-hidden="true" /></button>
+              <button class="usx-btn pixel-tool-btn" :disabled="!pixelSelection" aria-label="Move right" @click="movePixelSelection(1, 0)"><UIcon name="arrow_forward" aria-hidden="true" /></button>
             </div>
           </div>
           <div class="sidebar-section">
             <h4 class="sidebar-title">Animation</h4>
-            <div class="sidebar-icon-actions">
-              <button class="pixel-tool-btn" aria-label="Add frame" title="Add frame" @click="addPixelFrame"><UIcon name="add_box" aria-hidden="true" /></button>
-              <button class="pixel-tool-btn" aria-label="Duplicate frame" title="Duplicate frame" @click="duplicatePixelFrame"><UIcon name="content_copy" aria-hidden="true" /></button>
-              <button class="pixel-tool-btn" aria-label="Delete frame" title="Delete frame" :disabled="pixelFrameCount <= 1" @click="deletePixelFrame"><UIcon name="delete" aria-hidden="true" /></button>
-              <button class="pixel-tool-btn" aria-label="Onion skin" title="Onion skin" :class="{ active: pixelOnionSkin }" @click="pixelOnionSkin = !pixelOnionSkin; renderPixelBuffer()"><UIcon name="layers" aria-hidden="true" /></button>
-              <button class="pixel-tool-btn" :class="{ active: pixelPlaying }" :aria-label="pixelPlaying ? 'Stop' : 'Play'" :title="pixelPlaying ? 'Stop' : 'Play'" @click="togglePixelPlayback"><UIcon :name="pixelPlaying ? 'stop' : 'play_arrow'" aria-hidden="true" /></button>
+            <div class="grid-toolstrip">
+              <button class="usx-btn pixel-tool-btn" aria-label="Add frame" title="Add frame" @click="addPixelFrame"><UIcon name="add_box" aria-hidden="true" /></button>
+              <button class="usx-btn pixel-tool-btn" aria-label="Duplicate frame" title="Duplicate frame" @click="duplicatePixelFrame"><UIcon name="content_copy" aria-hidden="true" /></button>
+              <button class="usx-btn pixel-tool-btn" aria-label="Delete frame" title="Delete frame" :disabled="pixelFrameCount <= 1" @click="deletePixelFrame"><UIcon name="delete" aria-hidden="true" /></button>
+              <button class="usx-btn pixel-tool-btn" aria-label="Onion skin" title="Onion skin" :class="{ active: pixelOnionSkin }" @click="pixelOnionSkin = !pixelOnionSkin; renderPixelBuffer()"><UIcon name="layers" aria-hidden="true" /></button>
+              <button class="usx-btn pixel-tool-btn" :class="{ active: pixelPlaying }" :aria-label="pixelPlaying ? 'Stop' : 'Play'" :title="pixelPlaying ? 'Stop' : 'Play'" @click="togglePixelPlayback"><UIcon :name="pixelPlaying ? 'stop' : 'play_arrow'" aria-hidden="true" /></button>
             </div>
-            <div class="sidebar-tool-grid sidebar-tool-grid--frames">
-              <button v-for="(_, index) in pixelFrames" :key="index" class="pixel-tool-btn" :class="{ active: pixelActiveFrame === index }" @click="selectPixelFrame(index)">{{ index + 1 }}</button>
+            <div class="grid-toolstrip sidebar-tool-grid--frames">
+              <button v-for="(_, index) in pixelFrames" :key="index" class="usx-btn pixel-tool-btn" :class="{ active: pixelActiveFrame === index }" @click="selectPixelFrame(index)">{{ index + 1 }}</button>
             </div>
             <label class="sidebar-range pixel-frame-timing"><span>{{ pixelFrameDuration }} ms</span><input type="range" aria-label="Frame duration" min="16" max="1000" step="16" :value="pixelFrameDuration" @input="setPixelFrameDuration" /></label>
           </div>
@@ -260,7 +256,7 @@
               <button
                 v-for="(c, i) in PIXEL_PALETTE"
                 :key="i"
-                class="sidebar-char-chip sidebar-colour-swatch"
+                class="usx-btn sidebar-char-chip sidebar-colour-swatch"
                 :class="{ 'fg-active': pixelColor === i }"
                 :style="{ background: c.hex }"
                 :title="`${c.name} · ${i}`"
@@ -281,17 +277,17 @@
               <span class="sidebar-char-code">{{ pixelSymbolCode }}</span>
             </div>
             <div class="sidebar-font-btns">
-              <button class="sidebar-font-btn" @click="() => loadGlyphFromFont()">
+              <button class="usx-btn sidebar-font-btn" @click="() => loadGlyphFromFont()">
                 Load
               </button>
-              <button class="sidebar-font-btn" @click="saveGlyphToMap">
+              <button class="usx-btn sidebar-font-btn" @click="saveGlyphToMap">
                 Save
               </button>
             </div>
           </div>
           <div class="sidebar-section">
             <div class="sidebar-font-btns">
-              <button class="sidebar-font-btn" @click="exportSymbolLibrary">Export library</button>
+              <button class="usx-btn sidebar-font-btn" @click="exportSymbolLibrary">Export library</button>
             </div>
           </div>
           <div class="sidebar-section sidebar-font-chars sidebar-section--glyphs">
@@ -476,21 +472,23 @@
         <aside v-if="activeTab === 'layer'" class="asset-panel asset-panel--layers" aria-label="World stack">
           <input ref="importInputRef" type="file" accept=".json" hidden @change="onImportFile" />
           <h3 class="asset-panel__title">World stack</h3>
-          <div class="world-gridline-control">
-            <label for="world-map" class="sidebar-title">Map</label>
-            <select id="world-map" class="asset-panel__select" :value="worldNavigation.root" @change="selectWorldGrid(($event.target as HTMLSelectElement).value)">
-              <option v-for="grid in worldNavigation.roots" :key="grid.address" :value="grid.address">{{ grid.name }}</option>
-            </select>
-            <button type="button" class="usx-btn usx-btn--sm" aria-label="Zoom out one map level" title="Zoom out one map level" :disabled="!worldNavigation.parent" @click="selectWorldGrid(worldNavigation.parent ?? activeWorldAddress)">
-              <UIcon name="zoom_out" aria-hidden="true" />
-            </button>
-          </div>
-          <div class="world-gridline-control">
-            <label for="world-gridlines" class="sidebar-title">Gridlines</label>
-            <select id="world-gridlines" class="asset-panel__select" v-model="worldGridlineSpacing">
-              <option value="off">Off</option>
-              <option v-for="ratio in gridRatios" :key="ratio" :value="ratio">{{ ratio }}</option>
-            </select>
+          <div class="world-map-settings">
+            <div class="world-gridline-control">
+              <label for="world-map" class="sidebar-title">Map</label>
+              <select id="world-map" class="asset-panel__select" :value="worldNavigation.root" @change="selectWorldGrid(($event.target as HTMLSelectElement).value)">
+                <option v-for="grid in worldNavigation.roots" :key="grid.address" :value="grid.address">{{ grid.name }}</option>
+              </select>
+              <button type="button" class="usx-btn usx-btn--sm" aria-label="Zoom out one map level" title="Zoom out one map level" :disabled="!worldNavigation.parent" @click="selectWorldGrid(worldNavigation.parent ?? activeWorldAddress)">
+                <UIcon name="zoom_out" aria-hidden="true" />
+              </button>
+            </div>
+            <div class="world-gridline-control">
+              <label for="world-gridlines" class="sidebar-title">Gridlines</label>
+              <select id="world-gridlines" class="asset-panel__select" v-model="worldGridlineSpacing">
+                <option value="off">Off</option>
+                <option v-for="ratio in gridRatios" :key="ratio" :value="ratio">{{ ratio }}</option>
+              </select>
+            </div>
           </div>
           <div class="asset-panel__section world-layer-selector" role="group" aria-label="Select map layer">
             <button v-for="{ grid, number } in worldNavigation.rows" :key="grid.address" type="button" class="usx-btn layer-row" :class="{ active: activeWorldAddress === grid.address }" :aria-pressed="activeWorldAddress === grid.address" @click="selectWorldGrid(grid.address)">
@@ -500,13 +498,15 @@
               <span class="layer-row__meta">{{ grid.address }}</span>
             </button>
           </div>
-          <div class="asset-panel__row">
-            <button class="layer-map-selector__btn" @click="addWorldChild">Add child</button>
-            <button class="layer-map-selector__btn" :disabled="worldGrids.length <= 1" @click="deleteWorldGrid">Delete</button>
+          <div class="asset-panel__row world-map-actions">
+            <button type="button" class="usx-btn usx-btn--sm layer-map-selector__btn" title="Add child" aria-label="Add child" @click="addWorldChild"><UIcon name="add" aria-hidden="true" /></button>
+            <button type="button" class="usx-btn usx-btn--sm layer-map-selector__btn" title="Delete" aria-label="Delete" :disabled="worldGrids.length <= 1" @click="deleteWorldGrid"><UIcon name="delete" aria-hidden="true" /></button>
+            <button type="button" class="usx-btn usx-btn--sm usx-btn--primary" @click="editWorldGrid"><UIcon name="edit" aria-hidden="true" /> Edit selected Grid</button>
           </div>
-          <button class="layer-map-selector__btn layer-map-selector__btn--primary" @click="editWorldGrid">Edit selected Grid</button>
-          <span class="layer-map-selector__label">{{ activeWorldAddress }} · {{ WORLD_GRID_COLS }}×{{ WORLD_GRID_ROWS }}</span>
-          <span class="layer-map-selector__label">{{ worldViewportMeasurement }}</span>
+          <div class="world-map-measurements">
+            <span class="layer-map-selector__label">{{ activeWorldAddress }} · {{ WORLD_GRID_COLS }}×{{ WORLD_GRID_ROWS }}</span>
+            <span class="layer-map-selector__label">{{ worldViewportMeasurement }}</span>
+          </div>
           <LayerLinksPanel
             :grids="worldLinkGrids"
             :links="worldStack.links"
@@ -520,8 +520,8 @@
             v-model="glyphSearch"
             class="asset-panel__search"
             type="search"
-            placeholder="Search symbols…"
-            aria-label="Search character catalogue"
+            placeholder="Search glyphs"
+            aria-label="Search glyphs"
           />
           <select v-model="glyphSet" class="asset-panel__select" aria-label="Glyph set">
             <option v-for="set in GLYPH_SETS" :key="set.id" :value="set.id">{{ set.label }}</option>
@@ -549,6 +549,25 @@
           <span v-if="selectedGlyphEntry" class="layer-map-selector__label">{{ selectedGlyphEntry.rendering }} · {{ selectedGlyphEntry.provenance }}</span>
         </aside>
         <Teleport to="body">
+        <div v-if="activeTab === 'terminal'" class="viewport-controls viewport-controls--terminal gridcore-ui" role="group" aria-label="Terminal controls">
+          <button type="button" class="usx-btn layer-map-selector__btn teletext-controls-toggle"
+            aria-label="Terminal keyboard" title="Terminal keyboard" aria-controls="terminal-keyboard"
+            :aria-expanded="terminalKeyboardOpen" :class="{ active: terminalKeyboardOpen }"
+            @click="terminalKeyboardOpen = !terminalKeyboardOpen">
+            <UIcon name="keyboard" aria-hidden="true" />
+          </button>
+          <div v-if="terminalKeyboardOpen" id="terminal-keyboard" class="terminal-keyboard" role="group" aria-label="On-screen Terminal keyboard">
+            <div v-for="row in terminalKeyboardRows" :key="row" class="terminal-keyboard__row">
+              <button v-for="key in row" :key="key" type="button" class="usx-btn"
+                :aria-label="`Type ${key}`" @click="sendTerminalInput(key)">{{ key }}</button>
+            </div>
+            <div class="terminal-keyboard__row terminal-keyboard__actions">
+              <button type="button" class="usx-btn" aria-label="Shift" title="Shift" :aria-pressed="terminalKeyboardShift" @click="terminalKeyboardShift = !terminalKeyboardShift"><UIcon name="shift" /></button>
+              <button type="button" class="usx-btn" aria-label="Space" title="Space" @click="sendTerminalInput(' ')"><UIcon name="space_bar" /></button>
+              <button v-for="key in terminalKeyboardNavigation" :key="key.name" type="button" class="usx-btn" :aria-label="key.name" :title="key.name" @click="sendTerminalInput(key.input)"><UIcon :name="key.icon" /></button>
+            </div>
+          </div>
+        </div>
         <div v-if="activeTab === 'teletext'" class="viewport-controls viewport-controls--teletext gridcore-ui" role="group" aria-label="Teletext controls">
           <RouterLink v-if="teletextShowControls && isSonicCataloguePage(teletextPage)" class="usx-btn" to="/sonic">
             <UIcon name="usb" aria-hidden="true" /> SonicScrewdriver
@@ -556,7 +575,7 @@
           <button v-if="teletextShowControls && isSonicCataloguePage(teletextPage) && sonicCatalogueState === 'unavailable'"
             class="usx-btn" type="button" @click="loadSonicTeletextCatalogue">Retry catalogue</button>
           <button
-            class="layer-map-selector__btn teletext-controls-toggle"
+            class="usx-btn layer-map-selector__btn teletext-controls-toggle"
             type="button"
             aria-label="Controls"
             title="Teletext controls"
@@ -604,11 +623,11 @@
             <button
               v-for="digit in ['1','2','3','4','5','6','7','8','9','0']"
               :key="digit"
-              class="teletext-keypad__key"
+              class="usx-btn teletext-keypad__key"
               :aria-label="`Enter page digit ${digit}`"
               @click="enterTeletextKeypadDigit(digit)"
             >{{ digit }}</button>
-            <button class="teletext-keypad__key teletext-keypad__key--wide" @click="teletextGoBack">Back</button>
+            <button class="usx-btn teletext-keypad__key teletext-keypad__key--wide" @click="teletextGoBack">Back</button>
           </div>
           <template v-if="teletextShowControls && teletextMode === 'graphics'">
             <div class="teletext-graphics-controls" aria-label="Teletext graphics tools">
@@ -3043,6 +3062,36 @@ function renderTeletextPage() {
   applyTeletextPanes(panes, spread ? 2 : 1, `Teletext ${layout} ${label}`);
 }
 
+function renderTeletextMasthead(
+  buffer: GridBuffer,
+  page: number,
+  title: string,
+  time: string,
+  accent: number,
+  style: "boxed" | "section" | "archive",
+): GridBuffer {
+  const cols = buffer[0].length;
+  // A narrow pane can leave no room for a heading; clamping keeps `slice` and `padEnd`
+  // from turning negative lengths into silent truncation.
+  const headingWidth = Math.max(0, cols - time.length - 3);
+  const text = title.toUpperCase();
+  const header = `P${page} ${text}`.slice(0, headingWidth).padEnd(headingWidth);
+  const headerBg = style === "boxed" ? 4 : accent;
+  let result = writeString(buffer, 0, 0, ` ${header} ${time} `, style === "boxed" ? 7 : 0, headerBg, true);
+  if (style === "boxed") return result;
+  for (let row = 2; row <= 5; row++) result = writeString(result, 0, row, " ".repeat(cols), 7, 0);
+  const label = text.slice(0, Math.max(0, cols - 6));
+  const x = style === "archive" ? Math.floor((cols - label.length) / 2) : 3;
+  for (const [row, dh] of [[3, "top"], [4, "bottom"]] as const) {
+    Array.from(label).forEach((char, index) => {
+      result[row][x + index] = { char, fg: accent, bg: 0, dh };
+    });
+  }
+  const ruleX = style === "archive" ? x : 1;
+  const width = style === "archive" ? label.length : Math.max(0, cols - 2);
+  return writeString(result, ruleX, 5, "▀".repeat(width), accent, 0);
+}
+
 function renderVaultTeletextPane(page: number, clock: string, primary: boolean) {
   const { cols: c, rows: r } = tabConfigs.teletext;
   const subpage = primary ? teletextSubpage.value : 0;
@@ -3098,9 +3147,8 @@ function renderVaultTeletextPane(page: number, clock: string, primary: boolean) 
   const document = lib?.docs[page - lib.page - DOC_PAGE_OFFSET];
   const pageTitle = document ? docTitle(document) : content.title;
   const shortClock = clock.trim().split(/\s+/).at(-1) ?? "";
-  const headerWidth = c - shortClock.length - 3;
-  const header = `P${page} ${pageTitle.toUpperCase()}`;
-  buf = writeString(buf, 0, 0, ` ${header.slice(0, headerWidth).padEnd(headerWidth)} ${shortClock} `, 7, 4, true);
+  const sectionAccent = PUBLIC_LIBRARY_DEFS.find(def => def.page === Math.floor(page / 100) * 100)?.colour;
+  buf = renderTeletextMasthead(buf, page, pageTitle, shortClock, sectionAccent ?? content.colour ?? 6, page === 100 ? "boxed" : "section");
   buf = writeString(buf, 6, r - 1, "uCODE", 7, 4);
 
   // Row r-1 — status bar (blue): page, channel, subpage, clock.
@@ -3187,9 +3235,8 @@ function renderNmsReference(
     const links = content.lines.map(line => /^\s+(?:100|70[0-4])\s{2}/.test(line) ? line : "");
     const regions = teletextReaderRegions(links, cols, rows, []);
     let grid = renderReaderTeletextPage(number, content, { cols, rows });
-    const heading = ` P${number} ${content.title}`;
     const time = clock.trim().split(/\s+/).at(-1) ?? "";
-    grid = writeString(grid, 0, 0, heading.padEnd(cols - time.length - 1) + time + " ", 7, 4, true);
+    grid = renderTeletextMasthead(grid, number, content.title, time, content.colour ?? 6, "archive");
     grid = writeString(grid, 0, rows - 2, "".padEnd(cols), 7, 0);
     grid = writeString(grid, 6, rows - 1, " NMS ", 7, 4);
     for (const region of regions) {
@@ -4511,6 +4558,25 @@ const TERMINAL_KEY_SEQUENCES: Record<string, string> = {
   Delete: "\x1B[3~",
 };
 
+const terminalKeyboardOpen = ref(false);
+const terminalKeyboardShift = ref(false);
+const terminalKeyboardRows = computed(() => terminalKeyboardShift.value
+  ? ['!@#$%^&*()', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM"<>', '+_{}:?,.;/']
+  : ['1234567890', 'qwertyuiop', 'asdfghjkl', "zxcvbnm',.", '-=[];:/\\?']);
+const terminalKeyboardNavigation = [
+  { name: "Left", icon: "arrow_back", input: TERMINAL_KEY_SEQUENCES.ArrowLeft },
+  { name: "Down", icon: "arrow_downward", input: TERMINAL_KEY_SEQUENCES.ArrowDown },
+  { name: "Up", icon: "arrow_upward", input: TERMINAL_KEY_SEQUENCES.ArrowUp },
+  { name: "Right", icon: "arrow_forward", input: TERMINAL_KEY_SEQUENCES.ArrowRight },
+  { name: "Backspace", icon: "backspace", input: "\x7F" },
+  { name: "Enter", icon: "keyboard_return", input: "\r" },
+];
+watch(activeTab, (tab) => {
+  if (tab === "terminal") return;
+  terminalKeyboardOpen.value = false;
+  terminalKeyboardShift.value = false;
+});
+
 function onTerminalTextInput(event: Event) {
   const input = event.target as HTMLTextAreaElement;
   if (terminalComposing) return;
@@ -5074,7 +5140,7 @@ const GLYPH_SETS = [
 ] as const satisfies readonly {
   id: string; label: string; category: CharacterCatalogueCategory; font?: string;
 }[];
-const glyphSet = ref<(typeof GLYPH_SETS)[number]["id"]>("characters");
+const glyphSet = ref<(typeof GLYPH_SETS)[number]["id"]>("all");
 const currentGlyphSet = computed(() => GLYPH_SETS.find(set => set.id === glyphSet.value) ?? GLYPH_SETS[0]);
 const inspectorGlyphRenderer = computed(() =>
   glyphSet.value === "pressstart2p" ? terminalGlyphRenderer : glyphSet.value === "bedstead" ? bedsteadGlyphRenderer : undefined,
@@ -5083,7 +5149,7 @@ const inspectorGlyphMatches = computed(() => {
   const matches = searchCharacterCatalogue(glyphCatalogue.value, {
     text: glyphSearch.value,
     category: currentGlyphSet.value.category,
-  });
+  }).filter(item => !item.tags?.includes("latin-1"));
   const renderer = inspectorGlyphRenderer.value;
   return renderer ? matches.filter(item => {
     const code = symbolCodePoint(item.preview);
@@ -5547,6 +5613,31 @@ function clearGrid() {
   width: 80px;
   height: 75px;
 }
+.world-map-layout > .asset-panel--layers {
+  gap: .35rem;
+  padding-block: .5rem;
+}
+.world-map-settings,
+.world-map-measurements {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .5rem;
+}
+.world-map-settings .usx-btn,
+.world-map-actions .usx-btn {
+  min-height: 1.75rem;
+  margin: 0;
+  padding: .15rem .35rem;
+  font-size: var(--gridcore-font-size-sm);
+}
+.world-map-settings .usx-btn :deep(.u-icon),
+.world-map-actions .usx-btn :deep(.u-icon) {
+  font-size: 1rem;
+}
+.world-map-measurements .layer-map-selector__label {
+  font-size: var(--gridcore-font-size-xs);
+}
 .world-gridline-control {
   display: flex;
   align-items: center;
@@ -5556,8 +5647,8 @@ function clearGrid() {
   min-height: 0;
 }
 .world-gridline-control > select {
-  min-height: 2rem;
-  height: 2rem;
+  min-height: 1.75rem;
+  height: 1.75rem;
   width: auto;
   margin: 0;
   padding-block: 0;
@@ -5576,8 +5667,10 @@ function clearGrid() {
   align-items: center;
   gap: var(--gridcore-space-xs);
   width: 100%;
-  min-height: 34px;
-  padding: var(--gridcore-space-xs) var(--gridcore-space-sm);
+  min-height: 1.65rem;
+  margin: 0;
+  font-size: var(--gridcore-font-size-sm);
+  padding: .15rem .35rem;
   border: var(--gridcore-border);
   border-radius: var(--gridcore-radius-sm);
   color: var(--gridcore-color-text);
@@ -5679,9 +5772,52 @@ function clearGrid() {
   grid-column: 1 / -1;
   order: -1;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--gridcore-space-xs);
-  width: min(11rem, 70vw);
+  width: min(11rem, calc(100vw - 6rem));
+}
+.teletext-keypad,
+.teletext-graphics-controls,
+.terminal-keyboard {
+  box-sizing: border-box;
+  padding: var(--gridcore-space-xs);
+  border: var(--gridcore-border);
+  border-radius: var(--gridcore-radius-md);
+  background: var(--gridcore-color-surface);
+  pointer-events: auto;
+  overscroll-behavior: contain;
+}
+.teletext-keypad {
+  max-height: max(6rem, calc(100dvh - 9rem));
+  overflow-y: auto;
+}
+.viewport-controls--terminal {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: calc(100vw - 6rem);
+}
+.terminal-keyboard {
+  display: grid;
+  gap: var(--gridcore-space-xs);
+  width: min(27rem, calc(100vw - 6rem));
+  max-height: max(6rem, calc(100dvh - 6rem));
+  overflow-y: auto;
+}
+.terminal-keyboard__row {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--gridcore-space-xs);
+}
+.terminal-keyboard__row > button {
+  min-width: 0;
+  min-height: 2rem;
+  margin: 0;
+  padding: 0;
+  font-size: var(--gridcore-font-size-sm);
+}
+.terminal-keyboard__actions > button[aria-pressed="true"] {
+  color: var(--gridcore-color-on-primary);
+  background: var(--gridcore-color-primary);
 }
 .teletext-keypad__display {
   grid-column: 1 / -1;
@@ -5695,8 +5831,9 @@ function clearGrid() {
   font-family: var(--gridcore-font-family-mono);
   letter-spacing: 0.12em;
 }
-.teletext-keypad__key {
-  min-height: 2.5rem;
+.viewport-controls .teletext-keypad__key {
+  min-height: 2rem;
+  height: 2rem;
   margin: 0;
   padding: .2rem;
   color: var(--gridcore-color-text);
@@ -6180,6 +6317,11 @@ function clearGrid() {
   max-height: 7rem;
   overflow-y: auto;
 }
+/* The pixel sidebar stacks toolstrips; the shared .editor-sidebar already supplies width,
+   border and scrolling, so this only tightens the rhythm between the groups. */
+.pixel-editor-sidebar {
+  gap: 0.5rem;
+}
 .sidebar-action-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -6611,7 +6753,8 @@ function clearGrid() {
   aspect-ratio: 1;
 }
 .grid-tool-options .asset-panel__select,
-.grid-editor-sidebar .asset-panel__search {
+.grid-editor-sidebar .asset-panel__search,
+.asset-panel--glyphs :is(.asset-panel__search, .asset-panel__select) {
   font-size: var(--gridcore-font-size-xs);
 }
 .grid-editor-sidebar .sidebar-meta {
@@ -6657,14 +6800,12 @@ function clearGrid() {
   flex: none;
   min-width: 0;
 }
-.pixel-editor-body .sidebar-icon-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .2rem;
-}
 .pixel-editor-body .pixel-frame-timing {
   display: flex;
+  flex-direction: row;
   align-items: center;
+  min-height: 0;
+  margin: 0;
   gap: .5rem;
   white-space: nowrap;
 }
