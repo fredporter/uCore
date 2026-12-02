@@ -35,10 +35,11 @@ every card from running, and the order the remaining cards are taken in.
 | Review | 12 |
 | Done | 15 |
 
-Across the whole workspace the same day: 166 backlogged cards on twelve boards
-(uCore 74 after this round, uCode 49, HomeNook 11, Groovebox 8, uCodePlus 8,
-SonicScrewdriver 5, global-knowledge 3, uCoreMac 3, wpmudev-agent 3, uCoreGoo 1,
-uCorePub 1, SnackMachine 0).
+Across the whole workspace the same day: 167 backlogged cards on twelve boards
+(uCore 75, uCode 49, HomeNook 11, Groovebox 8, uCodePlus 8, SonicScrewdriver 5,
+global-knowledge 3, uCoreMac 3, wpmudev-agent 3, uCoreGoo 1, uCorePub 1, SnackMachine 0).
+uCore's own backlog is 75 again after the round: two cards were settled and two were parked
+back to backlog with their reasons.
 
 ## Why nothing could run
 
