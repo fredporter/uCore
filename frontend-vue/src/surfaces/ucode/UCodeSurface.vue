@@ -583,6 +583,7 @@
             <span class="layer-editor__sep">×</span>
             <input class="layer-editor__input" type="number" v-model.number="layerRows" min="4" max="256" aria-label="Grid rows" @change="onLayerResize" />
           </div>
+          <span class="sidebar-meta">{{ LAYER_GRID.cols }} × {{ LAYER_GRID.rows }} sub-cells · {{ LAYER_GRID.cols / MOSAIC.cols }} × {{ LAYER_GRID.rows / MOSAIC.rows }} cells · {{ LAYER_DOTS.cols }} × {{ LAYER_DOTS.rows }} dots</span>
           <span class="sidebar-meta">Cell ({{ layerCursorCol }}, {{ layerCursorRow }}) · Dot ({{ layerCursorCol * gridDotsW }}, {{ layerCursorRow * gridDotsH }}) · {{ gridDirty ? "Modified" : "Saved" }}</span>
         </div>
         <div class="sidebar-section">
@@ -902,6 +903,13 @@ import {
   clear as clearBuffer,
 } from "../../grid-core/buffer";
 import { scaleBuffer, GRID_PRESETS, DEFAULT_GRID_EDITOR_COLS, DEFAULT_GRID_EDITOR_ROWS } from "../../grid-core/algebra";
+import {
+  LAYER_DOTS,
+  LAYER_GRID,
+  MOSAIC,
+  subCellFootprintFromPx,
+} from "@udos/gridcore/layers/layer-grid";
+import { stampBuffer } from "../../grid-core/stamp";
 import { PALETTE_DARK, PALETTE_PIXEL_32 } from "@udos/gridcore/palette";
 import { GridEditor } from "@udos/gridcore/editor";
 import {
@@ -1552,6 +1560,22 @@ function gridBrush(): GridAssetCell {
   };
 }
 
+/**
+ * Footprint of the selected glyph, in sub-cells.
+ *
+ * A glyph keeps its own size on the layer: a 12 × 20 px character is 2 × 3 sub-cells,
+ * an 8 × 8 px terminal glyph 2 × 2, and a mosaic ornament is already measured in
+ * sub-cells. With no asset selected the brush is a single sub-cell.
+ */
+function brushFootprint(): { w: number; h: number } {
+  const id = selectedGridAssetId.value;
+  const asset = id ? glyphAllMatches.value.find((item) => item.id === id) : undefined;
+  const bitmap = asset?.bitmap;
+  if (!bitmap) return { w: 1, h: 1 };
+  if (asset?.kind === "teletext-mosaic") return { w: bitmap.width, h: bitmap.height };
+  return subCellFootprintFromPx({ width: bitmap.width, height: bitmap.height });
+}
+
 /* ─── Grid Layer State ────────────────────────────────────────────── */
 let LAYER_COLS: number = DEFAULT_GRID_EDITOR_COLS;
 let LAYER_ROWS: number = DEFAULT_GRID_EDITOR_ROWS;
@@ -1946,7 +1970,8 @@ function initGridEditor() {
     cellSize: 24,
     squareCells: true,
   });
-  layerCanvas.setAttribute("gridlines", "");
+  layerCanvas.setAttribute("gridlines", "mosaic");
+  layerCanvas.setAttribute("dot-overlay", selectedGridAssetId.value ? "" : "false");
   layerCanvas.setAttribute("glyph-fit", "contain");
   layerCanvas.style.flexShrink = "0";
   layerCanvas.addEventListener("cell-click", onLayerCellClick as EventListener);
@@ -2246,10 +2271,19 @@ function onLayerCellClick(e: CustomEvent) {
     );
     return;
   }
+  const footprint = brushFootprint();
   commitGridEdit((draft) => {
-    draft[row][col] = gridBrush();
+    stampBuffer(draft, col, row, footprint, gridBrush());
   });
 }
+
+/**
+ * While a glyph is selected the canvas shows the dot lattice, because that is the
+ * grid the glyph snaps to. With no glyph selected the mosaic grid alone is shown.
+ */
+watch(selectedGridAssetId, (id) => {
+  layerCanvas?.setAttribute("dot-overlay", id ? "" : "false");
+});
 
 function floodFillBuffer(
   buffer: GridBuffer,

@@ -16,6 +16,7 @@
  */
 
 import type { GridBuffer, GridCell } from "@udos/gridcore/buffer/cell";
+import { LAYER_DOTS, MOSAIC } from "@udos/gridcore/layers/layer-grid";
 import {
   PALETTE_DARK,
   PALETTE_PIXEL_32,
@@ -111,8 +112,10 @@ export class GridUICanvasElement extends HTMLElement {
   /** Default render width per cell (CSS pixels). Square=cellSize, teletext=cellSize*1.3.
    *  Per-cell GridCell.width overrides this. */
   private _charWidth: number = 0; // 0 = use cellSize
-  /** Whether to draw gridlines between cells */
-  private _gridlines: boolean = false;
+  /** Whether to draw gridlines between cells: off, one per cell, or mosaic rules. */
+  private _gridlines: "off" | "cells" | "mosaic" = "off";
+  /** Draw the dot lattice (120 × 125 for a layer) over the sub-cell grid. */
+  private _dotOverlay: boolean = false;
   /** Whether cells are square (glyph fills the square cell). Used for
    *  16:9 teletext so the grid matches the Terminal view's width. */
   private _squareCells: boolean = false;
@@ -130,6 +133,7 @@ export class GridUICanvasElement extends HTMLElement {
       "font",
       "palette",
       "gridlines",
+      "dot-overlay",
       "square-cells",
       "fit-exact",
       "glyph-fit",
@@ -189,7 +193,14 @@ export class GridUICanvasElement extends HTMLElement {
       this.getAttribute("fit-container") !== "false";
     this._charWidth = parseInt(this.getAttribute("char-width") || "0");
     const gridlinesAttr = this.getAttribute("gridlines");
-    this._gridlines = gridlinesAttr !== null && gridlinesAttr !== "false";
+    this._gridlines =
+      gridlinesAttr === null || gridlinesAttr === "false"
+        ? "off"
+        : gridlinesAttr === "mosaic"
+          ? "mosaic"
+          : "cells";
+    const overlayAttr = this.getAttribute("dot-overlay");
+    this._dotOverlay = overlayAttr !== null && overlayAttr !== "false";
     this._squareCells = this.getAttribute("square-cells") !== null;
     this._fitExact = this.getAttribute("fit-exact") !== null;
     // Palette: "pixel" selects the 32-colour palette, otherwise MODE 7 8-colour.
@@ -583,7 +594,7 @@ export class GridUICanvasElement extends HTMLElement {
     }
 
     // Gridlines: draw 1px lines at cell boundaries (device-pixel crisp)
-    if (this._gridlines) {
+    if (this._gridlines !== "off") {
       ctx.strokeStyle = "rgba(255,255,255,0.30)";
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -594,6 +605,44 @@ export class GridUICanvasElement extends HTMLElement {
       }
       for (let row = 1; row < this._rows; row++) {
         const y = row * cellH + 0.5;
+        ctx.moveTo(0, y);
+        ctx.lineTo(this._cols * cellW, y);
+      }
+      ctx.stroke();
+    }
+
+    // Mosaic rules: emphasise every 2nd column and 3rd row, i.e. the teletext cell
+    // boundaries, so the 80 × 75 sub-cell layer reads as 40 × 25 characters.
+    if (this._gridlines === "mosaic") {
+      ctx.strokeStyle = "rgba(0,255,255,0.45)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let col = MOSAIC.cols; col < this._cols; col += MOSAIC.cols) {
+        const x = col * cellW + 0.5;
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, this._rows * cellH);
+      }
+      for (let row = MOSAIC.rows; row < this._rows; row += MOSAIC.rows) {
+        const y = row * cellH + 0.5;
+        ctx.moveTo(0, y);
+        ctx.lineTo(this._cols * cellW, y);
+      }
+      ctx.stroke();
+    }
+
+    // Dot overlay: the lattice glyphs are placed on. One sub-cell is 1.5 × 1.67 dots,
+    // so these lines deliberately fall between sub-cell boundaries.
+    if (this._dotOverlay) {
+      ctx.strokeStyle = "rgba(0,255,255,0.22)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let dot = 1; dot < LAYER_DOTS.cols; dot++) {
+        const x = (dot / LAYER_DOTS.cols) * this._cols * cellW + 0.5;
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, this._rows * cellH);
+      }
+      for (let dot = 1; dot < LAYER_DOTS.rows; dot++) {
+        const y = (dot / LAYER_DOTS.rows) * this._rows * cellH + 0.5;
         ctx.moveTo(0, y);
         ctx.lineTo(this._cols * cellW, y);
       }
@@ -684,8 +733,11 @@ export function createGridUICanvas(
     rows?: number;
     cellSize?: number;
     font?: string;
-    /** Draw 1px gridlines at cell boundaries (default false). */
-    gridlines?: boolean;
+    /** Draw 1px gridlines at cell boundaries (default false), or "mosaic" to
+     *  emphasise the 2 × 3 teletext cell rules over the sub-cell grid. */
+    gridlines?: boolean | "mosaic";
+    /** Draw the dot lattice (120 × 125 for a layer) over the sub-cell grid. */
+    dotOverlay?: boolean;
     /** Colour palette: "pixel" = 32-colour, otherwise 8-colour MODE 7. */
     palette?: string;
     /** Render square cells (glyph fills the square cell) instead of the
@@ -702,7 +754,10 @@ export function createGridUICanvas(
   if (options.cellSize !== undefined)
     el.setAttribute("cell-size", String(options.cellSize));
   if (options.font !== undefined) el.setAttribute("font", options.font);
-  if (options.gridlines) el.setAttribute("gridlines", "");
+  if (options.gridlines) {
+    el.setAttribute("gridlines", options.gridlines === "mosaic" ? "mosaic" : "");
+  }
+  if (options.dotOverlay) el.setAttribute("dot-overlay", "");
   if (options.palette !== undefined)
     el.setAttribute("palette", options.palette);
   if (options.squareCells) el.setAttribute("square-cells", "");
