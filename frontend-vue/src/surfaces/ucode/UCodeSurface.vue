@@ -59,6 +59,13 @@
       <div class="pixel-editor-body editor-prose-layout">
         <div class="pixel-editor-main">
           <EditorProseHeading title="Pixel Editor" :measurements="[pixelLatticeMeasurement, `${pixelCell.w}×${pixelCell.h} bitmap px`]" />
+          <div v-if="teletextHandoff" class="pixel-editor-handoff" role="status">
+            <span class="pixel-editor-handoff__note">{{ teletextHandoffNote }}</span>
+            <button type="button" class="usx-btn usx-btn--sm" @click="returnTeletextDraft">
+              <UIcon name="undo" aria-hidden="true" /> Return to review
+            </button>
+            <button type="button" class="usx-btn usx-btn--sm" @click="teletextHandoff = null">Dismiss</button>
+          </div>
           <!-- Editing controls belong in the shared sidebar, never above the viewport. -->
           <div v-if="false" class="pixel-toolbar" aria-hidden="true">
             <div class="pixel-toolbar__dims">
@@ -732,7 +739,7 @@
                 </div>
               </section>
             </div>
-            <TeletextGenerationMatrix />
+            <TeletextGenerationMatrix :returned="teletextDraft" @handoff="openTeletextHandoff" />
             <input
               ref="teletextImageInput"
               type="file"
@@ -827,6 +834,15 @@ import type { TabDef } from "../../skills/molecules/SurfaceTabNav.vue";
 import TeletextGenerationMatrix from "./TeletextGenerationMatrix.vue";
 import UIcon from "../../skills/atoms/UIcon.vue";
 import LayerLinksPanel from "./LayerLinksPanel.vue";
+import {
+  describeHandoff,
+  dominantColour,
+  draftFromEdit,
+  maskFromPixels,
+  maskToPixels,
+  type HandoffDraft,
+  type TeletextHandoff,
+} from "./teletextHandoff";
 import {
   bedsteadGlyphRenderer,
   createGridUICanvas,
@@ -5470,6 +5486,46 @@ function catalogueBitmapBuffer(
   return buffer;
 }
 
+const teletextHandoff = ref<TeletextHandoff | null>(null);
+const teletextDraft = ref<HandoffDraft | null>(null);
+const teletextHandoffNote = computed(() =>
+  teletextHandoff.value ? `Editing ${describeHandoff(teletextHandoff.value)}` : "",
+);
+
+/**
+ * Open one cell from the approvals matrix in the manual Pixel Editor, at the editor's own
+ * resolution. The approved Reader edition is untouched — nothing here writes to
+ * `uCode/library/teletext/after-hours`; only the editor buffer is filled.
+ */
+function openTeletextHandoff(handoff: TeletextHandoff): void {
+  teletextHandoff.value = handoff;
+  activeTab.value = "pixel";
+  nextTick(() => {
+    const { w, h } = pixelCell.value;
+    const pixels = maskToPixels(handoff.cell.mask, handoff.cell.fg, w, h);
+    pixelEditor = new PixelEditor(pixels, w, h);
+    pixelAnimation = new PixelAnimation(pixels, w, h);
+    pixelAnimation.select(0);
+    pixelFrameTick.value++;
+    renderPixelBuffer();
+  });
+}
+
+/** Hand the edit back as a draft; the matrix marks that layer as needing review. */
+function returnTeletextDraft(): void {
+  const handoff = teletextHandoff.value;
+  if (!handoff || !pixelEditor) return;
+  const { w, h } = pixelCell.value;
+  const pixels = pixelEditor.buffer;
+  teletextDraft.value = draftFromEdit(
+    handoff,
+    maskFromPixels(pixels, w, h),
+    dominantColour(pixels, handoff.cell.fg),
+  );
+  teletextHandoff.value = null;
+  activeTab.value = "teletext";
+}
+
 function loadCatalogueBitmapInPixel(item: CharacterCatalogueEntry): void {
   if (!item.bitmap) return;
   const { w, h } = pixelCell.value;
@@ -6045,6 +6101,25 @@ function clearGrid() {
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
+}
+
+/* A cell handed over from the approvals matrix, waiting to be returned for review. */
+.pixel-editor-handoff {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0.5rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--usx-color-border);
+  border-radius: 0.375rem;
+  background: var(--gridcore-color-surface);
+}
+
+.pixel-editor-handoff__note {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.75rem;
+  color: var(--usx-color-text-muted);
 }
 
 /* ─── Pixel Toolbar (inside main content div) ───────────────────── */

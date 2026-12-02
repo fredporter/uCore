@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import UIcon from "../../skills/atoms/UIcon.vue";
 import { createGridUICanvas } from "../../grid-core/gridui-canvas";
 import {
@@ -9,8 +9,18 @@ import {
   type GenerationPage,
   type LayerId,
 } from "./teletextGeneration";
+import {
+  describeHandoff,
+  draftProblem,
+  handoffFromCell,
+  type HandoffDraft,
+  type TeletextHandoff,
+} from "./teletextHandoff";
 
 type Decision = "pending" | "approved" | "revise";
+
+const props = defineProps<{ returned?: HandoffDraft | null }>();
+const emit = defineEmits<{ (event: "handoff", handoff: TeletextHandoff): void }>();
 
 const page = ref<GenerationPage>(301);
 const draft = shallowRef<ReturnType<typeof runTeletextGeneration>>();
@@ -21,12 +31,55 @@ const decisions = ref<Record<LayerId, Decision>>({
 });
 const selected = ref<LayerId | "all">("all");
 const preview = ref<HTMLDivElement>();
+const picked = ref<{ x: number; y: number } | null>(null);
 
 function generate() {
   decisions.value = { header: "pending", scene: "pending", subject: "pending" };
   selected.value = "all";
+  picked.value = null;
   draft.value = runTeletextGeneration(page.value);
 }
+
+function onCellClick(event: Event) {
+  const detail = (event as CustomEvent).detail ?? {};
+  const { col, row } = detail;
+  if (typeof col !== "number" || typeof row !== "number") return;
+  picked.value = { x: col, y: row };
+}
+
+/** The handoff for the picked cell, taken from the layer the preview is showing. */
+const pickedHandoff = computed<TeletextHandoff | null>(() => {
+  const artwork = draft.value;
+  if (!artwork || !picked.value) return null;
+  for (const layer of artwork.layers) {
+    if (selected.value !== "all" && layer.id !== selected.value) continue;
+    const handoff = handoffFromCell(artwork.page, layer, picked.value.x, picked.value.y);
+    if (handoff) return handoff;
+  }
+  return null;
+});
+
+const pickedNote = computed(() => {
+  if (!picked.value) return "";
+  return pickedHandoff.value
+    ? describeHandoff(pickedHandoff.value)
+    : `No mosaic at (${picked.value.x}, ${picked.value.y}).`;
+});
+
+/** A returned edit is a draft against the layer it came from, never an approval. */
+const returnedNote = computed(() => {
+  const draftValue = props.returned;
+  if (!draftValue) return "";
+  return draftProblem(draftValue) ?? `Edited cell (${draftValue.handoff.origin.x}, ${draftValue.handoff.origin.y}) is waiting for review.`;
+});
+
+watch(
+  () => props.returned,
+  (returned) => {
+    if (returned) decisions.value[returned.handoff.layer] = "revise";
+  },
+  { immediate: true },
+);
 
 watch([draft, selected, preview], async () => {
   if (!draft.value || !preview.value) return;
@@ -78,7 +131,12 @@ function exportApproved() {
           <option v-for="layer in draft.layers" :key="layer.id" :value="layer.id">{{ layer.id }}</option>
         </select>
       </label>
-      <div ref="preview" class="teletext-generation-preview" role="img" :aria-label="`Page ${draft.page} ${selected} preview`" />
+      <div ref="preview" class="teletext-generation-preview" role="img" :aria-label="`Page ${draft.page} ${selected} preview`" @cell-click="onCellClick" />
+      <p v-if="picked" class="teletext-generation-note">{{ pickedNote }}</p>
+      <button type="button" class="usx-btn" :disabled="!pickedHandoff" @click="pickedHandoff && emit('handoff', pickedHandoff)">
+        <UIcon name="edit" aria-hidden="true" /> Edit cell in Pixel Editor
+      </button>
+      <p v-if="returnedNote" class="teletext-generation-note" role="status">{{ returnedNote }}</p>
       <table aria-label="Layer decisions">
         <thead><tr><th scope="col">Layer</th><th scope="col">Decision</th></tr></thead>
         <tbody>
@@ -104,6 +162,12 @@ function exportApproved() {
 </template>
 
 <style scoped>
+.teletext-generation-note {
+  margin: 0.25rem 0;
+  font-size: 0.75rem;
+  color: var(--usx-color-text-muted);
+}
+
 .teletext-generation-preview {
   width: 100%;
   max-width: min(960px, 100vw);
