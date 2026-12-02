@@ -17,8 +17,8 @@ describe("layer link authoring", () => {
   it("takes edge lengths from the lattice, not from constants", () => {
     expect(maxOffset("north")).toBe(79);
     expect(maxOffset("south")).toBe(79);
-    expect(maxOffset("east")).toBe(74);
-    expect(maxOffset("west")).toBe(74);
+    expect(maxOffset("east")).toBe(95);
+    expect(maxOffset("west")).toBe(95);
   });
 
   it("falls back to the address when a grid has no name", () => {
@@ -70,8 +70,8 @@ describe("layer link authoring", () => {
       .toBe("A layer cannot link to itself");
     expect(problemOf({ grids, links: [], fromLayer: "L200-5533", fromEdge: "east", toLayer: "L200-0033", toEdge: "north", offset: 0 }))
       .toBe("East must meet west, not north");
-    expect(problemOf({ grids, links: [], fromLayer: "L200-5533", fromEdge: "east", toLayer: "L200-0033", toEdge: "west", offset: 75 }))
-      .toBe("Offset 75 leaves no shared edge (length 75)");
+    expect(problemOf({ grids, links: [], fromLayer: "L200-5533", fromEdge: "east", toLayer: "L200-0033", toEdge: "west", offset: 96 }))
+      .toBe("Offset 96 leaves no shared edge (length 96)");
     expect(problemOf({ grids, links: [seam], fromLayer: "L200-5533", fromEdge: "east", toLayer: "L200-0033", toEdge: "west", offset: 0 }))
       .toBe("World overview east is already linked.");
   });

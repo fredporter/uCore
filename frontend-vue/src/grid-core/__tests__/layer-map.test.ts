@@ -17,18 +17,18 @@ describe("layer maps (Sprint C)", () => {
     ["World", worldMapSeed],
     ["Moon", moonMapSeed],
     ["Region", regionMapSeed],
-  ] as const)("aligns every %s seed layer to the 80×75 grid", (_, seed) => {
+  ] as const)("aligns every %s seed layer to the 80×96 grid", (_, seed) => {
     const map = seed as LayerMap;
     expect(isLayerMap(map)).toBe(true);
     expect(isLayerMap({ ...map, cols: 40, rows: 25 })).toBe(false);
     const buffers = loadLayerMapBuffers(map);
     for (const layer of map.layers) {
       const buffer = buffers.get(layer.id)!;
-      expect(buffer).toHaveLength(75);
+      expect(buffer).toHaveLength(96);
       expect(buffer.every(row => row.length === 80)).toBe(true);
       const expected = new Map(layer.cells.map(cell => [cell.row * 80 + cell.col, cell]));
       for (const cell of layer.cells) {
-        expect(cell.col >= 0 && cell.col < 80 && cell.row >= 0 && cell.row < 75).toBe(true);
+        expect(cell.col >= 0 && cell.col < 80 && cell.row >= 0 && cell.row < 96).toBe(true);
       }
       const painted = buffer.flat().flatMap((cell, i) => cell.char !== " " || cell.bg !== 0
         ? [[i, cell.char, cell.fg, cell.bg]]
