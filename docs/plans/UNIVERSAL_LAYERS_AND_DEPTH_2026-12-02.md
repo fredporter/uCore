@@ -3,6 +3,19 @@
 Status: proposed · 2 December 2026 · owner uCore (Map) with GridCore as the authority for
 grid, layers and addresses.
 
+## Taken up 2 December 2026 — the Z axis
+
+The elevation question was answered by building it rather than deciding it: `ucode-layer-map-v3`
+carries optional `z` per cell, `adoptLayerMapV2` relabels a v2 document losslessly, and
+`layers/relief.ts` shades from it (`uCode 3c3c0ef`). Elevation stays optional rather than
+defaulting to 0, because "surveyed flat" and "never surveyed" are different answers and a
+default would silently claim a survey.
+
+What this does **not** include is data. The canon seeds are migrated to v3 structurally and
+carry no survey, so they shade as unsurveyed — a real elevation dataset for Layer 0 is now
+the blocking input, not the code. That matters for the phases below: P1 and P3 remain
+unbuilt, and P3's decoding does not need elevation at all.
+
 ## Why this exists
 
 A location has to decode the same way on every surface: the Map tab, the teletext reader,
