@@ -226,6 +226,15 @@
   --gridcore-checker-size: 10px;
 }
 
+/* The Terminal bezel fills the pane and reserves the chat clearance symmetrically. */
+.gridcore-surface .surface__canvas:has(> .ucode-viewport--terminal) {
+  padding: 0;
+}
+
+.gridcore-surface .ucode-viewport--terminal {
+  padding-block: max(4%, var(--usx-chat-bubble-clearance, 4.5rem));
+}
+
 /* F5 interaction contract: every GridCore view uses the same visible focus
    language. Mouse users retain the compact chrome; keyboard users get a
    high-contrast ring that is not dependent on colour alone. */

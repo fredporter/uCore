@@ -41,6 +41,32 @@ test("accepts lowercase BASIC and uCode commands across a resumed session", asyn
   expect(output.join("")).not.toContain("Mistake");
 });
 
+test("centres the Terminal canvas inside the full pane below its status bar", async ({ page }) => {
+  await page.goto("/ucode?tab=terminal");
+  const viewport = page.locator(".ucode-viewport--terminal");
+  const canvas = viewport.locator("gridui-canvas:visible");
+  const pane = viewport.locator("..");
+  const status = pane.locator("..").locator(".terminal-commands-bar");
+
+  for (const size of [{ width: 522, height: 606 }, { width: 1440, height: 900 }]) {
+    await page.setViewportSize(size);
+    await expect.poll(async () => {
+      const [frame, screen, output, commands] = await Promise.all(
+        [viewport, canvas, pane, status].map(locator => locator.boundingBox()),
+      );
+      if (!frame || !screen || !output || !commands) return Infinity;
+      return Math.max(
+        Math.abs(frame.x - output.x),
+        Math.abs(frame.width - output.width),
+        Math.abs(frame.y - (commands.y + commands.height)),
+        Math.abs(frame.y + frame.height - (output.y + output.height)),
+        Math.abs(screen.x + screen.width / 2 - (frame.x + frame.width / 2)),
+        Math.abs(screen.y + screen.height / 2 - (frame.y + frame.height / 2)),
+      );
+    }).toBeLessThan(2);
+  }
+});
+
 test("navigates seeded Teletext through the keypad and preserves the page on reload", async ({ page }) => {
   await page.setViewportSize({ width: 604, height: 606 });
   await page.goto("/ucode?tab=teletext");
