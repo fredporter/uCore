@@ -493,7 +493,7 @@
           <div class="asset-panel__section world-layer-selector" role="group" aria-label="Select map layer">
             <button v-for="{ grid, number } in worldNavigation.rows" :key="grid.address" type="button" class="usx-btn layer-row" :class="{ active: activeWorldAddress === grid.address }" :aria-pressed="activeWorldAddress === grid.address" @click="selectWorldGrid(grid.address)">
               <span class="layer-row__state" aria-hidden="true">{{ number }}</span>
-              <span class="layer-row__state">{{ grid.address.split('-')[0] }}</span>
+              <span class="layer-row__state">{{ addressLevelLabel(grid.address) }}</span>
               <span class="layer-row__name">{{ grid.name }}</span>
               <span class="layer-row__meta">{{ grid.address }}</span>
             </button>
@@ -888,7 +888,6 @@ import {
   childWorldAddresses,
   parentWorldAddress,
   parseWorldAddress,
-  WORLD_LEVEL_STEP,
   adoptWorldStackV2,
   createWorldGrid,
   createWorldStack,
@@ -4654,9 +4653,15 @@ const worldLinkGrids = computed(() =>
   worldGrids.value.map(grid => ({ address: grid.address, name: grid.name }))
 );
 
-const WORLD_OVERVIEW_ADDRESS = "L200-5533";
-const AUSTRALIA_OVERVIEW_ADDRESS = "L200-0A33";
+const WORLD_OVERVIEW_ADDRESS = "EARTH:L200";
+const AUSTRALIA_OVERVIEW_ADDRESS = "EARTH:L300-3";
 const WORLD_DIRECTIONS = ["Northwest", "Northeast", "Southwest", "Southeast"];
+
+/** The level chip in the layer rows. An address is `ANCHOR:L{level}[-uid]`. */
+function addressLevelLabel(address: string): string {
+  const parsed = parseWorldAddress(address);
+  return parsed ? `L${parsed.level}` : address;
+}
 
 const worldNavigation = computed(() => {
   const grids = worldGrids.value;
@@ -4682,19 +4687,36 @@ const worldNavigation = computed(() => {
 });
 
 const australiaLocatorHost = ref<HTMLElement>();
+/**
+ * Where the active grid sits inside the Australia overview.
+ *
+ * The position comes from the UID suffix, not from column and row: the digits below the
+ * overview's prefix are the quadrant path, so their count is the depth and their value is the
+ * cell. This is the arithmetic the retired doubling scheme used to do with `column * scale`.
+ */
 const australiaLocator = computed(() => {
   if (worldNavigation.value.root !== AUSTRALIA_OVERVIEW_ADDRESS ||
       activeWorldAddress.value === AUSTRALIA_OVERVIEW_ADDRESS) return null;
-  const root = parseWorldAddress(AUSTRALIA_OVERVIEW_ADDRESS)!;
+  const root = parseWorldAddress(AUSTRALIA_OVERVIEW_ADDRESS);
   const active = parseWorldAddress(activeWorldAddress.value);
   const overview = worldGrids.value.find(grid => grid.address === AUSTRALIA_OVERVIEW_ADDRESS);
-  if (!active || !overview) return null;
-  const scale = 2 ** ((active.level - root.level) / WORLD_LEVEL_STEP);
-  const w = WORLD_GRID_COLS / scale;
-  const h = WORLD_GRID_ROWS / scale;
+  if (!root || !active || !overview) return null;
+  if (root.anchor !== active.anchor || !active.uid.startsWith(root.uid)) return null;
+  const suffix = active.uid.slice(root.uid.length);
+  if (!suffix) return null;
+  const divisions = 2 ** suffix.length;
+  let xIndex = 0;
+  let yIndex = 0;
+  for (const character of suffix) {
+    const quadrant = Number(character);
+    xIndex = (xIndex << 1) | (quadrant & 1);
+    yIndex = (yIndex << 1) | ((quadrant >> 1) & 1);
+  }
+  const w = WORLD_GRID_COLS / divisions;
+  const h = WORLD_GRID_ROWS / divisions;
   return {
     buffer: overview.buffer,
-    outline: { x: (active.column - root.column * scale) * w, y: (active.row - root.row * scale) * h, w, h },
+    outline: { x: xIndex * w, y: yIndex * h, w, h },
   };
 });
 
@@ -4717,7 +4739,7 @@ function initializeWorldStack(): void {
   if (worldStackReady.value) return;
   const seeds = [
     { address: WORLD_OVERVIEW_ADDRESS, name: "World overview", source: worldMapSeed as LayerMap, depth: 2 },
-    { address: "L200-0033", name: "Moon", source: moonMapSeed as LayerMap, depth: 1 },
+    { address: "MOON:L200", name: "Moon", source: moonMapSeed as LayerMap, depth: 1 },
     { address: AUSTRALIA_OVERVIEW_ADDRESS, name: "Australia", source: regionMapSeed as LayerMap, depth: 2 },
   ];
   const grids = seeds.flatMap(({ address, name, source, depth }) => {

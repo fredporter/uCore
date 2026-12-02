@@ -267,13 +267,13 @@ test("uses square Grid Editor cells and square world map tiles", async ({ page }
   await page.goto("/ucode?tab=grid");
   const editor = page.getByRole("region", { name: "Grid editor canvas" });
   await expect(page.getByLabel("Grid columns")).toHaveValue("80");
-  await expect(page.getByLabel("Grid rows")).toHaveValue("75");
+  await expect(page.getByLabel("Grid rows")).toHaveValue("96");
   const editorGrid = editor.locator("gridui-canvas");
   await expect(editorGrid).toHaveAttribute("cols", "80");
   await expect(editorGrid).toHaveAttribute("font", "pressstart2p");
-  await expect(page.getByText("80×75 square cells", { exact: true })).toBeVisible();
+  await expect(page.getByText("80×96 square cells", { exact: true })).toBeVisible();
   const editorBounds = (await editorGrid.boundingBox())!;
-  expect(editorBounds.width / 80).toBeCloseTo(editorBounds.height / 75);
+  expect(editorBounds.width / 80).toBeCloseTo(editorBounds.height / 96);
   const panel = (await page.locator(".grid-editor-layout > .editor-sidebar").boundingBox())!;
   expect(panel.x).toBeGreaterThanOrEqual(editorBounds.x + editorBounds.width);
   expect(panel.y).toBeLessThan(editorBounds.y + editorBounds.height);
@@ -290,7 +290,7 @@ test("uses square Grid Editor cells and square world map tiles", async ({ page }
   await page.goto("/ucode?tab=layer");
   const world = page.locator(".ucode-viewport gridui-canvas:visible");
   await expect(world).toHaveAttribute("cols", "160");
-  await expect(world).toHaveAttribute("rows", "75");
+  await expect(world).toHaveAttribute("rows", "96");
   await expect(world).toHaveAttribute("square-cells", "");
   const worldGuides = page.getByLabel("Gridlines", { exact: true });
   await expect(worldGuides).toHaveValue("8×8");
@@ -339,10 +339,10 @@ test("uses square Grid Editor cells and square world map tiles", async ({ page }
   const northeast = page.getByRole("button", { name: /L300.*Northeast region/ });
   await page.mouse.click(overview.x + overview.width * .75, overview.y + overview.height * .25);
   await expect(northeast).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText(/^L300-.* · 80×75$/)).toBeVisible();
+  await expect(page.getByText(/^EARTH:L300-.* · 80×96$/)).toBeVisible();
   await expect(world).toHaveAttribute("cols", "160");
-  await expect(world).toHaveAttribute("rows", "75");
-  await expect(page.getByText("160×75 cells · 320×150 dots", { exact: true })).toBeVisible();
+  await expect(world).toHaveAttribute("rows", "96");
+  await expect(page.getByText("160×96 cells · 320×192 dots", { exact: true })).toBeVisible();
   const pair = (await world.boundingBox())!;
   expect(pair.width / 160).toBeCloseTo(pair.height / 75);
   await page.getByRole("button", { name: "Edit selected Grid" }).click();
@@ -350,12 +350,12 @@ test("uses square Grid Editor cells and square world map tiles", async ({ page }
   await expect(editorGrid).toHaveAttribute("font", "pressstart2p");
   await expect(editorGrid).toHaveAttribute("rows", "75");
   await expect(editorGrid).toHaveAttribute("square-cells", "");
-  await expect(page.getByLabel("Grid rows")).toHaveValue("75");
+  await expect(page.getByLabel("Grid rows")).toHaveValue("96");
   await page.getByLabel("Grid rows").fill("60");
   await page.getByLabel("Grid rows").press("Tab");
   await expect(editorGrid).toHaveAttribute("rows", "60");
   await page.getByRole("link", { name: "Layer", exact: true }).click();
-  await expect(world).toHaveAttribute("rows", "75");
+  await expect(world).toHaveAttribute("rows", "96");
 });
 
 test("shows shared lattice measurements across Glyphs and Pixel and opens a glyph for editing", async ({ page }) => {
