@@ -32,10 +32,11 @@ describe("After Hours Teletext runner", () => {
   });
 
   it("keeps the P302 subject current instead of a stale copy", () => {
-    // The matrix used to draw its own P302 subject; the engine's dragon is 198
-    // cells. Sharing the fixture is what stops the two drifting again.
+    // The matrix used to draw its own P302 subject; the engine's dragon is far
+    // denser than the 60-cell diagram it replaced. A range, not an exact count,
+    // so art edits do not fail the wiring test.
     const dragon = runTeletextGeneration(302).layers[2];
-    expect(dragon.cells.length).toBe(198);
+    expect(dragon.cells.length).toBeGreaterThan(150);
   });
 
   it("refuses a page it has no fixture for", () => {
