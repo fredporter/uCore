@@ -23,13 +23,14 @@
 import type { GridBuffer, GridCell } from "@udos/gridcore/buffer/cell";
 import type { ColumnSpec, GridPreset } from "@udos/gridcore/types";
 
-import { DEFAULT_TELETEXT_COLS, DEFAULT_TELETEXT_ROWS } from "@udos/gridcore/teletext/teletext-surface";
+import { LAYER_GRID, LAYER_DOTS } from "@udos/gridcore/layers/layer-grid";
 
-import { MOSAIC_COLS, MOSAIC_ROWS } from "./mosaic-bitmap";
-
-// Keep each editable cell square while expanding the base page at 2×3.
-export const DEFAULT_GRID_EDITOR_COLS = DEFAULT_TELETEXT_COLS * MOSAIC_COLS;
-export const DEFAULT_GRID_EDITOR_ROWS = DEFAULT_TELETEXT_ROWS * MOSAIC_ROWS;
+// The layer lattice is derived once, in GridCore: a 40 × 25 page expands at 2:3 to
+// 80 × 75 mosaic sub-cells (and 120 × 125 dots). Never re-derive it here.
+export const DEFAULT_GRID_EDITOR_COLS = LAYER_GRID.cols;
+export const DEFAULT_GRID_EDITOR_ROWS = LAYER_GRID.rows;
+/** The same layer in dots — the geometry authority for placement maths. */
+export { LAYER_DOTS };
 
 /** Viewport dimensions for character-grid rendering (Grid Algebra / Prose lane). */
 export interface Viewport {

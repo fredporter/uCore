@@ -4804,8 +4804,8 @@ function initializeWorldStack(): void {
     return grid;
   });
   worldStack.value = {
-    format: "ucode-world-stack-v1",
-    version: 1,
+    format: "ucode-world-stack-v2",
+    version: 2,
     cols: WORLD_GRID_COLS,
     rows: WORLD_GRID_ROWS,
     activeAddress: root.address,
