@@ -9,31 +9,33 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import urlopen
 
 from app.core.settings import settings
 
 BOARD_ORIGIN = "http://127.0.0.1:3484"
 BOARD_URL = f"{BOARD_ORIGIN}/ucore"
-STATE_URL = (
-    "http://127.0.0.1:3484/api/trpc/workspace.getState?"
-    "input=%7B%22json%22%3Anull%7D"
-)
+# This route is handled before Kanban loads a workspace or serializes its board.
+RUNTIME_STATUS_URL = f"{BOARD_ORIGIN}/api/passcode/status"
 LABEL = "com.udos.kanban-supervisor"
 REPO = settings.udos_root / "uCore"
 SCRIPT = REPO / "scripts" / "kanban_supervisor.py"
 EXPORT = settings.udos_root / "kanban.json"
 
 
-def board_running(timeout: float = 1.5) -> bool:
+def runtime_running(timeout: float = 3.0) -> bool | None:
     try:
-        request = Request(STATE_URL, headers={"x-kanban-workspace-id": "ucore"})
-        with urlopen(request, timeout=timeout) as response:
-            body = json.loads(response.read() or b"{}")
-        data = (body.get("result") or {}).get("data")
-        return response.status == 200 and isinstance(data, dict) and isinstance(data.get("board"), dict)
-    except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+        with urlopen(RUNTIME_STATUS_URL, timeout=timeout) as response:
+            body = json.load(response)
+        return response.status == 200 and isinstance(body.get("required"), bool) and isinstance(
+            body.get("authenticated"), bool
+        )
+    except (ConnectionRefusedError, HTTPError, ValueError, AttributeError):
         return False
+    except URLError as exc:
+        return False if isinstance(exc.reason, ConnectionRefusedError) else None
+    except OSError:
+        return None
 
 
 def launchd_status() -> dict:
@@ -66,7 +68,7 @@ def status() -> dict:
         modified = datetime.fromtimestamp(timestamp, tz=UTC).astimezone().isoformat()
         age_seconds = max(0, int(datetime.now(tz=UTC).timestamp() - timestamp))
     return {
-        "running": board_running(),
+        "running": runtime_running(),
         "url": BOARD_URL,
         "export": str(EXPORT),
         "export_modified": modified,
@@ -77,7 +79,7 @@ def status() -> dict:
 
 def ensure(timeout: float = 30.0) -> dict:
     if sys.platform == "darwin":
-        if board_running():
+        if runtime_running():
             return {**status(), "success": True, "message": "Kanban is ready"}
         try:
             # The launch agent owns startup and uses the pinned development toolchain.
@@ -92,7 +94,7 @@ def ensure(timeout: float = 30.0) -> dict:
             return {**status(), "success": False, "message": "Could not start the Kanban launch agent."}
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            if board_running():
+            if runtime_running():
                 return {**status(), "success": True, "message": "Kanban is ready"}
             time.sleep(0.5)
         return {**status(), "success": False, "message": "Kanban did not become ready."}
@@ -109,7 +111,7 @@ def ensure(timeout: float = 30.0) -> dict:
     )
     current = status()
     return {
-        "success": result.returncode == 0 and current["running"],
+        "success": result.returncode == 0 and current["running"] is True,
         "exit_code": result.returncode,
         "message": "Kanban is ready" if current["running"] else "Kanban did not become ready",
         **current,
@@ -120,7 +122,8 @@ def open_in_safari(board: str = "ucore") -> dict:
     if sys.platform != "darwin":
         return {"success": False, "message": "Opening Kanban in Safari requires macOS."}
     try:
-        current = {"success": True, "running": True} if board_running() else ensure()
+        running = runtime_running(timeout=0.5)
+        current = ensure() if running is False else {"success": True, "running": running}
         if not current["success"]:
             return current
         subprocess.run(

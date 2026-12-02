@@ -567,7 +567,7 @@ async function launchBoard(board: string) {
   openingBoard.value = true;
   boardMessage.value = 'Opening Kanban in Safari…';
   try {
-    boardMessage.value = await openKanbanInSafari(board);
+    boardMessage.value = (await openKanbanInSafari(board)).message;
   } catch (error) {
     boardMessage.value = error instanceof Error ? error.message : 'Could not open Kanban in Safari.';
   } finally {

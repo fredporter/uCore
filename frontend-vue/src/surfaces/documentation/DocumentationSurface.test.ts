@@ -52,11 +52,12 @@ describe('documentation navigation',()=>{
     await flushPromises();
     expect(wrapper.text()).toContain('Developer tools');
     const roadmap = wrapper.findAll('button').find(button => button.text().includes('Roadmap in Safari'))!;
-    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ running: true }));
+    vi.mocked(fetch).mockClear();
     vi.mocked(fetch).mockResolvedValueOnce(Response.json({ success: true, message: 'Kanban opened in Safari.' }));
     await roadmap.trigger('click');
     await flushPromises();
     expect(fetch).toHaveBeenCalledWith('/api/engineering/kanban/open/ucode', expect.objectContaining({ method: 'POST' }));
+    expect(fetch).toHaveBeenCalledTimes(1);
     expect(wrapper.text()).toContain('Kanban opened in Safari.');
     await wrapper.get('nav[aria-label="Engineering"]').findAll('a')[1].trigger('click');
     await flushPromises();

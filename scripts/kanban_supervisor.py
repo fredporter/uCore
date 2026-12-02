@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -71,7 +72,7 @@ def log(message: str) -> None:
         pass
 
 
-def board_is_running(timeout: float = 1.5) -> bool:
+def board_is_running(timeout: float = 6.0) -> bool:
     """Require the state API, not merely a cached HTML shell, to be healthy."""
     try:
         request = Request(BOARD_STATE_URL, headers=BOARD_HEADERS)
@@ -141,6 +142,12 @@ def ensure(timeout: float = 30.0) -> int:
         log("board already running")
         export_boards()
         return 0
+    try:
+        with socket.create_connection(("127.0.0.1", 3484), timeout=1):
+            log("port 3484 is already listening, but the board state API is not ready")
+            return 1
+    except OSError:
+        pass
     process = start_board()
     if process is None:
         return 2

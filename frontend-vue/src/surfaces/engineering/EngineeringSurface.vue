@@ -68,13 +68,13 @@
                 <div><code>cline --cwd ~/Code -p "plan this change"</code></div>
                 <div class="doc-tool-card-actions">
                   <button class="usx-btn" type="button" :disabled="kanban.busy" @click="launchKanban('ucore')">
-                    <UIcon name="launch" /> {{ kanban.running ? "Open Kanban in Safari" : "Start & open in Safari" }}
+                    <UIcon name="launch" /> {{ kanban.running === false ? "Start & open in Safari" : "Open Kanban in Safari" }}
                   </button>
                   <button class="usx-btn" type="button" :disabled="kanban.busy" @click="launchKanban('ucode')"><UIcon name="view_kanban" /> Roadmap in Safari</button>
                 </div>
                 <div class="doc-kanban-monitor" role="status" aria-live="polite">
-                  <UBadge size="sm" :type="kanban.running ? 'success' : 'error'">
-                    {{ kanban.running ? "Online" : "Offline" }}
+                  <UBadge size="sm" :type="kanban.running === null ? 'warning' : kanban.running ? 'success' : 'error'">
+                    {{ kanban.running === null ? "Status unknown" : kanban.running ? "Online" : "Offline" }}
                   </UBadge>
                   <span>Supervisor {{ kanban.launchdLoaded === null ? "status unavailable" : kanban.launchdLoaded ? "loaded" : "not loaded" }}</span>
                   <button class="usx-btn" type="button" :disabled="kanban.busy" @click="probeKanban">
@@ -209,7 +209,7 @@ const apiStatus = reactive<Record<"sites" | "knowledge" | "courses" | "export", 
   export: "pending",
 });
 type KanbanPhase = "idle" | "checking" | "starting" | "ready" | "failed";
-const kanban = reactive({ running: false, launchdLoaded: null as boolean | null, busy: false, message: "Checking Kanban…", phase: "idle" as KanbanPhase });
+const kanban = reactive({ running: null as boolean | null, launchdLoaded: null as boolean | null, busy: false, message: "Checking Kanban…", phase: "idle" as KanbanPhase });
 const kanbanSteps = [
   { key: "checking", label: "Checking the board" },
   { key: "starting", label: "Starting Kanban" },
@@ -244,13 +244,14 @@ async function probe(key: keyof typeof endpoints) {
 
 async function probeKanban() {
   try {
-    const response = await fetch("/api/engineering/kanban", { signal: AbortSignal.timeout(5000) });
+    const response = await fetch("/api/engineering/kanban", { signal: AbortSignal.timeout(7000) });
+    if (!response.ok) throw new Error("Kanban monitor is unavailable.");
     const payload = await response.json();
-    kanban.running = Boolean(payload.running);
+    kanban.running = payload.running ?? null;
     kanban.launchdLoaded = payload.launchd?.loaded ?? null;
-    kanban.message = kanban.running ? "Board state API is healthy." : "Board is stopped; start it here or from Popcorn.";
+    kanban.message = kanban.running === null ? "Kanban runtime status is unavailable." : "";
   } catch {
-    kanban.running = false;
+    kanban.running = null;
     kanban.launchdLoaded = null;
     kanban.message = "Kanban monitor is unavailable.";
   }
@@ -261,11 +262,11 @@ async function launchKanban(board: string) {
   kanban.phase = "checking";
   kanban.message = "Checking Kanban…";
   try {
-    await probeKanban();
-    if (!kanban.running) kanban.phase = "starting";
-    kanban.message = kanban.running ? "Opening Safari…" : "Starting Kanban…";
-    kanban.message = await openKanbanInSafari(board);
-    kanban.running = true;
+    if (kanban.running === false) kanban.phase = "starting";
+    kanban.message = kanban.running === false ? "Starting Kanban…" : "Opening Safari…";
+    const launch = await openKanbanInSafari(board);
+    kanban.message = launch.message;
+    kanban.running = launch.running;
     kanban.phase = "ready";
   } catch (error) {
     kanban.phase = "failed";

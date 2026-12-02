@@ -16,20 +16,31 @@ class _Response:
         return None
 
     def read(self):
-        return json.dumps({"result": {"data": {"board": {"columns": []}}}}).encode()
+        return json.dumps({"required": False, "authenticated": True}).encode()
 
 
-def test_board_running_requires_state_api_board(monkeypatch):
-    monkeypatch.setattr(kanban_control, "urlopen", lambda *_args, **_kwargs: _Response())
+def test_runtime_running_uses_lightweight_status_endpoint(monkeypatch):
+    def fetch(url, *, timeout):
+        assert url.endswith("/api/passcode/status")
+        return _Response()
 
-    assert kanban_control.board_running()
+    monkeypatch.setattr(kanban_control, "urlopen", fetch)
+    assert kanban_control.runtime_running() is True
+
+
+def test_runtime_timeout_has_unknown_status(monkeypatch):
+    def fetch(*_args, **_kwargs):
+        raise TimeoutError
+
+    monkeypatch.setattr(kanban_control, "urlopen", fetch)
+    assert kanban_control.runtime_running() is None
 
 
 def test_status_reports_launchd_and_export(monkeypatch, tmp_path):
     export = tmp_path / "kanban.json"
     export.write_text("{}")
     monkeypatch.setattr(kanban_control, "EXPORT", export)
-    monkeypatch.setattr(kanban_control, "board_running", lambda: True)
+    monkeypatch.setattr(kanban_control, "runtime_running", lambda: True)
     monkeypatch.setattr(
         kanban_control,
         "launchd_status",
@@ -70,7 +81,7 @@ def test_macos_ensure_starts_the_launch_agent(monkeypatch):
     from unittest.mock import Mock
 
     monkeypatch.setattr(kanban_control.sys, "platform", "darwin")
-    monkeypatch.setattr(kanban_control, "board_running", Mock(side_effect=[False, True]))
+    monkeypatch.setattr(kanban_control, "runtime_running", Mock(side_effect=[False, True]))
     monkeypatch.setattr(kanban_control, "status", lambda: {"running": True})
     run = Mock()
     monkeypatch.setattr(kanban_control.subprocess, "run", run)
@@ -79,3 +90,21 @@ def test_macos_ensure_starts_the_launch_agent(monkeypatch):
     assert run.call_args.args[0] == [
         "/bin/launchctl", "kickstart", f"gui/{kanban_control.os.getuid()}/{kanban_control.LABEL}",
     ]
+
+
+def test_safari_handoff_does_not_restart_when_runtime_status_is_unknown(monkeypatch):
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(kanban_control.sys, "platform", "darwin")
+    monkeypatch.setattr(kanban_control, "runtime_running", lambda **_kwargs: None)
+    ensure = Mock()
+    monkeypatch.setattr(kanban_control, "ensure", ensure)
+    launch = Mock()
+    monkeypatch.setattr(kanban_control.subprocess, "run", launch)
+
+    result = kanban_control.open_in_safari()
+
+    assert result["success"] is True
+    assert result["running"] is None
+    ensure.assert_not_called()
+    assert launch.call_args.args[0] == ["/usr/bin/open", "-a", "Safari", kanban_control.BOARD_URL]
