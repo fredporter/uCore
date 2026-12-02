@@ -64,7 +64,7 @@ def test_changes_name_only_the_missing_settings():
         "startInPlanMode": True,
         "autoReviewEnabled": True,
         "agentId": "cline",
-        "clineSettings": {"providerId": "cline-pass", "modelId": migrate.MODEL},
+        "clineSettings": {"providerId": "cline", "modelId": migrate.MODEL},
         "baseRef": "main",
     }
     assert "autoReviewMode" not in delta
@@ -73,7 +73,7 @@ def test_changes_name_only_the_missing_settings():
 def test_changes_keep_an_existing_provider_choice():
     card = {"clineSettings": {"providerId": "ollama", "modelId": "llama3"}}
 
-    assert migrate.changes(card)["clineSettings"]["providerId"] == "cline-pass"
+    assert "clineSettings" not in migrate.changes(card)
 
 
 def test_plan_skips_done_cards(wiring):

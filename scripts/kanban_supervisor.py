@@ -25,14 +25,19 @@ import sys
 import time
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.error import URLError
-from urllib.request import urlopen
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 from kanban_toolchain import tool_command
 
 HERE = Path(__file__).resolve().parent
 WORKSPACE = HERE.parents[1]
 BOARD_URL = "http://127.0.0.1:3484/ucore"
+BOARD_STATE_URL = (
+    "http://127.0.0.1:3484/api/trpc/workspace.getState?"
+    "input=%7B%22json%22%3Anull%7D"
+)
+BOARD_HEADERS = {"x-kanban-workspace-id": "ucore"}
 BOARD_ARGS = [
     "--host",
     "127.0.0.1",
@@ -67,10 +72,14 @@ def log(message: str) -> None:
 
 
 def board_is_running(timeout: float = 1.5) -> bool:
+    """Require the state API, not merely a cached HTML shell, to be healthy."""
     try:
-        with urlopen(BOARD_URL, timeout=timeout) as response:
-            return response.status == 200 and b"kanban" in response.read().lower()
-    except (URLError, TimeoutError, OSError):
+        request = Request(BOARD_STATE_URL, headers=BOARD_HEADERS)
+        with urlopen(request, timeout=timeout) as response:
+            body = json.loads(response.read() or b"{}")
+        data = (body.get("result") or {}).get("data")
+        return response.status == 200 and isinstance(data, dict) and isinstance(data.get("board"), dict)
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError):
         return False
 
 

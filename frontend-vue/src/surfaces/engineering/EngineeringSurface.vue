@@ -67,9 +67,21 @@
                 <p>Use scoped development rounds in either client. Review the plan, keep approvals bounded, and verify with repository checks.</p>
                 <div><code>cline --cwd ~/Code -p "plan this change"</code></div>
                 <div class="doc-tool-card-actions">
-                  <a class="usx-btn" href="http://127.0.0.1:3484/ucore" target="_blank" rel="noopener noreferrer"><UIcon name="launch" /> Open Kanban</a>
+                  <button class="usx-btn" type="button" :disabled="kanban.busy" @click="ensureKanban(true)">
+                    <UIcon name="launch" /> {{ kanban.running ? "Open Kanban" : "Start & open" }}
+                  </button>
                   <a class="usx-btn" href="http://127.0.0.1:3484/ucode" target="_blank" rel="noopener noreferrer"><UIcon name="view_kanban" /> Roadmap</a>
                 </div>
+                <div class="doc-kanban-monitor" role="status" aria-live="polite">
+                  <UBadge size="sm" :type="kanban.running ? 'success' : 'error'">
+                    {{ kanban.running ? "Online" : "Offline" }}
+                  </UBadge>
+                  <span>Supervisor {{ kanban.launchdLoaded ? "loaded" : "not loaded" }}</span>
+                  <button class="usx-btn" type="button" :disabled="kanban.busy" @click="probeKanban">
+                    <UIcon name="refresh" /> Refresh
+                  </button>
+                </div>
+                <p v-if="kanban.message" class="doc-engineering-note">{{ kanban.message }}</p>
               </div>
 
               <div class="doc-tool-card">
@@ -188,6 +200,7 @@ const apiStatus = reactive<Record<"sites" | "knowledge" | "courses" | "export", 
   courses: "pending",
   export: "pending",
 });
+const kanban = reactive({ running: false, launchdLoaded: false, busy: false, message: "Checking Kanban…" });
 const endpoints = {
   sites: "sites",
   knowledge: "global-knowledge",
@@ -205,8 +218,41 @@ async function probe(key: keyof typeof endpoints) {
   }
 }
 
+async function probeKanban() {
+  try {
+    const response = await fetch("/api/engineering/kanban", { signal: AbortSignal.timeout(5000) });
+    const payload = await response.json();
+    kanban.running = Boolean(payload.running);
+    kanban.launchdLoaded = Boolean(payload.launchd?.loaded);
+    kanban.message = kanban.running ? "Board state API is healthy." : "Board is stopped; start it here or from Popcorn.";
+  } catch {
+    kanban.running = false;
+    kanban.message = "Kanban monitor is unavailable.";
+  }
+}
+
+async function ensureKanban(openWhenReady = false) {
+  kanban.busy = true;
+  kanban.message = "Starting Kanban…";
+  try {
+    const response = await fetch("/api/engineering/kanban/ensure", { method: "POST" });
+    const payload = await response.json();
+    kanban.running = Boolean(payload.running);
+    kanban.launchdLoaded = Boolean(payload.launchd?.loaded);
+    kanban.message = payload.message || (response.ok ? "Kanban is ready." : "Kanban failed to start.");
+    if (response.ok && openWhenReady) window.open(payload.url, "_blank", "noopener,noreferrer");
+  } catch {
+    kanban.message = "Kanban failed to start.";
+  } finally {
+    kanban.busy = false;
+  }
+}
+
 watch(engineeringTab, tab => {
-  if (tab === "tools") void Promise.all((Object.keys(endpoints) as (keyof typeof endpoints)[]).map(probe));
+  if (tab === "tools") void Promise.all([
+    ...(Object.keys(endpoints) as (keyof typeof endpoints)[]).map(probe),
+    probeKanban(),
+  ]);
 }, { immediate: true });
 
 function statusType(status: ApiStatus): "success" | "warning" | "error" {
@@ -265,6 +311,14 @@ function statusText(status: ApiStatus): string {
   font-size: var(--usx-font-size-sm);
   white-space: nowrap;
   text-decoration: none;
+}
+
+.doc-kanban-monitor {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--usx-spacing-sm);
+  margin-block-start: var(--usx-spacing-sm);
 }
 .doc-developer-section,
 .doc-engineering-heading {

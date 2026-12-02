@@ -1,10 +1,10 @@
-"""Claim an allowlisted Kanban card and run its Plan with standalone Cline Pass."""
+"""Claim an allowlisted Kanban card and run its Plan with Cline Credits."""
 from __future__ import annotations
 
 import argparse
 import fcntl
-import os
 import json
+import os
 import subprocess
 import sys
 import time
@@ -25,8 +25,8 @@ from app.services.round_accept import (
 )
 from app.services.round_advance import load_config, open_chain, read_result
 
-PROVIDER = "cline-pass"
-MODEL = "cline-pass/deepseek-v4.1-flash-1017"
+PROVIDER = "cline"
+MODEL = "deepseek/deepseek-v4-flash"
 PLAN_TIMEOUT = 180
 MANUAL_DISPATCH = {"ac963", "b8c39", "f919b"}
 
@@ -82,14 +82,21 @@ def plan(card: dict, state: dict) -> int:
          f"{card.get('baseRef') or 'main'}^{{commit}}"],
         text=True,
     ).strip()
+    branch = subprocess.check_output(
+        ["git", "-C", str(REPO), "branch", "--show-current"], text=True,
+    ).strip()
+    dirty = subprocess.check_output(
+        ["git", "-C", str(REPO), "status", "--porcelain"], text=True,
+    ).strip()
+    if branch != "main" or dirty:
+        raise RuntimeError("Automated Plan requires the clean primary main checkout.")
     round_dir = settings.udos_home / "runtime" / "rounds" / "cli" / uuid.uuid4().hex
     round_dir.mkdir(parents=True)
-    worktree = round_dir / "worktree"
-    subprocess.run(["git", "-C", str(REPO), "worktree", "add", "--detach", str(worktree), base], check=True)
     receipt = {
         "card": card["id"],
         "base": base,
-        "worktree": str(worktree),
+        "worktree": "",
+        "checkout": str(REPO),
         "command": command,
         "provider": PROVIDER,
         "model": (card.get("clineSettings") or {}).get("modelId") or MODEL,
@@ -124,7 +131,7 @@ def plan(card: dict, state: dict) -> int:
         with trace.open("w") as output:
             run = subprocess.run(
                 command + ["--plan", "--json", "--timeout", str(PLAN_TIMEOUT),
-                 "--provider", PROVIDER, "--model", receipt["model"], "--cwd", str(worktree), prompt],
+                 "--model", receipt["model"], "--cwd", str(REPO), prompt],
                 stdout=output, stderr=subprocess.STDOUT, timeout=PLAN_TIMEOUT + 15,
                 check=False,
             )

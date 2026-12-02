@@ -179,12 +179,14 @@ Two agents belong to this toolchain. Both are user LaunchAgents under
 
 | Label | Program | Interval | Purpose |
 | --- | --- | --- | --- |
-| `com.udos.kanban-supervisor` | `scripts/kanban_supervisor.py --ensure` | 60 s | Start the loopback Cline board when it is down and refresh `kanban.json` |
+| `com.udos.kanban-supervisor` | `scripts/kanban_supervisor.py --tick` | 60 s | Heal the loopback board, refresh `kanban.json`, and advance receipt-backed phases |
 
 `kanban_supervisor.py` writes `$UDOS_HOME/logs/kanban-supervisor.log`. Check it
 with `launchctl print gui/$UID/com.udos.kanban-supervisor` or
 `python3 scripts/kanban_supervisor.py --status`. Remove it with
 `launchctl bootout gui/$UID/com.udos.kanban-supervisor` and delete the plist.
+Engineering → Tools and Popcorn → Services Health use the same state-API health
+probe and supervisor launcher; neither surface starts a second board process.
 
 ### Retired agents (29 November 2026)
 
@@ -280,23 +282,14 @@ uses the selected entry point, the loopback board returns HTTP 200, and
 previous supervisor selection, restart the board, and repeat the checks.
 
 The pinned Kanban 0.1.70 native runtime does not ship a `cline-pass` provider.
-Saving the card settings does not validate runtime support. The live smoke
-reported an unknown or disabled provider, and a disposable fixture stopped at
-the native Cline credential check before establishing the effective provider.
-The pinned standalone Cline 3.0.76 smoke completed with provider
-`cline-pass`, model `cline-pass/deepseek-v4.1-flash-1017`, and the exact reply
-`KANBAN_PASS_OK`.
+That failed route remains historical evidence on `b8c39`; do not select it for
+new rounds. Card `2081d` was reopened on 2 December with Cline usage billing and
+the verified DeepSeek V4 Flash route.
 
-For the Depot-managed cutover on `2081d`, qualify the board and export,
-the verified install and rollback, and the standalone Cline Pass runner.
-Complete Depot registration and provenance review before the operator cutover.
-Track native Cline Pass separately on `b8c39`. Reopen native qualification
-when an upstream release ships that provider.
-
-Kanban may use DeepSeek Chat for a bounded paid round when Cline Pass is
-unavailable or the round requires paid usage. Select the provider and model
-in Kanban and record the effective provider and model on the card. Qualify
-that paid route with its own smoke test before relying on it.
+The active automated route uses topped-up Cline Credits with provider `cline`
+and model `deepseek/deepseek-v4-flash`, the cheapest reviewed current DeepSeek option.
+Card `2081d` records that choice. Cline Pass remains historical qualification
+evidence only; it is not the default automated provider.
 
 ### Recurring standalone Plan dispatch
 
@@ -307,8 +300,9 @@ on heal and export. Five-minute ticks use no model budget while idle.
 
 Use `--next` to inspect eligibility and `--arm CARD` to select one card
 explicitly. A tick rechecks board eligibility, consumes the selection, and runs
-one Plan in an isolated worktree. The scheduled and manual Plan entry points
-share the executor lock under `UDOS_HOME/runtime/rounds/cli`. Historical cards and
+one read-only Plan in the clean primary `main` checkout. It never creates a
+branch or worktree. The scheduled and manual Plan entry points share the executor
+lock under `UDOS_HOME/runtime/rounds/cli`. Historical cards and
 the manual holds on `ac963`, `f919b` and `b8c39` are excluded. The runner stops
 at Plan review and records the usual receipt and trace. Review failures before
 arming a retry.

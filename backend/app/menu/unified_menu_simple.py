@@ -370,6 +370,26 @@ class UnifiedMenuDelegate(NSObject):
             services_item.setTarget_(self)
             srv_submenu.addItem_(services_item)
 
+        srv_submenu.addItem_(NSMenuItem.separatorItem())
+        try:
+            from app.services.kanban_control import status as kanban_status
+
+            board = kanban_status()
+            board_title = "Kanban: Online" if board["running"] else "Kanban: Offline"
+            board_item = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
+                board_title, "openKanban:", "",
+            )
+            board_item.setTarget_(self)
+            srv_submenu.addItem_(board_item)
+            if not board["running"]:
+                start_item = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
+                    "Start Kanban", "startKanban:", "",
+                )
+                start_item.setTarget_(self)
+                srv_submenu.addItem_(start_item)
+        except Exception:
+            log.warning("Could not read Kanban status")
+
         item.setSubmenu_(srv_submenu)
         configurable_items["services"] = item
 
@@ -657,6 +677,22 @@ class UnifiedMenuDelegate(NSObject):
         log.info("Opening Snackbar services panel")
         _ensure_frontend_running()
         open_url("http://localhost:5175/server?tab=services")
+
+    def openKanban_(self, _sender):
+        """Ensure and open the local Engineering board."""
+        from app.services.kanban_control import ensure
+
+        result = ensure()
+        if result.get("success"):
+            open_url(result["url"])
+        self._rebuild_menu()
+
+    def startKanban_(self, _sender):
+        """Start the local Engineering board without opening a browser."""
+        from app.services.kanban_control import ensure
+
+        ensure()
+        self._rebuild_menu()
 
     def installSnackMachine_(self, _sender):
         """Open the SnackMachine repository for installation instructions."""

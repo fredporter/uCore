@@ -31,8 +31,8 @@ ACTIVE_COLUMNS = ("backlog", "in_progress", "review")
 REVIEW_MODES = ("pr", "commit")
 DEFAULT_REVIEW_MODE = "pr"
 DEFAULT_BASE_REF = "main"
-PROVIDER = "cline-pass"
-MODEL = "cline-pass/deepseek-v4.1-flash-1017"
+PROVIDER = "cline"
+MODEL = "deepseek/deepseek-v4-flash"
 
 
 class SettingsError(RuntimeError):
@@ -53,7 +53,7 @@ def changes(card: dict[str, Any], review_mode: str | None = None) -> dict[str, A
     if card.get("agentId") != "cline":
         delta["agentId"] = "cline"
     current = card.get("clineSettings") or {}
-    if current.get("providerId") != PROVIDER or not current.get("modelId"):
+    if not current.get("providerId") or not current.get("modelId"):
         delta["clineSettings"] = {**current, "providerId": PROVIDER, "modelId": MODEL}
     if not card.get("baseRef"):
         delta["baseRef"] = DEFAULT_BASE_REF
@@ -152,3 +152,52 @@ def apply(review_mode: str | None = None, limit: int | None = None) -> dict[str,
     result["cards"] = len(result["configured"])
     result["board_revision"] = saved_revision
     return result
+
+
+def configure_card(card_id: str, provider: str, model: str, *, reopen: bool = False) -> dict[str, Any]:
+    """Set one card's reviewed provider/model and optionally return it to backlog."""
+    if not card_id.strip() or not provider.strip() or not model.strip():
+        raise SettingsError("card, provider and model are required")
+    state = _board_state()
+    board = state.get("board") or {}
+    revision = state.get("revision")
+    if not isinstance(revision, int):
+        raise SettingsError("Kanban did not return a revision.")
+    source = None
+    card = None
+    for column in board.get("columns", []):
+        for candidate in column.get("cards", []):
+            if candidate.get("id") == card_id:
+                source, card = column, candidate
+                break
+        if card is not None:
+            break
+    if card is None or source is None:
+        raise SettingsError(f"card {card_id} was not found")
+    before = {"column": source.get("id"), "clineSettings": card.get("clineSettings")}
+    card["agentId"] = "cline"
+    card["clineSettings"] = {"providerId": provider, "modelId": model}
+    card["updatedAt"] = int(time.time() * 1000)
+    target_id = "backlog" if reopen and source.get("id") in {"trash", "done"} else source.get("id")
+    if target_id != source.get("id"):
+        source["cards"].remove(card)
+        target = next((item for item in board.get("columns", []) if item.get("id") == target_id), None)
+        if target is None:
+            raise SettingsError("Kanban has no backlog column")
+        target.setdefault("cards", []).append(card)
+    saved = _save_board(board, state.get("sessions") or {}, revision)
+    receipt = {
+        "schema": RECEIPT_SCHEMA,
+        "id": f"{datetime.now(tz=UTC).strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:8]}",
+        "card": card_id,
+        "intent": "configure",
+        "actor": ACTOR,
+        "at": datetime.now(tz=UTC).isoformat(),
+        "reason": "operator selected Cline Credits and reviewed model",
+        "before": before,
+        "after": {"column": target_id, "clineSettings": card["clineSettings"]},
+        "board_revision": saved.get("revision"),
+        "kept": {"branch": "main", "worktree": ""},
+    }
+    receipt["receipt"] = _write_receipt(card_id, receipt)
+    return receipt

@@ -64,17 +64,27 @@ def main() -> int:
     )
     parser.add_argument("--limit", type=int, default=None, help="Configure at most this many cards.")
     parser.add_argument("--json", action="store_true", help="Print the full report as JSON.")
+    parser.add_argument("--card", help="Configure one card explicitly.")
+    parser.add_argument("--provider", default="cline", help="Provider for --card (default: cline).")
+    parser.add_argument(
+        "--model", default="deepseek/deepseek-v4-flash",
+        help="Model for --card (default: deepseek/deepseek-v4-flash).",
+    )
+    parser.add_argument("--reopen", action="store_true", help="Move a settled --card back to backlog.")
     args = parser.parse_args()
 
-    from app.services.round_settings import SettingsError, apply, check
+    from app.services.round_settings import SettingsError, apply, check, configure_card
 
     try:
-        report = apply(args.review_mode, args.limit) if args.apply else check(args.review_mode, args.limit)
+        if args.card:
+            report = configure_card(args.card, args.provider, args.model, reopen=args.reopen)
+        else:
+            report = apply(args.review_mode, args.limit) if args.apply else check(args.review_mode, args.limit)
     except SettingsError as exc:
         print(f"round settings unavailable: {exc}", file=sys.stderr)
         return 1
 
-    if args.json:
+    if args.card or args.json:
         print(json.dumps(report, indent=2))
     elif args.apply:
         summarise_apply(report)
