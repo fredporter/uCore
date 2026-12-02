@@ -994,8 +994,8 @@ import {
 } from "../../grid-core/seeds/render-seed";
 import { charToPattern } from "@udos/gridcore/seeds/render-seed";
 import type { GridSeed } from "../../grid-core/seeds/grid-seed";
-import uCodeWordmarkSeed from "../../grid-core/seeds/grids/uCode-wordmark.json";
-import panelFrameSeed from "../../grid-core/seeds/grids/panel-frame.json";
+import uCodeWordmarkSeed from "@ucode-seeds/grids/uCode-wordmark.json";
+import panelFrameSeed from "@ucode-seeds/grids/panel-frame.json";
 import { loadLayerMap, loadLayerMapBuffers } from "../../grid-core/seeds/load-layer-map";
 import {
   childWorldAddresses,
@@ -1010,9 +1010,9 @@ import {
 } from "@udos/gridcore/world";
 import { worldQuadrant } from "../../grid-core/seeds/world-quadrant";
 import type { LayerMap } from "../../grid-core/seeds/layer-map";
-import worldMapSeed from "../../grid-core/seeds/layers/world-map.json";
-import moonMapSeed from "../../grid-core/seeds/layers/moon.json";
-import regionMapSeed from "../../grid-core/seeds/layers/region.json";
+import worldMapSeed from "@ucode-seeds/layers/world-map.json";
+import moonMapSeed from "@ucode-seeds/layers/moon.json";
+import regionMapSeed from "@ucode-seeds/layers/region.json";
 import { TeletextPageProvider, type LibrarySnapshot } from "@udos/gridcore/teletext";
 import {
   type VaultDoc,
