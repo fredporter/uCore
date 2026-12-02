@@ -82,6 +82,13 @@
                   </button>
                 </div>
                 <p v-if="kanban.message" class="doc-engineering-note">{{ kanban.message }}</p>
+                <ol v-if="kanban.phase !== 'idle'" class="doc-kanban-steps" data-testid="kanban-launch-status" aria-live="polite">
+                  <li v-for="step in kanbanSteps" :key="step.key" :data-state="stepState(step.key)">
+                    <span v-if="stepState(step.key) === 'active'" class="doc-kanban-spinner" aria-hidden="true"></span>
+                    <UIcon v-else :name="stepState(step.key) === 'done' ? 'check_circle' : stepState(step.key) === 'failed' ? 'error' : 'radio_button_unchecked'" />
+                    {{ step.label }}
+                  </li>
+                </ol>
               </div>
 
               <div class="doc-tool-card">
@@ -200,7 +207,26 @@ const apiStatus = reactive<Record<"sites" | "knowledge" | "courses" | "export", 
   courses: "pending",
   export: "pending",
 });
-const kanban = reactive({ running: false, launchdLoaded: false, busy: false, message: "Checking Kanban…" });
+type KanbanPhase = "idle" | "checking" | "starting" | "ready" | "failed";
+const kanban = reactive({ running: false, launchdLoaded: false, busy: false, message: "Checking Kanban…", phase: "idle" as KanbanPhase });
+const kanbanSteps = [
+  { key: "checking", label: "Checking the board" },
+  { key: "starting", label: "Starting Kanban" },
+  { key: "ready", label: "Opening the board" },
+] as const;
+const kanbanOrder: KanbanPhase[] = ["checking", "starting", "ready"];
+
+function stepState(key: KanbanPhase): "done" | "active" | "pending" | "failed" {
+  if (kanban.phase === "failed") return key === "starting" ? "failed" : kanbanOrder.indexOf(key) < 1 ? "done" : "pending";
+  const current = kanbanOrder.indexOf(kanban.phase);
+  const index = kanbanOrder.indexOf(key);
+  if (kanban.phase === "ready") return "done";
+  return index < current ? "done" : index === current ? "active" : "pending";
+}
+
+function kanbanLoadingPage(text: string): string {
+  return `<!doctype html><meta charset="utf-8"><title>Kanban</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#111;color:#ddd;font:16px system-ui}div{text-align:center}i{display:block;width:32px;height:32px;margin:0 auto 16px;border:3px solid #444;border-top-color:#8ab4ff;border-radius:50%;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(360deg)}}</style><div><i></i>${text}</div>`;
+}
 const endpoints = {
   sites: "sites",
   knowledge: "global-knowledge",
@@ -233,16 +259,33 @@ async function probeKanban() {
 
 async function ensureKanban(openWhenReady = false) {
   kanban.busy = true;
-  kanban.message = "Starting Kanban…";
+  kanban.phase = "checking";
+  kanban.message = "Checking Kanban…";
+  // Open the tab inside the click so popup blockers allow it, then show progress there.
+  const target = openWhenReady ? window.open("", "_blank") : null;
+  target?.document.write(kanbanLoadingPage("Starting Kanban…"));
   try {
+    await probeKanban();
+    if (!kanban.running) {
+      kanban.phase = "starting";
+      kanban.message = "Starting Kanban…";
+    }
     const response = await fetch("/api/engineering/kanban/ensure", { method: "POST" });
     const payload = await response.json();
     kanban.running = Boolean(payload.running);
     kanban.launchdLoaded = Boolean(payload.launchd?.loaded);
     kanban.message = payload.message || (response.ok ? "Kanban is ready." : "Kanban failed to start.");
-    if (response.ok && openWhenReady) window.open(payload.url, "_blank", "noopener,noreferrer");
+    if (response.ok && kanban.running) {
+      kanban.phase = "ready";
+      if (target) target.location.href = payload.url;
+    } else {
+      kanban.phase = "failed";
+      target?.document.body.replaceChildren(document.createTextNode(kanban.message));
+    }
   } catch {
+    kanban.phase = "failed";
     kanban.message = "Kanban failed to start.";
+    target?.document.body.replaceChildren(document.createTextNode(kanban.message));
   } finally {
     kanban.busy = false;
   }
@@ -313,6 +356,29 @@ function statusText(status: ApiStatus): string {
   text-decoration: none;
 }
 
+.doc-kanban-steps {
+  display: grid;
+  gap: var(--usx-spacing-xs);
+  margin: var(--usx-spacing-sm) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.doc-kanban-steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--usx-spacing-sm);
+}
+.doc-kanban-steps li[data-state="pending"] { opacity: 0.5; }
+.doc-kanban-steps li[data-state="failed"] { color: var(--usx-color-error); }
+.doc-kanban-spinner {
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-block-start-color: transparent;
+  border-radius: 50%;
+  animation: doc-kanban-spin 1s linear infinite;
+}
+@keyframes doc-kanban-spin { to { transform: rotate(360deg); } }
 .doc-kanban-monitor {
   display: flex;
   align-items: center;
