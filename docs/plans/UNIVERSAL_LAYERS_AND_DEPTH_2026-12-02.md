@@ -3,6 +3,12 @@
 Status: proposed · 2 December 2026 · owner uCore (Map) with GridCore as the authority for
 grid, layers and addresses.
 
+> **Deferred 2026-12-02.** The address, depth and grid questions in this plan were settled in
+> [`uCode/docs/GRID_UNIVERSE_MAP_SPEC.md`](../../../uCode/docs/GRID_UNIVERSE_MAP_SPEC.md):
+> level means scale, the trailing groups are a prefix UID, and the grid is 80 × 96. The depth
+> table below (built on 80 × 75 and absolute column/row codes) is history. What still stands
+> here is the channel vocabulary and the elevation work.
+
 ## Taken up 2 December 2026 — the Z axis
 
 The elevation question was answered by building it rather than deciding it: `ucode-layer-map-v3`
