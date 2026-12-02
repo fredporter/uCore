@@ -119,9 +119,12 @@ def plan(card: dict, state: dict) -> int:
     record()
     export_boards()
     prompt = (
-        f"Plan Kanban card {card['id']} in this isolated worktree. Read the workspace "
+        f"Plan Kanban card {card['id']} in the primary checkout {REPO} on main. "
+        "Do not create a branch or worktree. Read the workspace "
         f"instructions in {REPO.parent} and the owning repository instructions. "
-        "Inspect only, and stop at the Plan review checkpoint.\n\n"
+        "Treat newer operator-approved acceptance notes as superseding stale gates in "
+        "the historical card narrative. Inspect only, and stop at the Plan review "
+        "checkpoint.\n\n"
         f"{card['title']}\n\n{card['prompt']}"
     )
     trace = round_dir / "plan.jsonl"

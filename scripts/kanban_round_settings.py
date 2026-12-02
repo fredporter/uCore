@@ -4,8 +4,8 @@ Owner: uCore Engineering tooling. Lifecycle: one-shot from Engineering, or by
 hand. This is a board migration, not a resident service and not a scheduler.
 
 It gives every active card (backlog, in progress, review) the settings a Cline
-round needs — plan mode, auto review, agent ``cline`` and the ``cline-pass``
-provider — while keeping any value the card already chose. The write goes through
+round needs — plan mode, auto review, agent ``cline`` and the current Cline
+Credits provider — while keeping any value the card already chose. The write goes through
 the board runtime's ``workspace.saveState`` with ``expectedRevision`` and every
 configured card gets a ``ucore.round.receipt/1`` receipt with
 ``intent: configure`` under ``$UDOS_HOME/runtime/approvals/<card>/rounds/``.

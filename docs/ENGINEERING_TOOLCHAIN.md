@@ -307,6 +307,12 @@ the manual holds on `ac963`, `f919b` and `b8c39` are excluded. The runner stops
 at Plan review and records the usual receipt and trace. Review failures before
 arming a retry.
 
+The generated Plan prompt names the primary checkout explicitly and tells the
+agent not to create a branch or worktree. Newer operator-approved acceptance
+notes override incompatible historical gates retained in a card's narrative;
+for `2081d`, the Cline Credits/DeepSeek route supersedes the retired native
+Cline Pass gate.
+
 The local job is `com.udos.kanban-plan-dispatch`. Inspect it with
 `launchctl print gui/$UID/com.udos.kanban-plan-dispatch`. Unload that job before
 removing its plist from `~/Library/LaunchAgents`. Preserve run receipts and logs
