@@ -4680,9 +4680,11 @@ const worldNavigation = computed(() => {
   const ancestors = new Set<string>();
   for (let address = parent; address; address = parentOf(address)) ancestors.add(address);
   const rows = grids.filter(grid => rootOf(grid.address) === root)
-    .map((grid, index) => ({ grid, number: String(index + 1).padStart(2, "0") }))
-    .filter(({ grid }) => grid.address === active || ancestors.has(grid.address) ||
-      parentOf(grid.address) === active || (parent !== null && parentOf(grid.address) === parent));
+    // Numbers are the row's place in the list a person sees, so assign them after filtering:
+    // numbering before the filter made the visible rows read 06, 07, 08, 09, 01.
+    .filter(({ address }) => address === active || ancestors.has(address) ||
+      parentOf(address) === active || (parent !== null && parentOf(address) === parent))
+    .map((grid, index) => ({ grid, number: String(index + 1).padStart(2, "0") }));
   return { root, parent, rows, roots: grids.filter(grid => !parentOf(grid.address)) };
 });
 
@@ -4737,16 +4739,23 @@ function applyWorldLinks(links: EdgeLink[]): void {
 
 function initializeWorldStack(): void {
   if (worldStackReady.value) return;
+  // Authored tiles first. Australia *is* the world map's south-east quadrant, so it has to claim
+  // that address before the world seed generates a downsampled tile there — otherwise the stack
+  // holds two grids at one address and the region's own art is lost to the world's resample.
   const seeds = [
-    { address: WORLD_OVERVIEW_ADDRESS, name: "World overview", source: worldMapSeed as LayerMap, depth: 2 },
-    { address: "MOON:L200", name: "Moon", source: moonMapSeed as LayerMap, depth: 1 },
     { address: AUSTRALIA_OVERVIEW_ADDRESS, name: "Australia", source: regionMapSeed as LayerMap, depth: 2 },
+    { address: "MOON:L200", name: "Moon", source: moonMapSeed as LayerMap, depth: 1 },
+    { address: WORLD_OVERVIEW_ADDRESS, name: "World overview", source: worldMapSeed as LayerMap, depth: 2 },
   ];
+  const claimed = new Set<string>();
   const grids = seeds.flatMap(({ address, name, source, depth }) => {
     const queue = [{ address, name, source, depth }];
     const result: WorldGridDocument[] = [];
     for (let index = 0; index < queue.length; index++) {
       const entry = queue[index];
+      // First claim wins: a generated quadrant never displaces an authored tile.
+      if (claimed.has(entry.address)) continue;
+      claimed.add(entry.address);
       const grid = createWorldGrid(entry.address, entry.name);
       grid.buffer = loadLayerMap(entry.source);
       result.push(grid);
@@ -4762,7 +4771,8 @@ function initializeWorldStack(): void {
       });
     }
     return result;
-  });
+  // Address order, so the world root leads and an authored region sits where its address puts it.
+  }).sort((a, b) => a.address.localeCompare(b.address));
   worldStack.value = { ...createWorldStack(WORLD_OVERVIEW_ADDRESS), grids };
   worldStackReady.value = true;
 }

@@ -320,7 +320,7 @@ test("uses square Grid Editor cells and square world map tiles", async ({ page }
   await expect(page.getByRole("group", { name: "Select map layer" }).getByRole("button").nth(1))
     .toHaveCSS("border-top-style", "solid");
   const overview = (await world.boundingBox())!;
-  expect(overview.width / 160).toBeCloseTo(overview.height / 75);
+  expect(overview.width / 160).toBeCloseTo(overview.height / 96);
   expect(await world.evaluate(element => {
     const grid = element as HTMLElement & {
       dotRectForCell: (col: number, row: number) => { x: number; y: number; w: number; h: number };
@@ -344,11 +344,11 @@ test("uses square Grid Editor cells and square world map tiles", async ({ page }
   await expect(world).toHaveAttribute("rows", "96");
   await expect(page.getByText("160×96 cells · 320×192 dots", { exact: true })).toBeVisible();
   const pair = (await world.boundingBox())!;
-  expect(pair.width / 160).toBeCloseTo(pair.height / 75);
+  expect(pair.width / 160).toBeCloseTo(pair.height / 96);
   await page.getByRole("button", { name: "Edit selected Grid" }).click();
   await expect(page.getByLabel("Grid columns")).toHaveValue("80");
   await expect(editorGrid).toHaveAttribute("font", "pressstart2p");
-  await expect(editorGrid).toHaveAttribute("rows", "75");
+  await expect(editorGrid).toHaveAttribute("rows", "96");
   await expect(editorGrid).toHaveAttribute("square-cells", "");
   await expect(page.getByLabel("Grid rows")).toHaveValue("96");
   await page.getByLabel("Grid rows").fill("60");
@@ -592,14 +592,14 @@ test("draws one glyph over a multi-cell footprint and changes gridline spacing i
   await page.getByLabel("Active brush grapheme").fill("█");
   const canvas = grid.locator("canvas");
   const bounds = (await canvas.boundingBox())!;
-  await canvas.click({ position: { x: bounds.width * 8.5 / 80, y: bounds.height * 8.5 / 75 } });
+  await canvas.click({ position: { x: bounds.width * 8.5 / 80, y: bounds.height * 8.5 / 96 } });
   await page.getByRole("region", { name: "Grid editor canvas" }).press("ArrowRight");
   const glyph = await grid.evaluate(element => {
     const { buffer } = element as HTMLElement & { buffer: { char: string; span?: { w: number; h: number } }[][] };
     const canvas = element.shadowRoot!.querySelector("canvas")!;
     const context = canvas.getContext("2d")!;
     const pixel = (col: number, row: number) =>
-      context.getImageData(Math.floor((col + .5) * canvas.width / 80), Math.floor((row + .5) * canvas.height / 75), 1, 1).data[0];
+      context.getImageData(Math.floor((col + .5) * canvas.width / 80), Math.floor((row + .5) * canvas.height / 96), 1, 1).data[0];
     return {
       anchor: buffer[8][8].char,
       span: buffer[8][8].span,
@@ -628,7 +628,7 @@ test("snaps teletext mosaics to the 2×3 Auto footprint during clicks and drags"
   const bounds = (await grid.locator("canvas").boundingBox())!;
   const pointer = (col: number, row: number) => ({
     x: bounds.x + bounds.width * (col + .5) / 80,
-    y: bounds.y + bounds.height * (row + .5) / 75,
+    y: bounds.y + bounds.height * (row + .5) / 96,
   });
   const hit = pointer(9, 8);
   const end = pointer(15, 8);
@@ -674,7 +674,7 @@ test("hides Latin-1 entries and uses square Auto footprints for drawing and Pres
     }
     await chip.click();
     await expect(page.getByLabel("Footprint").locator("option:checked")).toHaveText("Auto (2×2)");
-    await canvas.click({ position: { x: bounds.width * (col + .5) / 80, y: bounds.height * 9.5 / 75 } });
+    await canvas.click({ position: { x: bounds.width * (col + .5) / 80, y: bounds.height * 9.5 / 96 } });
   }
   const stamps = await grid.evaluate(element => {
     const { buffer } = element as HTMLElement & { buffer: { char: string; span?: { w: number; h: number } }[][] };
@@ -706,16 +706,16 @@ test("browses numbered map levels and zooms through Earth, Moon, and Australia",
   for (const label of ["Moon", "Australia"]) {
     await map.selectOption({ label });
     await expect(canvas).toHaveAttribute("cols", "80");
-    await expect(canvas).toHaveAttribute("rows", "75");
+    await expect(canvas).toHaveAttribute("rows", "96");
     await expect(out).toBeDisabled();
     const overview = (await canvas.boundingBox())!;
     await clickMap(.75, .75);
     if (label === "Australia") {
       await expect(canvas).toHaveAttribute("cols", "80");
-      await expect(canvas).toHaveAttribute("rows", "75");
+      await expect(canvas).toHaveAttribute("rows", "96");
       const region = (await canvas.boundingBox())!;
       expect(region.width).toBeGreaterThanOrEqual(overview.width);
-      expect(region.width / 80).toBeCloseTo(region.height / 75);
+      expect(region.width / 80).toBeCloseTo(region.height / 96);
     }
     await expect(rows.getByRole("button", { name: /L300.*Southeast region/ })).toHaveAttribute("aria-pressed", "true");
     if (label === "Australia") {
