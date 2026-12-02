@@ -111,9 +111,10 @@ reliability note on the triage card.
 ## References, not work
 
 These stay in backlog as evidence and must not be dispatched until a current source gap is
-confirmed. They are exactly the 23 cards that report `autoReviewEnabled: false`, which is
-why the launcher skips them and why `kanban_round_settings.py --apply` (without
-`--repair`) must not be run on this board: it would re-arm all 23.
+confirmed. They are exactly the cards that report `autoReviewEnabled: false` — 23 at the
+time of the repair, plus `94e2c` and `b8c39` parked back with that flag in this round — which
+is why the launcher skips them and why `kanban_round_settings.py --apply` (without
+`--repair`) must not be run on this board: it would re-arm all 25.
 
 - Workspace completion foundations `b4489`, `13b88`, `4844d`, `4f226`, `876f2`, `4f52c`,
   `15a98`, `05a9a`, `06d2d`, `202a4`.
@@ -142,8 +143,9 @@ uCore `531d8` (this document), uCode `9d4db`, uCodePlus `36b67`, HomeNook `60218
 
 - `uCore/.venv/bin/python uCore/scripts/kanban_cli_round.py --next` listed no card before
   the repair and 40 after it.
-- `uCore/.venv/bin/python uCore/scripts/kanban_supervisor.py --readiness` reports
-  40 ready, 12 blocked, 23 parked at board revision 302.
+- `uCore/.venv/bin/python uCore/scripts/kanban_supervisor.py --readiness` reported
+  40 ready, 12 blocked, 23 parked at board revision 302; after this round it reports
+  38 ready, 12 blocked, 25 parked, with `94e2c` and `b8c39` parked back deliberately.
 - `uCore/.venv/bin/python uCore/scripts/kanban_advance.py --check` holds all twelve review
   cards with `no result recorded`.
 - `uCore/.venv/bin/python uCore/scripts/dev_kanban.py --verify` is in sync.
