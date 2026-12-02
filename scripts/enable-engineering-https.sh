@@ -8,8 +8,8 @@
 # Usage: bash scripts/enable-engineering-https.sh install|start|stop|status [--help]
 #
 # Effects: writes certificates and a log under UDOS_HOME/runtime/engineering-https
-# and runs one foreground-free Vite process on the chosen port. It does not edit
-# a repository, install a launchd job, or change the documented :5175 runtime.
+# and uses a per-user launch agent on macOS to keep the installed app available.
+# The documented :5175 runtime has its own lifecycle.
 
 set -euo pipefail
 
@@ -25,6 +25,9 @@ KEY_FILE="$STATE_DIR/localhost-key.pem"
 LOG_FILE="$STATE_DIR/vite.log"
 PID_FILE="$STATE_DIR/vite.pid"
 PORT_FILE="$STATE_DIR/port"
+LABEL="com.udos.ucore-https"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+DOMAIN="gui/$(id -u)"
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -148,6 +151,44 @@ certificate_expiry() {
 }
 
 
+start_launch_agent() {
+    mkdir -p "$(dirname "$PLIST")"
+    python3 - "$PLIST" "$LABEL" "$REPO_ROOT" "$UDOS_HOME" "$PORT" "$LOG_FILE" <<'PYTHON'
+import os
+import plistlib
+import sys
+
+path, label, repo, home, port, log = sys.argv[1:]
+config = {
+    "Label": label,
+    "ProgramArguments": [
+        "/bin/bash", f"{repo}/scripts/enable-engineering-https.sh", "serve",
+    ],
+    "EnvironmentVariables": {
+        "UDOS_HOME": home,
+        "UCORE_HTTPS_PORT": port,
+        "PATH": os.environ["PATH"],
+    },
+    "RunAtLoad": True,
+    "KeepAlive": True,
+    "StandardOutPath": log,
+    "StandardErrorPath": log,
+}
+with open(path, "wb") as stream:
+    plistlib.dump(config, stream)
+PYTHON
+    if ! launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; then
+        launchctl bootstrap "$DOMAIN" "$PLIST"
+    fi
+}
+
+serve() {
+    cd "$FRONTEND_DIR"
+    export UCORE_HTTPS_CERT="$CERT_FILE" UCORE_HTTPS_KEY="$KEY_FILE"
+    export UCORE_HTTPS_PORT="$PORT" UCORE_PWA_DEV=1
+    exec ./node_modules/.bin/vite --config vite.https.config.mjs
+}
+
 start_instance() {
     local existing recorded_port
     recorded_port="$(cat "$PORT_FILE" 2>/dev/null || true)"
@@ -184,33 +225,29 @@ start_instance() {
     fi
 
     info "Starting HTTPS instance on port $PORT"
-    (
-        cd "$FRONTEND_DIR"
-        UCORE_HTTPS_CERT="$CERT_FILE" \
-        UCORE_HTTPS_KEY="$KEY_FILE" \
-        UCORE_HTTPS_PORT="$PORT" \
-        UCORE_PWA_DEV=1 \
-        nohup ./node_modules/.bin/vite --config vite.https.config.mjs \
+    if [[ "$(uname -s)" == "Darwin" ]]; then
+        start_launch_agent
+    else
+        nohup /bin/bash "$REPO_ROOT/scripts/enable-engineering-https.sh" serve \
             </dev/null >"$LOG_FILE" 2>&1 &
         echo $! >"$PID_FILE"
-        echo "$PORT" >"$PORT_FILE"
-    )
+    fi
+    echo "$PORT" >"$PORT_FILE"
 
     local attempt pid
-    pid="$(cat "$PID_FILE")"
     for attempt in $(seq 1 30); do
-        if [[ "$(port_pid)" == "$pid" ]] && install_assets_ready 2>>"$LOG_FILE"; then
+        pid="$(port_pid)"
+        if process_is_ours "$pid" && install_assets_ready 2>>"$LOG_FILE"; then
+            echo "$pid" >"$PID_FILE"
             ok "Serving https://localhost:$PORT/"
             return 0
         fi
-        kill -0 "$pid" 2>/dev/null || break
         sleep 1
     done
 
     err "The install page, manifest or icons failed verification. Log: $LOG_FILE"
     tail -20 "$LOG_FILE" 2>/dev/null || true
-    if process_is_ours "$pid"; then kill "$pid" 2>/dev/null || true; fi
-    rm -f "$PID_FILE" "$PORT_FILE"
+    stop_instance || true
     return 1
 }
 
@@ -227,6 +264,14 @@ install_app() {
 }
 
 stop_instance() {
+    if [[ "$(uname -s)" == "Darwin" && -f "$PLIST" ]]; then
+        if launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; then
+            launchctl bootout "$DOMAIN/$LABEL"
+        fi
+        rm -f "$PLIST" "$PID_FILE" "$PORT_FILE"
+        ok "Stopped HTTPS launch agent"
+        return 0
+    fi
     local pid recorded_port
     pid="$(port_pid)"
     recorded_port="$(cat "$PORT_FILE" 2>/dev/null || true)"
@@ -287,6 +332,7 @@ show_status() {
 case "$ACTION" in
     install) install_app ;;
     start) start_instance ;;
+    serve) serve ;;
     stop) stop_instance ;;
     status) show_status ;;
     --help|-h|help) usage ;;

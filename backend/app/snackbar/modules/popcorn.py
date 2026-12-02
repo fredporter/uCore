@@ -1,6 +1,7 @@
 """Popcorn orchestration routes (macOS only)."""
 from __future__ import annotations
 
+import asyncio
 import platform as plat_module
 
 from aiohttp import web
@@ -20,7 +21,7 @@ async def popcorn_status_handler(request: web.Request) -> web.Response:
 
         from app.services.popcorn_manager import get_popcorn_status
 
-        status = get_popcorn_status()
+        status = await asyncio.to_thread(get_popcorn_status)
         return web.json_response(status)
     except Exception as e:
         return web.json_response({"error": str(e)}, status=500)
@@ -37,7 +38,7 @@ async def popcorn_action_handler(request: web.Request) -> web.Response:
         action = request.match_info.get("action", "").lower()
         from app.services.popcorn_manager import perform_action
 
-        result = perform_action(action)
+        result = await asyncio.to_thread(perform_action, action)
         status_code = 200 if result.get("success") else 400
         return web.json_response(result, status=status_code)
     except Exception as e:

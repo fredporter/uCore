@@ -76,7 +76,7 @@
                   <UBadge size="sm" :type="kanban.running ? 'success' : 'error'">
                     {{ kanban.running ? "Online" : "Offline" }}
                   </UBadge>
-                  <span>Supervisor {{ kanban.launchdLoaded ? "loaded" : "not loaded" }}</span>
+                  <span>Supervisor {{ kanban.launchdLoaded === null ? "status unavailable" : kanban.launchdLoaded ? "loaded" : "not loaded" }}</span>
                   <button class="usx-btn" type="button" :disabled="kanban.busy" @click="probeKanban">
                     <UIcon name="refresh" /> Refresh
                   </button>
@@ -209,7 +209,7 @@ const apiStatus = reactive<Record<"sites" | "knowledge" | "courses" | "export", 
   export: "pending",
 });
 type KanbanPhase = "idle" | "checking" | "starting" | "ready" | "failed";
-const kanban = reactive({ running: false, launchdLoaded: false, busy: false, message: "Checking Kanban…", phase: "idle" as KanbanPhase });
+const kanban = reactive({ running: false, launchdLoaded: null as boolean | null, busy: false, message: "Checking Kanban…", phase: "idle" as KanbanPhase });
 const kanbanSteps = [
   { key: "checking", label: "Checking the board" },
   { key: "starting", label: "Starting Kanban" },
@@ -247,10 +247,11 @@ async function probeKanban() {
     const response = await fetch("/api/engineering/kanban", { signal: AbortSignal.timeout(5000) });
     const payload = await response.json();
     kanban.running = Boolean(payload.running);
-    kanban.launchdLoaded = Boolean(payload.launchd?.loaded);
+    kanban.launchdLoaded = payload.launchd?.loaded ?? null;
     kanban.message = kanban.running ? "Board state API is healthy." : "Board is stopped; start it here or from Popcorn.";
   } catch {
     kanban.running = false;
+    kanban.launchdLoaded = null;
     kanban.message = "Kanban monitor is unavailable.";
   }
 }

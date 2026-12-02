@@ -44,6 +44,7 @@ def test_status_reports_launchd_and_export(monkeypatch, tmp_path):
 
 
 def test_ensure_returns_supervisor_failure(monkeypatch, tmp_path):
+    monkeypatch.setattr(kanban_control.sys, "platform", "linux")
     script = tmp_path / "kanban_supervisor.py"
     script.write_text("# fixture")
     monkeypatch.setattr(kanban_control, "SCRIPT", script)
@@ -63,3 +64,18 @@ def test_ensure_returns_supervisor_failure(monkeypatch, tmp_path):
 
     assert result["success"] is False
     assert result["exit_code"] == 1
+
+
+def test_macos_ensure_starts_the_launch_agent(monkeypatch):
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(kanban_control.sys, "platform", "darwin")
+    monkeypatch.setattr(kanban_control, "board_running", Mock(side_effect=[False, True]))
+    monkeypatch.setattr(kanban_control, "status", lambda: {"running": True})
+    run = Mock()
+    monkeypatch.setattr(kanban_control.subprocess, "run", run)
+
+    assert kanban_control.ensure()["success"]
+    assert run.call_args.args[0] == [
+        "/bin/launchctl", "kickstart", f"gui/{kanban_control.os.getuid()}/{kanban_control.LABEL}",
+    ]

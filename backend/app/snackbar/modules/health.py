@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-import platform as plat_module
 import time
 
 from aiohttp import web
@@ -14,19 +13,11 @@ _start_time: float = time.time()
 
 
 async def health_handler(request: web.Request) -> web.Response:
-    health = {
+    return web.json_response({
         "status": "ok",
         "service": "uCore",
         "version": settings.version,
-    }
-    if plat_module.system() == "Darwin":
-        try:
-            from app.services.popcorn_manager import get_popcorn_status
-            health["popcorn"] = get_popcorn_status()
-        except Exception as e:
-            log.warning("Failed to get Popcorn status: %s", e)
-            health["popcorn"] = {"error": str(e)}
-    return web.json_response(health)
+    })
 
 
 async def version_handler(request: web.Request) -> web.Response:

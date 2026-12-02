@@ -115,9 +115,11 @@ If an existing web app shows a stale icon, open its **Settings → General**,
 click its icon and choose `frontend-vue/public/icon-1024.png`.
 [Apple’s Safari web app guide](https://support.apple.com/en-ca/104996)
 
-The app uses the local HTTPS server at `https://localhost:5176`. Keep it running
-while using the app. Vite proxies uCore and SnackBar API requests to the local
-backend. Start the usual local backend for API-backed features.
+The app uses `https://localhost:5176`. On macOS, the installer and the
+`start` command register a per-user LaunchAgent that serves this listener
+across logins. Vite proxies uCore and Snackbar API requests to the local
+backend. Engineering opens Cline Kanban in Safari on port 3484. The existing
+Kanban supervisor owns that separate development process.
 
 ```sh
 bash scripts/enable-engineering-https.sh status
@@ -126,7 +128,8 @@ bash scripts/enable-engineering-https.sh stop
 
 Certificates live under `${UDOS_HOME:-$HOME/Code/.udos}/runtime/engineering-https`.
 If the certificate trust check fails, run `mkcert -install` and retry.
-To remove the app, move it to the Trash from `~/Applications` in Finder.
+The `stop` command unloads and removes the HTTPS LaunchAgent. To remove the
+app, also move it to the Trash from `~/Applications` in Finder.
 
 ## Manifest and service worker
 

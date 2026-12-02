@@ -14,7 +14,7 @@ CIRCUIT_BREAKER_FILE="/tmp/ucore-watchdog-restarts"
 LAST_RESTART_FILE="/tmp/ucore-watchdog-last-restart"
 CIRCUIT_BREAKER_MAX=5         # max restarts in window
 CIRCUIT_BREAKER_WINDOW=600    # 10 minutes in seconds
-GRACE_PERIOD=15               # seconds to wait after restart before checking
+GRACE_PERIOD=120              # allow startup checks and route registration to finish
 
 mkdir -p "$LOG_DIR"
 
@@ -23,11 +23,11 @@ log() {
 }
 
 check_backend() {
-    curl -s --max-time 3 "http://127.0.0.1:8484/api/health" > /dev/null 2>&1
+    curl -fs --max-time 3 "http://127.0.0.1:8484/api/health" > /dev/null 2>&1
 }
 
 check_vite() {
-    curl -s --max-time 3 "http://127.0.0.1:5175" > /dev/null 2>&1
+    curl -fs --max-time 3 "http://127.0.0.1:5175" > /dev/null 2>&1
 }
 
 restart_vite() {
@@ -83,7 +83,7 @@ run_autonomy_health_action() {
 }
 
 attempt_control_recover() {
-    curl -s --max-time 8 -X POST \
+    curl -fs --max-time 8 -X POST \
         "http://127.0.0.1:8484/api/control/recover" \
         -H "Content-Type: application/json" \
         -d '{"lane":"ecosystem"}' \
@@ -163,6 +163,16 @@ in_grace_period() {
 # ─── Hard restart with graceful shutdown ───────────────────────
 
 hard_restart_backend() {
+    local agent="gui/$(id -u)/com.udos.ucore-server"
+    if launchctl print "$agent" >/dev/null 2>&1; then
+        log "Restarting backend through com.udos.ucore-server"
+        date +%s > "$LAST_RESTART_FILE"
+        if ! launchctl kickstart -k "$agent"; then
+            log "launchd backend restart failed"
+        fi
+        return
+    fi
+
     # Try graceful shutdown first
     log "Attempting graceful shutdown before hard restart..."
     curl -s --max-time 3 -X POST \

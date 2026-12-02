@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -38,16 +39,19 @@ def board_running(timeout: float = 1.5) -> bool:
 def launchd_status() -> dict:
     if sys.platform != "darwin":
         return {"installed": False, "loaded": False, "label": LABEL}
-    uid = os.getuid()
-    result = subprocess.run(
-        ["launchctl", "print", f"gui/{uid}/{LABEL}"],
-        capture_output=True,
-        text=True,
-        timeout=5,
-    )
+    installed = (Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist").is_file()
+    try:
+        result = subprocess.run(
+            ["launchctl", "print", f"gui/{os.getuid()}/{LABEL}"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return {"installed": installed, "loaded": None, "label": LABEL}
     output = result.stdout if result.returncode == 0 else result.stderr
     return {
-        "installed": (Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist").is_file(),
+        "installed": installed,
         "loaded": result.returncode == 0,
         "label": LABEL,
         "last_exit_ok": "last exit code = 0" in output,
@@ -72,6 +76,26 @@ def status() -> dict:
 
 
 def ensure(timeout: float = 30.0) -> dict:
+    if sys.platform == "darwin":
+        if board_running():
+            return {**status(), "success": True, "message": "Kanban is ready"}
+        try:
+            # The launch agent owns startup and uses the pinned development toolchain.
+            # A kickstart without -k leaves an in-progress supervisor tick alone.
+            subprocess.run(
+                ["/bin/launchctl", "kickstart", f"gui/{os.getuid()}/{LABEL}"],
+                capture_output=True,
+                check=True,
+                timeout=5,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return {**status(), "success": False, "message": "Could not start the Kanban launch agent."}
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if board_running():
+                return {**status(), "success": True, "message": "Kanban is ready"}
+            time.sleep(0.5)
+        return {**status(), "success": False, "message": "Kanban did not become ready."}
     if not SCRIPT.is_file():
         return {"success": False, "error": f"Kanban supervisor is missing: {SCRIPT}", **status()}
     environment = {**os.environ, "UDOS_HOME": str(settings.udos_home)}
