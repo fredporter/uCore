@@ -1,0 +1,129 @@
+# uCore backlog delivery order
+
+Status: adopted · 2 December 2026 · owner uCore Engineering · evidence for card `531d8`.
+
+This is the current delivery order for the uCore board. Card scopes stay on their own
+cards; this document records the state the board was found in, the two faults that stopped
+every card from running, and the order the remaining cards are taken in.
+
+## What the board held
+
+| Column | Cards |
+| --- | --- |
+| Backlog | 75 |
+| In Progress | 5 |
+| Review | 12 |
+| Done | 15 |
+
+Across the whole workspace the same day: 166 backlogged cards on twelve boards
+(uCore 74 after this round, uCode 49, HomeNook 11, Groovebox 8, uCodePlus 8,
+SonicScrewdriver 5, global-knowledge 3, uCoreMac 3, wpmudev-agent 3, uCoreGoo 1,
+uCorePub 1, SnackMachine 0).
+
+## Why nothing could run
+
+Both faults were in card data, not in code, and both are mechanical:
+
+1. **Dead base refs.** 69 cards named `sprint/ok-assistant-openrouter-integration` and
+   `sprint/variables-and-recipe-surfaces`. The one-branch sweep archived and deleted both
+   branches, so `git rev-parse <baseRef>` fails and a Plan round aborts before the agent
+   starts.
+2. **A refused provider.** 73 cards named provider `cline-pass`, which the pinned
+   Kanban 0.1.70 runtime rejects, and the standalone launcher only dispatches cards whose
+   provider is `cline`.
+
+`scripts/kanban_round_settings.py --apply --repair` (`uCore b660d93`) fixed both: a dead
+ref becomes `main`, a refused provider becomes `cline` with
+`deepseek/deepseek-v4.1-flash-1017`, a ref git still resolves and a provider the operator
+chose are left alone. The write was one `saveState` with `expectedRevision`; every one of
+the 85 changed cards carries a `ucore.round.receipt/1` receipt with `intent: repair`
+under `$UDOS_HOME/runtime/approvals/<card>/rounds/`. Board revision 301 → 302.
+
+After the repair the launcher lists 40 dispatchable cards where it previously listed none.
+
+## Delivery order
+
+Cards run in this order. Each wave finishes before the next starts, because the board's
+dependency edges run down the chain.
+
+### Wave 1 — queue truth, no code
+
+| Card | Work | Entry condition |
+| --- | --- | --- |
+| `531d8` | This delivery order; record the repair and the dispositions | none |
+| Review disposition | 12 review cards hold no phase marker, so `kanban_advance.py --check` holds all twelve with *no result recorded* (`b1ecd`, `f919b`, `94e2c`, `ac963`, `cee97`, `d3379`, `01915`, `80696`, `a10c2`, `6d717`, `b8c39`, `3deba`) | each needs either evidence or a park back to backlog with a reason; the board's own `round_accept` settle path does this with a receipt |
+
+In Progress: `f19c4`, `c91a5`, `b4e21`, `a7f3c` report a live session with no process
+attached, and `ca976` has none. Kanban owns those rows; they are resumed or closed from
+the board rather than from a round.
+
+### Wave 2 — Vault and Workspace (N chain, then archive sync)
+
+`9a836` N01 → `e3da7` N02 → `d903f` N03 → `13473` N04 → `efaca` N05 → `dff49` N07
+
+`55528` AV-03 → `a7e78` AV-04 → feeds `efaca`.
+
+`efaca` waits on both `13473` and `a7e78`, so AV-03/AV-04 run alongside N03/N04.
+
+### Wave 3 — consolidation closeout (C chain)
+
+`a80a9` C04 → `c68be` C05 → `1a80a` C06 → `6d43c` N06 → `f1185` C08, with
+`a80a9` → `2ecec` C07 feeding `6d43c`.
+
+Cross-board tracking cards close on the owning board's evidence, not on uCore work:
+`98110` C01 (uCorePub), `7e8b4` C02 (global-knowledge), `2a4bc` C03 (this repository's
+planning and remote head). `f1185` waits on `2a4bc`.
+
+### Wave 4 — curated applications and extensions
+
+`688d3` A01 → `22c21` A02 → `40b08` A03; `3290c` A04 → `60784` A05; `1683f` A06 before
+`dc595` A07. `a80a9` C04 (the disposition register) is the entry condition for the A
+series, which is why it sits in Wave 3 and not here.
+
+### Wave 5 — knowledge, device and runtime reliability
+
+`fdf6b` K01 → `a22c6` K02 → `ec4f6` K03; `6efca` K04, `ae2f0` K05, `1d243` K06, `6579c`
+K07, `a05d6` K08. `791b3` Round 1 (durable uFlow runs) before Round 4, per the runtime
+reliability note on the triage card.
+
+`f4b65` and `780ec` are reviewed for historical disposition before either is dispatched.
+
+## References, not work
+
+These stay in backlog as evidence and must not be dispatched until a current source gap is
+confirmed. They are exactly the 23 cards that report `autoReviewEnabled: false`, which is
+why the launcher skips them and why `kanban_round_settings.py --apply` (without
+`--repair`) must not be run on this board: it would re-arm all 23.
+
+- Workspace completion foundations `b4489`, `13b88`, `4844d`, `4f226`, `876f2`, `4f52c`,
+  `15a98`, `05a9a`, `06d2d`, `202a4`.
+- Identity, curation and distribution `a46e5` K09, `8707b` K10, `fb070` K11, `90aa6` K12,
+  `3f392` K13, `2c647` K14, `2bff7` K15.
+- Broad umbrella plans `79cd1`, `5bf4a`, `119a9`, `c843c`, `233d0`, `9d9fe`.
+- The Bangle editor phases `15754`, `6d418`, `3bb0c`, `1c160`, `9a806`, `b4a80` and their
+  umbrella `67f9a` are references for the same reason: no current source gap names them.
+- Sprint narratives `09aea`, `4a28b`, `60bc8`, `38478`, `c66c3`, `01a69`, `d37f8`,
+  `e62b9` describe programmes; the cards that carry their work are the ones above.
+
+## Blocked, with the blocking card named
+
+`63899` b229c Phase 5 waits on `b1ecd` and `f919b`, both in review without evidence; the
+whole b229c chain therefore stops at Wave 1's review disposition.
+
+## The other boards
+
+The same two card-data faults are not present elsewhere: no other board names a dead base
+ref. Their cards carry no Cline provider, which is correct for board sessions and is only a
+problem for the standalone launcher, so they are worked from their own boards. Four boards
+carry their own delivery-order card and that card is the entry point when each is taken up:
+uCore `531d8` (this document), uCode `9d4db`, uCodePlus `36b67`, HomeNook `60218`.
+
+## Verification
+
+- `uCore/.venv/bin/python uCore/scripts/kanban_cli_round.py --next` listed no card before
+  the repair and 40 after it.
+- `uCore/.venv/bin/python uCore/scripts/kanban_supervisor.py --readiness` reports
+  40 ready, 12 blocked, 23 parked at board revision 302.
+- `uCore/.venv/bin/python uCore/scripts/kanban_advance.py --check` holds all twelve review
+  cards with `no result recorded`.
+- `uCore/.venv/bin/python uCore/scripts/dev_kanban.py --verify` is in sync.
