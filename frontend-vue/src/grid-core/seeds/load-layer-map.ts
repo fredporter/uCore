@@ -10,6 +10,7 @@
 
 import type { GridBuffer, GridCell } from "@udos/gridcore/buffer/cell";
 import { createBuffer } from "../buffer";
+import type { GridStampCell, StampSize } from "../stamp";
 import type { LayerMap } from "./layer-map";
 import { patternToChar } from "./render-seed";
 
@@ -46,4 +47,42 @@ function applyLayer(buf: GridBuffer, layer: LayerMap["layers"][number], expanded
         : { char: patternToChar(expanded ? 63 : pattern), fg, bg, mosaic: true };
     buf[cell.row][cell.col] = gc;
   }
+}
+
+/** Render each guide block in its most common terrain colour while keeping map glyphs legible. */
+export function renderLayerMapResolution(buffer: GridBuffer, { w, h }: StampSize): GridBuffer {
+  if (w === 1 && h === 1) return buffer;
+  const cols = buffer[0]?.length ?? 0;
+  const result = buffer.map(row => row.slice());
+  const isTerrain = (cell: GridStampCell) => cell.mosaic && cell.char === "█" && !cell.span;
+  for (let top = 0; top < buffer.length; top += h) {
+    for (let left = 0; left < cols; left += w) {
+      const bottom = Math.min(top + h, buffer.length);
+      const right = Math.min(left + w, cols);
+      const counts = new Map<number, number>();
+      for (let row = top; row < bottom; row++) {
+        for (let col = left; col < right; col++) {
+          const cell = buffer[row][col];
+          const color = isTerrain(cell) ? cell.fg : cell.bg;
+          counts.set(color, (counts.get(color) ?? 0) + 1);
+        }
+      }
+      let color = 0;
+      let highest = 0;
+      for (const [candidate, count] of counts) {
+        if (count <= highest) continue;
+        color = candidate;
+        highest = count;
+      }
+      for (let row = top; row < bottom; row++) {
+        for (let col = left; col < right; col++) {
+          const cell: GridStampCell = buffer[row][col];
+          result[row][col] = isTerrain(cell)
+            ? { char: " ", fg: cell.fg, bg: color }
+            : { ...cell, bg: color };
+        }
+      }
+    }
+  }
+  return result;
 }

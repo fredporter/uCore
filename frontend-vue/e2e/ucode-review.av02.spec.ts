@@ -221,6 +221,16 @@ test("uses square Grid Editor cells and square world map tiles", async ({ page }
   await worldGuides.selectOption("2×3");
   await expect(world).toHaveAttribute("grid-step-x", "2");
   await expect(world).toHaveAttribute("grid-step-y", "3");
+  await worldGuides.selectOption("3×2");
+  expect(await world.evaluate(element => {
+    const { buffer } = element as HTMLElement & { buffer: { bg: number }[][] };
+    return buffer.some(row => row.some(cell => cell.bg === 2)) && buffer.every((row, y) =>
+      row.every((cell, x) => {
+        const tile = x - x % 80;
+        const block = x - (x - tile) % 3;
+        return cell.bg === buffer[y - y % 2][block].bg;
+      }));
+  })).toBe(true);
   await worldGuides.selectOption("off");
   await expect(world).not.toHaveAttribute("gridlines", "");
   await expect(world).toHaveAttribute("tile-columns", "80");
@@ -594,4 +604,58 @@ test("hides Latin-1 entries and uses square Auto footprints for drawing and Pres
     return [8, 12].map(col => ({ char: buffer[8][col].char, span: buffer[8][col].span }));
   });
   expect(stamps).toEqual([{ char: "┡", span: { w: 2, h: 2 } }, { char: "A", span: { w: 2, h: 2 } }]);
+});
+
+test("browses numbered map levels and zooms through Earth, Moon, and Australia", async ({ page }) => {
+  await page.setViewportSize({ width: 522, height: 606 });
+  await page.goto("/ucode?tab=layer");
+  const map = page.getByLabel("Map", { exact: true });
+  const rows = page.getByRole("group", { name: "Select map layer" });
+  const out = page.getByRole("button", { name: "Zoom out one map level" });
+  const canvas = page.locator(".world-map-layout .ucode-viewport gridui-canvas");
+  const clickMap = async (x: number, y: number) => {
+    const box = (await canvas.boundingBox())!;
+    await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
+  };
+
+  await expect(rows.locator(".layer-row__state[aria-hidden]")).toHaveText(["01", "02", "03", "04", "05"]);
+  await clickMap(.25, .25);
+  await expect(rows.getByRole("button", { name: /L300.*Northwest region/ })).toHaveAttribute("aria-pressed", "true");
+  await clickMap(.125, .25);
+  await expect(rows.getByRole("button", { name: /L400.*Northwest · Northwest/ })).toHaveAttribute("aria-pressed", "true");
+  await out.click();
+  await expect(rows.getByRole("button", { name: /L300.*Northwest region/ })).toHaveAttribute("aria-pressed", "true");
+
+  for (const label of ["Moon", "Australia"]) {
+    await map.selectOption({ label });
+    await expect(canvas).toHaveAttribute("cols", "80");
+    await expect(canvas).toHaveAttribute("rows", "75");
+    await expect(out).toBeDisabled();
+    const overview = (await canvas.boundingBox())!;
+    await clickMap(.75, .75);
+    if (label === "Australia") {
+      await expect(canvas).toHaveAttribute("cols", "80");
+      await expect(canvas).toHaveAttribute("rows", "75");
+      const region = (await canvas.boundingBox())!;
+      expect(region.width).toBeGreaterThanOrEqual(overview.width);
+      expect(region.width / 80).toBeCloseTo(region.height / 75);
+    }
+    await expect(rows.getByRole("button", { name: /L300.*Southeast region/ })).toHaveAttribute("aria-pressed", "true");
+    if (label === "Australia") {
+      const inset = page.getByRole("button", { name: "Return to Australia overview" });
+      await expect(inset.locator("gridui-canvas")).toHaveAttribute("cols", "80");
+      await clickMap(.75, .75);
+      await expect(rows.getByRole("button", { name: /L400.*Southeast · Southeast/ })).toHaveAttribute("aria-pressed", "true");
+      await expect(inset).toBeVisible();
+      await out.click();
+      await expect(rows.getByRole("button", { name: /L300.*Southeast region/ })).toHaveAttribute("aria-pressed", "true");
+      await inset.click();
+      await expect(inset).toHaveCount(0);
+    } else {
+      await out.click();
+    }
+    await expect(rows.getByRole("button", { name: new RegExp(`L200.*${label}`) })).toHaveAttribute("aria-pressed", "true");
+  }
+  await map.selectOption({ label: "World overview" });
+  await expect(canvas).toHaveAttribute("cols", "160");
 });

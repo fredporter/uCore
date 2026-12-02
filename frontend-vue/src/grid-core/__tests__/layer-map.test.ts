@@ -10,7 +10,7 @@ import {
 import moonMapSeed from "@ucode-seeds/layers/moon.json";
 import regionMapSeed from "@ucode-seeds/layers/region.json";
 import worldMapSeed from "@ucode-seeds/layers/world-map.json";
-import { loadLayerMap, loadLayerMapBuffers } from "../seeds/load-layer-map";
+import { loadLayerMap, loadLayerMapBuffers, renderLayerMapResolution } from "../seeds/load-layer-map";
 
 describe("layer maps (Sprint C)", () => {
   it.each([
@@ -101,4 +101,16 @@ describe("layer maps (Sprint C)", () => {
     expect(buf[0][0].char).toBe(" "); // outside disk
     expect(buf[0][20 * 2].char).toBe(" "); // outside disk
   });
+});
+
+it("renders aligned guide blocks including the partial edge and keeps glyphs and source cells", () => {
+  const land = { char: "█", fg: 2, bg: 0, mosaic: true };
+  const water = { char: " ", fg: 7, bg: 0 };
+  const marker = { char: "A", fg: 7, bg: 0 };
+  const source = [[land, land, water], [land, marker, water]];
+  const rendered = renderLayerMapResolution(source, { w: 2, h: 2 });
+  expect(rendered.map(row => row.map(cell => cell.bg))).toEqual([[2, 2, 0], [2, 2, 0]]);
+  expect(rendered[1][1]).toEqual({ ...marker, bg: 2 });
+  expect(source[0][0]).toEqual(land);
+  expect(source[1][1]).toEqual(marker);
 });

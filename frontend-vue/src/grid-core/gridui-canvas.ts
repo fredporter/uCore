@@ -618,6 +618,8 @@ export class GridUICanvasElement extends HTMLElement {
 
     drawStamps.forEach(draw => draw());
 
+    const tileColumns = Number(this.getAttribute("tile-columns"));
+    const tileWidth = Number.isInteger(tileColumns) && tileColumns > 0 ? tileColumns : this._cols;
     // Gridlines: draw 1px lines at cell boundaries (device-pixel crisp)
     if (this._gridlines !== "off") {
       ctx.strokeStyle = "rgba(255,255,255,0.30)";
@@ -625,10 +627,13 @@ export class GridUICanvasElement extends HTMLElement {
       ctx.beginPath();
       const stepX = Math.max(1, Math.floor(Number(this.getAttribute("grid-step-x"))) || 1);
       const stepY = Math.max(1, Math.floor(Number(this.getAttribute("grid-step-y"))) || 1);
-      for (let col = stepX; col < this._cols; col += stepX) {
-        const x = col * cellW + 0.5;
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, this._rows * cellH);
+      for (let tile = 0; tile < this._cols; tile += tileWidth) {
+        const end = Math.min(tile + tileWidth, this._cols);
+        for (let col = tile + stepX; col < end; col += stepX) {
+          const x = col * cellW + 0.5;
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, this._rows * cellH);
+        }
       }
       for (let row = stepY; row < this._rows; row += stepY) {
         const y = row * cellH + 0.5;
@@ -676,12 +681,11 @@ export class GridUICanvasElement extends HTMLElement {
       ctx.stroke();
     }
 
-    const tileColumns = Number(this.getAttribute("tile-columns"));
-    if (Number.isInteger(tileColumns) && tileColumns > 0 && tileColumns < this._cols) {
+    if (tileWidth < this._cols) {
       ctx.strokeStyle = getComputedStyle(this).getPropertyValue("--usx-color-primary").trim() || "#00aaff";
       ctx.lineWidth = 1;
       ctx.beginPath();
-      for (let col = tileColumns; col < this._cols; col += tileColumns) {
+      for (let col = tileWidth; col < this._cols; col += tileWidth) {
         const x = col * cellW + .5;
         ctx.moveTo(x, 0);
         ctx.lineTo(x, this._rows * cellH);

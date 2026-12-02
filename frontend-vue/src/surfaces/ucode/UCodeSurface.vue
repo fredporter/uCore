@@ -560,7 +560,15 @@
         <aside v-if="activeTab === 'layer'" class="asset-panel asset-panel--layers" aria-label="World stack">
           <input ref="importInputRef" type="file" accept=".json" hidden @change="onImportFile" />
           <h3 class="asset-panel__title">World stack</h3>
-          <p class="sidebar-help">Select a region in the overview to zoom in. Regional maps show their available neighbor.</p>
+          <div class="world-gridline-control">
+            <label for="world-map" class="sidebar-title">Map</label>
+            <select id="world-map" class="asset-panel__select" :value="worldNavigation.root" @change="selectWorldGrid(($event.target as HTMLSelectElement).value)">
+              <option v-for="grid in worldNavigation.roots" :key="grid.address" :value="grid.address">{{ grid.name }}</option>
+            </select>
+            <button type="button" class="usx-btn usx-btn--sm" aria-label="Zoom out one map level" title="Zoom out one map level" :disabled="!worldNavigation.parent" @click="selectWorldGrid(worldNavigation.parent ?? activeWorldAddress)">
+              <UIcon name="zoom_out" aria-hidden="true" />
+            </button>
+          </div>
           <div class="world-gridline-control">
             <label for="world-gridlines" class="sidebar-title">Gridlines</label>
             <select id="world-gridlines" class="asset-panel__select" v-model="worldGridlineSpacing">
@@ -569,7 +577,8 @@
             </select>
           </div>
           <div class="asset-panel__section world-layer-selector" role="group" aria-label="Select map layer">
-            <button v-for="grid in worldGrids" :key="grid.address" type="button" class="usx-btn layer-row" :class="{ active: activeWorldAddress === grid.address }" :aria-pressed="activeWorldAddress === grid.address" @click="selectWorldGrid(grid.address)">
+            <button v-for="{ grid, number } in worldNavigation.rows" :key="grid.address" type="button" class="usx-btn layer-row" :class="{ active: activeWorldAddress === grid.address }" :aria-pressed="activeWorldAddress === grid.address" @click="selectWorldGrid(grid.address)">
+              <span class="layer-row__state" aria-hidden="true">{{ number }}</span>
               <span class="layer-row__state">{{ grid.address.split('-')[0] }}</span>
               <span class="layer-row__name">{{ grid.name }}</span>
               <span class="layer-row__meta">{{ grid.address }}</span>
@@ -768,6 +777,17 @@
             <div v-if="activeTab === 'glyphs'" ref="glyphCanvasFrame" class="glyph-canvas-frame"
               :style="{ aspectRatio: `${glyphInspectorColumns} / ${glyphInspectorRows}` }"></div>
           </div>
+          <button
+            v-if="activeTab === 'layer' && australiaLocator"
+            type="button"
+            class="usx-btn australia-locator"
+            aria-label="Return to Australia overview"
+            title="Return to Australia overview"
+            @click="selectWorldGrid(AUSTRALIA_OVERVIEW_ADDRESS)"
+          >
+            <span ref="australiaLocatorHost" class="australia-locator__map" aria-hidden="true"></span>
+            <span>Australia</span>
+          </button>
         </div>
       </div>
     </template>
@@ -906,10 +926,12 @@ import { charToPattern } from "@udos/gridcore/seeds/render-seed";
 import type { GridSeed } from "../../grid-core/seeds/grid-seed";
 import uCodeWordmarkSeed from "@ucode-seeds/grids/uCode-wordmark.json";
 import panelFrameSeed from "@ucode-seeds/grids/panel-frame.json";
-import { loadLayerMap, loadLayerMapBuffers } from "../../grid-core/seeds/load-layer-map";
+import { loadLayerMap, loadLayerMapBuffers, renderLayerMapResolution } from "../../grid-core/seeds/load-layer-map";
 import {
   childWorldAddresses,
   parentWorldAddress,
+  parseWorldAddress,
+  WORLD_LEVEL_STEP,
   createWorldGrid,
   createWorldStack,
   validateWorldStack,
@@ -4806,24 +4828,89 @@ const gridMeasurements = computed(() => [
 const activeWorldAddress = computed(() => worldStack.value.activeAddress);
 const worldGrids = computed(() => worldStack.value.grids);
 
+const WORLD_OVERVIEW_ADDRESS = "L200-5533";
+const AUSTRALIA_OVERVIEW_ADDRESS = "L200-0A33";
+const WORLD_DIRECTIONS = ["Northwest", "Northeast", "Southwest", "Southeast"];
+
+const worldNavigation = computed(() => {
+  const grids = worldGrids.value;
+  const addresses = new Set(grids.map(grid => grid.address));
+  const parentOf = (address: string) => {
+    const parent = parentWorldAddress(address);
+    return parent && addresses.has(parent) ? parent : null;
+  };
+  const rootOf = (address: string) => {
+    for (let parent = parentOf(address); parent; parent = parentOf(address)) address = parent;
+    return address;
+  };
+  const active = activeWorldAddress.value;
+  const root = rootOf(active);
+  const parent = parentOf(active);
+  const ancestors = new Set<string>();
+  for (let address = parent; address; address = parentOf(address)) ancestors.add(address);
+  const rows = grids.filter(grid => rootOf(grid.address) === root)
+    .map((grid, index) => ({ grid, number: String(index + 1).padStart(2, "0") }))
+    .filter(({ grid }) => grid.address === active || ancestors.has(grid.address) ||
+      parentOf(grid.address) === active || (parent !== null && parentOf(grid.address) === parent));
+  return { root, parent, rows, roots: grids.filter(grid => !parentOf(grid.address)) };
+});
+
+const australiaLocatorHost = ref<HTMLElement>();
+const australiaLocator = computed(() => {
+  if (worldNavigation.value.root !== AUSTRALIA_OVERVIEW_ADDRESS ||
+      activeWorldAddress.value === AUSTRALIA_OVERVIEW_ADDRESS) return null;
+  const root = parseWorldAddress(AUSTRALIA_OVERVIEW_ADDRESS)!;
+  const active = parseWorldAddress(activeWorldAddress.value);
+  const overview = worldGrids.value.find(grid => grid.address === AUSTRALIA_OVERVIEW_ADDRESS);
+  if (!active || !overview) return null;
+  const scale = 2 ** ((active.level - root.level) / WORLD_LEVEL_STEP);
+  const w = WORLD_GRID_COLS / scale;
+  const h = WORLD_GRID_ROWS / scale;
+  return {
+    buffer: overview.buffer,
+    outline: { x: (active.column - root.column * scale) * w, y: (active.row - root.row * scale) * h, w, h },
+  };
+});
+
+watch([australiaLocatorHost, australiaLocator], ([host, locator]) => {
+  if (!host || !locator) return;
+  let canvas = host.querySelector<GridUICanvasElement>("gridui-canvas");
+  if (!canvas) {
+    canvas = createGridUICanvas({ cols: WORLD_GRID_COLS, rows: WORLD_GRID_ROWS, squareCells: true, font: "pressstart2p" });
+    host.appendChild(canvas);
+  }
+  canvas.setBuffer(locator.buffer, gridGlyphPreviews(locator.buffer), locator.outline);
+}, { flush: "post" });
+
 function initializeWorldStack(): void {
   if (worldStackReady.value) return;
-  const root = createWorldGrid("L200-5533", "World overview");
-  root.buffer = loadLayerMap(worldMapSeed as LayerMap);
-  const names = ["Northwest", "Northeast", "Southwest", "Southeast"];
-  const children = childWorldAddresses(root.address).map((address, index) => {
-    const grid = createWorldGrid(address, `${names[index]} region`);
-    grid.buffer = loadLayerMap(worldQuadrant(worldMapSeed as LayerMap, index % 2 === 0 ? 0 : 1, index < 2 ? 0 : 1));
-    return grid;
+  const seeds = [
+    { address: WORLD_OVERVIEW_ADDRESS, name: "World overview", source: worldMapSeed as LayerMap, depth: 2 },
+    { address: "L200-0033", name: "Moon", source: moonMapSeed as LayerMap, depth: 1 },
+    { address: AUSTRALIA_OVERVIEW_ADDRESS, name: "Australia", source: regionMapSeed as LayerMap, depth: 2 },
+  ];
+  const grids = seeds.flatMap(({ address, name, source, depth }) => {
+    const queue = [{ address, name, source, depth }];
+    const result: WorldGridDocument[] = [];
+    for (let index = 0; index < queue.length; index++) {
+      const entry = queue[index];
+      const grid = createWorldGrid(entry.address, entry.name);
+      grid.buffer = loadLayerMap(entry.source);
+      result.push(grid);
+      if (entry.depth === 0) continue;
+      childWorldAddresses(entry.address).forEach((child, quadrant) => {
+        const direction = WORLD_DIRECTIONS[quadrant];
+        queue.push({
+          address: child,
+          name: index === 0 ? `${direction} region` : `${entry.name.replace(/ region$/, "")} · ${direction}`,
+          source: worldQuadrant(entry.source, quadrant % 2 === 0 ? 0 : 1, quadrant < 2 ? 0 : 1),
+          depth: entry.depth - 1,
+        });
+      });
+    }
+    return result;
   });
-  worldStack.value = {
-    format: "ucode-world-stack-v2",
-    version: 2,
-    cols: WORLD_GRID_COLS,
-    rows: WORLD_GRID_ROWS,
-    activeAddress: root.address,
-    grids: [root, ...children],
-  };
+  worldStack.value = { ...createWorldStack(WORLD_OVERVIEW_ADDRESS), grids };
   worldStackReady.value = true;
 }
 
@@ -4834,8 +4921,9 @@ function activeWorldGrid() {
 const worldViewport = computed<WorldGridDocument[][]>(() => {
   const active = activeWorldGrid();
   if (!active) return [];
-  const visible = new Map(worldGrids.value.filter(grid => grid.visible).map(grid => [grid.address, grid]));
   const parent = parentWorldAddress(active.address);
+  if (worldNavigation.value.root === AUSTRALIA_OVERVIEW_ADDRESS) return [[active]];
+  const visible = new Map(worldGrids.value.filter(grid => grid.visible).map(grid => [grid.address, grid]));
   if (parent) {
     const siblings = childWorldAddresses(parent);
     const index = siblings.indexOf(active.address);
@@ -4850,7 +4938,7 @@ const worldViewport = computed<WorldGridDocument[][]>(() => {
 
 const worldOverviewTiles = computed(() => {
   const active = activeWorldGrid();
-  if (!active || worldViewport.value[0]?.length !== 1 ||
+  if (active?.address !== WORLD_OVERVIEW_ADDRESS || worldViewport.value[0]?.length !== 1 ||
       !worldGrids.value.some(grid => grid.visible && parentWorldAddress(grid.address) === active.address)) return [];
 
   // Project the two longitude halves onto square-cell tiles without repeating labels.
@@ -4876,15 +4964,16 @@ function renderWorldGrid(): void {
   const tileRows = worldOverviewTiles.value.length
     ? [worldOverviewTiles.value]
     : worldViewport.value.map(row => row.map(grid => grid.buffer));
-  const buffer = tileRows.flatMap(tiles =>
-    Array.from({ length: WORLD_GRID_ROWS }, (_, index) =>
-      tiles.flatMap(tile => tile[index].map(cell => ({ ...cell })))));
+  const spacing = worldGridlineSpacing.value;
+  const pitch = spacing === "off" ? singleCell : parseGridRatio(spacing);
+  const buffer = tileRows.flatMap(tiles => {
+    const rendered = tiles.map(tile => renderLayerMapResolution(tile, pitch));
+    return Array.from({ length: WORLD_GRID_ROWS }, (_, index) => rendered.flatMap(tile => tile[index].map(cell => ({ ...cell }))));
+  });
   activeCanvas.setAttribute("cols", String(buffer[0].length));
   activeCanvas.setAttribute("rows", String(buffer.length));
-  const spacing = worldGridlineSpacing.value;
-  const { w, h } = spacing === "off" ? singleCell : parseGridRatio(spacing);
-  activeCanvas.setAttribute("grid-step-x", String(w));
-  activeCanvas.setAttribute("grid-step-y", String(h));
+  activeCanvas.setAttribute("grid-step-x", String(pitch.w));
+  activeCanvas.setAttribute("grid-step-y", String(pitch.h));
   activeCanvas.toggleAttribute("gridlines", spacing !== "off");
   activeCanvas.setAttribute("tile-columns", String(WORLD_GRID_COLS));
   const selectedTile = worldViewport.value[0].findIndex(grid => grid.address === activeWorldAddress.value);
@@ -4914,6 +5003,7 @@ function onWorldCellClick(event: CustomEvent<{ col: number; row: number }>): voi
 }
 
 function selectWorldGrid(address: string): void {
+  if (!worldGrids.value.some(grid => grid.address === address)) return;
   worldStack.value = { ...worldStack.value, activeAddress: address };
   renderWorldGrid();
 }
@@ -5634,6 +5724,22 @@ function clearGrid() {
 .asset-panel__catalogue-grid .sidebar-char-chip {
   min-height: 32px;
 }
+.australia-locator {
+  position: absolute;
+  z-index: 1;
+  inset: var(--gridcore-space-xs) auto auto var(--gridcore-space-xs);
+  display: grid;
+  justify-items: center;
+  padding: var(--gridcore-space-xs);
+  gap: var(--gridcore-space-xs);
+  font-size: var(--gridcore-font-size-xs);
+}
+.australia-locator__map {
+  display: grid;
+  place-items: center;
+  width: 80px;
+  height: 75px;
+}
 .world-gridline-control {
   display: flex;
   align-items: center;
@@ -5659,7 +5765,7 @@ function clearGrid() {
 }
 .layer-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--gridcore-space-xs);
   width: 100%;
