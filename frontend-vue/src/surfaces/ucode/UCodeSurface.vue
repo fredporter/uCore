@@ -596,6 +596,12 @@
           <button class="layer-map-selector__btn layer-map-selector__btn--primary" @click="editWorldGrid">Edit selected Grid</button>
           <span class="layer-map-selector__label">{{ activeWorldAddress }} · {{ WORLD_GRID_COLS }}×{{ WORLD_GRID_ROWS }}</span>
           <span class="layer-map-selector__label">{{ worldViewportMeasurement }}</span>
+          <LayerLinksPanel
+            :grids="worldLinkGrids"
+            :links="worldStack.links"
+            :active-address="activeWorldAddress"
+            @update:links="applyWorldLinks"
+          />
         </aside>
         <aside v-if="activeTab === 'glyphs'" class="asset-panel asset-panel--glyphs" aria-label="Glyph and asset library">
           <h3 class="asset-panel__title">Glyph library</h3>
@@ -820,6 +826,7 @@ import SurfaceTabNav from "../../skills/molecules/SurfaceTabNav.vue";
 import type { TabDef } from "../../skills/molecules/SurfaceTabNav.vue";
 import TeletextGenerationMatrix from "./TeletextGenerationMatrix.vue";
 import UIcon from "../../skills/atoms/UIcon.vue";
+import LayerLinksPanel from "./LayerLinksPanel.vue";
 import {
   bedsteadGlyphRenderer,
   createGridUICanvas,
@@ -846,6 +853,7 @@ import {
   serializeLayerProject,
   type BlendMode,
   type ComposedLayer,
+  type EdgeLink,
   type LayerProjectDocument,
 } from "@udos/gridcore/layers";
 import type { BitmapGlyphRenderer } from "../../grid-core/g0-renderer";
@@ -941,6 +949,7 @@ import {
   parentWorldAddress,
   parseWorldAddress,
   WORLD_LEVEL_STEP,
+  adoptWorldStackV2,
   createWorldGrid,
   createWorldStack,
   validateWorldStack,
@@ -2626,9 +2635,11 @@ function onImportFile(e: Event) {
   reader.onload = () => {
     try {
       const data = JSON.parse(reader.result as string);
-      if (activeTab.value === "layer" && data.format === "ucode-world-stack-v2") {
-        if (!validateWorldStack(data)) throw new Error("Invalid World stack document");
-        worldStack.value = data;
+      if (activeTab.value === "layer" && (data.format === "ucode-world-stack-v3" || data.format === "ucode-world-stack-v2")) {
+        // v2 has no place to record a seam, so it is adopted rather than extended in place.
+        const candidate = data.format === "ucode-world-stack-v2" ? adoptWorldStackV2(data).stack : data;
+        if (!validateWorldStack(candidate)) throw new Error("Invalid World stack document");
+        worldStack.value = candidate;
         worldStackReady.value = true;
         renderWorldGrid();
         return;
@@ -4836,6 +4847,10 @@ const gridMeasurements = computed(() => [
 ]);
 const activeWorldAddress = computed(() => worldStack.value.activeAddress);
 const worldGrids = computed(() => worldStack.value.grids);
+/** The grids the Links panel may join; it needs nothing but an address and a name. */
+const worldLinkGrids = computed(() =>
+  worldGrids.value.map(grid => ({ address: grid.address, name: grid.name }))
+);
 
 const WORLD_OVERVIEW_ADDRESS = "L200-5533";
 const AUSTRALIA_OVERVIEW_ADDRESS = "L200-0A33";
@@ -4890,6 +4905,11 @@ watch([australiaLocatorHost, australiaLocator], ([host, locator]) => {
   }
   canvas.setBuffer(locator.buffer, gridGlyphPreviews(locator.buffer), locator.outline);
 }, { flush: "post" });
+
+/** Persist an authored seam set on the stack; the document is the only store. */
+function applyWorldLinks(links: EdgeLink[]): void {
+  worldStack.value = { ...worldStack.value, links };
+}
 
 function initializeWorldStack(): void {
   if (worldStackReady.value) return;
