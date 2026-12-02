@@ -558,10 +558,18 @@
           </div>
         </div>
         <aside v-if="activeTab === 'layer'" class="asset-panel asset-panel--layers" aria-label="World stack">
+          <input ref="importInputRef" type="file" accept=".json" hidden @change="onImportFile" />
           <h3 class="asset-panel__title">World stack</h3>
-          <p class="sidebar-help">Select a map to see its same-scale neighbors. Select a tile in the overview to zoom in.</p>
-          <div class="asset-panel__section">
-            <button v-for="grid in worldGrids" :key="grid.address" class="layer-row" :class="{ active: activeWorldAddress === grid.address }" :aria-pressed="activeWorldAddress === grid.address" @click="selectWorldGrid(grid.address)">
+          <p class="sidebar-help">Select a region in the overview to zoom in. Regional maps show their available neighbor.</p>
+          <div class="world-gridline-control">
+            <label for="world-gridlines" class="sidebar-title">Gridlines</label>
+            <select id="world-gridlines" class="asset-panel__select" v-model="worldGridlineSpacing">
+              <option value="off">Off</option>
+              <option v-for="ratio in gridRatios" :key="ratio" :value="ratio">{{ ratio }}</option>
+            </select>
+          </div>
+          <div class="asset-panel__section world-layer-selector" role="group" aria-label="Select map layer">
+            <button v-for="grid in worldGrids" :key="grid.address" type="button" class="usx-btn layer-row" :class="{ active: activeWorldAddress === grid.address }" :aria-pressed="activeWorldAddress === grid.address" @click="selectWorldGrid(grid.address)">
               <span class="layer-row__state">{{ grid.address.split('-')[0] }}</span>
               <span class="layer-row__name">{{ grid.name }}</span>
               <span class="layer-row__meta">{{ grid.address }}</span>
@@ -1948,24 +1956,29 @@ function renderLayerBuffer() {
       }
     }
   }
-  const previews = new Map<number, GlyphPreview>();
-  buf.forEach((row, y) => row.forEach((cell: GridAssetCell, x) => {
-    const asset = cell.assetId ? gridAssetsById.value.get(cell.assetId) : undefined;
-    const mosaic = asset && mosaicAssetPattern(asset.id);
-    const preview = mosaic ?? (asset && glyphPreview(asset));
-    if (preview) previews.set(y * LAYER_COLS + x, preview);
-    else if (cell.mosaic) {
-      previews.set(y * LAYER_COLS + x, { pattern: charToPattern(cell.char), separated: false });
-    }
-  }));
   const size = currentTool.value === "pencil" ? brushFootprint() : singleCell;
   const { col, row } = footprintOrigin(layerCursorCol.value, layerCursorRow.value, size);
-  layerCanvas.setBuffer(buf, previews, {
+  layerCanvas.setBuffer(buf, gridGlyphPreviews(buf), {
     x: col,
     y: row,
     w: Math.min(size.w, LAYER_COLS - col),
     h: Math.min(size.h, LAYER_ROWS - row),
   });
+}
+
+function gridGlyphPreviews(buffer: GridBuffer) {
+  const cols = buffer[0]?.length ?? 0;
+  const previews = new Map<number, GlyphPreview>();
+  buffer.forEach((row, y) => row.forEach((cell: GridAssetCell, x) => {
+    const asset = cell.assetId ? gridAssetsById.value.get(cell.assetId) : undefined;
+    const mosaic = asset && mosaicAssetPattern(asset.id);
+    const preview = mosaic ?? (asset && glyphPreview(asset));
+    if (preview) previews.set(y * cols + x, preview);
+    else if (cell.mosaic && cell.char !== "█") {
+      previews.set(y * cols + x, { pattern: charToPattern(cell.char), separated: false });
+    }
+  }));
+  return previews;
 }
 
 function resetGridDocument(buffer: GridBuffer, saved = true): void {
@@ -2443,8 +2456,12 @@ function initGrid(tabId: string) {
 
 watch(activeTab, (newTab, oldTab) => {
   if (oldTab === "grid" && newTab === "layer" && editingWorldAddress.value) {
+    const edited = cloneBuffer(layerBuffer);
+    const buffer = edited.length === WORLD_GRID_ROWS && edited[0]?.length === WORLD_GRID_COLS
+      ? edited
+      : scaleGridBuffer(edited, WORLD_GRID_COLS, WORLD_GRID_ROWS);
     const grids = worldStack.value.grids.map((grid) =>
-      grid.address === editingWorldAddress.value ? { ...grid, buffer: cloneBuffer(layerBuffer) } : grid,
+      grid.address === editingWorldAddress.value ? { ...grid, buffer } : grid,
     );
     worldStack.value = { ...worldStack.value, grids };
     editingWorldAddress.value = null;
@@ -2578,7 +2595,7 @@ function onImportFile(e: Event) {
   reader.onload = () => {
     try {
       const data = JSON.parse(reader.result as string);
-      if (activeTab.value === "layer" && data.format === "ucode-world-stack-v1") {
+      if (activeTab.value === "layer" && data.format === "ucode-world-stack-v2") {
         if (!validateWorldStack(data)) throw new Error("Invalid World stack document");
         worldStack.value = data;
         worldStackReady.value = true;
@@ -4775,6 +4792,8 @@ function onTerminalKeydown(event: KeyboardEvent) {
 
 /* ─── Layer Tab ───────────────────────────────────────────────────── */
 const worldStack = ref<WorldStackDocument>(createWorldStack());
+const worldGridlineSpacing = ref("8×8");
+watch(worldGridlineSpacing, renderWorldGrid);
 const worldStackReady = ref(false);
 const editingWorldAddress = ref<string | null>(null);
 const gridDotsW = squareDotsW;
@@ -4816,12 +4835,6 @@ const worldViewport = computed<WorldGridDocument[][]>(() => {
   const active = activeWorldGrid();
   if (!active) return [];
   const visible = new Map(worldGrids.value.filter(grid => grid.visible).map(grid => [grid.address, grid]));
-  const childCount = [...visible.keys()].filter(address => parentWorldAddress(address) === active.address).length;
-  if (childCount === 4) {
-    const children = childWorldAddresses(active.address).map(address => visible.get(address)!);
-    return [children.slice(0, 2), children.slice(2)];
-  }
-
   const parent = parentWorldAddress(active.address);
   if (parent) {
     const siblings = childWorldAddresses(parent);
@@ -4835,20 +4848,50 @@ const worldViewport = computed<WorldGridDocument[][]>(() => {
   return [[active]];
 });
 
+const worldOverviewTiles = computed(() => {
+  const active = activeWorldGrid();
+  if (!active || worldViewport.value[0]?.length !== 1 ||
+      !worldGrids.value.some(grid => grid.visible && parentWorldAddress(grid.address) === active.address)) return [];
+
+  // Project the two longitude halves onto square-cell tiles without repeating labels.
+  return [0, 1].map(side => active.buffer.map(row =>
+    row.slice(side * WORLD_GRID_COLS / 2, (side + 1) * WORLD_GRID_COLS / 2)
+      .flatMap((cell: GridStampCell) => {
+        const left = cell.span ? { ...cell, span: { w: cell.span.w * 2, h: cell.span.h } } : cell;
+        const right = cell.char === "█" && cell.mosaic && !cell.span
+          ? cell
+          : { char: " ", fg: cell.fg, bg: cell.bg };
+        return [left, right];
+      })));
+});
+
 const worldViewportMeasurement = computed(() => {
-  const cols = (worldViewport.value[0]?.length ?? 0) * WORLD_GRID_COLS;
+  const cols = (worldOverviewTiles.value.length || worldViewport.value[0]?.length || 0) * WORLD_GRID_COLS;
   const rows = worldViewport.value.length * WORLD_GRID_ROWS;
   return `${cols}×${rows} cells · ${cols * squareDotsW}×${rows * squareDotsH} dots`;
 });
 
 function renderWorldGrid(): void {
   if (!activeCanvas || !worldViewport.value.length) return;
-  const buffer = worldViewport.value.flatMap(row =>
+  const tileRows = worldOverviewTiles.value.length
+    ? [worldOverviewTiles.value]
+    : worldViewport.value.map(row => row.map(grid => grid.buffer));
+  const buffer = tileRows.flatMap(tiles =>
     Array.from({ length: WORLD_GRID_ROWS }, (_, index) =>
-      row.flatMap(grid => grid.buffer[index].map(cell => ({ ...cell })))));
+      tiles.flatMap(tile => tile[index].map(cell => ({ ...cell })))));
   activeCanvas.setAttribute("cols", String(buffer[0].length));
   activeCanvas.setAttribute("rows", String(buffer.length));
-  activeCanvas.setBuffer(buffer);
+  const spacing = worldGridlineSpacing.value;
+  const { w, h } = spacing === "off" ? singleCell : parseGridRatio(spacing);
+  activeCanvas.setAttribute("grid-step-x", String(w));
+  activeCanvas.setAttribute("grid-step-y", String(h));
+  activeCanvas.toggleAttribute("gridlines", spacing !== "off");
+  activeCanvas.setAttribute("tile-columns", String(WORLD_GRID_COLS));
+  const selectedTile = worldViewport.value[0].findIndex(grid => grid.address === activeWorldAddress.value);
+  const outline = !worldOverviewTiles.value.length && tileRows[0].length > 1 && selectedTile >= 0
+    ? { x: selectedTile * WORLD_GRID_COLS, y: 0, w: WORLD_GRID_COLS, h: WORLD_GRID_ROWS }
+    : undefined;
+  activeCanvas.setBuffer(buffer, gridGlyphPreviews(buffer), outline);
   gridContainer.value?.setAttribute("aria-label",
     `World map · ${worldViewportMeasurement.value} · ${worldViewport.value.flat().map(grid => grid.address).join(", ")}`);
 }
@@ -4856,8 +4899,18 @@ function renderWorldGrid(): void {
 function onWorldCellClick(event: CustomEvent<{ col: number; row: number }>): void {
   if (activeTab.value !== "layer") return;
   const { col, row } = event.detail;
-  const tile = worldViewport.value[Math.floor(row / WORLD_GRID_ROWS)]?.[Math.floor(col / WORLD_GRID_COLS)];
-  if (tile && tile.address !== activeWorldAddress.value) selectWorldGrid(tile.address);
+  const isOverview = worldOverviewTiles.value.length > 0;
+  const tile = worldViewport.value[Math.floor(row / WORLD_GRID_ROWS)]?.[isOverview ? 0 : Math.floor(col / WORLD_GRID_COLS)];
+  if (!tile) return;
+  if (tile.address !== activeWorldAddress.value) {
+    selectWorldGrid(tile.address);
+    return;
+  }
+  if (!worldGrids.value.some(grid => grid.visible && parentWorldAddress(grid.address) === tile.address)) return;
+  const side = Number(isOverview ? col >= WORLD_GRID_COLS : col % WORLD_GRID_COLS >= WORLD_GRID_COLS / 2);
+  const band = Number(row % WORLD_GRID_ROWS >= WORLD_GRID_ROWS / 2);
+  const child = childWorldAddresses(tile.address)[band * 2 + side];
+  if (worldGrids.value.some(grid => grid.visible && grid.address === child)) selectWorldGrid(child);
 }
 
 function selectWorldGrid(address: string): void {
@@ -5581,6 +5634,29 @@ function clearGrid() {
 .asset-panel__catalogue-grid .sidebar-char-chip {
   min-height: 32px;
 }
+.world-gridline-control {
+  display: flex;
+  align-items: center;
+  gap: var(--gridcore-space-xs);
+}
+.world-gridline-control > label {
+  min-height: 0;
+}
+.world-gridline-control > select {
+  min-height: 2rem;
+  height: 2rem;
+  width: auto;
+  margin: 0;
+  padding-block: 0;
+  font-size: var(--gridcore-font-size-xs);
+}
+.world-layer-selector {
+  gap: 0;
+  border-block: var(--gridcore-border);
+}
+.world-layer-selector > .layer-row + .layer-row {
+  border-top: var(--gridcore-border);
+}
 .layer-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -5595,6 +5671,10 @@ function clearGrid() {
   background: var(--gridcore-color-background-alt);
   cursor: pointer;
   text-align: left;
+}
+.world-layer-selector > .layer-row {
+  border: 0;
+  border-radius: 0;
 }
 .layer-row.active {
   border-color: var(--gridcore-color-primary);

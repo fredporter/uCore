@@ -212,11 +212,28 @@ test("uses square Grid Editor cells and square world map tiles", async ({ page }
 
   await page.goto("/ucode?tab=layer");
   const world = page.locator(".ucode-viewport gridui-canvas:visible");
-  await expect(world).toHaveAttribute("cols", "80");
-  await expect(world).toHaveAttribute("rows", "50");
+  await expect(world).toHaveAttribute("cols", "160");
+  await expect(world).toHaveAttribute("rows", "75");
   await expect(world).toHaveAttribute("square-cells", "");
+  const worldGuides = page.getByLabel("Gridlines", { exact: true });
+  await expect(worldGuides).toHaveValue("8×8");
+  await expect(world).toHaveAttribute("gridlines", "");
+  await worldGuides.selectOption("2×3");
+  await expect(world).toHaveAttribute("grid-step-x", "2");
+  await expect(world).toHaveAttribute("grid-step-y", "3");
+  await worldGuides.selectOption("off");
+  await expect(world).not.toHaveAttribute("gridlines", "");
+  await expect(world).toHaveAttribute("tile-columns", "80");
+  expect(await world.evaluate(element => {
+    const canvas = element.shadowRoot!.querySelector("canvas")!;
+    const ctx = canvas.getContext("2d")!;
+    const [red, , blue] = ctx.getImageData(canvas.width / 2, 0, 1, 1).data;
+    return blue > red;
+  })).toBe(true);
+  await expect(page.getByRole("group", { name: "Select map layer" }).getByRole("button").nth(1))
+    .toHaveCSS("border-top-style", "solid");
   const overview = (await world.boundingBox())!;
-  expect(overview.width / 80).toBeCloseTo(overview.height / 50);
+  expect(overview.width / 160).toBeCloseTo(overview.height / 75);
   expect(await world.evaluate(element => {
     const grid = element as HTMLElement & {
       dotRectForCell: (col: number, row: number) => { x: number; y: number; w: number; h: number };
@@ -225,20 +242,33 @@ test("uses square Grid Editor cells and square world map tiles", async ({ page }
     const tile = grid.dotRectForCell(39, 24);
     return { tile, cell: grid.cellAtDot(tile.x + 1, tile.y + 1) };
   })).toEqual({ tile: { x: 78, y: 48, w: 2, h: 2 }, cell: { col: 39, row: 24 } });
+  expect(await world.evaluate(element => {
+    const canvas = element.shadowRoot!.querySelector("canvas")!;
+    const ctx = canvas.getContext("2d")!;
+    const pitch = canvas.width / 160;
+    const cell = ctx.getImageData(48 * pitch, 7 * pitch, pitch * 2, pitch);
+    return cell.data.every((channel, index) => index % 4 !== 1 || channel > 100);
+  })).toBe(true);
   const northeast = page.getByRole("button", { name: /L300.*Northeast region/ });
   await page.mouse.click(overview.x + overview.width * .75, overview.y + overview.height * .25);
   await expect(northeast).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText(/^L300-.* · 40×25$/)).toBeVisible();
-  await expect(world).toHaveAttribute("cols", "80");
-  await expect(world).toHaveAttribute("rows", "25");
-  await expect(page.getByText("80×25 cells · 160×50 dots", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^L300-.* · 80×75$/)).toBeVisible();
+  await expect(world).toHaveAttribute("cols", "160");
+  await expect(world).toHaveAttribute("rows", "75");
+  await expect(page.getByText("160×75 cells · 320×150 dots", { exact: true })).toBeVisible();
   const pair = (await world.boundingBox())!;
-  expect(pair.width / 80).toBeCloseTo(pair.height / 25);
+  expect(pair.width / 160).toBeCloseTo(pair.height / 75);
   await page.getByRole("button", { name: "Edit selected Grid" }).click();
-  await expect(page.getByLabel("Grid columns")).toHaveValue("40");
+  await expect(page.getByLabel("Grid columns")).toHaveValue("80");
   await expect(editorGrid).toHaveAttribute("font", "pressstart2p");
-  await expect(editorGrid).toHaveAttribute("rows", "25");
+  await expect(editorGrid).toHaveAttribute("rows", "75");
   await expect(editorGrid).toHaveAttribute("square-cells", "");
+  await expect(page.getByLabel("Grid rows")).toHaveValue("75");
+  await page.getByLabel("Grid rows").fill("60");
+  await page.getByLabel("Grid rows").press("Tab");
+  await expect(editorGrid).toHaveAttribute("rows", "60");
+  await page.getByRole("link", { name: "Layer", exact: true }).click();
+  await expect(world).toHaveAttribute("rows", "75");
 });
 
 test("shows shared lattice measurements across Glyphs and Pixel and opens a glyph for editing", async ({ page }) => {

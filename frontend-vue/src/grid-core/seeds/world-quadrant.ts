@@ -1,6 +1,6 @@
 import type { LayerMap, LayerMapCell } from "./layer-map";
 
-/** Sample a child from the common sextant raster at twice the parent's scale. */
+/** Sample a child from the expanded layer raster at twice the parent's scale. */
 export function worldQuadrant(map: LayerMap, side: 0 | 1, band: 0 | 1): LayerMap {
   const midLon = (map.bounds.lonMin + map.bounds.lonMax) / 2;
   const midLat = (map.bounds.latMin + map.bounds.latMax) / 2;
@@ -25,13 +25,7 @@ export function worldQuadrant(map: LayerMap, side: 0 | 1, band: 0 | 1): LayerMap
             continue;
           }
 
-          let pattern = 0;
-          for (let y = 0; y < 3; y++) {
-            const oldRow = Math.floor((dy * 3 + y) / 2);
-            const oldBit = oldRow * 2 + dx;
-            if ((source.pattern ?? 0) & (1 << oldBit)) pattern |= 3 << (y * 2);
-          }
-          cells.push({ ...source, col, row, pattern });
+          cells.push({ ...source, col, row });
         }
         return cells;
       }),

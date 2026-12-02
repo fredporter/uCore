@@ -13,14 +13,34 @@ import worldMapSeed from "@ucode-seeds/layers/world-map.json";
 import { loadLayerMap, loadLayerMapBuffers } from "../seeds/load-layer-map";
 
 describe("layer maps (Sprint C)", () => {
-  it("validates the ucode-layer-map-v2 documents at the pinned layer grid", () => {
-    expect(isLayerMap(worldMapSeed)).toBe(true);
-    expect(isLayerMap(moonMapSeed)).toBe(true);
-    expect(isLayerMap(regionMapSeed)).toBe(true);
-    // Pinned: 80 × 75 mosaic sub-cells, and a 40 × 25 document is no longer valid.
-    expect((worldMapSeed as LayerMap).cols).toBe(80);
-    expect((worldMapSeed as LayerMap).rows).toBe(75);
-    expect(isLayerMap({ ...(worldMapSeed as LayerMap), cols: 40, rows: 25 })).toBe(false);
+  it.each([
+    ["World", worldMapSeed],
+    ["Moon", moonMapSeed],
+    ["Region", regionMapSeed],
+  ] as const)("aligns every %s seed layer to the 80×75 grid", (_, seed) => {
+    const map = seed as LayerMap;
+    expect(isLayerMap(map)).toBe(true);
+    expect(isLayerMap({ ...map, cols: 40, rows: 25 })).toBe(false);
+    const buffers = loadLayerMapBuffers(map);
+    for (const layer of map.layers) {
+      const buffer = buffers.get(layer.id)!;
+      expect(buffer).toHaveLength(75);
+      expect(buffer.every(row => row.length === 80)).toBe(true);
+      const expected = new Map(layer.cells.map(cell => [cell.row * 80 + cell.col, cell]));
+      for (const cell of layer.cells) {
+        expect(cell.col >= 0 && cell.col < 80 && cell.row >= 0 && cell.row < 75).toBe(true);
+      }
+      const painted = buffer.flat().flatMap((cell, i) => cell.char !== " " || cell.bg !== 0
+        ? [[i, cell.char, cell.fg, cell.bg]]
+        : []);
+      expect(painted).toEqual([...expected.entries()]
+        .sort(([a], [b]) => a - b)
+        .flatMap(([index, cell]) => {
+          const char = cell.char || (cell.pattern ? "█" : " ");
+          const bg = cell.bg ?? 0;
+          return char !== " " || bg !== 0 ? [[index, char, cell.fg ?? layer.colour, bg]] : [];
+        }));
+    }
   });
 
   it("loads the world map as six independently editable buffers", () => {
@@ -35,10 +55,10 @@ describe("layer maps (Sprint C)", () => {
 
     const terrain = map.layers[0];
     expect(terrain.cells.length).toBeGreaterThan(300);
-    // Every terrain cell is non-empty and flagged mosaic.
+    // Adopted sextants already have their own layer cell and fill it.
     const filled = buf.flat().filter((c) => c.char !== " ");
     expect(filled.length).toBe(terrain.cells.length);
-    expect(filled.every((c) => c.mosaic === true)).toBe(true);
+    expect(filled.every((c) => c.char === "█" && c.mosaic === true)).toBe(true);
     // Terrain colour (green=2).
     expect(filled.every((c) => c.fg === 2)).toBe(true);
     expect(buffers.get("entities")!.flat().filter((c) => c.char === "◆")).toHaveLength(5);

@@ -137,6 +137,7 @@ export class GridUICanvasElement extends HTMLElement {
       "gridlines",
       "grid-step-x",
       "grid-step-y",
+      "tile-columns",
       "dot-overlay",
       "square-cells",
       "fit-exact",
@@ -671,6 +672,19 @@ export class GridUICanvasElement extends HTMLElement {
         const y = (dot / LAYER_DOTS.rows) * this._rows * cellH + 0.5;
         ctx.moveTo(0, y);
         ctx.lineTo(this._cols * cellW, y);
+      }
+      ctx.stroke();
+    }
+
+    const tileColumns = Number(this.getAttribute("tile-columns"));
+    if (Number.isInteger(tileColumns) && tileColumns > 0 && tileColumns < this._cols) {
+      ctx.strokeStyle = getComputedStyle(this).getPropertyValue("--usx-color-primary").trim() || "#00aaff";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let col = tileColumns; col < this._cols; col += tileColumns) {
+        const x = col * cellW + .5;
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, this._rows * cellH);
       }
       ctx.stroke();
     }
