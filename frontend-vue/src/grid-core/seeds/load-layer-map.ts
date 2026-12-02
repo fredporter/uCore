@@ -9,6 +9,7 @@
  */
 
 import type { GridBuffer, GridCell } from "@udos/gridcore/buffer/cell";
+import { isExpandedLayerMap } from "@udos/gridcore/seeds/layer-map";
 import { createBuffer } from "../buffer";
 import type { GridStampCell, StampSize } from "../stamp";
 import type { LayerMap } from "./layer-map";
@@ -17,16 +18,18 @@ import { patternToChar } from "./render-seed";
 /** Compose all layers of a map into a GridBuffer. */
 export function loadLayerMap(map: LayerMap): GridBuffer {
   const buf = createBuffer(map.cols, map.rows);
-  for (const layer of map.layers) if (layer.visible !== false) applyLayer(buf, layer, map.format === "ucode-layer-map-v2");
+  const expanded = isExpandedLayerMap(map);
+  for (const layer of map.layers) if (layer.visible !== false) applyLayer(buf, layer, expanded);
   return buf;
 }
 
 /** Materialise each sparse source layer as its own editable buffer. */
 export function loadLayerMapBuffers(map: LayerMap): Map<string, GridBuffer> {
   const buffers = new Map<string, GridBuffer>();
+  const expanded = isExpandedLayerMap(map);
   for (const layer of map.layers) {
     const buffer = createBuffer(map.cols, map.rows);
-    applyLayer(buffer, layer, map.format === "ucode-layer-map-v2");
+    applyLayer(buffer, layer, expanded);
     buffers.set(layer.id, buffer);
   }
   return buffers;
