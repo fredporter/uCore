@@ -4692,19 +4692,20 @@ const australiaLocatorHost = ref<HTMLElement>();
 /**
  * Where the active grid sits inside the Australia overview.
  *
- * The position comes from the UID suffix, not from column and row: the digits below the
- * overview's prefix are the quadrant path, so their count is the depth and their value is the
- * cell. This is the arithmetic the retired doubling scheme used to do with `column * scale`.
+ * Keyed on ancestry, not on the root: a region is a node inside the body's tree now, so
+ * "the root is Australia" is never true — what matters is that the active grid lies inside
+ * Australia's subtree. The position comes from the UID suffix below the overview's prefix: its
+ * length is the depth and its value is the cell.
  */
 const australiaLocator = computed(() => {
-  if (worldNavigation.value.root !== AUSTRALIA_OVERVIEW_ADDRESS ||
-      activeWorldAddress.value === AUSTRALIA_OVERVIEW_ADDRESS) return null;
-  const root = parseWorldAddress(AUSTRALIA_OVERVIEW_ADDRESS);
-  const active = parseWorldAddress(activeWorldAddress.value);
+  const active = activeWorldAddress.value;
+  if (active === AUSTRALIA_OVERVIEW_ADDRESS) return null;
   const overview = worldGrids.value.find(grid => grid.address === AUSTRALIA_OVERVIEW_ADDRESS);
-  if (!root || !active || !overview) return null;
-  if (root.anchor !== active.anchor || !active.uid.startsWith(root.uid)) return null;
-  const suffix = active.uid.slice(root.uid.length);
+  const root = parseWorldAddress(AUSTRALIA_OVERVIEW_ADDRESS);
+  const here = parseWorldAddress(active);
+  if (!overview || !root || !here) return null;
+  if (here.anchor !== root.anchor || !here.uid.startsWith(root.uid)) return null;
+  const suffix = here.uid.slice(root.uid.length);
   if (!suffix) return null;
   const divisions = 2 ** suffix.length;
   let xIndex = 0;
@@ -4760,11 +4761,15 @@ function initializeWorldStack(): void {
       grid.buffer = loadLayerMap(entry.source);
       result.push(grid);
       if (entry.depth === 0) continue;
+      // Name by depth, not by loop index: a child of an anchor root is "<Direction> region", and a
+      // child of anything deeper is "<Parent> · <Direction>". Australia is a node inside Earth's
+      // tree, so its children read "Australia · Northwest" rather than restarting as regions.
+      const isAnchorRoot = parseWorldAddress(entry.address)?.uid === "";
       childWorldAddresses(entry.address).forEach((child, quadrant) => {
         const direction = WORLD_DIRECTIONS[quadrant];
         queue.push({
           address: child,
-          name: index === 0 ? `${direction} region` : `${entry.name.replace(/ region$/, "")} · ${direction}`,
+          name: isAnchorRoot ? `${direction} region` : `${entry.name.replace(/ region$/, "")} · ${direction}`,
           source: worldQuadrant(entry.source, quadrant % 2 === 0 ? 0 : 1, quadrant < 2 ? 0 : 1),
           depth: entry.depth - 1,
         });
@@ -5643,7 +5648,7 @@ function clearGrid() {
   display: grid;
   place-items: center;
   width: 80px;
-  height: 75px;
+  height: 96px;
 }
 .world-map-layout > .asset-panel--layers {
   gap: .35rem;

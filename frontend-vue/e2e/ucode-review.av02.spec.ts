@@ -278,7 +278,7 @@ test("uses square Grid Editor cells and square world map tiles", async ({ page }
   expect(panel.x).toBeGreaterThanOrEqual(editorBounds.x + editorBounds.width);
   expect(panel.y).toBeLessThan(editorBounds.y + editorBounds.height);
   await expect(page.getByRole("heading", { name: "Grid Editor", exact: true })).toBeVisible();
-  await expect(page.getByText("160×150 dots", { exact: true })).toBeVisible();
+  await expect(page.getByText("160×192 dots", { exact: true })).toBeVisible();
   await page.getByLabel("Footprint").selectOption("1×1");
   await editor.press("ArrowRight");
   await editor.press("X");
@@ -703,36 +703,41 @@ test("browses numbered map levels and zooms through Earth, Moon, and Australia",
   await out.click();
   await expect(rows.getByRole("button", { name: /L300.*Northwest region/ })).toHaveAttribute("aria-pressed", "true");
 
-  for (const label of ["Moon", "Australia"]) {
-    await map.selectOption({ label });
-    await expect(canvas).toHaveAttribute("cols", "80");
-    await expect(canvas).toHaveAttribute("rows", "96");
-    await expect(out).toBeDisabled();
-    const overview = (await canvas.boundingBox())!;
-    await clickMap(.75, .75);
-    if (label === "Australia") {
-      await expect(canvas).toHaveAttribute("cols", "80");
-      await expect(canvas).toHaveAttribute("rows", "96");
-      const region = (await canvas.boundingBox())!;
-      expect(region.width).toBeGreaterThanOrEqual(overview.width);
-      expect(region.width / 80).toBeCloseTo(region.height / 96);
-    }
-    await expect(rows.getByRole("button", { name: /L300.*Southeast region/ })).toHaveAttribute("aria-pressed", "true");
-    if (label === "Australia") {
-      const inset = page.getByRole("button", { name: "Return to Australia overview" });
-      await expect(inset.locator("gridui-canvas")).toHaveAttribute("cols", "80");
-      await clickMap(.75, .75);
-      await expect(rows.getByRole("button", { name: /L400.*Southeast · Southeast/ })).toHaveAttribute("aria-pressed", "true");
-      await expect(inset).toBeVisible();
-      await out.click();
-      await expect(rows.getByRole("button", { name: /L300.*Southeast region/ })).toHaveAttribute("aria-pressed", "true");
-      await inset.click();
-      await expect(inset).toHaveCount(0);
-    } else {
-      await out.click();
-    }
-    await expect(rows.getByRole("button", { name: new RegExp(`L200.*${label}`) })).toHaveAttribute("aria-pressed", "true");
-  }
+  // The Moon is its own anchor, so it is a root in the Map select.
+  await map.selectOption({ label: "Moon" });
+  await expect(canvas).toHaveAttribute("cols", "80");
+  await expect(canvas).toHaveAttribute("rows", "96");
+  await expect(out).toBeDisabled();
+  await clickMap(.75, .75);
+  await expect(rows.getByRole("button", { name: /L300.*Southeast region/ })).toHaveAttribute("aria-pressed", "true");
+  await out.click();
+  await expect(rows.getByRole("button", { name: /L200.*Moon/ })).toHaveAttribute("aria-pressed", "true");
+
+  // Australia is not a root: it is the world map's south-east quadrant, authored rather than
+  // resampled, so it is reached by walking into it rather than selected from the map list.
+  await map.selectOption({ label: "World overview" });
+  await expect(out).toBeDisabled();
+  const overview = (await canvas.boundingBox())!;
+  await clickMap(.75, .75);
+  await expect(rows.getByRole("button", { name: /L300.*Australia/ })).toHaveAttribute("aria-pressed", "true");
+  await clickMap(.75, .75);
+  await expect(rows.getByRole("button", { name: /L400.*Australia · Southeast/ })).toHaveAttribute("aria-pressed", "true");
+
+  const region = (await canvas.boundingBox())!;
+  expect(region.width).toBeGreaterThanOrEqual(overview.width);
+  // A drilled-in view may be a pair (160 columns) rather than a single map, so the aspect is
+  // checked against the canvas's own dimensions instead of an assumed 80.
+  const regionCols = Number(await canvas.getAttribute("cols"));
+  const regionRows = Number(await canvas.getAttribute("rows"));
+  expect(region.width / regionCols).toBeCloseTo(region.height / regionRows);
+
+  // The overview inset exists while standing *inside* the region, not on it.
+  const inset = page.getByRole("button", { name: "Return to Australia overview" });
+  await expect(inset).toBeVisible();
+  await expect(inset.locator("gridui-canvas")).toHaveAttribute("cols", "80");
+  await out.click();
+  await expect(rows.getByRole("button", { name: /L300.*Australia/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(inset).toHaveCount(0);
   await map.selectOption({ label: "World overview" });
   await expect(canvas).toHaveAttribute("cols", "160");
 });
