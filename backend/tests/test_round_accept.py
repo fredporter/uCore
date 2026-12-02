@@ -72,6 +72,36 @@ def test_approve_requires_a_landed_round(wiring, monkeypatch) -> None:
         rounds.settle("69a7d", "approve", "owner")
 
 
+def test_approve_accepts_commit_backed_primary_checkout_result(wiring, monkeypatch) -> None:
+    monkeypatch.setattr(
+        rounds,
+        "_facts",
+        lambda card: {
+            **LANDED,
+            "state": "no_worktree",
+            "repository": "/tmp/uCore",
+            "branch": "",
+            "worktree": None,
+            "flags": [{"code": "no_worktree"}],
+        },
+    )
+    monkeypatch.setattr(
+        rounds,
+        "_primary_checkout_result",
+        lambda card, repository: {
+            "sha": "a" * 40,
+            "evidence": ["scripts/kanban_cli_round.py"],
+            "result": "/tmp/result.json",
+        },
+    )
+
+    receipt = rounds.settle("69a7d", "approve", "owner")
+
+    assert receipt["before"]["state"] == "landed"
+    assert receipt["after"] == {"column": "trash"}
+    assert receipt["primary_checkout_result"]["sha"] == "a" * 40
+
+
 def test_reconcile_requires_the_contradiction(wiring, monkeypatch) -> None:
     monkeypatch.setattr(rounds, "_facts", lambda card: {**LANDED, "flags": []})
     with pytest.raises(rounds.RoundError, match="use approve"):

@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import subprocess
 import tempfile
 import time
 import urllib.request
@@ -90,6 +91,44 @@ def _facts(card: str) -> dict[str, Any]:
     raise RoundError(f"{card} has no live board row to reconcile")
 
 
+def _primary_checkout_result(card: str, repository: str) -> dict[str, Any] | None:
+    """Return a commit-backed complete result for a no-worktree round.
+
+    New governed rounds operate directly on the primary ``main`` checkout. The
+    phase result is their attribution boundary: its commit must be an ancestor
+    of main and every evidence path must exist in that commit.
+    """
+    repo = Path(repository).expanduser().resolve()
+    root = settings.udos_home / "runtime" / "rounds"
+    for path in sorted(root.glob(f"*/{card}.json"), reverse=True):
+        try:
+            result = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        sha = result.get("sha")
+        evidence = result.get("evidence")
+        if (result.get("status") != "complete" or not isinstance(sha, str)
+                or not isinstance(evidence, list) or not evidence):
+            continue
+        if subprocess.run(
+            ["git", "-C", str(repo), "merge-base", "--is-ancestor", sha, "main"],
+            capture_output=True, timeout=5, check=False,
+        ).returncode != 0:
+            continue
+        valid = all(
+            isinstance(item, str) and item and not Path(item).is_absolute()
+            and ".." not in Path(item).parts
+            and subprocess.run(
+                ["git", "-C", str(repo), "cat-file", "-e", f"{sha}:{item}"],
+                capture_output=True, timeout=5, check=False,
+            ).returncode == 0
+            for item in evidence
+        )
+        if valid:
+            return {"sha": sha, "evidence": evidence, "result": str(path)}
+    return None
+
+
 def _write_receipt(card: str, receipt: dict[str, Any]) -> str:
     directory = settings.udos_home / "runtime" / "approvals" / card / "rounds"
     directory.mkdir(parents=True, exist_ok=True)
@@ -117,6 +156,17 @@ def settle(card: str, intent: str, actor: str, reason: str = "", *, workspace: s
     facts = _facts(card)
     if facts["board"] != workspace:
         raise RoundError(f"{card} belongs to the {facts['board']} board, not {workspace}")
+
+    primary_result = None
+    if facts["state"] == "no_worktree":
+        primary_result = _primary_checkout_result(card, facts["repository"])
+        if primary_result:
+            facts["state"] = "landed"
+            facts["head"] = primary_result["sha"][:12]
+            facts["main_head"] = primary_result["sha"][:12]
+            facts["flags"] = [
+                flag for flag in facts["flags"] if flag.get("code") != "no_worktree"
+            ]
 
     state = _board_state() if workspace == "ucore" else _board_state(workspace)
     board = state["board"]
@@ -180,5 +230,7 @@ def settle(card: str, intent: str, actor: str, reason: str = "", *, workspace: s
         "board_revision": saved.get("revision"),
         "kept": {"branch": facts.get("branch", ""), "worktree": facts.get("worktree")},
     }
+    if primary_result:
+        receipt["primary_checkout_result"] = primary_result
     receipt["receipt"] = _write_receipt(card, receipt)
     return receipt
