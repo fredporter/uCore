@@ -171,3 +171,74 @@ def test_receipt_records_previous_and_written_settings(wiring):
     assert receipt["before"]["settings"]["startInPlanMode"] is None
     assert receipt["after"]["settings"]["agentId"] == "cline"
     assert receipt["after"]["settings"]["startInPlanMode"] is True
+
+
+def test_repair_replaces_a_base_ref_git_cannot_resolve():
+    delta = migrate.repair_changes({"id": "s1", "baseRef": "sprint/gone"}, {"main"})
+
+    assert delta == {"baseRef": "main"}
+
+
+def test_repair_keeps_a_live_base_ref():
+    assert migrate.repair_changes({"id": "s1", "baseRef": "main"}, {"main"}) == {}
+
+
+def test_repair_replaces_the_refused_cline_pass_provider():
+    card = {
+        "id": "s1",
+        "baseRef": "main",
+        "clineSettings": {"providerId": "cline-pass", "modelId": "cline-pass/deepseek-v4.1-flash-1017"},
+    }
+
+    delta = migrate.repair_changes(card, {"main"})
+
+    assert delta == {"clineSettings": {"providerId": "cline", "modelId": migrate.MODEL}}
+
+
+def test_repair_keeps_a_deliberate_provider_choice():
+    card = {
+        "id": "s1",
+        "baseRef": "main",
+        "clineSettings": {"providerId": "ollama", "modelId": "llama3"},
+    }
+
+    assert migrate.repair_changes(card, {"main"}) == {}
+
+
+def test_repair_plan_leaves_done_cards_alone(wiring):
+    board = wiring["state"]["board"]
+    board["columns"][0]["cards"] = [
+        {"id": "a1", "baseRef": "sprint/gone"},
+        {"id": "a2", "baseRef": "main"},
+    ]
+    board["columns"][3]["cards"] = [{"id": "done1", "baseRef": "sprint/gone"}]
+
+    candidates = migrate.repair_plan(board, {"main"})
+
+    assert [item["id"] for item in candidates] == ["a1", "r1"]
+    assert "done1" not in [item["id"] for item in candidates]
+
+
+def test_repair_check_changes_nothing(wiring):
+    report = migrate.repair_check(refs={"main"})
+
+    assert report["refs"] == 1
+    assert report["cards"] == 2
+    assert wiring["saved"] == {}
+    assert wiring["receipts"] == []
+
+
+def test_repair_apply_writes_once_and_receipts_every_card(wiring):
+    report = migrate.repair_apply(refs={"main"})
+
+    columns = {
+        column["id"]: {card["id"]: card for card in column["cards"]}
+        for column in wiring["saved"]["board"]["columns"]
+    }
+    assert columns["backlog"]["a1"]["baseRef"] == "main"
+    assert columns["trash"]["done1"].get("baseRef") is None
+    assert [card for card, _ in wiring["receipts"]] == ["a1", "r1"]
+    assert report["configured"][0]["intent"] == "repair"
+    assert report["configured"][0]["before"]["settings"]["baseRef"] is None
+    assert report["configured"][0]["after"]["settings"]["baseRef"] == "main"
+    assert report["board_revision"] == 301

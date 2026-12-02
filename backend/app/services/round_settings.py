@@ -12,14 +12,23 @@ receipt with ``intent: configure`` under
 ``$UDOS_HOME/runtime/approvals/<card>/rounds/``. A missing auto-review mode
 defaults to ``pr``, which cannot land a commit.
 
+``--repair`` is the second mode and it is narrower. A card keeps a base ref that
+``git`` can still resolve, and keeps a provider it deliberately chose. It
+replaces only what cannot work: a ``baseRef`` naming a branch that no longer
+exists — with one line of work per repository, the answer is ``main`` — and the
+``cline-pass`` provider, which the pinned Kanban 0.1.70 runtime refuses. Both
+writes carry the same receipt with ``intent: repair`` and the refs it checked.
+
 Removal: delete this service and its script and ``engineering-commands.json``
 entry. Existing card settings stay as written and are ordinary card data.
 """
 from __future__ import annotations
 
+import subprocess
 import time
 import uuid
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from app.services.round_accept import _board_state, _save_board, _write_receipt
@@ -33,6 +42,9 @@ DEFAULT_REVIEW_MODE = "pr"
 DEFAULT_BASE_REF = "main"
 PROVIDER = "cline"
 MODEL = "deepseek/deepseek-v4.1-flash-1017"
+REJECTED_PROVIDERS = frozenset({"cline-pass"})
+REPOSITORY = Path(__file__).resolve().parents[3]
+GIT_TIMEOUT_SECONDS = 10
 
 
 class SettingsError(RuntimeError):
@@ -70,11 +82,11 @@ def _active_cards(board: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     return found
 
 
-def plan(board: dict[str, Any], review_mode: str | None = None, limit: int | None = None) -> list[dict]:
-    """Cards that would change, with the exact settings written."""
+def _candidates(board: dict[str, Any], find, limit: int | None) -> list[dict]:
+    """Collect card deltas in board order, stopping at ``limit``."""
     candidates: list[dict] = []
     for column_id, card in _active_cards(board):
-        delta = changes(card, review_mode)
+        delta = find(card)
         if not delta:
             continue
         candidates.append(
@@ -90,6 +102,13 @@ def plan(board: dict[str, Any], review_mode: str | None = None, limit: int | Non
     return candidates
 
 
+def plan(board: dict[str, Any], review_mode: str | None = None, limit: int | None = None) -> list[dict]:
+    """Cards that would change, with the exact settings written."""
+    if review_mode is not None and review_mode not in REVIEW_MODES:
+        raise SettingsError(f"review mode must be one of {', '.join(REVIEW_MODES)}")
+    return _candidates(board, lambda card: changes(card, review_mode), limit)
+
+
 def check(review_mode: str | None = None, limit: int | None = None) -> dict[str, Any]:
     """Report the migration without changing the board."""
     state = _board_state()
@@ -103,19 +122,68 @@ def check(review_mode: str | None = None, limit: int | None = None) -> dict[str,
     }
 
 
-def apply(review_mode: str | None = None, limit: int | None = None) -> dict[str, Any]:
-    """Write the missing settings once and receipt every configured card."""
+def known_refs(repository: Path | None = None) -> set[str]:
+    """Every ref name git can resolve in the owning checkout."""
+    root = repository or REPOSITORY
+    try:
+        listing = subprocess.run(
+            ["git", "-C", str(root), "for-each-ref", "--format=%(refname:short)"],
+            capture_output=True,
+            text=True,
+            timeout=GIT_TIMEOUT_SECONDS,
+            check=True,
+        ).stdout
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise SettingsError(f"cannot read refs from {root}: {exc}") from exc
+    return {line.strip() for line in listing.splitlines() if line.strip()}
+
+
+def repair_changes(card: dict[str, Any], refs: set[str]) -> dict[str, Any]:
+    """Only the settings that cannot work: a dead base ref or a refused provider."""
+    delta: dict[str, Any] = {}
+    base = card.get("baseRef")
+    if not base or base not in refs:
+        delta["baseRef"] = DEFAULT_BASE_REF
+    settings = card.get("clineSettings") or {}
+    provider = settings.get("providerId") or ""
+    model = settings.get("modelId") or ""
+    if provider in REJECTED_PROVIDERS or model.startswith(f"{provider}/"):
+        delta["clineSettings"] = {**settings, "providerId": PROVIDER, "modelId": MODEL}
+    return delta
+
+
+def repair_plan(board: dict[str, Any], refs: set[str], limit: int | None = None) -> list[dict]:
+    """Cards whose base ref or provider git and the pinned runtime cannot honour."""
+    return _candidates(board, lambda card: repair_changes(card, refs), limit)
+
+
+def repair_check(refs: set[str] | None = None, limit: int | None = None) -> dict[str, Any]:
+    """Report the repair without changing the board."""
     state = _board_state()
+    resolved = known_refs() if refs is None else refs
+    candidates = repair_plan(state.get("board") or {}, resolved, limit)
+    return {
+        "schema": CONFIG_SCHEMA,
+        "board_revision": state.get("revision"),
+        "refs": len(resolved),
+        "cards": len(candidates),
+        "candidates": candidates,
+    }
+
+
+def _write(candidates: list[dict], state: dict[str, Any], intent: str, reason: str,
+           extra: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Write the deltas once through saveState and receipt every card."""
     board = state.get("board") or {}
     revision = state.get("revision")
     if not isinstance(revision, int):
         raise SettingsError("Kanban did not return a revision.")
-    candidates = plan(board, review_mode, limit)
     result: dict[str, Any] = {
         "schema": CONFIG_SCHEMA,
         "board_revision": revision,
         "configured": [],
         "cards": 0,
+        **(extra or {}),
     }
     if not candidates:
         return result
@@ -138,10 +206,10 @@ def apply(review_mode: str | None = None, limit: int | None = None) -> dict[str,
             "schema": RECEIPT_SCHEMA,
             "id": f"{at.strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:8]}",
             "card": item["id"],
-            "intent": "configure",
+            "intent": intent,
             "actor": ACTOR,
             "at": at.isoformat(),
-            "reason": "backfilled round settings for automated rounds",
+            "reason": reason,
             "before": {"column": item["column"], "settings": item.get("before", {})},
             "after": {"settings": item["changes"]},
             "board_revision": saved_revision,
@@ -152,6 +220,27 @@ def apply(review_mode: str | None = None, limit: int | None = None) -> dict[str,
     result["cards"] = len(result["configured"])
     result["board_revision"] = saved_revision
     return result
+
+
+def apply(review_mode: str | None = None, limit: int | None = None) -> dict[str, Any]:
+    """Write the missing settings once and receipt every configured card."""
+    state = _board_state()
+    candidates = plan(state.get("board") or {}, review_mode, limit)
+    return _write(candidates, state, "configure", "backfilled round settings for automated rounds")
+
+
+def repair_apply(refs: set[str] | None = None, limit: int | None = None) -> dict[str, Any]:
+    """Write the repaired base refs and providers once, with receipts."""
+    state = _board_state()
+    resolved = known_refs() if refs is None else refs
+    candidates = repair_plan(state.get("board") or {}, resolved, limit)
+    return _write(
+        candidates,
+        state,
+        "repair",
+        "repaired a dead base ref or a provider the pinned runtime refuses",
+        {"refs": len(resolved)},
+    )
 
 
 def configure_card(card_id: str, provider: str, model: str, *, reopen: bool = False) -> dict[str, Any]:

@@ -10,6 +10,10 @@ the board runtime's ``workspace.saveState`` with ``expectedRevision`` and every
 configured card gets a ``ucore.round.receipt/1`` receipt with
 ``intent: configure`` under ``$UDOS_HOME/runtime/approvals/<card>/rounds/``.
 
+``--repair`` fixes only what cannot work: a ``baseRef`` naming a branch that no
+longer exists in the checkout, and the ``cline-pass`` provider that the pinned
+Kanban runtime refuses. A live base ref and a deliberate provider choice stay.
+
 It never moves a card, never touches a Done card and never launches a session.
 
 Usage:
@@ -17,6 +21,8 @@ Usage:
     python3 scripts/kanban_round_settings.py --apply                 # write + receipts
     python3 scripts/kanban_round_settings.py --check --json          # machine-readable
     python3 scripts/kanban_round_settings.py --apply --review-mode pr --limit 10
+    python3 scripts/kanban_round_settings.py --check --repair        # dead refs/providers
+    python3 scripts/kanban_round_settings.py --apply --repair        # write + receipts
 """
 from __future__ import annotations
 
@@ -29,6 +35,19 @@ BACKEND = Path(__file__).resolve().parents[1] / "backend"
 if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
+FIELDS = {
+    "baseRef": "baseRef",
+    "clineSettings": "clineSettings",
+    "agentId": "agentId",
+    "startInPlanMode": "startInPlanMode",
+    "autoReviewEnabled": "autoReviewEnabled",
+    "autoReviewMode": "autoReviewMode",
+}
+
+
+def fields(changes: dict) -> str:
+    return ",".join(sorted(FIELDS.get(name, name) for name in changes))
+
 
 def summarise_check(report: dict) -> None:
     print(
@@ -36,26 +55,53 @@ def summarise_check(report: dict) -> None:
         f"{report['cards']} active card(s) need round settings"
     )
     for item in report["candidates"]:
-        fields = ",".join(sorted(item["changes"]))
-        print(f"SET     {item['id']!s:8} {item['column']!s:12} {fields}")
+        print(f"SET     {item['id']!s:8} {item['column']!s:12} {fields(item['changes'])}")
+
+
+def summarise_repair_check(report: dict) -> None:
+    print(
+        f"board revision {report['board_revision']} · "
+        f"{report['cards']} active card(s) name a dead base ref or a refused provider "
+        f"(checked {report.get('refs', 0)} refs)"
+    )
+    for item in report["candidates"]:
+        print(f"REPAIR  {item['id']!s:8} {item['column']!s:12} {fields(item['changes'])}")
 
 
 def summarise_apply(report: dict) -> None:
     for receipt in report["configured"]:
-        fields = ",".join(sorted(receipt["after"]["settings"]))
         print(
             f"CONFIGURED {receipt['card']!s:8} "
-            f"revision {report['board_revision']} · {fields}"
+            f"revision {report['board_revision']} · {fields(receipt['after']['settings'])}"
         )
         print(f"           receipt {receipt['receipt']}")
     if not report["configured"]:
         print(f"nothing to configure at board revision {report['board_revision']}")
 
 
+def summarise_repair_apply(report: dict) -> None:
+    for receipt in report["configured"]:
+        print(
+            f"REPAIRED {receipt['card']!s:8} "
+            f"revision {report['board_revision']} · {fields(receipt['after']['settings'])}"
+        )
+        print(f"         receipt {receipt['receipt']}")
+    if not report["configured"]:
+        print(
+            f"nothing to repair at board revision {report['board_revision']} "
+            f"(checked {report.get('refs', 0)} refs)"
+        )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Report cards and change nothing (default).")
     parser.add_argument("--apply", action="store_true", help="Write the missing settings with receipts.")
+    parser.add_argument(
+        "--repair",
+        action="store_true",
+        help="Repair dead base refs and refused providers instead of filling missing settings.",
+    )
     parser.add_argument(
         "--review-mode",
         choices=("pr", "commit"),
@@ -73,11 +119,20 @@ def main() -> int:
     parser.add_argument("--reopen", action="store_true", help="Move a settled --card back to backlog.")
     args = parser.parse_args()
 
-    from app.services.round_settings import SettingsError, apply, check, configure_card
+    from app.services.round_settings import (
+        SettingsError,
+        apply,
+        check,
+        configure_card,
+        repair_apply,
+        repair_check,
+    )
 
     try:
         if args.card:
             report = configure_card(args.card, args.provider, args.model, reopen=args.reopen)
+        elif args.repair:
+            report = repair_apply(limit=args.limit) if args.apply else repair_check(limit=args.limit)
         else:
             report = apply(args.review_mode, args.limit) if args.apply else check(args.review_mode, args.limit)
     except SettingsError as exc:
@@ -86,6 +141,8 @@ def main() -> int:
 
     if args.card or args.json:
         print(json.dumps(report, indent=2))
+    elif args.repair:
+        summarise_repair_apply(report) if args.apply else summarise_repair_check(report)
     elif args.apply:
         summarise_apply(report)
     else:
