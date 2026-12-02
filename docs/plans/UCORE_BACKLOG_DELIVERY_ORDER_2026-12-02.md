@@ -2,6 +2,26 @@
 
 Status: adopted · 2 December 2026 · owner uCore Engineering · evidence for card `531d8`.
 
+## Round result, 2 December 2026
+
+| Card | Result | Evidence |
+| --- | --- | --- |
+| `531d8` | Done — this delivery order and the repair record | `232222b`, this document |
+| `2a4bc` C03 | Done — published planning qualified against the remote head; the Mission-led branch half is obsolete under the one-branch rule | `561e127`, `docs/handovers/CONSOLIDATION_C03_PUBLICATION_2026-12-02.md` |
+| `94e2c` | Parked back to backlog — the shadow window clears 2026-12-07 and the card is worked on 2026-12-08 | `$UDOS_HOME/runtime/approvals/94e2c/rounds/` |
+| `b8c39` | Parked back to backlog — upstream capability follow-up; Kanban 0.1.70 ships no native `cline-pass` provider | `$UDOS_HOME/runtime/approvals/b8c39/rounds/` |
+
+The board went from 75 backlog / 12 review / 15 done to 75 backlog / 10 review / 17 done,
+with all four changes carrying a `ucore.round.receipt/1` receipt.
+
+Two things about the automated Plan turns are worth recording. `531d8`'s Plan timed out at
+the 180-second bound after 22 iterations — its prompt is a whole triage index, so the model
+explored rather than planned. `2a4bc`'s Plan completed inside the bound but its final text
+was a malformed tool call, not a plan. Both were reviewed and rejected, and the operator's
+plan stands in each case; the logs and receipts are retained under
+`$UDOS_HOME/runtime/rounds/cli/`. A large card should be planned in smaller prompts or
+worked without the launcher.
+
 This is the current delivery order for the uCore board. Card scopes stay on their own
 cards; this document records the state the board was found in, the two faults that stopped
 every card from running, and the order the remaining cards are taken in.
@@ -50,8 +70,8 @@ dependency edges run down the chain.
 
 | Card | Work | Entry condition |
 | --- | --- | --- |
-| `531d8` | This delivery order; record the repair and the dispositions | none |
-| Review disposition | 12 review cards hold no phase marker, so `kanban_advance.py --check` holds all twelve with *no result recorded* (`b1ecd`, `f919b`, `94e2c`, `ac963`, `cee97`, `d3379`, `01915`, `80696`, `a10c2`, `6d717`, `b8c39`, `3deba`) | each needs either evidence or a park back to backlog with a reason; the board's own `round_accept` settle path does this with a receipt |
+| `531d8` | This delivery order; record the repair and the dispositions | done in this round |
+| Review disposition | 10 review cards still hold no phase marker, so `kanban_advance.py --check` holds them with *no result recorded* (`b1ecd`, `f919b`, `ac963`, `cee97`, `d3379`, `01915`, `80696`, `a10c2`, `6d717`, `3deba`) | each needs either evidence or a park back to backlog with a reason; the board's own `round_accept` settle path does this with a receipt, as `94e2c` and `b8c39` now show |
 
 In Progress: `f19c4`, `c91a5`, `b4e21`, `a7f3c` report a live session with no process
 attached, and `ca976` has none. Kanban owns those rows; they are resumed or closed from
