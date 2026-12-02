@@ -67,10 +67,10 @@
                 <p>Use scoped development rounds in either client. Review the plan, keep approvals bounded, and verify with repository checks.</p>
                 <div><code>cline --cwd ~/Code -p "plan this change"</code></div>
                 <div class="doc-tool-card-actions">
-                  <button class="usx-btn" type="button" :disabled="kanban.busy" @click="ensureKanban(true)">
-                    <UIcon name="launch" /> {{ kanban.running ? "Open Kanban" : "Start & open" }}
+                  <button class="usx-btn" type="button" :disabled="kanban.busy" @click="launchKanban('ucore')">
+                    <UIcon name="launch" /> {{ kanban.running ? "Open Kanban in Safari" : "Start & open in Safari" }}
                   </button>
-                  <a class="usx-btn" href="http://127.0.0.1:3484/ucode" target="_blank" rel="noopener noreferrer"><UIcon name="view_kanban" /> Roadmap</a>
+                  <button class="usx-btn" type="button" :disabled="kanban.busy" @click="launchKanban('ucode')"><UIcon name="view_kanban" /> Roadmap in Safari</button>
                 </div>
                 <div class="doc-kanban-monitor" role="status" aria-live="polite">
                   <UBadge size="sm" :type="kanban.running ? 'success' : 'error'">
@@ -170,6 +170,7 @@
 </template>
 
 <script setup lang="ts">
+import { openKanbanInSafari } from "./kanban";
 import { computed, defineAsyncComponent, reactive, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useShellStore } from "../../stores/shell";
@@ -224,9 +225,6 @@ function stepState(key: KanbanPhase): "done" | "active" | "pending" | "failed" {
   return index < current ? "done" : index === current ? "active" : "pending";
 }
 
-function kanbanLoadingPage(text: string): string {
-  return `<!doctype html><meta charset="utf-8"><title>Kanban</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#111;color:#ddd;font:16px system-ui}div{text-align:center}i{display:block;width:32px;height:32px;margin:0 auto 16px;border:3px solid #444;border-top-color:#8ab4ff;border-radius:50%;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(360deg)}}</style><div><i></i>${text}</div>`;
-}
 const endpoints = {
   sites: "sites",
   knowledge: "global-knowledge",
@@ -257,35 +255,20 @@ async function probeKanban() {
   }
 }
 
-async function ensureKanban(openWhenReady = false) {
+async function launchKanban(board: string) {
   kanban.busy = true;
   kanban.phase = "checking";
   kanban.message = "Checking Kanban…";
-  // Open the tab inside the click so popup blockers allow it, then show progress there.
-  const target = openWhenReady ? window.open("", "_blank") : null;
-  target?.document.write(kanbanLoadingPage("Starting Kanban…"));
   try {
     await probeKanban();
-    if (!kanban.running) {
-      kanban.phase = "starting";
-      kanban.message = "Starting Kanban…";
-    }
-    const response = await fetch("/api/engineering/kanban/ensure", { method: "POST" });
-    const payload = await response.json();
-    kanban.running = Boolean(payload.running);
-    kanban.launchdLoaded = Boolean(payload.launchd?.loaded);
-    kanban.message = payload.message || (response.ok ? "Kanban is ready." : "Kanban failed to start.");
-    if (response.ok && kanban.running) {
-      kanban.phase = "ready";
-      if (target) target.location.href = payload.url;
-    } else {
-      kanban.phase = "failed";
-      target?.document.body.replaceChildren(document.createTextNode(kanban.message));
-    }
-  } catch {
+    if (!kanban.running) kanban.phase = "starting";
+    kanban.message = kanban.running ? "Opening Safari…" : "Starting Kanban…";
+    kanban.message = await openKanbanInSafari(board);
+    kanban.running = true;
+    kanban.phase = "ready";
+  } catch (error) {
     kanban.phase = "failed";
-    kanban.message = "Kanban failed to start.";
-    target?.document.body.replaceChildren(document.createTextNode(kanban.message));
+    kanban.message = error instanceof Error ? error.message : "Could not open Kanban in Safari.";
   } finally {
     kanban.busy = false;
   }

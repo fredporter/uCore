@@ -174,7 +174,7 @@ def main() -> int:
 
         export_boards()
         if not args.no_open:
-            subprocess.run(["open", BOARD_URL], check=True)
+            subprocess.run(["/usr/bin/open", "-a", "Safari", BOARD_URL], check=True)
         print(f"Watching Cline boards at {BOARD_URL} and updating {EXPORT.name}", flush=True)
         while board_is_running():
             time.sleep(2)

@@ -296,7 +296,7 @@ def main() -> int:
         help="Report whether a board can run autonomous/background rounds; changes nothing.",
     )
     parser.add_argument("--board", default="ucore", help="Board for --readiness (default: ucore).")
-    parser.add_argument("--open", action="store_true", help="Heal the board, then open it in the browser.")
+    parser.add_argument("--open", action="store_true", help="Heal the board, then open it in Safari.")
     parser.add_argument(
         "--advance",
         action="store_true",
@@ -323,7 +323,7 @@ def main() -> int:
         return status()
     result = ensure(args.timeout)
     if result == 0 and args.open:
-        subprocess.run(["open", BOARD_URL], check=False)
+        subprocess.run(["/usr/bin/open", "-a", "Safari", BOARD_URL], check=False)
     return result
 
 

@@ -680,11 +680,11 @@ class UnifiedMenuDelegate(NSObject):
 
     def openKanban_(self, _sender):
         """Ensure and open the local Engineering board."""
-        from app.services.kanban_control import ensure
+        from app.services.kanban_control import open_in_safari
 
-        result = ensure()
-        if result.get("success"):
-            open_url(result["url"])
+        result = open_in_safari()
+        if not result["success"]:
+            log.warning("Kanban launch failed: %s", result.get("message") or result.get("error"))
         self._rebuild_menu()
 
     def startKanban_(self, _sender):

@@ -12,7 +12,8 @@ from urllib.request import Request, urlopen
 
 from app.core.settings import settings
 
-BOARD_URL = "http://127.0.0.1:3484/ucore"
+BOARD_ORIGIN = "http://127.0.0.1:3484"
+BOARD_URL = f"{BOARD_ORIGIN}/ucore"
 STATE_URL = (
     "http://127.0.0.1:3484/api/trpc/workspace.getState?"
     "input=%7B%22json%22%3Anull%7D"
@@ -89,3 +90,21 @@ def ensure(timeout: float = 30.0) -> dict:
         "message": "Kanban is ready" if current["running"] else "Kanban did not become ready",
         **current,
     }
+
+
+def open_in_safari(board: str = "ucore") -> dict:
+    if sys.platform != "darwin":
+        return {"success": False, "message": "Opening Kanban in Safari requires macOS."}
+    try:
+        current = {"success": True, "running": True} if board_running() else ensure()
+        if not current["success"]:
+            return current
+        subprocess.run(
+            ["/usr/bin/open", "-a", "Safari", f"{BOARD_ORIGIN}/{board}"],
+            capture_output=True,
+            check=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return {"success": False, "message": "Could not open Kanban in Safari."}
+    return {**current, "message": "Kanban opened in Safari."}
