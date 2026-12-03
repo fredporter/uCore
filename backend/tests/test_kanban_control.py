@@ -2,8 +2,16 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
+
+import pytest
 
 from app.services import kanban_control
+
+
+@pytest.fixture(autouse=True)
+def isolated_udos_home(monkeypatch, tmp_path):
+    monkeypatch.setattr(kanban_control, "settings", SimpleNamespace(udos_home=tmp_path))
 
 
 class _Response:
@@ -108,3 +116,17 @@ def test_safari_handoff_does_not_restart_when_runtime_status_is_unknown(monkeypa
     assert result["running"] is None
     ensure.assert_not_called()
     assert launch.call_args.args[0] == ["/usr/bin/open", "-a", "Safari", kanban_control.BOARD_URL]
+
+
+def test_paused_kanban_refuses_start_and_open(monkeypatch, tmp_path):
+    from unittest.mock import Mock
+
+    (tmp_path / "runtime").mkdir()
+    (tmp_path / "runtime" / "kanban-paused").touch()
+    monkeypatch.setattr(kanban_control, "status", lambda: {"running": False, "paused": True})
+    run = Mock()
+    monkeypatch.setattr(kanban_control.subprocess, "run", run)
+
+    assert not kanban_control.ensure()["success"]
+    assert not kanban_control.open_in_safari()["success"]
+    run.assert_not_called()

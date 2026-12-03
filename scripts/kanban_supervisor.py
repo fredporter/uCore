@@ -13,7 +13,7 @@ Usage:
     python3 scripts/kanban_supervisor.py --readiness   # report round readiness
     python3 scripts/kanban_supervisor.py --open        # heal, then open the board
     python3 scripts/kanban_supervisor.py --advance     # advance completed phases
-    python3 scripts/kanban_supervisor.py --tick        # heal, refresh, then advance
+    python3 scripts/kanban_supervisor.py --tick        # legacy alias for --ensure
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from kanban_toolchain import tool_command
+from kanban_toolchain import PAUSED_MESSAGE, kanban_paused, tool_command
 
 HERE = Path(__file__).resolve().parent
 WORKSPACE = HERE.parents[1]
@@ -138,6 +138,8 @@ def wait_for_board(process: subprocess.Popen | None, timeout: float) -> bool:
 
 
 def ensure(timeout: float = 30.0) -> int:
+    if kanban_paused(udos_home()):
+        return 0 if export_boards() else 1
     if board_is_running():
         log("board already running")
         export_boards()
@@ -312,7 +314,7 @@ def main() -> int:
     parser.add_argument(
         "--tick",
         action="store_true",
-        help="Heal, refresh the export, then advance completed phase cards (launchd tick).",
+        help="Legacy scheduler alias for --ensure.",
     )
     parser.add_argument("--timeout", type=float, default=30.0, help="Seconds to wait for readiness.")
     args = parser.parse_args()
@@ -320,14 +322,13 @@ def main() -> int:
     if args.advance:
         return advance()
     if args.tick:
-        result = ensure(args.timeout)
-        if result != 0:
-            return result
-        return advance()
+        return ensure(args.timeout)
     if args.readiness:
         return readiness(args.board)
     if args.status:
         return status()
+    if args.open and kanban_paused(udos_home()):
+        parser.exit(1, f"{PAUSED_MESSAGE}\n")
     result = ensure(args.timeout)
     if result == 0 and args.open:
         subprocess.run(["/usr/bin/open", "-a", "Safari", BOARD_URL], check=False)

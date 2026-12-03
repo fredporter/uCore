@@ -1,8 +1,6 @@
 """Advance completed phase cards on the Cline Kanban board, with receipts.
 
-Owner: uCore Engineering tooling. Lifecycle: one-shot from
-``scripts/kanban_supervisor.py --tick`` every minute, or by hand from
-Engineering. This script is not a resident service and does not own the board
+Owner: uCore Engineering tooling. Lifecycle: one-shot invoked explicitly from Engineering. This script is not a resident service and does not own the board
 data.
 
 It moves an allowlisted card from ``review`` to ``trash`` (the board's done
@@ -14,8 +12,8 @@ revision check and writes a ``ucore.round.receipt/1`` receipt under
 ``$UDOS_HOME/runtime/approvals/<card>/rounds/``. It never approves a commit,
 never pushes and never deletes a branch or worktree.
 
-Removal: delete this script, ``config/kanban-advance.json``, its
-``engineering-commands.json`` entry, and drop ``--tick`` from the supervisor.
+Removal: delete this script, ``config/kanban-advance.json``, and its
+``engineering-commands.json`` entry.
 
 Usage:
     python3 scripts/kanban_advance.py --check          # report, change nothing

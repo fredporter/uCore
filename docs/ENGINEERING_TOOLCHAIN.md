@@ -182,7 +182,7 @@ Two agents belong to this toolchain. Both are user LaunchAgents under
 
 | Label | Program | Interval | Purpose |
 | --- | --- | --- | --- |
-| `com.udos.kanban-supervisor` | `scripts/kanban_supervisor.py --tick` | 60 s | Heal the loopback board, refresh `kanban.json`, and advance receipt-backed phases |
+| `com.udos.kanban-supervisor` | `scripts/kanban_supervisor.py --ensure` | 60 s | Heal the loopback board and refresh `kanban.json` |
 
 `kanban_supervisor.py` writes `$UDOS_HOME/logs/kanban-supervisor.log`. Check it
 with `launchctl print gui/$UID/com.udos.kanban-supervisor` or
@@ -293,6 +293,21 @@ The active automated route uses topped-up Cline Credits with provider `cline`
 and model `deepseek/deepseek-v4.1-flash-1017`, the cheapest model verified through the Cline CLI (`deepseek/deepseek-chat` returns 404 on the gateway; `deepseek/deepseek-v4-flash` returned 403 on some surfaces).
 Card `2081d` records that choice. Cline Pass remains historical qualification
 evidence only; it is not the default automated provider.
+
+### Legacy Kanban pause
+
+The maintainer owns `$UDOS_HOME/runtime/kanban-paused` during the Engineering cutover.
+Its presence blocks uCore board startup and standalone Plan dispatch while preserving
+the generated `kanban.json` view. The marker costs no model calls. The supervisor
+only exports while paused, including when an older LaunchAgent passes `--tick`.
+Phase advancement requires an explicit `--advance` or `kanban_advance.py --apply`.
+
+For a complete host pause, disable and unload both Kanban LaunchAgents and stop
+the legacy board with shutdown cleanup disabled. The marker is honored by the
+uCore launchers. Direct invocation of the upstream Kanban binary bypasses it.
+Keep the board data, receipts, and worktrees available for reconciliation.
+Remove the marker only at the end of the cutover, after the replacement owns
+dispatch and legacy launch paths are retired.
 
 ### Recurring standalone Plan dispatch
 

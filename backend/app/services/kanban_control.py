@@ -60,6 +60,10 @@ def launchd_status() -> dict:
     }
 
 
+def paused() -> bool:
+    return (settings.udos_home / "runtime" / "kanban-paused").exists()
+
+
 def status() -> dict:
     modified = None
     age_seconds = None
@@ -69,6 +73,7 @@ def status() -> dict:
         age_seconds = max(0, int(datetime.now(tz=UTC).timestamp() - timestamp))
     return {
         "running": runtime_running(),
+        "paused": paused(),
         "url": BOARD_URL,
         "export": str(EXPORT),
         "export_modified": modified,
@@ -78,6 +83,8 @@ def status() -> dict:
 
 
 def ensure(timeout: float = 30.0) -> dict:
+    if paused():
+        return {**status(), "success": False, "message": "Legacy Kanban is paused. Use the board export."}
     if sys.platform == "darwin":
         if runtime_running():
             return {**status(), "success": True, "message": "Kanban is ready"}
@@ -119,6 +126,8 @@ def ensure(timeout: float = 30.0) -> dict:
 
 
 def open_in_safari(board: str = "ucore") -> dict:
+    if paused():
+        return ensure()
     if sys.platform != "darwin":
         return {"success": False, "message": "Opening Kanban in Safari requires macOS."}
     try:

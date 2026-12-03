@@ -67,14 +67,14 @@
                 <p>Use scoped development rounds in either client. Review the plan, keep approvals bounded, and verify with repository checks.</p>
                 <div><code>cline --cwd ~/Code -p "plan this change"</code></div>
                 <div class="doc-tool-card-actions">
-                  <button class="usx-btn" type="button" :disabled="kanban.busy" @click="launchKanban('ucore')">
+                  <button class="usx-btn" type="button" :disabled="kanban.busy || kanban.paused" @click="launchKanban('ucore')">
                     <UIcon name="launch" /> {{ kanban.running === false ? "Start & open in Safari" : "Open Kanban in Safari" }}
                   </button>
-                  <button class="usx-btn" type="button" :disabled="kanban.busy" @click="launchKanban('ucode')"><UIcon name="view_kanban" /> Roadmap in Safari</button>
+                  <button class="usx-btn" type="button" :disabled="kanban.busy || kanban.paused" @click="launchKanban('ucode')"><UIcon name="view_kanban" /> Roadmap in Safari</button>
                 </div>
                 <div class="doc-kanban-monitor" role="status" aria-live="polite">
                   <UBadge size="sm" :type="kanban.running === null ? 'warning' : kanban.running ? 'success' : 'error'">
-                    {{ kanban.running === null ? "Status unknown" : kanban.running ? "Online" : "Offline" }}
+                    {{ kanban.paused ? "Paused" : kanban.running === null ? "Status unknown" : kanban.running ? "Online" : "Offline" }}
                   </UBadge>
                   <span>Supervisor {{ kanban.launchdLoaded === null ? "status unavailable" : kanban.launchdLoaded ? "loaded" : "not loaded" }}</span>
                   <button class="usx-btn" type="button" :disabled="kanban.busy" @click="probeKanban">
@@ -209,7 +209,7 @@ const apiStatus = reactive<Record<"sites" | "knowledge" | "courses" | "export", 
   export: "pending",
 });
 type KanbanPhase = "idle" | "checking" | "starting" | "ready" | "failed";
-const kanban = reactive({ running: null as boolean | null, launchdLoaded: null as boolean | null, busy: false, message: "Checking Kanban…", phase: "idle" as KanbanPhase });
+const kanban = reactive({ paused: false, running: null as boolean | null, launchdLoaded: null as boolean | null, busy: false, message: "Checking Kanban…", phase: "idle" as KanbanPhase });
 const kanbanSteps = [
   { key: "checking", label: "Checking the board" },
   { key: "starting", label: "Starting Kanban" },
@@ -247,9 +247,12 @@ async function probeKanban() {
     const response = await fetch("/api/engineering/kanban", { signal: AbortSignal.timeout(7000) });
     if (!response.ok) throw new Error("Kanban monitor is unavailable.");
     const payload = await response.json();
+    kanban.paused = payload.paused === true;
     kanban.running = payload.running ?? null;
     kanban.launchdLoaded = payload.launchd?.loaded ?? null;
-    kanban.message = kanban.running === null ? "Kanban runtime status is unavailable." : "";
+    kanban.message = kanban.paused
+      ? "Legacy Kanban is paused. Use the workspace kanban.json export."
+      : kanban.running === null ? "Kanban runtime status is unavailable." : "";
   } catch {
     kanban.running = null;
     kanban.launchdLoaded = null;

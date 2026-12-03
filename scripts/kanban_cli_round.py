@@ -12,7 +12,7 @@ import uuid
 from pathlib import Path
 
 from dev_kanban import export_boards
-from kanban_toolchain import SELECTION, tool_command
+from kanban_toolchain import PAUSED_MESSAGE, SELECTION, kanban_paused, tool_command
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "backend"))
@@ -213,6 +213,11 @@ def run_selected(args: argparse.Namespace) -> int:
             if args.tick:
                 return 0
             raise RuntimeError("Another standalone Plan executor holds the lock.") from None
+
+        if kanban_paused(settings.udos_home):
+            if args.tick:
+                return 0
+            raise RuntimeError(PAUSED_MESSAGE)
 
         if args.tick and not request.exists():
             return 0

@@ -1,8 +1,8 @@
 """Auto-advance settled phase cards, with evidence and a receipt.
 
 Owner: uCore Engineering tooling. Lifecycle: called by
-``scripts/kanban_advance.py`` (check or apply) and by
-``scripts/kanban_supervisor.py --tick`` once a minute.
+``scripts/kanban_advance.py`` (check or apply) or by explicit supervisor
+``--advance``.
 
 It moves a card from ``review`` to ``trash`` (the board's done column) only when
 the phase recorded a complete result for that card, the result's commit is an

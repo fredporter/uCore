@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
 
-from kanban_toolchain import tool_command
+from kanban_toolchain import PAUSED_MESSAGE, kanban_paused, tool_command
 
 WORKSPACE = Path(__file__).resolve().parents[2]
 BOARDS = Path.home() / ".cline" / "kanban" / "workspaces"
@@ -149,6 +149,9 @@ def main() -> int:
         cards = sum(len(board_cards(board)) for board in boards.values())
         print(f"kanban.json is in sync: {len(boards)} board(s), {cards} card(s)")
         return 0
+
+    if kanban_paused():
+        parser.exit(1, f"{PAUSED_MESSAGE}\n")
 
     server = None
     if not board_is_running():
