@@ -51,14 +51,10 @@ describe('documentation navigation',()=>{
     const wrapper=mount(EngineeringSurface,{global:{plugins:[createPinia(),router]}});
     await flushPromises();
     expect(wrapper.text()).toContain('Developer tools');
-    const roadmap = wrapper.findAll('button').find(button => button.text().includes('Roadmap in Safari'))!;
-    vi.mocked(fetch).mockClear();
-    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ success: true, message: 'Kanban opened in Safari.' }));
-    await roadmap.trigger('click');
-    await flushPromises();
-    expect(fetch).toHaveBeenCalledWith('/api/engineering/kanban/open/ucode', expect.objectContaining({ method: 'POST' }));
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(wrapper.text()).toContain('Kanban opened in Safari.');
+    const roadmap = wrapper.get('a[href="http://127.0.0.1:3486/?board=ucode"]');
+    expect(roadmap.text()).toContain('uCode roadmap');
+    expect(roadmap.attributes('target')).toBe('_blank');
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('/api/engineering/kanban'))).toBe(false);
     await wrapper.get('nav[aria-label="Engineering"]').findAll('a')[1].trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe('/engineering?section=recipes');

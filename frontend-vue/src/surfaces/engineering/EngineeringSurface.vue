@@ -61,34 +61,21 @@
 
               <div class="doc-tool-card">
                 <div class="doc-tool-card-heading">
-                  <UIcon name="code" />
-                  <h4>Cline in VS Code and Cline CLI</h4>
+                  <UIcon name="view_kanban" />
+                  <h4>uEngineering</h4>
                 </div>
-                <p>Use scoped development rounds in either client. Review the plan, keep approvals bounded, and verify with repository checks.</p>
-                <div><code>cline --cwd ~/Code -p "plan this change"</code></div>
+                <p>Open the standalone development board and tracked GitHub Actions runs.</p>
                 <div class="doc-tool-card-actions">
-                  <button class="usx-btn" type="button" :disabled="kanban.busy || kanban.paused" @click="launchKanban('ucore')">
-                    <UIcon name="launch" /> {{ kanban.running === false ? "Start & open in Safari" : "Open Kanban in Safari" }}
-                  </button>
-                  <button class="usx-btn" type="button" :disabled="kanban.busy || kanban.paused" @click="launchKanban('ucode')"><UIcon name="view_kanban" /> Roadmap in Safari</button>
+                  <a class="usx-btn" href="http://127.0.0.1:3486/?board=ucore" target="_blank" rel="noopener noreferrer">
+                    <UIcon name="launch" /> Open board
+                  </a>
+                  <a class="usx-btn" href="http://127.0.0.1:3486/?board=ucode" target="_blank" rel="noopener noreferrer">
+                    <UIcon name="map" /> uCode roadmap
+                  </a>
+                  <a class="usx-btn" href="http://127.0.0.1:3486/actions" target="_blank" rel="noopener noreferrer">
+                    <UIcon name="fact_check" /> GitHub Actions
+                  </a>
                 </div>
-                <div class="doc-kanban-monitor" role="status" aria-live="polite">
-                  <UBadge size="sm" :type="kanban.running === null ? 'warning' : kanban.running ? 'success' : 'error'">
-                    {{ kanban.paused ? "Paused" : kanban.running === null ? "Status unknown" : kanban.running ? "Online" : "Offline" }}
-                  </UBadge>
-                  <span>Supervisor {{ kanban.launchdLoaded === null ? "status unavailable" : kanban.launchdLoaded ? "loaded" : "not loaded" }}</span>
-                  <button class="usx-btn" type="button" :disabled="kanban.busy" @click="probeKanban">
-                    <UIcon name="refresh" /> Refresh
-                  </button>
-                </div>
-                <p v-if="kanban.message" class="doc-engineering-note">{{ kanban.message }}</p>
-                <ol v-if="kanban.phase !== 'idle'" class="doc-kanban-steps" data-testid="kanban-launch-status" aria-live="polite">
-                  <li v-for="step in kanbanSteps" :key="step.key" :data-state="stepState(step.key)">
-                    <span v-if="stepState(step.key) === 'active'" class="doc-kanban-spinner" aria-hidden="true"></span>
-                    <UIcon v-else :name="stepState(step.key) === 'done' ? 'check_circle' : stepState(step.key) === 'failed' ? 'error' : 'radio_button_unchecked'" />
-                    {{ step.label }}
-                  </li>
-                </ol>
               </div>
 
               <div class="doc-tool-card">
@@ -170,7 +157,6 @@
 </template>
 
 <script setup lang="ts">
-import { openKanbanInSafari } from "./kanban";
 import { computed, defineAsyncComponent, reactive, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useShellStore } from "../../stores/shell";
@@ -208,23 +194,6 @@ const apiStatus = reactive<Record<"sites" | "knowledge" | "courses" | "export", 
   courses: "pending",
   export: "pending",
 });
-type KanbanPhase = "idle" | "checking" | "starting" | "ready" | "failed";
-const kanban = reactive({ paused: false, running: null as boolean | null, launchdLoaded: null as boolean | null, busy: false, message: "Checking Kanban…", phase: "idle" as KanbanPhase });
-const kanbanSteps = [
-  { key: "checking", label: "Checking the board" },
-  { key: "starting", label: "Starting Kanban" },
-  { key: "ready", label: "Opening the board" },
-] as const;
-const kanbanOrder: KanbanPhase[] = ["checking", "starting", "ready"];
-
-function stepState(key: KanbanPhase): "done" | "active" | "pending" | "failed" {
-  if (kanban.phase === "failed") return key === "starting" ? "failed" : kanbanOrder.indexOf(key) < 1 ? "done" : "pending";
-  const current = kanbanOrder.indexOf(kanban.phase);
-  const index = kanbanOrder.indexOf(key);
-  if (kanban.phase === "ready") return "done";
-  return index < current ? "done" : index === current ? "active" : "pending";
-}
-
 const endpoints = {
   sites: "sites",
   knowledge: "global-knowledge",
@@ -242,48 +211,8 @@ async function probe(key: keyof typeof endpoints) {
   }
 }
 
-async function probeKanban() {
-  try {
-    const response = await fetch("/api/engineering/kanban", { signal: AbortSignal.timeout(7000) });
-    if (!response.ok) throw new Error("Kanban monitor is unavailable.");
-    const payload = await response.json();
-    kanban.paused = payload.paused === true;
-    kanban.running = payload.running ?? null;
-    kanban.launchdLoaded = payload.launchd?.loaded ?? null;
-    kanban.message = kanban.paused
-      ? "Legacy Kanban is paused. Use the workspace kanban.json export."
-      : kanban.running === null ? "Kanban runtime status is unavailable." : "";
-  } catch {
-    kanban.running = null;
-    kanban.launchdLoaded = null;
-    kanban.message = "Kanban monitor is unavailable.";
-  }
-}
-
-async function launchKanban(board: string) {
-  kanban.busy = true;
-  kanban.phase = "checking";
-  kanban.message = "Checking Kanban…";
-  try {
-    if (kanban.running === false) kanban.phase = "starting";
-    kanban.message = kanban.running === false ? "Starting Kanban…" : "Opening Safari…";
-    const launch = await openKanbanInSafari(board);
-    kanban.message = launch.message;
-    kanban.running = launch.running;
-    kanban.phase = "ready";
-  } catch (error) {
-    kanban.phase = "failed";
-    kanban.message = error instanceof Error ? error.message : "Could not open Kanban in Safari.";
-  } finally {
-    kanban.busy = false;
-  }
-}
-
 watch(engineeringTab, tab => {
-  if (tab === "tools") void Promise.all([
-    ...(Object.keys(endpoints) as (keyof typeof endpoints)[]).map(probe),
-    probeKanban(),
-  ]);
+  if (tab === "tools") void Promise.all((Object.keys(endpoints) as (keyof typeof endpoints)[]).map(probe));
 }, { immediate: true });
 
 function statusType(status: ApiStatus): "success" | "warning" | "error" {
@@ -344,36 +273,6 @@ function statusText(status: ApiStatus): string {
   text-decoration: none;
 }
 
-.doc-kanban-steps {
-  display: grid;
-  gap: var(--usx-spacing-xs);
-  margin: var(--usx-spacing-sm) 0 0;
-  padding: 0;
-  list-style: none;
-}
-.doc-kanban-steps li {
-  display: flex;
-  align-items: center;
-  gap: var(--usx-spacing-sm);
-}
-.doc-kanban-steps li[data-state="pending"] { opacity: 0.5; }
-.doc-kanban-steps li[data-state="failed"] { color: var(--usx-color-error); }
-.doc-kanban-spinner {
-  width: 1em;
-  height: 1em;
-  border: 2px solid currentColor;
-  border-block-start-color: transparent;
-  border-radius: 50%;
-  animation: doc-kanban-spin 1s linear infinite;
-}
-@keyframes doc-kanban-spin { to { transform: rotate(360deg); } }
-.doc-kanban-monitor {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--usx-spacing-sm);
-  margin-block-start: var(--usx-spacing-sm);
-}
 .doc-developer-section,
 .doc-engineering-heading {
   display: grid;
