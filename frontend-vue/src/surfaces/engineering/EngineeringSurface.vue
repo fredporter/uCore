@@ -58,7 +58,7 @@
                 <div><code>code ~/Code/uDOS.code-workspace</code></div>
               </div>
 
-              <div class="doc-tool-card">
+              <div class="doc-tool-card usx-prose">
                 <div class="doc-tool-card-heading">
                   <UIcon name="view_kanban" />
                   <h4>uEngineering</h4>
@@ -66,13 +66,7 @@
                 <p>Open the standalone development board and tracked GitHub Actions runs.</p>
                 <div class="doc-tool-card-actions">
                   <a class="usx-btn" href="http://127.0.0.1:3486/?board=ucore" target="_blank" rel="noopener noreferrer">
-                    <UIcon name="launch" /> Open board
-                  </a>
-                  <a class="usx-btn" href="http://127.0.0.1:3486/?board=ucode" target="_blank" rel="noopener noreferrer">
-                    <UIcon name="map" /> uCode roadmap
-                  </a>
-                  <a class="usx-btn" href="http://127.0.0.1:3486/actions" target="_blank" rel="noopener noreferrer">
-                    <UIcon name="fact_check" /> GitHub Actions
+                    <UIcon name="launch" aria-hidden="true" /> uEngineering
                   </a>
                 </div>
               </div>
