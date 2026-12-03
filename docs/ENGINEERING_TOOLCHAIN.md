@@ -35,10 +35,11 @@ source on its own or holds state that belongs to uFlow.
 
 ## Documentation maintenance
 
-Use [document organisation](maintainer/udos-document-organisation/SKILL.md)
-for source ownership and moves, and [Documentation indexing](maintainer/udos-documentation-index/SKILL.md)
-for discovery, search and reader checks. Workspace Cline entry points live
-under `.cline/skills/`. Cards `c68be`, `1a80a` and `3e852` use these checks.
+Use the `udos-document-organisation` and `udos-documentation-index` skills for
+source ownership, moves and indexing. Both are owned by uEngineering now:
+`~/Code/uEngineering/skills/`, listed with `python3 engineering.py skills`.
+Content changes go to uFlow through the `uflow-handoff` skill instead of being
+written in this repository.
 
 Engineering card `2081d` pinned and verified the original upstream Kanban
 package through Depot. The board itself has since been replaced: uEngineering
