@@ -141,6 +141,17 @@ jobs:
       - name: Expose sibling uCode source contract
         run: ln -s "$GITHUB_WORKSPACE/external/uCode" "$GITHUB_WORKSPACE/../uCode"
 
+      - name: Checkout uCodePlus
+        uses: actions/checkout@v4
+        with:
+          repository: fredporter/uCodePlus
+          # Teletext P300–P305 fixtures the UCode surface imports at build time.
+          ref: f4cc9648e85f819803dfa5bea7e8d1a21dcd29b7
+          path: external/uCodePlus
+
+      - name: Expose sibling uCodePlus fixtures
+        run: ln -s "$GITHUB_WORKSPACE/external/uCodePlus" "$GITHUB_WORKSPACE/../uCodePlus"
+
       - name: Set up Node
         uses: actions/setup-node@v4
         with:

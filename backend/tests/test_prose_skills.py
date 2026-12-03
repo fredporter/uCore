@@ -23,10 +23,16 @@ def good_backend(monkeypatch):
         return {"backends": {"ollama": {"available": True, "generating": True}},
                 "preferred": "ollama"}
 
+    async def ready(url=None):
+        # The skill asks the gateway before it writes anything; without this the tests
+        # needed a live Apple Intelligence daemon and failed on every runner.
+        return {"available": True, "url": "fixture", "capabilities": ["rewrite"]}
+
     async def answer(prompt, *, max_tokens=400, attempts=2, model=""):
         return "The pipe is broken and its ownership is unclear."
 
     monkeypatch.setattr(writing_assist, "backends", probe)
+    monkeypatch.setattr(writing_assist, "available", ready)
     monkeypatch.setattr(writing_assist, "_ollama_generate", answer)
 
 
