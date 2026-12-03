@@ -42,48 +42,6 @@
     "argv": ["pnpm", "--dir", "frontend-vue", "run", "capture:surfaces"]
   },
   {
-    "id": "kanban",
-    "name": "Cline Kanban Board",
-    "description": "Start Cline Kanban and export development boards to kanban.json",
-    "argv": ["python3", "scripts/dev_kanban.py"]
-  },
-  {
-    "id": "kanban-heal",
-    "name": "Heal the development Kanban",
-    "description": "Start the loopback Cline Kanban board if it is down and refresh kanban.json",
-    "argv": ["python3", "scripts/kanban_supervisor.py", "--ensure"]
-  },
-  {
-    "id": "check-kanban",
-    "name": "Check Kanban export",
-    "description": "Compare kanban.json with the Cline boards (cards, columns, dependencies) and report any drift",
-    "argv": ["python3", "scripts/dev_kanban.py", "--verify"]
-  },
-  {
-    "id": "kanban-ready",
-    "name": "Report round readiness",
-    "description": "Report whether the board can run autonomous/background rounds: health, export sync, ready and blocked cards",
-    "argv": ["python3", "scripts/kanban_supervisor.py", "--readiness"]
-  },
-  {
-    "id": "kanban-advance",
-    "name": "Advance completed phase cards",
-    "description": "Report which phase cards with a complete result marker can advance; add --apply to move them to done with a receipt",
-    "argv": ["python3", "scripts/kanban_advance.py", "--check"]
-  },
-  {
-    "id": "kanban-round-settings",
-    "name": "Report missing round settings",
-    "description": "Report active cards missing plan mode, auto review, cline agent or cline-pass; add --apply to backfill them with receipts",
-    "argv": ["python3", "scripts/kanban_round_settings.py", "--check"]
-  },
-  {
-    "id": "kanban-round-next",
-    "name": "Next eligible Kanban round",
-    "description": "List backlog cards that may start a Plan round on the live board",
-    "argv": ["python3", "scripts/kanban_cli_round.py", "--next"]
-  },
-  {
     "id": "flow-prune",
     "name": "Report duplicate uFlow tasks",
     "description": "Report duplicate task records and the merge plan; add --apply to merge them with a visible archive and receipt, or --reset-seed to reset the store",

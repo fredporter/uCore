@@ -11,13 +11,12 @@
         <button class="usx-btn" type="button" :disabled="loading" @click="load">
           <UIcon name="refresh" /> Refresh
         </button>
-        <button class="usx-btn" type="button" :disabled="openingBoard" @click="launchBoard('ucore')">
-          <UIcon name="open_in_new" /> Open board in Safari
-        </button>
+        <a class="usx-btn" :href="engineeringBoard('ucore')" target="_blank" rel="noopener noreferrer">
+          <UIcon name="open_in_new" /> Open uEngineering
+        </a>
       </div>
     </header>
 
-    <p v-if="boardMessage" role="status">{{ boardMessage }}</p>
     <p v-if="loading" class="wf-approvals__state">Reading the board and the repositories…</p>
     <p v-else-if="error" class="wf-approvals__state wf-approvals__state--error">
       {{ error }}
@@ -97,10 +96,10 @@
           >
             <UIcon name="sync_alt" /> Reconcile
           </button>
-          <button v-if="canPark(item) && !canApprove(item)" class="usx-btn" type="button"
-            :disabled="openingBoard" @click="launchBoard(item.board)">
-            <UIcon name="open_in_new" aria-hidden="true" /> Continue in Safari
-          </button>
+          <a v-if="canPark(item) && !canApprove(item)" class="usx-btn"
+            :href="engineeringBoard(item.board, item.card)" target="_blank" rel="noopener noreferrer">
+            <UIcon name="open_in_new" aria-hidden="true" /> Open card in uEngineering
+          </a>
           <button
             v-if="canPark(item)"
             class="usx-btn"
@@ -193,7 +192,6 @@
 </template>
 
 <script setup lang="ts">
-import { openKanbanInSafari } from '../kanban';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import UBadge from '../../../skills/atoms/UBadge.vue';
 import UIcon from '../../../skills/atoms/UIcon.vue';
@@ -230,8 +228,6 @@ interface PreviewState {
   warning?: string;
 }
 
-const openingBoard = ref(false);
-const boardMessage = ref('');
 const items = ref<ApprovalItem[]>([]);
 const previews = ref<Record<string, PreviewState>>({});
 const previewCard = ref('');
@@ -563,16 +559,9 @@ async function sendAnnotation(): Promise<void> {
 const actionBusy = ref('');
 const actionNote = ref<Record<string, string>>({});
 
-async function launchBoard(board: string) {
-  openingBoard.value = true;
-  boardMessage.value = 'Opening Kanban in Safari…';
-  try {
-    boardMessage.value = (await openKanbanInSafari(board)).message;
-  } catch (error) {
-    boardMessage.value = error instanceof Error ? error.message : 'Could not open Kanban in Safari.';
-  } finally {
-    openingBoard.value = false;
-  }
+function engineeringBoard(board: string, card = ''): string {
+  const params = new URLSearchParams({ board, q: card });
+  return `http://127.0.0.1:3486/?${params}`;
 }
 
 function approvalNextStep(item: ApprovalItem): string {
@@ -580,7 +569,7 @@ function approvalNextStep(item: ApprovalItem): string {
   if (item.state === 'no_worktree') return 'Open the board to check the card’s worktree and continue the round.';
   if (!item.commits) return 'No commits to approve yet. Continue the round in Cline and commit the completed work.';
   if (item.state !== 'landed') return `Land the pending commits on ${base}, then refresh Approvals.`;
-  return 'Move the card to Review in Cline Kanban, then refresh Approvals.';
+  return 'Legacy approval records describe the board at cutover.';
 }
 
 function canApprove(item: ApprovalItem): boolean {

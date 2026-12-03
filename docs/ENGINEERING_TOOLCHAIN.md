@@ -1,6 +1,11 @@
 <!-- path-policy: allow-literals -->
 # Engineering toolchain — installation and standalone app guide
 
+**Board cutover.** uEngineering owns the editable development board.
+The Kanban launch, export and paid-dispatch commands below describe the
+legacy installation. Their entry points have been retired from uCore.
+Use the uEngineering dashboard at `http://127.0.0.1:3486/`.
+
 **Tag: Advanced Users / Engineering.** Entries under this tag install
 machine-level tools, open localhost listeners, or change the host trust store.
 They are optional for ordinary uDOS use and must be reviewed before they run.

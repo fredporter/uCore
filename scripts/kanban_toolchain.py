@@ -18,16 +18,6 @@ PINS = {
 }
 
 
-
-PAUSED_MESSAGE = "Legacy Kanban is paused. The board export is available in kanban.json."
-
-
-def kanban_paused(udos_home: Path | None = None) -> bool:
-    if udos_home is None:
-        workspace = Path(__file__).resolve().parents[2]
-        udos_home = Path(os.environ.get("UDOS_HOME") or workspace / ".udos").expanduser()
-    return (udos_home / "runtime" / "kanban-paused").exists()
-
 def digest(path: Path) -> str:
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()

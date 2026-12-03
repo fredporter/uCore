@@ -105,8 +105,6 @@ def get_popcorn_status() -> dict:
 
     launchd_status = get_launchd_status()
 
-    from app.services.kanban_control import status as kanban_status
-
     return {
         "menu": {
             "running": _is_menu_running(),
@@ -123,7 +121,6 @@ def get_popcorn_status() -> dict:
             "installed": launchd_status.get("frontend_installed", False),
         },
         "launchd": launchd_status,
-        "kanban": kanban_status(),
         "version": "1.0.0",
     }
 
@@ -168,11 +165,6 @@ def perform_action(action: str) -> dict:
     action = action.lower().strip()
 
     try:
-        if action == "start-kanban":
-            from app.services.kanban_control import ensure
-
-            return {"action": action, **ensure()}
-
         if action == "status":
             return {"success": True, "action": action, "status": get_popcorn_status()}
 
