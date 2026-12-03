@@ -12,7 +12,7 @@
       :orientation="shell.tabOrientation"
       @toggle-orientation="shell.toggleTabOrientation()"
     />
-    <div class="documentation-content-inner" :class="{ 'documentation-content-inner--reader': activeTab === 'wiki', 'documentation-content-inner--engineering': activeTab === 'developer' }">
+    <div class="documentation-content-inner" :class="{ 'documentation-content-inner--reader': activeTab === 'wiki', 'documentation-content-inner--docs': activeTab === 'udos' }">
       <!-- 1. Local Wikipedia Tab (Default Serene View) -->
       <div v-if="activeTab === 'wiki'" class="doc-wiki-wrapper">
         <LocalWikiReader />
@@ -23,73 +23,63 @@
         <LearningPanel :active-path="viewingDoc?.path" @open="onLearningOpen" @catalog="readingQueue = $event" />
       </div>
 
-      <div v-else-if="activeTab === 'udos'" class="documentation-content">
-        <DocumentArticle :content="udosDocumentation" />
+      <div v-else-if="activeTab === 'udos'" class="doc-docs-layout">
+        <DocumentationSidebar
+          :groups="docsGroups"
+          :active="docsSelection"
+          :outline="docsOutline"
+          :loading="docsTreeLoading"
+          :error="docsTreeError"
+          @overview="openDocsOverview"
+          @select="openDocumentation"
+          @outline="scrollDocsOutline"
+          @refresh="ensureDocsTree"
+        />
+        <div ref="docsScroll" class="docs-main">
+          <div v-if="docsLoading" class="doc-loading">
+            <UIcon name="sync" /> Loading...
+          </div>
+          <DocumentArticle v-else :content="docsContent" @navigate="openRelativeDocumentation" />
+        </div>
       </div>
 
     </div>
 
     <transition name="doc-sidepanel">
-      <aside v-if="viewingDoc" ref="readerPane" class="doc-sidepanel" :class="{ 'doc-sidepanel--fullscreen': readerFullscreen }" role="region" aria-label="Reading view">
-        <div class="doc-sidepanel__bar">
-          <button class="usx-btn" aria-label="Return to library" @click="closeReader"><UIcon name="library_books" /></button>
-          <span class="doc-sidepanel__title">{{ viewingDoc.title }}</span>
-          <button ref="fullscreenButton" class="usx-btn" :aria-label="readerFullscreen ? 'Exit full screen' : 'Full screen'" :aria-pressed="readerFullscreen" @click="readerFullscreen = !readerFullscreen"><UIcon :name="readerFullscreen ? 'fullscreen_exit' : 'fullscreen'" /></button>
-          <button
-            class="usx-btn doc-sidepanel__close"
-            title="Close"
-            @click="closeReader"
-          >
-            <UIcon name="close" />
-          </button>
-        </div>
-        <nav class="reading-location" aria-label="Reading location">
-          <span>{{ viewingDoc.source }} / {{ viewingDoc.path }}</span>
-          <div>
-            <button class="usx-btn" aria-label="Previous document" :disabled="readingPosition <= 0 || docLoading" @click="navigateReading(-1)"><UIcon name="chevron_left" /></button>
-            <span v-if="readingPosition >= 0">{{ readingPosition + 1 }} of {{ readingQueue.length }}</span>
-            <button class="usx-btn" aria-label="Next document" :disabled="readingPosition < 0 || readingPosition >= readingQueue.length - 1 || docLoading" @click="navigateReading(1)"><UIcon name="chevron_right" /></button>
-            <button v-if="parentPath" class="usx-btn" @click="openDoc(viewingDoc.source, parentPath, 'Contents')">Up one folder</button>
-          </div>
-        </nav>
-        <div ref="readerBody" class="doc-sidepanel__body">
-          <div v-if="docLoading" class="doc-loading">
-            <UIcon name="sync" /> Loading...
-          </div>
-          <div v-else-if="viewingDoc.listing" class="doc-sidepanel__listing">
-            <div
-              v-for="item in viewingDoc.listing"
-              :key="item.path"
-              class="doc-sidepanel__row"
-              role="button"
-              tabindex="0"
-              @click="openDoc(viewingDoc.source, item.path, item.name)"
-              @keydown.enter="openDoc(viewingDoc.source, item.path, item.name)"
-            >
-              <UIcon :name="item.is_dir ? 'folder' : 'description'" />
-              <span class="doc-sidepanel__row-name">{{ item.name }}</span>
-            </div>
-            <div v-if="viewingDoc.listing.length === 0" class="doc-empty">
-              Empty folder.
-            </div>
-          </div>
-          <DocumentArticle v-else :content="viewingDoc.content" @navigate="openRelativeDocument" />
-        </div>
-      </aside>
+      <DocumentReaderDrawer
+        v-if="viewingDoc"
+        :doc="viewingDoc"
+        :queue="readingQueue"
+        :position="readingPosition"
+        :source-label="readerSourceLabel"
+        :loading="docLoading"
+        @close="closeReader"
+        @navigate="navigateReading"
+        @open-item="openReaderItem"
+        @open-relative="openRelativeDocument"
+      />
     </transition>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } from "vue";
+import { ref, computed, nextTick, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import DocumentArticle from "../../skills/molecules/DocumentArticle.vue";
-import { containReaderKeys } from "../../utils/readingDocument";
+import DocumentReaderDrawer from "../../skills/molecules/DocumentReaderDrawer.vue";
 import { useShellStore } from "../../stores/shell";
 import UIcon from "../../skills/atoms/UIcon.vue";
 import SurfaceTabNav from "../../skills/molecules/SurfaceTabNav.vue";
 import LearningPanel from "./panels/LearningPanel.vue";
 import LocalWikiReader from "./LocalWikiReader.vue";
+import DocumentationSidebar from "./panels/DocumentationSidebar.vue";
+import {
+  buildDocumentationGroups,
+  extractDocumentOutline,
+  resolveRelativeDocPath,
+  type DocumentationSelection,
+  type DocumentationVault,
+} from "./documentationNav";
 
 import udosDocumentation from "../../../../docs/UDOS_DOCUMENTATION.md?raw";
 
@@ -138,24 +128,55 @@ watch(
 
 interface ReadingReference { title?: string; name: string; source?: string; path: string }
 const readingQueue = ref<ReadingReference[]>([]);
-const readerFullscreen = ref(false);
-const readerPane = ref<HTMLElement | null>(null);
-const fullscreenButton = ref<HTMLElement | null>(null);
-const readerBody = ref<HTMLElement | null>(null);
 let readerOpener: HTMLElement | null = null;
 const readingPosition = computed(() => readingQueue.value.findIndex(item => item.path === viewingDoc.value?.path && (item.source || "learning") === viewingDoc.value?.source));
-const parentPath = computed(() => viewingDoc.value?.path.includes("/") ? viewingDoc.value.path.slice(0, viewingDoc.value.path.lastIndexOf("/")) : "");
-function closeReader() { ++readerRequest; docLoading.value = false; viewingDoc.value = null; readerFullscreen.value = false; void nextTick(() => readerOpener?.focus()); }
-function navigateReading(offset: number) { const item = readingQueue.value[readingPosition.value + offset]; if (item) void openDoc(item.source || "learning", item.path, item.title || item.name); }
-function readerKeydown(event: KeyboardEvent) { containReaderKeys(event, readerPane.value, readerFullscreen.value, () => { readerFullscreen.value = false; fullscreenButton.value?.focus(); }); }
-watch(readerFullscreen, async () => { await nextTick(); fullscreenButton.value?.focus(); });
-onMounted(() => document.addEventListener("keydown", readerKeydown));
-onBeforeUnmount(() => document.removeEventListener("keydown", readerKeydown));
+
+function closeReader() {
+  ++readerRequest;
+  docLoading.value = false;
+  viewingDoc.value = null;
+  void nextTick(() => readerOpener?.focus());
+}
+
+function navigateReading(offset: number) {
+  const item = readingQueue.value[readingPosition.value + offset];
+  if (item) void openDoc(item.source || "learning", item.path, item.title || item.name);
+}
+
+function openReaderItem(item: { name: string; path: string; is_dir: boolean }) {
+  if (!viewingDoc.value) return;
+  void openDoc(viewingDoc.value.source, item.path, item.name);
+}
+
+function readerLabel(source: string): string {
+  switch (source) {
+    case "learning":
+    case "manual":
+      return "uCode User Guide";
+    case "ucore-docs":
+      return "uCore Documentation";
+    case "ucode-docs":
+      return "uCode Documentation";
+    case "ucode-plus-docs":
+      return "uCode+ Documentation";
+    case "sonic":
+      return "Sonic Hardware Revival";
+    case "vault":
+      return "Personal Vault (~/Vault)";
+    case "shared":
+      return "Shared Vaults (~/Shared)";
+    case "public":
+      return "Public Knowledge (~/Public)";
+    default:
+      return source;
+  }
+}
+
 function openRelativeDocument(href: string) {
   if (!viewingDoc.value) return;
-  const base = viewingDoc.value.path.split("/").slice(0, -1);
-  for (const part of href.split('#')[0].split('/')) { if (part === '..') base.pop(); else if (part && part !== '.') base.push(decodeURIComponent(part)); }
-  void openDoc(viewingDoc.value.source, base.join('/'), base.at(-1) || 'Document');
+  const path = resolveRelativeDocPath(viewingDoc.value.path, href);
+  if (!path) return;
+  void openDoc(viewingDoc.value.source, path, path.split("/").pop() || "Document");
 }
 
 const viewingDoc = ref<{
@@ -167,6 +188,7 @@ const viewingDoc = ref<{
 } | null>(null);
 const docLoading = ref(false);
 let readerRequest = 0;
+const readerSourceLabel = computed(() => viewingDoc.value ? readerLabel(viewingDoc.value.source) : "");
 async function openDoc(source: string, path: string, title: string) {
   const request = ++readerRequest;
   viewingDoc.value = { title, content: "", source, path };
@@ -195,8 +217,6 @@ async function openDoc(source: string, path: string, title: string) {
     viewingDoc.value = { title, content: "Unable to load document.", source, path };
   } finally {
     if (request === readerRequest) docLoading.value = false;
-    await nextTick();
-    readerBody.value?.scrollTo?.({ top: 0 });
   }
 }
 
@@ -210,6 +230,136 @@ function onLearningOpen(course: {
   void openDoc(course.source || "learning", course.path, course.title || course.name);
 }
 
+// ─── Documentation browser ──────────────────────────────────────────
+const docsTree = ref<DocumentationVault[]>([]);
+const docsTreeLoading = ref(false);
+const docsTreeError = ref("");
+const docsLoading = ref(false);
+const docsContent = ref(udosDocumentation);
+const docsSelection = ref<DocumentationSelection | null>(null);
+const docsScroll = ref<HTMLElement | null>(null);
+let docsTreeRequest = 0;
+let docsRequest = 0;
+
+const docsGroups = computed(() => buildDocumentationGroups(docsTree.value));
+const docsOutline = computed(() => extractDocumentOutline(docsContent.value));
+
+async function ensureDocsTree() {
+  if (docsTree.value.length || docsTreeLoading.value) return;
+  const request = ++docsTreeRequest;
+  docsTreeLoading.value = true;
+  docsTreeError.value = "";
+  try {
+    const res = await fetch("/api/docs/wiki/tree");
+    if (!res.ok) throw new Error(`Documentation tree returned ${res.status}`);
+    const data = await res.json();
+    if (request === docsTreeRequest) docsTree.value = data.vaults ?? [];
+  } catch {
+    if (request === docsTreeRequest) {
+      docsTree.value = [];
+      docsTreeError.value = "Documentation sources are unavailable. Refresh to retry.";
+    }
+  } finally {
+    if (request === docsTreeRequest) docsTreeLoading.value = false;
+  }
+}
+
+function openDocsOverview(updateRoute = true) {
+  ++docsRequest;
+  docsSelection.value = null;
+  docsLoading.value = false;
+  docsContent.value = udosDocumentation;
+  if (updateRoute && (route.query.source || route.query.path)) {
+    router.replace({ query: { ...route.query, tab: "udos", source: undefined, path: undefined } });
+  }
+  void nextTick(() => docsScroll.value?.scrollTo?.({ top: 0 }));
+}
+
+async function applyDocumentation(selection: DocumentationSelection | null, updateRoute = true) {
+  if (!selection) {
+    openDocsOverview(updateRoute);
+    return;
+  }
+  if (
+    docsSelection.value?.source === selection.source &&
+    docsSelection.value?.path === selection.path &&
+    docsContent.value
+  ) {
+    return;
+  }
+  if (selection.source === "ucore-docs" && selection.path === "UDOS_DOCUMENTATION.md") {
+    openDocsOverview(updateRoute);
+    return;
+  }
+  docsSelection.value = selection;
+  if (updateRoute && (route.query.source !== selection.source || route.query.path !== selection.path)) {
+    router.replace({
+      query: { ...route.query, tab: "udos", source: selection.source, path: selection.path },
+    });
+  }
+  const request = ++docsRequest;
+  docsLoading.value = true;
+  try {
+    const res = await fetch(
+      `/api/docs/content?source=${encodeURIComponent(selection.source)}&path=${encodeURIComponent(selection.path)}`,
+      { signal: AbortSignal.timeout(8000) },
+    );
+    if (!res.ok) throw new Error(`Document request returned ${res.status}`);
+    const data = await res.json();
+    if (request !== docsRequest) return;
+    docsContent.value = data.content || `# Unable to load document\n\nPath: \`${selection.path}\``;
+  } catch {
+    if (request === docsRequest) {
+      docsContent.value = `# Unable to load document\n\nPath: \`${selection.path}\``;
+    }
+  } finally {
+    if (request === docsRequest) docsLoading.value = false;
+    await nextTick();
+    docsScroll.value?.scrollTo?.({ top: 0 });
+  }
+}
+
+function openDocumentation(selection: DocumentationSelection) {
+  void applyDocumentation(selection, true);
+}
+
+function openRelativeDocumentation(href: string) {
+  const base = docsSelection.value?.path || "UDOS_DOCUMENTATION.md";
+  const path = resolveRelativeDocPath(base, href);
+  if (!path) return;
+  void applyDocumentation({
+    source: docsSelection.value?.source || "ucore-docs",
+    path,
+    title: path.split("/").pop()?.replace(/\.md$/i, "") || "Document",
+  });
+}
+
+function scrollDocsOutline(id: string) {
+  docsScroll.value
+    ?.querySelector<HTMLElement>(`#${id}`)
+    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+watch(
+  () => [route.query.tab, route.query.source, route.query.path],
+  ([tab, source, path]) => {
+    if (tab !== "udos") return;
+    if (typeof source === "string" && source && typeof path === "string" && path) {
+      void applyDocumentation({
+        source,
+        path,
+        title: path.split("/").pop()?.replace(/\.md$/i, "") || "Document",
+      }, false);
+    } else {
+      openDocsOverview(false);
+    }
+  },
+  { immediate: true },
+);
+
+watch(activeTab, (tab) => {
+  if (tab === "udos") void ensureDocsTree();
+}, { immediate: true });
 </script>
 
 <style scoped>
@@ -267,6 +417,40 @@ function onLearningOpen(course: {
   display: flex;
   flex-direction: column;
   gap: var(--usx-spacing-md);
+}
+
+/* ─── Documentation browser ───────────────────────────────────── */
+.doc-docs-layout {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.docs-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: clamp(var(--usx-spacing-lg), 3vw, var(--usx-spacing-2xl));
+}
+
+.documentation-content-inner--docs {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 48rem) {
+  .doc-docs-layout {
+    flex-direction: column;
+  }
+
+  .docs-main {
+    padding: var(--usx-spacing-md);
+  }
 }
 
 /* ─── Loading / Empty ──────────────────────────────────────────── */
@@ -534,93 +718,6 @@ function onLearningOpen(course: {
   flex: 1;
 }
 
-/* ─── Side Panel Viewer ─────────────────────────────────────────── */
-.doc-sidepanel {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(480px, 100vw);
-  display: flex;
-  flex-direction: column;
-  background: var(--usx-color-surface);
-  border-left: var(--usx-border-width) solid var(--usx-color-border);
-  box-shadow: var(--usx-shadow-lg);
-  z-index: 1000;
-}
-
-.doc-sidepanel__bar {
-  display: flex;
-  align-items: center;
-  gap: var(--usx-spacing-md);
-  padding: var(--usx-spacing-md) var(--usx-spacing-lg);
-  border-bottom: var(--usx-border-width) solid var(--usx-color-border);
-}
-
-.doc-sidepanel__title {
-  flex: 1;
-  font-size: var(--usx-font-size-base);
-  font-weight: var(--usx-font-weight-semibold);
-  color: var(--usx-color-on-surface);
-}
-
-.doc-sidepanel__close {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--usx-touch-min);
-  height: var(--usx-touch-min);
-  border: none;
-  background: transparent;
-  color: var(--usx-color-on-surface-muted);
-  cursor: pointer;
-  border-radius: var(--usx-radius-full);
-}
-
-.doc-sidepanel__close:hover {
-  background: var(--usx-color-surface-variant);
-  color: var(--usx-color-on-surface);
-}
-
-.doc-sidepanel__body {
-  flex: 1;
-  overflow-y: auto;
-  padding: var(--usx-spacing-md) var(--usx-spacing-lg);
-}
-
-.doc-sidepanel__content {
-  font-size: var(--usx-font-size-base);
-  line-height: var(--usx-line-height-relaxed);
-  color: var(--usx-color-on-surface);
-  overflow-wrap: break-word;
-}
-
-.doc-sidepanel__listing {
-  display: flex;
-  flex-direction: column;
-  gap: var(--usx-spacing-xs);
-}
-
-.doc-sidepanel__row {
-  display: flex;
-  align-items: center;
-  gap: var(--usx-spacing-sm);
-  padding: var(--usx-spacing-sm) var(--usx-spacing-md);
-  border-radius: var(--usx-radius-sm);
-  font-size: var(--usx-font-size-sm);
-  color: var(--usx-color-on-surface);
-  cursor: pointer;
-  min-height: var(--usx-touch-min);
-}
-
-.doc-sidepanel__row:hover {
-  background: var(--usx-color-surface-variant);
-}
-
-.doc-sidepanel__row-name {
-  flex: 1;
-}
-
 .doc-sidepanel-enter-active,
 .doc-sidepanel-leave-active {
   transition: transform var(--usx-transition-slow);
@@ -648,23 +745,6 @@ function onLearningOpen(course: {
 </style>
 
 <style scoped>
-.doc-sidepanel--fullscreen { inset: 0; width: 100%; max-width: none; border: 0; }
-.doc-sidepanel__bar { flex-shrink: 0; gap: var(--usx-spacing-xs); font-family: var(--usx-font-family-sans, Inter, sans-serif); }
-.doc-sidepanel__bar .usx-btn { padding: var(--usx-spacing-xs); flex-shrink: 0; }
-.reading-location { padding: var(--usx-spacing-sm) var(--usx-spacing-md); border-bottom: 1px solid var(--usx-color-border); font-family: var(--usx-font-family-sans, Inter, sans-serif); font-size: var(--usx-font-size-sm); overflow-wrap: anywhere; }
-.reading-location > div { display: flex; align-items: center; gap: var(--usx-spacing-xs); }
-.doc-sidepanel__body { overflow-y: auto; padding: clamp(1rem, 3vw, 3rem); }
-
-.doc-sidepanel__bar { box-sizing: border-box; min-height: 48px; height: 48px; padding: 4px 12px; gap: 8px; }
-.doc-sidepanel__bar button.usx-btn { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; flex: 0 0 36px; width: 36px; height: 36px; min-height: 36px; margin: 0; padding: 0; border: 0; box-shadow: none; background: transparent; color: var(--usx-color-on-surface-muted); border-radius: var(--usx-radius-sm); }
-.doc-sidepanel__bar button.usx-btn:hover { background: var(--usx-color-surface-variant); color: var(--usx-color-on-surface); }
-.doc-sidepanel__bar button.usx-btn:focus-visible { outline: 2px solid var(--usx-color-primary); outline-offset: 1px; }
-.doc-sidepanel__bar :deep(.u-icon) { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; font-size: 20px; line-height: 1; }
-.doc-sidepanel__title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.25; }
-.reading-location { padding: 6px 12px; gap: 8px; }
-.reading-location > div { display: flex; align-items: center; gap: 4px; }
-.reading-location .usx-btn { display: inline-flex; align-items: center; justify-content: center; height: 32px; min-height: 32px; padding: 0 6px; margin: 0; border: 0; background: transparent; line-height: 1; }
-
 .documentation-content-inner.documentation-content-inner--reader { padding: 0; gap: 0; overflow: hidden; }
 .documentation-content-inner--reader .doc-wiki-wrapper { margin: 0; padding: 0; min-height: 0; height: 100%; }
 </style>

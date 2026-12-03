@@ -182,28 +182,35 @@
           <UIcon name="sync" /> Loading document…
         </div>
 
-        <section v-else-if="!activePath" class="wiki-library-index" aria-labelledby="wiki-library-title">
-          <h1 id="wiki-library-title" ref="libraryTitle" tabindex="-1">{{ selectedTopic?.item.name || "Global Knowledge" }}</h1>
+        <KnowledgeIndex
+          v-if="!activePath && !selectedTopic"
+          :topics="knowledgeTopics"
+          :root-documents="rootDocuments"
+          :layer-counts="layerCounts"
+          :total-documents="totalDocuments"
+          :loading="loadingTree"
+          :error="treeError"
+          :advanced="settings.advancedView"
+          @open-topic="openIndexTopic"
+          @open-document="openIndexDocument"
+          @search="openIndexSearch"
+          @browse="browseFiles"
+          @refresh="loadTree"
+          @federation="openFederationOverviewModal"
+        />
+
+        <section v-else-if="!activePath" class="wiki-library-index usx-prose" aria-labelledby="wiki-library-title">
+          <h1 id="wiki-library-title" tabindex="-1">{{ selectedTopic?.item.name || "Global Knowledge" }}</h1>
           <p v-if="loadingTree" role="status">Loading library…</p>
           <p v-else-if="treeError" role="alert">{{ treeError }}</p>
           <p v-else-if="!libraryEntries.length">The Global Knowledge collection is unavailable. Check the library in Public and refresh.</p>
-          <template v-else>
-            <template v-if="selectedTopic">
-              <p v-if="!selectedTopic.documents.length">This topic has no documents yet.</p>
-              <ul v-else class="wiki-index-topics">
-                <li v-for="document in selectedTopic.documents" :key="document.path">
-                  <RouterLink :to="articleLocation(document.source, document.path)">{{ document.title || document.name }}</RouterLink>
-                </li>
-              </ul>
-            </template>
-            <template v-else>
-              <h2>Topics</h2>
-              <ul class="wiki-index-topics">
-                <li v-for="topic in libraryTopics" :key="topic.item.path">
-                  <RouterLink :to="topicLocation(topic)">{{ topic.item.name }}</RouterLink>
-                </li>
-              </ul>
-            </template>
+          <template v-else-if="selectedTopic">
+            <p v-if="!selectedTopic.documents.length">This topic has no documents yet.</p>
+            <ul v-else class="wiki-index-topics">
+              <li v-for="document in selectedTopic.documents" :key="document.path">
+                <RouterLink :to="articleLocation(document.source, document.path)">{{ document.title || document.name }}</RouterLink>
+              </li>
+            </ul>
           </template>
         </section>
 
@@ -214,8 +221,8 @@
               class="usx-btn wiki-btn" aria-label="Open in Editor" title="Open in Editor"
               @click="openInEditor"><UIcon name="edit_note" aria-hidden="true" /></button>
           </div>
-          <div v-if="readingPills.length" class="wiki-article__tags" aria-label="Document metadata">
-            <span v-for="pill in readingPills" :key="pill" class="wiki-chip">{{ pill }}</span>
+          <div v-if="readingPills.length" class="usx-frontmatter-card wiki-article__tags" aria-label="Document metadata">
+            <span v-for="pill in readingPills" :key="pill" class="usx-frontmatter-chip">{{ pill }}</span>
           </div>
           <!-- Article Breadcrumb & Provenance Banner -->
           <div class="wiki-article__header">
@@ -227,14 +234,14 @@
             <div class="wiki-article__tags">
               <span
                 v-if="activeOverlay && activeOverlay.effective_layer !== null"
-                class="wiki-chip"
+                class="usx-frontmatter-chip wiki-layer-chip"
                 :class="layerChipClass(activeOverlay.effective_layer, activeOverlay.is_overlaid)"
                 :title="activeOverlay.is_overlaid ? 'Overlaid with local edits' : 'Pristine base'"
               >
                 <UIcon :name="layerIcon(activeOverlay.effective_layer)" size="xs" />
                 {{ layerBadgeLabel(activeOverlay.effective_layer, activeOverlay.is_overlaid) }}
               </span>
-              <span class="wiki-chip wiki-chip--offline">
+              <span class="usx-frontmatter-chip wiki-layer-chip wiki-layer-chip--offline">
                 <UIcon name="cloud_off" size="xs" /> 100% Offline
               </span>
             </div>
@@ -261,7 +268,7 @@
           <!-- Rendered HTML Document Body -->
           <div
             ref="wikiProseRef"
-            class="wiki-prose prose-measure"
+            class="wiki-prose usx-prose"
             v-html="renderedHtml"
             @click="handleProseClick"
           />
@@ -633,7 +640,7 @@
                   <tr v-for="item in fedOverlays" :key="item.rel_path">
                     <td><code>{{ item.rel_path }}</code></td>
                     <td>
-                      <span class="wiki-chip" :class="layerChipClass(item.layer, item.is_overlaid)">
+                      <span class="usx-frontmatter-chip wiki-layer-chip" :class="layerChipClass(item.layer, item.is_overlaid)">
                         {{ layerBadgeLabel(item.layer, item.is_overlaid) }}
                       </span>
                     </td>
@@ -715,6 +722,16 @@ import { parseReadingDocument, containReaderKeys } from "../../utils/readingDocu
 import UIcon from "../../skills/atoms/UIcon.vue";
 import { renderProseFast, sanitize } from "../../utils/markdownRenderer";
 import { hydrateDiagrams } from "../../utils/diagramHydrator";
+import KnowledgeIndex from "./panels/KnowledgeIndex.vue";
+import type {
+  KnowledgeDocumentView,
+  KnowledgeLayerCounts,
+  KnowledgeTopicView,
+} from "./documentationNav";
+import {
+  countDocuments as countTreeDocuments,
+  resolveRelativeDocPath,
+} from "./documentationNav";
 
 interface TreeItem {
   name: string;
@@ -754,7 +771,6 @@ const rawMarkdown = ref<string>("");
 const settings = useSettingsStore();
 const shell = useShellStore();
 const readerRoot = ref<HTMLElement | null>(null);
-const libraryTitle = ref<HTMLElement | null>(null);
 const libraryEntries = computed(() => vaults.value
   .find(vault => vault.source === "public")?.items
   .find(item => item.is_dir && item.source === "public" && item.path === "global-knowledge")
@@ -769,6 +785,52 @@ const libraryTopics = computed(() => libraryEntries.value.filter(item => item.is
   overview: item.children?.find(child => !child.is_dir && /^index\.md$/i.test(child.name))
     ?? item.children?.find(child => !child.is_dir && /^readme\.md$/i.test(child.name)),
 })));
+
+const knowledgeTopics = computed<KnowledgeTopicView[]>(() =>
+  libraryTopics.value.map(topic => ({
+    name: topic.item.name,
+    path: topic.item.path,
+    count: topic.documents.length,
+    overviewPath: topic.overview?.path,
+  })),
+);
+const rootDocuments = computed<KnowledgeDocumentView[]>(() =>
+  libraryEntries.value
+    .filter(item => !item.is_dir)
+    .map(item => ({
+      name: item.name,
+      title: item.title,
+      path: item.path,
+      source: item.source,
+    })),
+);
+const totalDocuments = computed(() =>
+  knowledgeTopics.value.reduce((total, topic) => total + topic.count, 0) +
+  rootDocuments.value.length,
+);
+const layerCounts = computed<KnowledgeLayerCounts>(() => ({
+  personal: countTreeDocuments(
+    vaults.value.find(vault => vault.source === "vault")?.items ?? [],
+  ),
+  shared: countTreeDocuments(
+    vaults.value.find(vault => vault.source === "shared")?.items ?? [],
+  ),
+  public: countTreeDocuments(libraryEntries.value),
+}));
+
+function openIndexTopic(topic: KnowledgeTopicView) {
+  const target = libraryTopics.value.find(entry => entry.item.path === topic.path);
+  if (target) void router.push(topicLocation(target));
+}
+
+function openIndexDocument(doc: KnowledgeDocumentView) {
+  void openArticle(doc.source, doc.path);
+}
+
+function openIndexSearch(zone?: "all" | "personal" | "public" | "shared") {
+  if (zone) searchZone.value = zone;
+  openSearchModal();
+}
 const readingDocument = computed(() => parseReadingDocument(rawMarkdown.value));
 const leadingReadingHeading = computed(() => readingDocument.value.body.match(/^\s*#[ \t]+([^\r\n]+)(?:\r?\n|$)/));
 const readingBody = computed(() => readingDocument.value.body.slice(leadingReadingHeading.value?.[0].length || 0));
@@ -896,26 +958,22 @@ const renderedHtml = computed(() => {
     const href = a.getAttribute("href") || "";
 
     if (href.startsWith("#wiki:")) {
-      a.classList.add("wiki-internal-link");
+      a.classList.add("wiki-link");
       a.setAttribute("data-wiki-target", decodeURIComponent(href.slice(6)));
-    } else if (relativeArticlePath(href)) {
-      a.classList.add("wiki-internal-link");
+    } else if (relativeArticlePath(href.replace(/\.html$/i, ".md"))) {
+      a.classList.add("wiki-link");
     } else if (href.startsWith("http://") || href.startsWith("https://")) {
-      // Create static offline citation chip
+      // Static citation chip: external URLs never navigate while offline.
+      const span = document.createElement("span");
+      span.className = "wiki-citation";
+      span.dataset.source = "web";
+      span.title = `External citation: ${href}`;
       try {
-        const parsedUrl = new URL(href);
-        const domain = parsedUrl.hostname.replace(/^www\./, "");
-        const span = document.createElement("span");
-        span.className = "offline-citation-chip";
-        span.title = `External Citation: ${href}`;
-        span.innerHTML = `<span class="chip-icon">🔗</span><span class="chip-domain">${domain}</span><span class="chip-tag">offline citation</span>`;
-        a.replaceWith(span);
+        span.textContent = `Source: ${new URL(href).hostname.replace(/^www\./, "")}`;
       } catch {
-        const span = document.createElement("span");
-        span.className = "offline-citation-chip";
-        span.textContent = `[Citation: ${href}]`;
-        a.replaceWith(span);
+        span.textContent = `Source: ${href}`;
       }
+      a.replaceWith(span);
     }
   });
 
@@ -958,24 +1016,7 @@ function handleProseClick(event: MouseEvent) {
 }
 
 function relativeArticlePath(href: string): string | null {
-  if (!/^(?:[^:/?#\\]+\/)*[^:/?#\\]+\.md$/i.test(href)) return null;
-  const parts = activePath.value.split("/").slice(0, -1);
-  try {
-    for (const encoded of href.split("/")) {
-      const part = decodeURIComponent(encoded);
-      if (/[/\\\u0000]/.test(part)) return null;
-      if (part === ".") continue;
-      if (part === "..") {
-        if (!parts.length) return null;
-        parts.pop();
-      } else {
-        parts.push(part);
-      }
-    }
-  } catch {
-    return null;
-  }
-  return parts.join("/");
+  return resolveRelativeDocPath(activePath.value, href);
 }
 
 function searchTreeForPath(items: TreeItem[], source: string, path: string): TreeItem | null {
@@ -1086,10 +1127,10 @@ const formattedDiffLines = computed(() => {
 });
 
 function layerChipClass(layer: number | null, isOverlaid: boolean) {
-  if (isOverlaid) return "wiki-chip--overlaid";
-  if (layer === 0) return "wiki-chip--canon";
-  if (layer === 1) return "wiki-chip--community";
-  if (layer === 2) return "wiki-chip--personal";
+  if (isOverlaid) return "wiki-layer-chip--overlaid";
+  if (layer === 0) return "wiki-layer-chip--canon";
+  if (layer === 1) return "wiki-layer-chip--community";
+  if (layer === 2) return "wiki-layer-chip--personal";
   return "";
 }
 
@@ -1161,7 +1202,7 @@ async function openLibraryIndex() {
   await router.push({ query: { ...route.query, topic: undefined, source: undefined, article: undefined, canonical: undefined } });
   await nextTick();
   readerRoot.value?.querySelector(".wiki-content")?.scrollTo({ top: 0 });
-  libraryTitle.value?.focus();
+  readerRoot.value?.querySelector<HTMLElement>(".knowledge-index h1")?.focus();
 }
 
 watch(() => route.query.topic, async () => {
@@ -1540,11 +1581,6 @@ onUnmounted(() => {
   font-family: inherit;
 }
 
-/* ── Typography Modes ──────────────────────────────────────────────── */
-.wiki-prose {
-  font-family: var(--usx-font-family-reading, var(--usx-font-family-serif));
-}
-
 /* ── Top Toolbar ───────────────────────────────────────────────────── */
 .wiki-toolbar {
   display: flex;
@@ -1724,97 +1760,56 @@ onUnmounted(() => {
 .wiki-content {
   flex: 1;
   overflow-y: auto;
-  padding: 32px 48px;
+  padding: clamp(var(--usx-spacing-lg), 4vw, var(--usx-spacing-2xl));
   display: flex;
   flex-direction: column;
   align-items: center;
 }
 
 .local-wiki-reader--zen .wiki-content {
-  padding: 48px 64px;
+  padding: var(--usx-spacing-2xl);
 }
 
 .wiki-article {
   width: 100%;
-  max-width: 760px;
+  max-inline-size: var(--usx-prose-width);
+  margin-inline: auto;
 }
 
 .wiki-article__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 24px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--usx-color-border-light);
+  gap: var(--usx-spacing-sm);
+  margin-bottom: var(--usx-spacing-lg);
+  padding-bottom: var(--usx-spacing-sm);
+  border-block-end: var(--usx-border-width) solid var(--usx-color-border-light);
 }
 
 .wiki-breadcrumb {
-  font-size: 12px;
+  font-size: var(--usx-font-size-xs);
   color: var(--usx-color-on-surface-muted);
 }
 
 .wiki-breadcrumb__sep {
-  margin: 0 6px;
+  margin-inline: var(--usx-spacing-xs);
   color: var(--usx-color-on-surface-muted);
 }
 
-.wiki-chip--offline {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  padding: 2px 8px;
-  background: var(--usx-color-surface);
-  border: 1px solid var(--usx-color-border);
-  border-radius: 12px;
+.wiki-layer-chip--offline {
   color: var(--usx-color-success);
 }
 
-.wiki-chip--canon {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  padding: 2px 8px;
-  background: color-mix(in srgb, var(--usx-color-primary) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--usx-color-primary) 30%, transparent);
-  border-radius: 12px;
+.wiki-layer-chip--canon {
   color: var(--usx-color-primary);
 }
 
-.wiki-chip--community {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  padding: 2px 8px;
-  background: color-mix(in srgb, var(--usx-color-accent) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--usx-color-accent) 30%, transparent);
-  border-radius: 12px;
+.wiki-layer-chip--community {
   color: var(--usx-color-accent);
 }
 
-.wiki-chip--personal {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  padding: 2px 8px;
-  background: color-mix(in srgb, var(--usx-color-warning) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--usx-color-warning) 30%, transparent);
-  border-radius: 12px;
-  color: var(--usx-color-warning);
-}
-
-.wiki-chip--overlaid {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  padding: 2px 8px;
-  background: color-mix(in srgb, var(--usx-color-warning) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--usx-color-warning) 30%, transparent);
-  border-radius: 12px;
+.wiki-layer-chip--personal,
+.wiki-layer-chip--overlaid {
   color: var(--usx-color-warning);
 }
 
@@ -2330,111 +2325,6 @@ onUnmounted(() => {
   text-decoration: underline;
 }
 
-/* ── Prose Typography & 70ch Optimal Measure ───────────────────────── */
-.prose-measure {
-  max-width: 72ch;
-  line-height: 1.75;
-  font-size: 16px;
-}
-
-:deep(.wiki-prose h1) {
-  font-size: 2rem;
-  margin-top: 2rem;
-  margin-bottom: 1rem;
-  border-bottom: 1px solid var(--usx-color-border);
-  padding-bottom: 0.3em;
-  color: var(--usx-color-on-surface);
-}
-
-:deep(.wiki-prose h2) {
-  font-size: 1.5rem;
-  margin-top: 1.8rem;
-  margin-bottom: 0.8rem;
-  border-bottom: 1px solid var(--usx-color-border-light);
-  padding-bottom: 0.3em;
-  color: var(--usx-color-on-surface);
-}
-
-:deep(.wiki-prose h3) {
-  font-size: 1.25rem;
-  margin-top: 1.4rem;
-  margin-bottom: 0.6rem;
-  color: var(--usx-color-on-surface);
-}
-
-:deep(.wiki-prose p) {
-  margin-top: 0;
-  margin-bottom: 1.2rem;
-  color: var(--usx-color-on-surface);
-}
-
-:deep(.wiki-prose pre) {
-  background: var(--usx-color-surface);
-  border: 1px solid var(--usx-color-border);
-  border-radius: 6px;
-  padding: 16px;
-  overflow-x: auto;
-  font-family: "Berkeley Mono", Menlo, Consolas, monospace;
-  font-size: 13px;
-  margin-bottom: 1.2rem;
-}
-
-:deep(.wiki-prose code) {
-  background: color-mix(in srgb, var(--usx-color-on-surface-muted) 20%, transparent);
-  padding: 0.2em 0.4em;
-  border-radius: 4px;
-  font-size: 85%;
-  font-family: "Berkeley Mono", Menlo, Consolas, monospace;
-}
-
-/* ── Internal Wiki Links ───────────────────────────────────────────── */
-:deep(.wiki-internal-link) {
-  color: var(--usx-color-primary);
-  text-decoration: none;
-  border-bottom: 1px dashed var(--usx-color-primary);
-  cursor: pointer;
-}
-
-:deep(.wiki-internal-link:hover) {
-  color: var(--usx-color-primary);
-  border-bottom-style: solid;
-}
-
-/* ── Static Offline Citation Chips (Preventing Live Web Navigation) ── */
-:deep(.offline-citation-chip) {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--usx-color-surface-variant);
-  border: 1px solid var(--usx-color-border);
-  border-radius: 4px;
-  padding: 1px 6px;
-  font-size: 11px;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: var(--usx-color-on-surface-muted);
-  margin: 0 3px;
-  vertical-align: baseline;
-  user-select: all;
-}
-
-:deep(.offline-citation-chip .chip-icon) {
-  font-size: 10px;
-}
-
-:deep(.offline-citation-chip .chip-domain) {
-  color: var(--usx-color-on-surface);
-  font-weight: 500;
-}
-
-:deep(.offline-citation-chip .chip-tag) {
-  font-size: 9px;
-  text-transform: uppercase;
-  color: var(--usx-color-warning);
-  background: color-mix(in srgb, var(--usx-color-warning) 10%, transparent);
-  padding: 0 4px;
-  border-radius: 2px;
-}
-
 .wiki-library-index {
   box-sizing: border-box;
   inline-size: min(100%, 72ch);
@@ -2752,7 +2642,6 @@ onUnmounted(() => {
 .wiki-toolbar { flex-wrap: wrap; font-family: var(--usx-font-family-sans, Inter, sans-serif); }
 .wiki-reading-nav { display: flex; align-items: center; gap: var(--usx-spacing-xs); white-space: nowrap; font-size: var(--usx-font-size-sm); }
 .wiki-reading-nav .usx-btn { padding: var(--usx-spacing-xs); }
-.wiki-prose { max-width: 72ch; line-height: 1.7; text-align: left; }
 
 .wiki-toolbar { display: flex; align-items: center; flex-wrap: nowrap; box-sizing: border-box; height: 44px; min-height: 44px; flex-shrink: 0; gap: 8px; margin: 0; padding: 6px 8px; font-size: var(--usx-font-size-sm); line-height: 1; }
 .wiki-toolbar__left, .wiki-toolbar__right, .wiki-reading-nav, .wiki-font-toggle { display: inline-flex; align-items: center; flex: 0 0 auto; gap: 4px; min-height: 0; height: 32px; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
@@ -2770,7 +2659,7 @@ onUnmounted(() => {
 @media (max-width: 30rem) { .wiki-toolbar { gap: 4px; } .wiki-toolbar__center { display: none; } .wiki-toolbar__right { margin-left: auto; } .wiki-toolbar button.usx-btn { padding-inline: 5px; } }
 
 .wiki-content { min-width: 0; padding: 0; }
-.wiki-content .wiki-article { box-sizing: border-box; width: 100%; max-width: none; margin: 0; border-radius: 0; padding: var(--usx-spacing-md); }
+.wiki-content .wiki-article { box-sizing: border-box; inline-size: 100%; max-inline-size: var(--usx-prose-width); margin-inline: auto; border-radius: 0; padding-block: var(--usx-spacing-md); padding-inline: 0; }
 
 .wiki-toc ul, .wiki-toc ol, .wiki-toc li { list-style: none; }
 .wiki-toc li::marker { content: ""; }

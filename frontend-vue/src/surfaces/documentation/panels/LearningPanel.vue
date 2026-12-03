@@ -157,7 +157,7 @@ onMounted(loadCourses);
 }
 
 .learning-hero__icon {
-  font-size: 2rem;
+  font-size: var(--usx-icon-size-xl);
   color: var(--usx-color-primary);
   flex-shrink: 0;
 }
@@ -176,9 +176,10 @@ onMounted(loadCourses);
 
 .learning-hero__desc {
   margin: 0;
+  font-family: var(--usx-font-family-reading, var(--usx-font-family-serif));
   font-size: var(--usx-font-size-sm);
   color: var(--usx-color-on-surface-muted);
-  line-height: 1.5;
+  line-height: var(--usx-line-height-relaxed);
 }
 
 .learning-hero__actions {
@@ -313,6 +314,6 @@ onMounted(loadCourses);
 </style>
 
 <style scoped>
-.learning-card, .learning-card__body, .learning-hero { text-align: left; font-family: var(--usx-font-family-sans, Inter, sans-serif); }
+.learning-card, .learning-card__body, .learning-hero { text-align: left; font-family: var(--usx-font-family-sans); }
 .learning-card[aria-current="page"] { border-color: var(--usx-color-primary); background: var(--usx-color-surface-hover); }
 </style>

@@ -9,14 +9,30 @@ vi.mock('../../utils/diagramHydrator', () => ({hydrateDiagrams: vi.fn()}));
 vi.mock('./LocalWikiReader.vue', () => ({default: {template:'<div>Knowledge library</div>'}}));
 vi.mock('../recipes/RecipeGallerySurface.vue', () => ({default: {props:['lane'],template:'<h1>Recipe Gallery {{ lane }}</h1>'}}));
 const chapters = [{name:'One',path:'01.md',source:'manual',level:'basic'}, {name:'Two',path:'02.md',source:'manual',level:'basic'}];
+const tree = {vaults:[
+  {id:'personal',source:'vault',items:[]},
+  {id:'shared',source:'shared',items:[]},
+  {id:'public',source:'public',items:[{name:'uDOS Documentation',path:'',source:'public',is_dir:true,children:[
+    {name:'uCore',path:'',source:'ucore-docs',is_dir:true,children:[
+      {name:'Guides',path:'Guides',source:'ucore-docs',is_dir:true,children:[
+        {name:'GUIDE.md',path:'Guides/GUIDE.md',source:'ucore-docs',is_dir:false},
+      ]},
+    ]},
+  ]}]},
+]};
 beforeEach(() => {
   vi.stubGlobal('localStorage', {getItem:()=>null,setItem:vi.fn(),removeItem:vi.fn()});
-  vi.stubGlobal('fetch',vi.fn(async (url: string) => ({ok:true,json:async()=>url.includes('/courses') ? {courses:chapters} : {title:url.includes('02.md')?'Two':'One',content:'---\ntags: [BASIC]\n---\n# Chapter\nBody'}})));
+  vi.stubGlobal('fetch',vi.fn(async (url: string) => {
+    if (url.includes('/api/docs/wiki/tree')) return {ok:true,json:async()=>tree};
+    if (url.includes('/courses')) return {ok:true,json:async()=>({courses:chapters})};
+    if (url.includes('GUIDE.md')) return {ok:true,json:async()=>({title:'Guide',content:'# Guide\n\nBody'})};
+    return {ok:true,json:async()=>({title:url.includes('02.md')?'Two':'One',content:'---\ntags: [BASIC]\n---\n# Chapter\nBody'})};
+  }));
 });
-async function setup(tab='learning') {
+async function setup(tab='learning', extra='') {
   const pinia=createPinia();
   const router=createRouter({history:createMemoryHistory(), routes:[{path:'/documentation',component:DocumentationSurface}]});
-  await router.push(`/documentation?tab=${tab}`); await router.isReady();
+  await router.push(`/documentation?tab=${tab}${extra}`); await router.isReady();
   const wrapper=mount(DocumentationSurface,{attachTo:document.body,global:{plugins:[pinia,router]}});
   await flushPromises(); return {wrapper,pinia,router};
 }
@@ -42,6 +58,29 @@ describe('documentation navigation',()=>{
     const {wrapper}=await setup('wiki');
     expect(wrapper.text()).toContain('Knowledge library');
     expect(wrapper.text()).not.toContain('Engineering');
+    wrapper.unmount();
+  });
+
+  it('gives the Documentation tab a sidebar nav and opens documents in place',async()=>{
+    const {wrapper}=await setup('udos');
+    await flushPromises();
+    const sidebar = wrapper.get('aside[aria-label="Documentation navigation"]');
+    expect(sidebar.text()).toContain('Documentation overview');
+    expect(sidebar.text()).toContain('uCore');
+    expect(sidebar.text()).toContain('GUIDE.md');
+    expect(wrapper.text()).toContain('Work in uDos');
+    await wrapper.get('.docs-nav__link').trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Guide');
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('/api/docs/content?source=ucore-docs&path=Guides%2FGUIDE.md'))).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('restores a documentation deep link',async()=>{
+    const {wrapper}=await setup('udos','&source=ucore-docs&path=Guides%2FGUIDE.md');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Guide');
+    expect(wrapper.get('.docs-nav__link--active').text()).toContain('GUIDE.md');
     wrapper.unmount();
   });
 

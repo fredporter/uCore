@@ -70,6 +70,10 @@ it("opens an offline Markdown link at its exact path in the current source", asy
     expect(wrapper.get("main").text()).not.toContain("Daily_Activity");
     expect(fetchDocument).toHaveBeenCalledTimes(1);
     expect(wrapper.get("main ul").text()).toContain("Navigation");
+    expect(wrapper.get(".knowledge-index").text()).toContain("Knowledge index");
+    expect(wrapper.findAll(".knowledge-topic-card")).toHaveLength(1);
+    expect(wrapper.get('[aria-label="Knowledge index summary"]').text()).toContain("1 topic");
+    expect(wrapper.get('[aria-label="Knowledge index summary"]').text()).toContain("2 documents");
     await wrapper.get(".wiki-index-browse").trigger("click");
     expect(useShellStore().sidebarOpen).toBe(true);
     expect(useShellStore().sidebarMode).toBe("vault");
@@ -82,7 +86,7 @@ it("opens an offline Markdown link at its exact path in the current source", asy
 
     route.query = { tab: "wiki", article: map, source: "public" };
     await flushPromises();
-    expect(wrapper.get(".offline-citation-chip").text()).toContain("example.org");
+    expect(wrapper.get(".wiki-citation").text()).toContain("example.org");
     await wrapper.get('a[href="compass_use.html"]').trigger("click");
     await flushPromises();
     expect(fetchDocument).toHaveBeenLastCalledWith(

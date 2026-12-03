@@ -58,14 +58,29 @@
         </div>
         <div v-if="softwareTitleDetailLoading" class="sidebar-section"><p class="sidebar-help">Loading title record…</p></div>
         <template v-else-if="softwareTitleDetail">
-          <details v-if="softwareTitleDetail.source?.available" class="sidebar-section software-library-details">
-            <summary>Source · {{ softwareTitleDetail.source.path }}</summary>
-            <pre>{{ softwareSourcePreview }}</pre>
-          </details>
-          <details v-if="softwareTitleDetail.learning.length" class="sidebar-section software-library-details">
-            <summary>Learning notes · {{ softwareTitleDetail.learning.length }}</summary>
-            <article v-for="document in softwareTitleDetail.learning" :key="document.path"><strong>{{ document.path }}</strong><pre>{{ document.text }}</pre></article>
-          </details>
+          <div v-if="softwareTitleDetail.source?.available" class="sidebar-section">
+            <h4 class="sidebar-title">Source</h4>
+            <p class="sidebar-meta">{{ softwareTitleDetail.source.path }}</p>
+            <button type="button" class="usx-btn software-reading-row" @click="readLibraryDocument(softwareTitleDetail.source.path, $event)">
+              <UIcon name="menu_book" aria-hidden="true" /> Read source in reader
+            </button>
+            <details class="software-library-details">
+              <summary>Preview</summary>
+              <pre>{{ softwareSourcePreview }}</pre>
+            </details>
+          </div>
+          <div v-if="softwareTitleDetail.learning.length" class="sidebar-section">
+            <h4 class="sidebar-title">Learning notes · {{ softwareTitleDetail.learning.length }}</h4>
+            <button
+              v-for="document in softwareTitleDetail.learning"
+              :key="document.path"
+              type="button"
+              class="usx-btn software-reading-row"
+              @click="readLibraryDocument(document.path, $event)"
+            >
+              <UIcon name="article" aria-hidden="true" /> {{ readingLabel(document.path) }}
+            </button>
+          </div>
           <details v-if="softwareTitleDetail.evidence" class="sidebar-section software-library-details">
             <summary>Compatibility evidence</summary>
             <dl class="software-capsule-facts">
@@ -74,6 +89,9 @@
               <div><dt>Licence</dt><dd>{{ softwareTitleDetail.evidence.licence }}</dd></div>
             </dl>
             <code class="software-evidence-hash">{{ softwareTitleDetail.evidence.entrySha256 }}</code>
+            <button type="button" class="usx-btn software-reading-row" @click="readLibraryDocument('compatibility-evidence', $event)">
+              <UIcon name="fact_check" aria-hidden="true" /> Read evidence in reader
+            </button>
           </details>
           <details v-if="softwareTitleDetail.media.policy === 'user-supplied'" open class="sidebar-section software-library-details software-media-guide">
             <summary>Media guide · {{ softwareTitleDetail.media.state }}</summary>
@@ -95,6 +113,16 @@
         </div>
       </template>
     </aside>
+    <DocumentReaderDrawer
+      v-if="readingDocument"
+      :doc="readingDocument"
+      :queue="readingReferences"
+      :position="readingIndex"
+      source-label="uCode Software Library"
+      :allow-folder-navigation="false"
+      @close="closeLibraryReader"
+      @navigate="navigateLibraryReader"
+    />
   </div>
 </template>
 
@@ -108,6 +136,7 @@
  */
 import { computed, nextTick, ref } from "vue";
 import UIcon from "../../skills/atoms/UIcon.vue";
+import DocumentReaderDrawer from "../../skills/molecules/DocumentReaderDrawer.vue";
 import { UCORE_API } from "../../api/base";
 import {
   filterSoftwareTitles,
@@ -115,6 +144,11 @@ import {
   type SoftwareTitle,
   type SoftwareTitleDetail,
 } from "./softwareLibrary";
+import {
+  buildLibraryReadingQueue,
+  buildLibraryReadingReferences,
+  type LibraryReadingDoc,
+} from "./libraryReading";
 
 const emit = defineEmits<{ (event: "launch", payload: { titleId: string; title: string }): void }>();
 
@@ -130,6 +164,14 @@ const softwareLifecycleLoading = ref(false);
 const softwareLifecycleMessage = ref<string | null>(null);
 const softwareTitleDetail = ref<SoftwareTitleDetail | null>(null);
 const softwareTitleDetailLoading = ref(false);
+
+const readingQueue = ref<LibraryReadingDoc[]>([]);
+const readingIndex = ref(0);
+const readingDocument = computed<LibraryReadingDoc | null>(
+  () => readingQueue.value[readingIndex.value] ?? null,
+);
+const readingReferences = computed(() => buildLibraryReadingReferences(readingQueue.value));
+let readingOpener: HTMLElement | null = null;
 
 const selectedSoftwareTitle = computed(() =>
   softwareTitles.value.find((title) => title.id === selectedSoftwareTitleId.value) ??
@@ -157,6 +199,35 @@ function selectSoftwareTitle(titleId: string): void {
       softwareDetails.value?.focus({ preventScroll: true });
     });
   }
+}
+
+function readingLabel(path: string): string {
+  const name = path.split("/").pop() || path;
+  return name
+    .replace(/\.(md|txt|json)$/i, "")
+    .replace(/[-_]+/g, " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function readLibraryDocument(key: string, event?: Event): void {
+  const queue = buildLibraryReadingQueue(softwareTitleDetail.value);
+  const index = queue.findIndex((document) => document.key === key);
+  if (index < 0) return;
+  readingOpener = (event?.currentTarget as HTMLElement | null) ?? null;
+  readingQueue.value = queue;
+  readingIndex.value = index;
+}
+
+function navigateLibraryReader(offset: number): void {
+  const next = readingIndex.value + offset;
+  if (next < 0 || next >= readingQueue.value.length) return;
+  readingIndex.value = next;
+}
+
+function closeLibraryReader(): void {
+  readingQueue.value = [];
+  readingIndex.value = 0;
+  void nextTick(() => readingOpener?.focus());
 }
 
 async function loadSoftwareTitleDetail(titleId: string): Promise<void> {
@@ -389,6 +460,26 @@ void loadSoftwareLibrary();
   margin: 0;
   color: var(--gridcore-color-text);
 }
+.software-library-sidebar {
+  flex: 0 0 var(--gridcore-sidebar-width, 280px);
+  inline-size: var(--gridcore-sidebar-width, 280px);
+  max-inline-size: 100%;
+  min-width: 0;
+  overflow-x: hidden;
+  box-sizing: border-box;
+  padding: var(--usx-spacing-md);
+  border-inline-start: var(--usx-border-width) solid var(--usx-color-border);
+  background: var(--usx-color-surface);
+}
+.software-library-sidebar :is(p, dd, code, .usx-btn) {
+  overflow-wrap: anywhere;
+}
+.software-reading-row {
+  inline-size: 100%;
+  justify-content: flex-start;
+  text-align: start;
+  white-space: normal;
+}
 .software-capsule-facts {
   display: flex;
   flex-direction: column;
@@ -476,10 +567,11 @@ void loadSoftwareLibrary();
     overflow: visible;
   }
   .software-library-sidebar {
-    width: 100%;
+    flex: 0 0 auto;
+    inline-size: 100%;
     max-height: none;
-    border-left: none;
-    border-top: var(--gridcore-border);
+    border-inline-start: none;
+    border-block-start: var(--gridcore-border);
   }
   .software-library-filters {
     grid-template-columns: 1fr;

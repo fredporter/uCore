@@ -175,12 +175,12 @@ function applyCallouts(html: string): string {
         important: "priority_high",
       };
       const icon = iconMap[t] ?? "info";
-      return `<div class="md-callout md-callout--${t}" role="note">
-  <div class="md-callout__label">
+      return `<div class="usx-callout usx-callout-${t}" role="note">
+  <div class="usx-callout-header">
     <span class="material-symbols-outlined">${icon}</span>
-    <strong>${type}</strong>
+    <span>${type}</span>
   </div>
-  <div class="md-callout__body">${rest}${body}</div>
+  <div>${rest}${body}</div>
 </div>`;
     },
   );

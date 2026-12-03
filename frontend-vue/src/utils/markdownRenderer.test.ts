@@ -74,10 +74,11 @@ uCore: 80
     expect(result.html).toContain("<math");
   });
 
-  it("renders callout alert boxes correctly", () => {
+  it("renders callout alert boxes with the USX Prose contract", () => {
     const md = "> [!NOTE]\n> Sovereign offline system";
     const html = renderProseFast(md);
-    expect(html).toContain('class="md-callout md-callout--note"');
+    expect(html).toContain('class="usx-callout usx-callout-note"');
+    expect(html).toContain('class="usx-callout-header"');
     expect(html).toContain("Sovereign offline system");
   });
 });
