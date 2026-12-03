@@ -12,7 +12,8 @@ its row, on the host recorded under **Environment**.
 ## Closeout finding: the gate could not judge anything
 
 CI on `main` had been red for two consecutive commits, so no phase could hand off
-honestly. Two independent causes, both fixed in the same commit as this matrix:
+honestly. Two independent causes, both fixed in the first commit of this round
+(`b7a3f51`):
 
 | Cause | Evidence | Fix |
 | --- | --- | --- |
@@ -23,6 +24,20 @@ honestly. Two independent causes, both fixed in the same commit as this matrix:
 The config fix is proven outside this machine: in a bare environment
 (`env -i HOME=/tmp/nohome PATH=/usr/bin:/bin .venv/bin/python -m pytest`) the three
 suites report 45 passed.
+
+### Second pass: what the first green-ish run exposed
+
+Green required two more fixes, found because the first pin bump left 4 failing tests
+and 6 type errors:
+
+| Cause | Evidence | Fix |
+| --- | --- | --- |
+| The UCode surface imports teletext fixtures from `../../uCodePlus`, a sibling CI never checked out | Frontend Build: six `TS2307` for `@uCodePlus/fixtures/teletext/p30*.json` | CI checks `fredporter/uCodePlus` out at `f4cc9648e8` and links it beside the workspace |
+| Four prose-skill tests asked the gateway whether it was available before writing, and only a machine running Apple Intelligence answered yes | `test_prose_skills`: four `assert False is True` on a runner, green on the author's Mac | The fixture stands in for the gateway, so the tests assert the skill rather than the host |
+
+Both are the same class of defect as the config path: a test or a build that passes
+only where the author happens to be. The round's evidence commit is `cbed59e`, the
+commit CI judged green; this section and the two fixes above landed with it.
 
 ## Matrix
 
