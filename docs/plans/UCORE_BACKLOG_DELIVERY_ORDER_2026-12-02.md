@@ -2,6 +2,13 @@
 
 Status: adopted · 2 December 2026 · owner uCore Engineering · evidence for card `531d8`.
 
+> **Superseded tooling, 3 December 2026.** The Kanban supervisor, advance, round
+> settings and CLI dispatch commands named below were removed from uCore when
+> uEngineering took ownership of the board, approvals and rounds. Read the
+> commands here as the historical record of that round; current entry points are
+> in [ENGINEERING_TOOLCHAIN.md](../ENGINEERING_TOOLCHAIN.md#manual-rounds-and-cline)
+> and the uEngineering README.
+
 ## Round result, 2 December 2026
 
 | Card | Result | Evidence |

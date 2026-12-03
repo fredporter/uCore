@@ -565,15 +565,6 @@ def register_routes(app: web.Application) -> None:
     except ImportError as e:
         log.debug("Library routes not available: %s", e)
 
-    # ── Approvals (cards reconciled against git, read-only) ─────────
-    try:
-        from .approvals import register_approvals_routes
-
-        register_approvals_routes(app)
-        log.debug("Approvals routes registered")
-    except ImportError as e:
-        log.debug("Approvals routes not available: %s", e)
-
     # ── Vault Topology (vault layer config for frontend) ────────────
     try:
         from .vault_api import register_vault_routes

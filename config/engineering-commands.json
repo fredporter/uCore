@@ -62,7 +62,7 @@
   {
     "id": "check-toolchain",
     "name": "Check engineering toolchain",
-    "description": "Report Node, pnpm, Cline CLI, Kanban, fzf, Playwright browsers and mkcert without installing anything (Advanced Users / Engineering)",
+    "description": "Report Node, pnpm, Cline CLI, fzf, Playwright browsers and mkcert without installing anything (Advanced Users / Engineering)",
     "argv": ["bash", "scripts/install-engineering-toolchain.sh", "--check"]
   },
   {

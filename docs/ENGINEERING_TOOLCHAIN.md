@@ -1,10 +1,11 @@
 <!-- path-policy: allow-literals -->
 # Engineering toolchain — installation and standalone app guide
 
-**Board cutover.** uEngineering owns the editable development board.
-The Kanban launch, export and paid-dispatch commands below describe the
-legacy installation. Their entry points have been retired from uCore.
-Use the uEngineering dashboard at `http://127.0.0.1:3486/`.
+**Board cutover.** uEngineering owns the editable development board, approval
+decisions, round checkouts, review evidence and Actions receipts. uCore keeps
+the surface links only. Every legacy Kanban command — launch, export, advance,
+round settings and paid dispatch — has been removed from uCore. Use the
+uEngineering dashboard at `http://127.0.0.1:3486/`.
 
 **Tag: Advanced Users / Engineering.** Entries under this tag install
 machine-level tools, open localhost listeners, or change the host trust store.
@@ -27,10 +28,10 @@ contracts; it does not become an IDE, and nothing here reintroduces the retired
 in-app Dev Mode.
 
 Every tool below is an adjunct to that setup — the terminal-side equivalent of an
-editor extension. `cline` and `kanban` are the Cline clients, `fzf` is the
-selector behind `uc`/`ucdev`/`ucusr`, Playwright is the capture/test harness, and
-`mkcert` only exists so the installed runtime can be reviewed over HTTPS. None of
-them edits source on its own or holds state that belongs to uFlow.
+editor extension. `cline` is the Cline CLI, `fzf` is the selector behind
+`uc`/`ucdev`/`ucusr`, Playwright is the capture/test harness, and `mkcert` only
+exists so the installed runtime can be reviewed over HTTPS. None of them edits
+source on its own or holds state that belongs to uFlow.
 
 ## Documentation maintenance
 
@@ -39,10 +40,11 @@ for source ownership and moves, and [Documentation indexing](maintainer/udos-doc
 for discovery, search and reader checks. Workspace Cline entry points live
 under `.cline/skills/`. Cards `c68be`, `1a80a` and `3e852` use these checks.
 
-Engineering card `2081d` tracks pinning and verifying the original upstream
-Kanban package through Depot and qualifying the install, updates and rollback.
-The npm global install remains the current setup. The native board owns card
-and session data. The workspace export is generated from the native boards.
+Engineering card `2081d` pinned and verified the original upstream Kanban
+package through Depot. The board itself has since been replaced: uEngineering
+owns the cards, approvals and rounds, and the pinned package is retained only as
+a rollback artefact. The npm global install remains the last-known setup for the
+retired board.
 
 ## What the toolchain provides
 
@@ -51,7 +53,7 @@ and session data. The workspace export is generated from the native boards.
 | Node.js | Vite, Playwright, CLI clients | 22 | `node -v` | Remove via nvm or `brew uninstall node` |
 | pnpm | Workspace install and scripts | 9 | `pnpm -v` | `corepack disable pnpm` or `npm uninstall -g pnpm` |
 | Cline CLI | Reviewed multi-step development rounds | 3.0.76 | `python3 scripts/kanban_toolchain.py --check cline` | Deselect the managed prefix |
-| Cline Kanban | Local board on `127.0.0.1:3484` | 0.1.70 managed pin | `python3 scripts/kanban_toolchain.py --check kanban` | Deselect the managed prefix |
+| uEngineering | Board, approvals, rounds and Actions receipts | Python 3.10 | `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3486/` | Stop the dashboard process |
 | fzf | Selector used by `ucmd.py` (`uc`, `ucdev`, `ucusr`) | 0.40 | `fzf --version` | `brew uninstall fzf` / `apt remove fzf` |
 | Playwright browsers | WebKit captures and Chromium e2e | matches `@playwright/test` | `pnpm exec playwright --version` | `pnpm exec playwright uninstall --all` |
 | mkcert + local CA | Trusted HTTPS for the standalone app | 1.4 | `mkcert -CAROOT` | `mkcert -uninstall`, then `brew uninstall mkcert` |
@@ -90,11 +92,11 @@ Each line below is an observation, not a claim that the tool works:
 node -v                     # v22.x or newer
 pnpm -v                     # 9.x or newer
 cline --version             # 3.x
-kanban --version            # 0.1.x
 fzf --version               # 0.4x
 cd frontend-vue && pnpm exec playwright --version
 mkcert -CAROOT              # prints the CA directory
 security find-certificate -c mkcert /Library/Keychains/System.keychain
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3486/   # 200 when uEngineering serves
 ```
 
 Then exercise the reviewed catalogue:
@@ -182,19 +184,17 @@ file after a reboot cannot terminate an unrelated process.
 
 ## Host launchd agents
 
-Two agents belong to this toolchain. Both are user LaunchAgents under
-`~/Library/LaunchAgents`, and neither is installed by these scripts.
+No agent is installed by these scripts. uEngineering can run as the user
+LaunchAgent `com.udos.uengineering` or in a terminal; it is the only Engineering
+service that listens on loopback. Inspect it with
+`launchctl print gui/$UID/com.udos.uengineering`, restart it with
+`launchctl kickstart -k gui/$UID/com.udos.uengineering`, and stop it by booting
+that job out or pressing Ctrl-C in its terminal.
 
-| Label | Program | Interval | Purpose |
-| --- | --- | --- | --- |
-| `com.udos.kanban-supervisor` | `scripts/kanban_supervisor.py --ensure` | 60 s | Heal the loopback board and refresh `kanban.json` |
-
-`kanban_supervisor.py` writes `$UDOS_HOME/logs/kanban-supervisor.log`. Check it
-with `launchctl print gui/$UID/com.udos.kanban-supervisor` or
-`python3 scripts/kanban_supervisor.py --status`. Remove it with
-`launchctl bootout gui/$UID/com.udos.kanban-supervisor` and delete the plist.
-Engineering → Tools and Popcorn → Services Health use the same state-API health
-probe and supervisor launcher; neither surface starts a second board process.
+The retired board supervisor, `com.udos.kanban-supervisor`, no longer has a
+program in this repository. If a plist remains on the host, boot it out with
+`launchctl bootout gui/$UID/com.udos.kanban-supervisor` and delete the plist;
+nothing here recreates it.
 
 ### Retired agents (29 November 2026)
 
@@ -237,7 +237,7 @@ job.
 - `config/engineering-commands.json` — reviewed `ucdev` entries
 
 
-## Depot-managed Kanban and standalone Cline
+## Depot-managed Cline CLI
 
 uCore Engineering owns launcher selection and rollback. SonicScrewdriver owns
 Depot registration and retention. Wizard review owns publication of distribution
@@ -256,7 +256,6 @@ installation. Use the same Node and npm versions for seed and install.
 python3 scripts/kanban_toolchain.py --depot "$depot" --cache "$cache" \
   --destination "$prefix"
 export UCORE_KANBAN_TOOLCHAIN="$prefix"
-python3 scripts/kanban_toolchain.py --check kanban
 python3 scripts/kanban_toolchain.py --check cline
 ```
 
@@ -264,16 +263,7 @@ Use an absolute, new prefix under the settings-resolved `UDOS_HOME/toolchains`
 for the host install. `npm ci` runs offline with scripts disabled. A successful
 installation writes `install.json` with the Node path, lock and tarball digests,
 installed versions and entry-point digests. Changing the lock or a selected
-entry point causes the launchers to reject the selection.
-
-Set the same `UCORE_KANBAN_TOOLCHAIN` in the supervisor's environment at a reviewed
-cutover. An already-running board keeps its existing binary until restarted.
-Rollback by restoring the previous selection, or by unsetting the variable to
-use the prior local installation, then restarting the board through the existing
-supervisor. Keep the verified prior prefix and its receipt through qualification.
-Remove superseded prefixes after review and use Sonic's retention workflow and
-receipts for the corresponding Depot artifacts. Board and session data stay with
-Cline.
+entry point causes the launcher to reject the selection.
 
 For `2081d`, the Depot retention receipt is
 `Depot/receipts/2081d-kanban-toolchain-retention.json`. Sonic verification
@@ -282,61 +272,36 @@ passed for both upstream tarballs and the macOS arm64 npm cache
 upstream URLs and integrity values. All three artifacts match the published
 catalogue's SHA-256 digests and byte counts.
 
-At the operator checkpoint, confirm there are no active board sessions.
-Restart the board through the supervisor with the verified prefix selected
-and keep `--skip-shutdown-cleanup` on the board invocation. Confirm the listener
-uses the selected entry point, the loopback board returns HTTP 200, and
-`python3 scripts/dev_kanban.py --verify` passes. If a check fails, restore the
-previous supervisor selection, restart the board, and repeat the checks.
-
 The pinned Kanban 0.1.70 native runtime does not ship a `cline-pass` provider.
 That failed route remains historical evidence on `b8c39`; do not select it for
-new rounds. Card `2081d` was reopened on 2 December with Cline usage billing and
-the verified DeepSeek route.
+new rounds. The active route uses topped-up Cline Credits with provider `cline`
+and model `deepseek/deepseek-v4.1-flash-1017`, the cheapest model verified
+through the Cline CLI (`deepseek/deepseek-chat` returns 404 on the gateway;
+`deepseek/deepseek-v4-flash` returned 403 on some surfaces). Card `2081d`
+records that choice. Cline Pass remains historical qualification evidence only.
 
-The active automated route uses topped-up Cline Credits with provider `cline`
-and model `deepseek/deepseek-v4.1-flash-1017`, the cheapest model verified through the Cline CLI (`deepseek/deepseek-chat` returns 404 on the gateway; `deepseek/deepseek-v4-flash` returned 403 on some surfaces).
-Card `2081d` records that choice. Cline Pass remains historical qualification
-evidence only; it is not the default automated provider.
+## Manual rounds and Cline
 
-### Legacy Kanban pause
+The operator drives every Cline session. uEngineering reserves the primary
+checkout, records the starting commit, and gates approval on a pushed commit,
+successful CI for that commit, and review evidence bound to it. The Cline
+handoff text on the round page is pasted into the operator's own session.
 
-The maintainer owns `$UDOS_HOME/runtime/kanban-paused` during the Engineering cutover.
-Its presence blocks uCore board startup and standalone Plan dispatch while preserving
-the generated `kanban.json` view. The marker costs no model calls. The supervisor
-only exports while paused, including when an older LaunchAgent passes `--tick`.
-Phase advancement requires an explicit `--advance` or `kanban_advance.py --apply`.
+Nothing in uCore starts, schedules or pays for a Cline session. The previous
+automation was removed with the board:
 
-For a complete host pause, disable and unload both Kanban LaunchAgents and stop
-the legacy board with shutdown cleanup disabled. The marker is honored by the
-uCore launchers. Direct invocation of the upstream Kanban binary bypasses it.
-Keep the board data, receipts, and worktrees available for reconciliation.
-Remove the marker only at the end of the cutover, after the replacement owns
-dispatch and legacy launch paths are retired.
+| Retired entry point | Was |
+| --- | --- |
+| `scripts/dev_kanban.py` | launch, export and verify the loopback board |
+| `scripts/kanban_supervisor.py` | heal the board, refresh `kanban.json`, readiness |
+| `scripts/kanban_cli_round.py` | scheduled read-only Plan dispatch |
+| `scripts/kanban_advance.py` | advance cards that passed their gates |
+| `scripts/kanban_round_settings.py` | backfill round settings on cards |
+| `scripts/preview_server.py` and the approvals API | worktree previews, captures and annotations |
+| `backend/app/services/round_*.py` | board-to-git reconciliation |
+| `com.udos.kanban-supervisor`, `com.udos.kanban-plan-dispatch` | launchd jobs for the above |
 
-### Recurring standalone Plan dispatch
-
-Run `scripts/kanban_cli_round.py --tick` from the owning uCore checkout on a
-dedicated Engineering LaunchAgent. Set `UCORE_KANBAN_TOOLCHAIN` to the verified
-managed prefix for both the scheduler and the operator. Keep the board supervisor
-on heal and export. Five-minute ticks use no model budget while idle.
-
-Use `--next` to inspect eligibility and `--arm CARD` to select one card
-explicitly. A tick rechecks board eligibility, consumes the selection, and runs
-one read-only Plan in the clean primary `main` checkout. It never creates a
-branch or worktree. The scheduled and manual Plan entry points share the executor
-lock under `UDOS_HOME/runtime/rounds/cli`. Historical cards and
-the manual holds on `ac963`, `f919b` and `b8c39` are excluded. The runner stops
-at Plan review and records the usual receipt and trace. Review failures before
-arming a retry.
-
-The generated Plan prompt names the primary checkout explicitly and tells the
-agent not to create a branch or worktree. Newer operator-approved acceptance
-notes override incompatible historical gates retained in a card's narrative;
-for `2081d`, the Cline Credits/DeepSeek route supersedes the retired native
-Cline Pass gate.
-
-The local job is `com.udos.kanban-plan-dispatch`. Inspect it with
-`launchctl print gui/$UID/com.udos.kanban-plan-dispatch`. Unload that job before
-removing its plist from `~/Library/LaunchAgents`. Preserve run receipts and logs
-under `UDOS_HOME`.
+Card, board, approval and round state now lives in uEngineering under
+`$UDOS_HOME/runtime/engineering`. The legacy Cline board export, round receipts
+and archived worktrees stay available for audit; `$UDOS_HOME/runtime/kanban-paused`
+is no longer read by any code and can be removed.

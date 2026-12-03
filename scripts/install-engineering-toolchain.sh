@@ -142,8 +142,8 @@ else
     fi
 fi
 
-# ─── Cline CLI and Kanban ────────────────────────────────────────────
-for tool in cline kanban; do
+# ─── Cline CLI ───────────────────────────────────────────────────────
+for tool in cline; do
     if version="$(python3 "$REPO_ROOT/scripts/kanban_toolchain.py" --check "$tool")"; then
         record "$tool $version" ok
     else

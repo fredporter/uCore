@@ -80,14 +80,16 @@
     "cline": {
       "provider": "depot:cline-3.0.76",
       "used_by": [
-        "kanban CLI rounds"
-      ]
+        "operator-run development rounds"
+      ],
+      "note": "Operator-driven only; uCore starts no session and paid dispatch is retired."
     },
     "kanban": {
       "provider": "depot:kanban-0.1.70",
       "used_by": [
-        "Engineering board"
-      ]
+        "retained rollback artefact"
+      ],
+      "note": "The Cline Kanban board and its launchers were retired in the Engineering cutover; uEngineering owns the board."
     },
     "cronova": {
       "provider": "depot:cronova-v0.5.0-darwin-arm64",

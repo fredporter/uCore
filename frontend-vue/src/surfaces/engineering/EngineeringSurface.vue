@@ -12,7 +12,6 @@
         v-if="engineeringTab === 'recipes' || engineeringTab === 'grid-recipes'"
         :lane="engineeringTab === 'grid-recipes' ? 'gridcore' : 'usx'"
       />
-      <ApprovalsPanel v-else-if="engineeringTab === 'approvals'" />
       <template v-else>
           <header class="doc-engineering-heading">
             <h1>Developer tools</h1>
@@ -118,7 +117,7 @@
                   <UIcon name="build" />
                   <h4>Engineering toolchain</h4>
                 </div>
-                <p>Editor adjuncts for the external workflow: Node 22+, pnpm, Cline CLI, Cline Kanban, fzf, Playwright and mkcert. The check reports what is present before anything is installed.</p>
+                <p>Editor adjuncts for the external workflow: Node 22+, pnpm, Cline CLI, fzf, Playwright and mkcert. The check reports what is present before anything is installed.</p>
                 <div><code>ucdev · check-toolchain</code></div>
               </div>
 
@@ -165,7 +164,6 @@ import UBadge from "../../skills/atoms/UBadge.vue";
 import SurfaceTabNav from "../../skills/molecules/SurfaceTabNav.vue";
 
 const RecipeGallerySurface = defineAsyncComponent(async () => (await import("../recipes/RecipeGallerySurface.vue")).default);
-const ApprovalsPanel = defineAsyncComponent(async () => (await import("./panels/ApprovalsPanel.vue")).default);
 const shell = useShellStore();
 const route = useRoute();
 const router = useRouter();
@@ -173,14 +171,11 @@ const tabs = [
   { id: "tools", label: "Tools", icon: "terminal_prompt" },
   { id: "recipes", label: "Prose Recipes", icon: "article" },
   { id: "grid-recipes", label: "Grid Recipes", icon: "grid_inverse" },
-  { id: "approvals", label: "Approvals", icon: "check_box" },
 ];
 const engineeringTab = computed({
   get: () => {
     const section = route.query.section;
-    return section === "recipes" || section === "grid-recipes" || section === "approvals"
-      ? section
-      : "tools";
+    return section === "recipes" || section === "grid-recipes" ? section : "tools";
   },
   set: (tab: string) => {
     void router.replace({ query: { ...route.query, section: tab === "tools" ? undefined : tab }, hash: route.hash });
