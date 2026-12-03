@@ -45,30 +45,24 @@ describe('documentation navigation',()=>{
     wrapper.unmount();
   });
 
-  it('opens Recipes from the standalone Engineering surface',async()=>{
+  it('keeps recipe access in uEngineering and renders the embedded gallery without uCore chrome',async()=>{
     const router=createRouter({history:createMemoryHistory(), routes:[{path:'/engineering',component:EngineeringSurface}]});
     await router.push('/engineering');
     const wrapper=mount(EngineeringSurface,{global:{plugins:[createPinia(),router]}});
     await flushPromises();
     expect(wrapper.text()).toContain('Developer tools');
-    const roadmap = wrapper.get('a[href="http://127.0.0.1:3486/?board=ucode"]');
-    expect(roadmap.text()).toContain('uCode roadmap');
-    expect(roadmap.attributes('target')).toBe('_blank');
+    const engineeringCard = wrapper.get('.doc-tool-card.usx-prose');
+    expect(engineeringCard.findAll('a.usx-btn')).toHaveLength(1);
+    expect(engineeringCard.get('a.usx-btn').text()).toContain('uEngineering');
+    expect(wrapper.get('nav[aria-label="Engineering"]').findAll('a')).toHaveLength(1);
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('/api/engineering/kanban'))).toBe(false);
-    await wrapper.get('nav[aria-label="Engineering"]').findAll('a')[1].trigger('click');
+
+    await router.push('/engineering?section=grid-recipes&embed=uengineering');
     await flushPromises();
-    expect(router.currentRoute.value.fullPath).toBe('/engineering?section=recipes');
     await vi.dynamicImportSettled();
     await flushPromises();
-    expect(wrapper.text()).toContain('Recipe Gallery usx');
-    const gridTab = wrapper.get('nav[aria-label="Engineering"]').findAll('a').find(tab => tab.text().includes('Grid Recipes'))!;
-    await gridTab.trigger('click');
-    await flushPromises();
-    expect(router.currentRoute.value.fullPath).toBe('/engineering?section=grid-recipes');
+    expect(wrapper.find('nav[aria-label="Engineering"]').exists()).toBe(false);
     expect(wrapper.text()).toContain('Recipe Gallery gridcore');
-    await router.push('/engineering?section=recipes');
-    await flushPromises();
-    expect(wrapper.text()).toContain('Recipe Gallery usx');
     wrapper.unmount();
   });
 });

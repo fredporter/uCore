@@ -116,7 +116,8 @@ useSwipe(shellEl, { right: () => shell.setSidebarOpen(true), left: () => shell.s
 const RUNTIME_WARNING_KEY = "ucore.runtime.warning";
 const isKnowledgeReader = computed(() => ["/documentation", "/docs"].includes(route.path) && (!route.query.tab || ["wiki", "knowledge", "guide"].includes(String(route.query.tab))));
 const isStandalone = computed(
-  () => route.meta.layout === "standalone" || route.path.startsWith("/p/"),
+  () => route.meta.layout === "standalone" || route.path.startsWith("/p/")
+    || route.query.embed === "uengineering",
 );
 const globalSidebarOpen = computed(
   () => shell.sidebarOpen && !isStandalone.value,

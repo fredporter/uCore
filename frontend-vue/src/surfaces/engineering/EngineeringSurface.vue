@@ -1,6 +1,7 @@
 <template>
   <div class="engineering-surface" :class="{ 'engineering-surface--vertical': shell.tabOrientation === 'vertical' }">
     <SurfaceTabNav
+      v-if="!embeddedRecipe"
       v-model="engineeringTab"
       :tabs="tabs"
       :orientation="shell.tabOrientation"
@@ -63,7 +64,7 @@
                   <UIcon name="view_kanban" />
                   <h4>uEngineering</h4>
                 </div>
-                <p>Open the standalone development board and tracked GitHub Actions runs.</p>
+                <p>Open the standalone board, Recipes gallery and tracked GitHub Actions runs.</p>
                 <div class="doc-tool-card-actions">
                   <a class="usx-btn" href="http://127.0.0.1:3486/?board=ucore" target="_blank" rel="noopener noreferrer">
                     <UIcon name="launch" aria-hidden="true" /> uEngineering
@@ -161,10 +162,9 @@ const RecipeGallerySurface = defineAsyncComponent(async () => (await import("../
 const shell = useShellStore();
 const route = useRoute();
 const router = useRouter();
+const embeddedRecipe = computed(() => route.query.embed === "uengineering");
 const tabs = [
   { id: "tools", label: "Tools", icon: "terminal_prompt" },
-  { id: "recipes", label: "Prose Recipes", icon: "article" },
-  { id: "grid-recipes", label: "Grid Recipes", icon: "grid_inverse" },
 ];
 const engineeringTab = computed({
   get: () => {
