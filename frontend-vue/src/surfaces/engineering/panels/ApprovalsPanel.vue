@@ -4,7 +4,7 @@
       <div class="wf-approvals__intro">
         <h2>Approvals</h2>
         <p>
-          Review cards against main. Replayed commits are matched by patch, and each decision leaves a receipt.
+          Preview legacy worktrees here. Record approval decisions and read receipts in uEngineering.
         </p>
       </div>
       <div class="wf-approvals__actions">
@@ -74,45 +74,13 @@
             <UIcon name="error" /> {{ previewError }}
           </span>
         </div>
-        <p v-if="canPark(item) && !canApprove(item)" class="wf-approvals__path">
-          {{ approvalNextStep(item) }}
-        </p>
-        <div v-if="canApprove(item) || canPark(item) || actionNote[item.card]" class="wf-approvals__controls">
-          <button
-            v-if="canApprove(item)"
-            class="usx-btn"
-            type="button"
-            :disabled="actionBusy === item.card"
-            @click="requestSettlement(item, 'approve')"
-          >
-            <UIcon name="task_alt" /> Approve round
-          </button>
-          <button
-            v-if="canReconcile(item)"
-            class="usx-btn"
-            type="button"
-            :disabled="actionBusy === item.card"
-            @click="requestSettlement(item, 'reconcile')"
-          >
-            <UIcon name="sync_alt" /> Reconcile
-          </button>
-          <a v-if="canPark(item) && !canApprove(item)" class="usx-btn"
-            :href="engineeringBoard(item.board, item.card)" target="_blank" rel="noopener noreferrer">
-            <UIcon name="open_in_new" aria-hidden="true" /> Open card in uEngineering
+        <div class="wf-approvals__controls">
+          <a class="usx-btn" :href="engineeringApproval(item.board, item.card)" target="_blank" rel="noopener noreferrer">
+            <UIcon name="open_in_new" aria-hidden="true" /> Approvals in uEngineering
           </a>
-          <button
-            v-if="canPark(item)"
-            class="usx-btn"
-            type="button"
-            :disabled="actionBusy === item.card"
-            @click="requestSettlement(item, 'park')"
-          >
-            Park
-          </button>
           <button v-if="!previewFor(item.card)" class="usx-btn" type="button" :disabled="busy === item.card" @click="openAnnotate(item.card)">
             <UIcon name="draw" /> Add note
           </button>
-          <small v-if="actionNote[item.card]" role="status" class="wf-approvals__path">{{ actionNote[item.card] }}</small>
         </div>
       </li>
     </ul>
@@ -125,20 +93,6 @@
         <p class="wf-approvals__path">Isolated preview from the card’s worktree.</p>
         <iframe ref="previewFrame" :src="previewFor(previewCard)!.url!" @load="syncPreviewTheme" title="Card worktree preview" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>
       </div>
-    </dialog>
-    <dialog ref="settlementDialog" class="wf-approvals__dialog" aria-label="Review decision">
-      <form v-if="settlement" class="wf-approvals__dialog-body" @submit.prevent="submitSettlement">
-        <strong>{{ settlement.intent === 'park' ? 'Park' : settlement.intent === 'approve' ? 'Approve' : 'Reconcile' }} {{ settlement.item.card }}</strong>
-        <label v-if="settlement.intent === 'park'" class="wf-approvals__field">
-          <span>Reason for parking</span>
-          <textarea v-model.trim="settlementReason" required minlength="8" rows="3" />
-        </label>
-        <p v-else>{{ settlement.item.applied }} of {{ settlement.item.commits }} commits are on {{ settlement.item.main_ref || 'main' }}. The branch is kept.</p>
-        <div class="wf-approvals__controls">
-          <button class="usx-btn" type="submit" :disabled="!!actionBusy || (settlement.intent === 'park' && settlementReason.length < 8)">Confirm</button>
-          <button class="usx-btn" type="button" @click="settlementDialog?.close()">Cancel</button>
-        </div>
-      </form>
     </dialog>
     <dialog ref="dialogRef" class="wf-approvals__dialog" aria-label="Annotate card">
       <form method="dialog" class="wf-approvals__dialog-body" @submit.prevent>
@@ -556,80 +510,19 @@ async function sendAnnotation(): Promise<void> {
   }
 }
 
-const actionBusy = ref('');
-const actionNote = ref<Record<string, string>>({});
-
 function engineeringBoard(board: string, card = ''): string {
   const params = new URLSearchParams({ board, q: card });
   return `http://127.0.0.1:3486/?${params}`;
 }
 
-function approvalNextStep(item: ApprovalItem): string {
-  const base = item.main_ref || 'main';
-  if (item.state === 'no_worktree') return 'Open the board to check the card’s worktree and continue the round.';
-  if (!item.commits) return 'No commits to approve yet. Continue the round in Cline and commit the completed work.';
-  if (item.state !== 'landed') return `Land the pending commits on ${base}, then refresh Approvals.`;
-  return 'Legacy approval records describe the board at cutover.';
-}
-
-function canApprove(item: ApprovalItem): boolean {
-  return item.state === 'landed' && item.column === 'review';
-}
-
-function canReconcile(item: ApprovalItem): boolean {
-  return canApprove(item) && item.flags.some((flag) => flag.code === 'landed_while_in_review');
-}
-
-function canPark(item: ApprovalItem): boolean {
-  return item.column === 'review' || item.column === 'in_progress';
-}
-
-type Intent = 'approve' | 'reconcile' | 'park';
-const settlementDialog = ref<HTMLDialogElement | null>(null);
-const settlement = ref<{ item: ApprovalItem; intent: Intent } | null>(null);
-const settlementReason = ref('');
-
-function requestSettlement(item: ApprovalItem, intent: Intent) {
-  settlement.value = { item, intent };
-  settlementReason.value = '';
-  settlementDialog.value?.showModal?.();
+function engineeringApproval(board: string, card: string): string {
+  return `http://127.0.0.1:3486/approvals?${new URLSearchParams({ board, card })}`;
 }
 
 async function responseError(response: Response, fallback: string) {
   const text = await response.text();
   try { return JSON.parse(text).error || `${fallback} (${response.status})`; }
   catch { return text.trim().slice(0, 400) || `${fallback} (${response.status})`; }
-}
-
-async function submitSettlement() {
-  if (!settlement.value || actionBusy.value) return;
-  const { item, intent } = settlement.value;
-  const reason = settlementReason.value;
-  if (intent === 'park' && reason.length < 8) return;
-  const card = item.card;
-  settlementDialog.value?.close?.();
-  actionBusy.value = card;
-  try {
-    const response = await fetch(`/api/approvals/${card}/round`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-ucore-confirm': 'yes' },
-      body: JSON.stringify({ intent, reason }),
-    });
-    if (!response.ok) throw new Error(await responseError(response, 'Settle failed'));
-    const payload = await response.json();
-    actionNote.value = {
-      ...actionNote.value,
-      [card]: `${intent}: moved ${payload.before.column} → ${payload.after.column} · receipt ${payload.id}`,
-    };
-    await load();
-  } catch (cause) {
-    actionNote.value = {
-      ...actionNote.value,
-      [card]: cause instanceof Error ? cause.message : 'Settle failed',
-    };
-  } finally {
-    actionBusy.value = '';
-  }
 }
 
 onMounted(() => {

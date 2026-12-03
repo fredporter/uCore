@@ -30,7 +30,6 @@ from app.services.preview_registry import (
 from app.services.preview_registry import (
     status as preview_status,
 )
-from app.services.round_accept import RoundError, settle
 from app.services.round_state import list_approval_items
 
 log = logging.getLogger("ucore.approvals")
@@ -201,28 +200,6 @@ async def handle_annotation_retry(request: web.Request) -> web.Response:
     return web.json_response(result)
 
 
-async def handle_round_settle(request: web.Request) -> web.Response:
-    """POST /api/approvals/{card}/round — approve, reconcile or park, with a receipt."""
-    actor = _require_owner(request)
-    card = request.match_info["card"]
-    try:
-        body = await request.json()
-    except ValueError:
-        return web.json_response({"error": "body must be JSON"}, status=400)
-    try:
-        item = await asyncio.to_thread(_card_context, card)
-        receipt = await asyncio.to_thread(
-            settle, card, body.get("intent", ""), actor, body.get("reason", ""), workspace=item["board"]
-        )
-    except RoundError as exc:
-        return web.json_response({"error": str(exc)}, status=409)
-    except (OSError, ValueError) as exc:
-        log.warning("Round settle failed for %s: %s", card, exc)
-        return web.json_response({"error": "board runtime unavailable"}, status=502)
-    log.info("%s settled %s as %s", actor, card, receipt["intent"])
-    return web.json_response(receipt)
-
-
 def register_approvals_routes(app: web.Application) -> None:
     """Register the approvals surface routes."""
     app.router.add_get("/api/approvals", handle_approvals_list)
@@ -235,4 +212,3 @@ def register_approvals_routes(app: web.Application) -> None:
     app.router.add_post("/api/approvals/{card}/annotate", handle_annotate)
     app.router.add_get("/api/approvals/{card}/annotations", handle_annotations_list)
     app.router.add_post("/api/approvals/{card}/annotations/{annotation}/retry", handle_annotation_retry)
-    app.router.add_post("/api/approvals/{card}/round", handle_round_settle)
