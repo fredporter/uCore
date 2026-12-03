@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -66,6 +67,15 @@ def test_an_unknown_agent_is_refused(monkeypatch, tmp_path):
 
     with pytest.raises(ValueError, match="unknown agent"):
         w.agent_order("ghost")
+
+
+def test_the_shipped_config_is_found_relative_to_the_code():
+    """A ~/Code path resolved only on the author's machine, so CI read an empty policy."""
+    source = Path(w.__file__).resolve().parents[3]
+
+    assert source in w.AGENTS_FILE.parents
+    assert source in w.POLICY_FILE.parents
+    assert "writer" in w.agents()
 
 
 def test_the_shipped_agents_all_name_a_capability():

@@ -145,6 +145,14 @@ def plan(inv: dict | None = None) -> dict:
     floor_gb = float(config.get("min_free_disk_gb") or 20)
     now = datetime.now(UTC)
 
+    # Pressure decides the reason an operator reads, so it is known before any row is
+    # expired: a model dropped at the disk floor is recorded as a disk decision even
+    # when it was also idle, because idleness alone would not have removed it.
+    over_budget = inv["total_gb"] > budget_gb
+    low_disk = inv["free_disk_gb"] < floor_gb
+    pressure = ("free disk below floor" if low_disk
+                else "library over budget" if over_budget else "")
+
     keep, expire, never_used = [], [], []
     for row in inv["models"]:
         if row["name"] in pinned:
@@ -161,12 +169,10 @@ def plan(inv: dict | None = None) -> dict:
             keep.append(row)
             continue
         if now - seen > timedelta(days=expire_days):
-            expire.append({**row, "why": f"unused for more than {expire_days} days"})
+            expire.append({**row, "why": pressure or f"unused for more than {expire_days} days"})
         else:
             keep.append(row)
 
-    over_budget = inv["total_gb"] > budget_gb
-    low_disk = inv["free_disk_gb"] < floor_gb
     if over_budget or low_disk:
         running = inv["total_gb"]
         candidates = sorted(
@@ -177,10 +183,7 @@ def plan(inv: dict | None = None) -> dict:
             need_disk = inv["free_disk_gb"] + (inv["total_gb"] - running) >= floor_gb
             if running <= budget_gb and need_disk:
                 break
-            expire.append({
-                **row,
-                "why": "library over budget" if over_budget else "free disk below floor",
-            })
+            expire.append({**row, "why": pressure})
             keep = [item for item in keep if item["name"] != row["name"]]
             running -= row["size_gb"]
 

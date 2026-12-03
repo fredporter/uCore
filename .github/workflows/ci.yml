@@ -88,9 +88,9 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: fredporter/uCode
-          # Native BASIC lifecycle contract; publish/review this companion commit
-          # before running remote CI for this checkpoint.
-          ref: 61231de70db643ecb73e157a128b9871f563bbd1
+          # Must be a commit whose gridcore source contract the frontend compiles
+          # against; the two checkouts in this file always name the same ref.
+          ref: 5dbba7365e886040418dfc3cd820b5281d76e73a
           path: external/uCode
 
       - name: Install locked backend dependencies
@@ -135,7 +135,7 @@ jobs:
         with:
           repository: fredporter/uCode
           # Must match the backend runtime checkout above.
-          ref: 61231de70db643ecb73e157a128b9871f563bbd1
+          ref: 5dbba7365e886040418dfc3cd820b5281d76e73a
           path: external/uCode
 
       - name: Expose sibling uCode source contract

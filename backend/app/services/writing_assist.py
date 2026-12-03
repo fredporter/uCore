@@ -32,7 +32,10 @@ OLLAMA_URL = os.environ.get("UCORE_OLLAMA_URL", "http://127.0.0.1:11434")
 #: answer held none). mistral:7b is an instruct model and answers directly.
 OLLAMA_MODEL = os.environ.get("UCORE_WRITING_MODEL", "mistral:7b")
 
-POLICY_FILE = Path("~/Code/uCore/config/model-policy.json").expanduser()
+# Shipped configuration travels with the code. An absolute ~/Code path resolved only on
+# the author's machine, so CI read an empty policy instead of the committed one.
+SOURCE_CONFIG = Path(__file__).resolve().parents[3] / "config"
+POLICY_FILE = SOURCE_CONFIG / "model-policy.json"
 OPENROUTER_DEFAULT_BASE = "https://openrouter.ai/api/v1"
 OPENROUTER_HEADERS = {
     "HTTP-Referer": "https://udos.local",
@@ -71,7 +74,7 @@ def policy() -> dict[str, Any]:
         return {}
 
 
-AGENTS_FILE = Path("~/Code/uCore/config/agents.json").expanduser()
+AGENTS_FILE = SOURCE_CONFIG / "agents.json"
 
 
 def agents() -> dict[str, Any]:
