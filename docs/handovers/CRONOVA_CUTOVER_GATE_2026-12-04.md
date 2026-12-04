@@ -32,7 +32,7 @@ so the supervisor was running; the days are not empty.
 | Moment (AWST) | Receipt day | What the receipts say |
 | --- | --- | --- |
 | 2026-12-04 03:05:57 | 12-04 | first `owner-lagging` tick: `backup` is past its 03:00 due time with no run |
-| 03:33 → 07:32 | 12-04 | steady state: 8–9 jobs lagging on every one-minute tick, 115 ticks total |
+| 04:07:22 → 04:50:34 | 12-04 | the lag set grows as each due time passes — `vault_sync` at 04:07:22, `tasker_sync`/`docs_mirror_sync`/`brain_sync` at 04:24:40, then `clipboard_maintenance`/`spool_prune`/`flow_dedupe`/`spool_compact` at 04:50:34 — so each one-minute tick carries 1 to 9 lagging jobs, 115 ticks in total |
 | 2026-12-04 07:31:36 | 12-04 | every job's `last_success` lands on this single timestamp — one catch-up burst |
 | 07:32:45 | 12-04 | last lagging tick |
 | 07:33:10 | 12-04 | first clean tick |
