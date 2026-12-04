@@ -69,3 +69,62 @@ it("imports a saved item for review and links its explicitly promoted task", asy
   expect(wrapper.find('[aria-label="Add to tasks"]').exists()).toBe(false);
   wrapper.unmount();
 });
+
+async function mountWithActivities(activitiesForTest: Record<string, unknown>[]) {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: "/workflow", component: FeedsPanel },
+      { path: "/vault", component: { template: "<div />" } },
+    ],
+  });
+  await router.push("/workflow?tab=feeds");
+  await router.isReady();
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/feed/query") return Response.json({ activities: activitiesForTest });
+    if (path === "/api/feed/sources") return Response.json({ sources: [] });
+    if (path === "/api/feed/rules") return Response.json({ count: 0 });
+    if (path === "/api/connections") return Response.json({ connections: [] });
+    return Response.json({ records: [] });
+  }));
+  const wrapper = mount(FeedsPanel, { global: { plugins: [pinia, router] } });
+  await flushPromises();
+  return wrapper;
+}
+
+function feedActivity(sources: Array<Record<string, string>>) {
+  return {
+    id: 41, source: "mail", type: "mail", title: "Quarterly report",
+    content: "Please review.", timestamp: "2026-11-17T09:00:00Z",
+    metadata: JSON.stringify({ collection_id: "mail:local-41", kind: "mail", sources }),
+  };
+}
+
+it("qualifies a feed row with its account source and opens that account's snapshot", async () => {
+  const wrapper = await mountWithActivities([
+    feedActivity([{ provider: "google", account: "alice@example.com", connection: "google-fixture" }]),
+  ]);
+  expect(wrapper.text()).toContain("google · alice@example.com");
+  const link = wrapper.get('[aria-label="Open in collection"]');
+  expect(link.attributes("href")).toContain("/vault?");
+  expect(link.attributes("href")).toContain("account=google-fixture");
+  expect(link.attributes("href")).toContain("record=mail:local-41");
+  wrapper.unmount();
+});
+
+it("opens the combined record when an item has more than one account source", async () => {
+  const wrapper = await mountWithActivities([
+    feedActivity([
+      { provider: "google", account: "alice@example.com", connection: "google-fixture" },
+      { provider: "apple", account: "", connection: "apple-fixture" },
+    ]),
+  ]);
+  expect(wrapper.text()).toContain("google · alice@example.com / apple");
+  const link = wrapper.get('[aria-label="Open in collection"]');
+  expect(link.attributes("href")).not.toContain("account=");
+  expect(link.attributes("href")).toContain("record=mail:local-41");
+  wrapper.unmount();
+});

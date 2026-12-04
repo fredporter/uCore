@@ -1,4 +1,5 @@
 import { recipeDestination } from "./recipeDestinations";
+import { normaliseSystemQuery } from "./workspaceRoutes";
 import { cardDestination, fetchUiHubCards, matchCard } from "../api/uiHubCards";
 /**
  * @module router
@@ -156,10 +157,33 @@ const routes: RouteRecordRaw[] = [
     meta: { title: "Dreamscape", icon: "psychology" },
   },
   {
+    path: "/google/studio/:pathMatch(.*)*",
+    redirect: (to) => ({ path: "/google", query: { ...to.query, tab: "studio" }, hash: to.hash }),
+  },
+  {
+    path: "/google-studio/:pathMatch(.*)*",
+    redirect: (to) => ({ path: "/google", query: { ...to.query, tab: "studio" }, hash: to.hash }),
+  },
+  {
     path: "/google/:pathMatch(.*)*",
     name: "google",
-    component: () => import("../surfaces/google/GoogleStudioSurface.vue"),
-    meta: { title: "Google Studio", icon: "cloud" },
+    component: () => import("../surfaces/workspace/WorkspaceSurface.vue"),
+    props: { provider: "google" },
+    meta: { title: "Google Workspace", icon: "cloud" },
+  },
+  {
+    path: "/apple/:pathMatch(.*)*",
+    name: "apple",
+    component: () => import("../surfaces/workspace/WorkspaceSurface.vue"),
+    props: { provider: "apple" },
+    meta: { title: "Apple Workspace", icon: "computer" },
+  },
+  {
+    path: "/linux/:pathMatch(.*)*",
+    name: "linux",
+    component: () => import("../surfaces/workspace/WorkspaceSurface.vue"),
+    props: { provider: "linux" },
+    meta: { title: "Linux Workspace", icon: "terminal" },
   },
   {
     path: "/ucode-plus/:pathMatch(.*)*", name:"ucode-plus", component:()=>import("../surfaces/banana/BananaSurface.vue"), meta:{title:"uCode+",icon:"view_in_ar"},
@@ -256,15 +280,11 @@ router.beforeEach((to) => {
     };
   }
 
-  if (to.name === "system" && to.query.tab === "apps") {
-    const { tab, workspace, ...query } = to.query;
-    const providerSelected = workspace === "apple" || workspace === "google" || workspace === "linux";
-    if (!providerSelected && (workspace === "vault" || workspace === "local" || query.collection || query.record || query.account)) {
-      return { name: "vault-records", query, hash: to.hash, replace: true };
-    }
+  const workspaceRedirect = normaliseSystemQuery(to.query);
+  if (to.name === "system" && workspaceRedirect) {
     return {
-      name: "system",
-      query: { ...query, tab: "connections", ...(workspace ? { workspace } : {}) },
+      path: workspaceRedirect.path,
+      query: workspaceRedirect.query,
       hash: to.hash,
       replace: true,
     };

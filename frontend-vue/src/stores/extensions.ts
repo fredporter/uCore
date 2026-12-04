@@ -179,13 +179,13 @@ const BUILTIN_MANIFESTS: ExtensionManifest[] = [
   },
   {
     id: "udos-google",
-    name: "Google Bridge",
+    name: "Google Workspace",
     kind: "plugin",
     required: false,
     icon: "cloud",
     route: "/google",
     activation_required: false,
-    description: "Google OAuth, Gemini/Gems, Drive mirror",
+    description: "Google accounts, collections, OAuth and AI Studio",
   },
   {
     id: "udos-dreamscape",

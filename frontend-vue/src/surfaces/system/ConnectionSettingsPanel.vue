@@ -4,12 +4,12 @@
       <h2>Connections</h2>
       <RouterLink class="usx-btn" aria-label="Open Vault records" :to="{ name: 'vault-records', query: vaultQuery }"><UIcon name="folder_open" aria-hidden="true" /> Vault records</RouterLink>
     </header>
-    <div v-if="providerMode !== 'all'">
+    <div v-if="providerMode === 'local' || providerMode === 'cloud'">
       <RouterLink class="usx-btn" to="/system?tab=connections">Show all connections</RouterLink>
     </div>
     <ConnectionsPanel connections-only :provider-mode="providerMode" />
     <div v-if="providerMode !== 'local' || apps.length" class="connection-extras">
-    <DroneGrantsPanel v-if="providerMode !== 'local'" class="connection-extra-card" />
+    <DroneGrantsPanel v-if="providerMode === 'all' || providerMode === 'cloud'" class="connection-extra-card" />
     <details v-if="apps.length" class="connection-extra-card">
       <summary>Recommended apps</summary>
       <ul>
@@ -34,15 +34,19 @@ import ConnectionsPanel from './ConnectionsPanel.vue';
 import DroneGrantsPanel from './DroneGrantsPanel.vue';
 
 const route = useRoute();
+const props = defineProps<{ providerMode?: 'all' | 'local' | 'cloud' | 'linux' }>();
 const apps = ref<{ id: string; name: string; description: string; url: string; points: string[]; mode: string }[]>([]);
 const vaultQuery = computed(() => ({
   collection: route.query.collection,
   account: route.query.account,
   record: route.query.record,
 }));
-const providerMode = computed(() => {
+/** A workspace passes its own mode; the legacy `?workspace=` entry keeps working. */
+const providerMode = computed<'all' | 'local' | 'cloud' | 'linux'>(() => {
+  if (props.providerMode) return props.providerMode;
   if (route.query.workspace === 'apple') return 'local';
   if (route.query.workspace === 'google') return 'cloud';
+  if (route.query.workspace === 'linux') return 'linux';
   return 'all';
 });
 

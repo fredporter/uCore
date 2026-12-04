@@ -1,6 +1,6 @@
 <template>
   <section class="connections" :class="{ 'connections--settings': connectionsOnly }">
-    <header v-if="!connectionsOnly"><div><h2>{{ collectionOnly ? names[activeKind] : 'Connections' }}</h2><p>{{ collectionOnly ? 'Your combined local collection. Connections and source IDs stay linked when you edit.' : 'Your local collection, connected to the accounts and lists you choose.' }}</p></div><div class="connection-actions"><button v-if="collectionOnly" class="usx-btn" @click="router.push('/system?tab=connections')">Connections</button><button class="usx-btn" :disabled="busy" @click="load">Refresh</button></div></header>
+    <header v-if="!connectionsOnly"><div><h2>{{ panelTitle }}</h2><p>{{ panelCopy }}</p></div><div class="connection-actions"><button v-if="collectionOnly" class="usx-btn" @click="router.push('/system?tab=connections')">Connections</button><button class="usx-btn" :disabled="busy" @click="load">Refresh</button></div></header>
     <p v-if="collectionOnly && error" role="alert">{{ error }}</p>
     <template v-if="!collectionOnly">
     <p v-if="authUrl"><a :href="authUrl" target="_blank" rel="noopener noreferrer">Open Google sign-in in your system browser</a></p>
@@ -67,18 +67,28 @@
     <form v-if="state.setup?.completed && !connectionsOnly" class="connection-box" @submit.prevent="completeSetup"><h3>Your profile</h3><label>Name<input v-model="displayName" required /></label><label>Your contact card<select v-model="state.setup.self_contact"><option value="">Choose after importing contacts</option><option v-for="contact in allRecords.filter(r=>r.kind==='contacts')" :key="contact.id" :value="contact.id">{{ contact.data.title }}</option></select></label><button class="usx-btn" :disabled="busy">Save profile</button></form>
     <section v-if="state.pending_exports?.length" class="connection-box"><h3>Check an interrupted export</h3><p>An earlier create did not return a confirmed result. To avoid duplicates, find the record at its destination and link it before retrying.</p><div v-for="pending in state.pending_exports" :key="pending.connection+pending.record"><p>{{ recordTitle(pending.record) }}</p><button class="usx-btn" @click="previewPending(pending)">Find destination record</button><label v-if="pendingChoices[pending.record]">Destination record<select v-model="pendingRemote[pending.record]"><option value="">Choose the matching record</option><option v-for="remote in pendingChoices[pending.record]" :key="remote.id" :value="remote.id">{{ remote.data.title }}</option></select></label><button v-if="pendingRemote[pending.record]" class="usx-btn" @click="linkPending(pending)">Link and review differences</button></div></section>
     </template>
-    <section v-if="!connectionsOnly" class="connection-box"><h3 v-if="!collectionOnly">Your collection</h3><div class="connection-actions" role="group" aria-label="Collection type"><button v-for="kind in (collectionOnly ? [] : kinds)" :key="kind" class="usx-btn" :aria-pressed="activeKind === kind" @click="activeKind=kind; loadRecords()">{{ names[kind] }} {{ state.counts?.[kind] || 0 }}</button><button v-if="!account" class="usx-btn" @click="newRecord">New record</button></div>
-      <p v-if="account">Synced records for {{ accountLabel }}. These snapshots are read-only.</p>
-      <p v-if="account && !records.length && !busy && !error">No synced records in this collection.</p>
-      <p v-if="!account && !records.length && !busy">No {{ names[activeKind].toLowerCase() }} yet. Create a record here or choose source lists in Connections.</p>
-      <template v-if="account && activeKind === 'tasks'">
-        <section v-for="list in accountTaskLists" :key="list.key">
-          <h4>{{ list.title }}</h4>
-          <ul><li v-for="record in list.records" :key="record.id">{{ record.data.title || 'Untitled task' }}</li></ul>
-        </section>
+    <section v-if="!connectionsOnly" class="connection-box"><h3 v-if="!collectionOnly">Your collection</h3>
+      <p v-if="mismatch" role="alert">{{ mismatch }}</p>
+      <template v-else-if="modeProvider && !account">
+        <div class="connection-actions connection-chooser" role="group" aria-label="Choose an account"><button v-for="connection in visibleConnections" :key="connection.id" class="usx-btn" :disabled="busy" @click="browseAccount(connection)"><UIcon name="person" aria-hidden="true" />{{ accountTitle(connection) }} · {{ healthLabel(connection.health.state) }}</button></div>
+        <p v-if="!visibleConnections.length">No {{ providerLabel }} account is connected in this profile. Add one in Connections; nothing is chosen for you.</p>
+        <p v-else>Choose an account before browsing. A provider workspace never shows another account's records or the local combined collection.</p>
       </template>
-      <ul v-else-if="account"><li v-for="record in records" :key="record.id">{{ record.data.title || 'Untitled record' }}</li></ul>
-      <template v-else><button v-for="record in records" :key="record.id" class="usx-btn collection-row" @click="openRecord(record)"><span>{{ record.data.title }}</span><small>{{ (record.data.flags || []).join(' · ') }} {{ record.data.starred ? 'Starred' : '' }} {{ record.data.vip ? 'VIP' : '' }}</small></button></template>
+      <template v-else>
+        <div class="connection-actions" role="group" aria-label="Collection type"><button v-for="kind in kindButtons" :key="kind" class="usx-btn" :aria-pressed="activeKind === kind" @click="activeKind=kind; loadRecords()">{{ names[kind] }} {{ counts[kind] || 0 }}</button><button v-if="!account" class="usx-btn" @click="newRecord">New record</button></div>
+        <p v-if="account">Native records from {{ accountLabel }} — read-only. They keep their provider identity and are never merged into another account.</p>
+        <p v-else>Local combined records. Every row lists the account sources it came from; nothing is matched to an account automatically.</p>
+        <p v-if="account && !records.length && !busy && !error">No synced records in this collection.</p>
+        <p v-if="!account && !records.length && !busy">No {{ names[activeKind].toLowerCase() }} yet. Create a record here or choose source lists in Connections.</p>
+        <template v-if="account && activeKind === 'tasks'">
+          <section v-for="list in accountTaskLists" :key="list.key">
+            <h4>{{ list.title }}</h4>
+            <ul><li v-for="record in list.records" :key="record.id">{{ record.data.title || 'Untitled task' }}</li></ul>
+          </section>
+        </template>
+        <ul v-else-if="account"><li v-for="record in records" :key="record.id">{{ record.data.title || 'Untitled record' }} <small>{{ record.id }}</small></li></ul>
+        <template v-else><button v-for="record in records" :key="record.id" class="usx-btn collection-row" @click="openRecord(record)"><span>{{ record.data.title }}</span><small>{{ recordProvenance(record) }}</small></button></template>
+      </template>
     </section>
     <form v-if="edit && !connectionsOnly && !account" class="connection-box" @submit.prevent="saveRecord"><h3>{{ edit.id ? 'Edit record' : 'New record' }}</h3><button v-if="edit.kind==='notes' && edit.file_path" type="button" class="usx-btn" @click="openInEditor(edit)">Open in Editor</button><p v-if="edit.sources?.length">Connected copies: {{ edit.sources.map((source:any)=>source.account || source.provider).join(' · ') }}</p><details v-if="edit.data.alternatives"><summary>Other preserved values</summary><dl><template v-for="(value,key) in edit.data.alternatives" :key="key"><dt>{{ key }}</dt><dd>{{ displayValue(value) }}</dd></template></dl></details><label>Title<input v-model="edit.data.title" required /></label><template v-if="edit.kind==='contacts'"><label v-for="field in contactFields" :key="field.key">{{ field.label }}<input v-model="edit.data[field.key]" /></label></template><label>Notes<textarea v-model="edit.data.body" rows="5" /></label><label v-if="edit.kind==='tasks'">Status<select v-model="edit.data.status"><option value="todo">Open</option><option value="completed">Done</option></select></label><label v-if="edit.kind==='tasks'">Due<input type="datetime-local" :value="localDate(edit.data.due)" @change="edit.data.due=isoDate(($event.target as HTMLInputElement).value)" /></label><label v-if="edit.kind==='calendar'">Starts<input type="datetime-local" required :value="localDate(edit.data.start?.dateTime || edit.data.start?.date)" @change="edit.data.start={dateTime:isoDate(($event.target as HTMLInputElement).value)}" /></label><label v-if="edit.kind==='calendar'">Ends<input type="datetime-local" required :value="localDate(edit.data.end?.dateTime || edit.data.end?.date)" @change="edit.data.end={dateTime:isoDate(($event.target as HTMLInputElement).value)}" /></label><label v-if="edit.kind==='contacts'">Emails (one per line)<textarea v-model="emails" rows="2" /></label><label v-if="edit.kind==='contacts'">Phones (one per line)<textarea v-model="phones" rows="2" /></label>
       <fieldset><legend>Flags</legend><label v-for="colour in colours" :key="colour" class="inline"><input type="checkbox" v-model="edit.data.flags" :value="colour" />{{ colour }}</label><label class="inline"><input type="checkbox" v-model="edit.data.starred" />Starred</label><label class="inline"><input type="checkbox" v-model="edit.data.vip" />VIP</label></fieldset>
@@ -97,7 +107,7 @@ import { useWorkspaceStore } from '../../stores/workspace';
 import { useWorkflowStore } from '../../stores/workflow';
 import { getEditorSurface } from '../../composables/useEditorSurface';
 import UIcon from '../../skills/atoms/UIcon.vue';
-const props=withDefaults(defineProps<{collectionOnly?:boolean;connectionsOnly?:boolean;initialKind?:string;providerMode?:'all'|'local'|'cloud'}>(),{collectionOnly:false,connectionsOnly:false,initialKind:'tasks',providerMode:'all'});
+const props=withDefaults(defineProps<{collectionOnly?:boolean;connectionsOnly?:boolean;initialKind?:string;providerMode?:'all'|'local'|'cloud'|'linux';browsePath?:string}>(),{collectionOnly:false,connectionsOnly:false,initialKind:'tasks',providerMode:'all',browsePath:'/vault'});
 const identity=useIdentityStore();
 const router=useRouter();
 const route=useRoute();
@@ -141,13 +151,29 @@ const discoveries=ref<Record<string,any>>({}), previews=ref<Record<string,any>>(
 const activeKind=ref(props.initialKind), edit=ref<any>(null), emails=ref(''), phones=ref(''), displayName=ref('');
 const pendingChoices=ref<Record<string,any[]>>({}), pendingRemote=ref<Record<string,string>>({});
 const busy=ref(false), error=ref(''), notice=ref(''), mergePair=ref<any>(null);
-const visibleProviders=computed(()=>Object.fromEntries(Object.entries(state.value.providers || {}).filter(([id,provider]:[string,any])=>provider.capabilities && (props.providerMode==='all'||(props.providerMode==='local'?id==='apple':id==='google'))))) as import('vue').ComputedRef<Record<string,any>>;
+const visibleProviders=computed(()=>Object.fromEntries(Object.entries(state.value.providers || {}).filter(([id,provider]:[string,any])=>provider.capabilities && (props.providerMode==='all'||(props.providerMode==='local'?id==='apple':props.providerMode==='cloud'?id==='google':false))))) as import('vue').ComputedRef<Record<string,any>>;
+const modeProvider=computed(()=>props.providerMode==='cloud'?'google':props.providerMode==='local'?'apple':'');
+const providerLabel=computed(()=>({google:'Google',apple:'Apple',linux:'Linux'} as Record<string,string>)[modeProvider.value] || '');
+const providerArticle=computed(()=>modeProvider.value==='apple'?'an':'a');
+const panelTitle=computed(()=>{
+  if (!props.collectionOnly) return 'Connections';
+  if (mismatch.value) return 'Account link not accepted';
+  if (account.value) return `Native records from ${accountLabel.value}`;
+  if (modeProvider.value) return `${providerLabel.value} collections`;
+  return 'Local combined records';
+});
+const panelCopy=computed(()=>{
+  if (!props.collectionOnly) return 'Your local collection, connected to the accounts and lists you choose.';
+  if (account.value) return 'Read-only snapshot for this account. Source IDs stay linked and records are never matched to an account automatically.';
+  if (modeProvider.value) return `Choose ${providerArticle.value} ${providerLabel.value} account to browse its native records. The local combined collection stays in Vault.`;
+  return 'Your combined local collection. Connections and source IDs stay linked when you edit.';
+});
 const setupProviders = computed(() => (['apple', 'google'] as const).filter(id =>
   id === 'apple'
-    ? props.providerMode !== 'cloud' && (state.value.providers?.apple?.available || visibleProviders.value.apple)
-    : props.providerMode !== 'local',
+    ? props.providerMode !== 'cloud' && props.providerMode !== 'linux' && (state.value.providers?.apple?.available || visibleProviders.value.apple)
+    : props.providerMode !== 'local' && props.providerMode !== 'linux',
 ));
-const visibleConnections=computed(()=>state.value.connections.filter((c:any)=>props.providerMode==='all'||(props.providerMode==='local'?c.provider==='apple':c.provider==='google')));
+const visibleConnections=computed(()=>state.value.connections.filter((c:any)=>props.providerMode==='all'||c.provider===modeProvider.value));
 function adapterAvailable(connection:any):boolean {
   const provider = state.value.providers?.[connection.provider];
   return provider?.capabilities?.adapter_available === true && provider.direct_access_allowed !== false;
@@ -166,23 +192,67 @@ const visibleConflicts=computed(()=>(state.value.conflicts || []).filter((confli
 async function api(path='',body?:any){const profile=identity.activeProfileId; const response=await fetch(`${UCORE_BASE}/api/connections${path}`,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});if(profile!==identity.activeProfileId)throw Error('Profile changed; reloading connections');if(!response.ok)throw Error((await response.text()).slice(0,300));return response.json();}
 async function work(action:()=>Promise<void>){busy.value=true;error.value='';try{await action();}catch(e){error.value=e instanceof Error?e.message:'Connection unavailable';}finally{busy.value=false;}}
 const account = computed(() => props.collectionOnly && typeof route.query.account === 'string' ? route.query.account : '');
+function accountTitle(connection:any):string {
+  return connection?.health?.account || (connection?.provider === 'apple' ? 'Apple on this Mac' : isGmailConnection(connection) ? 'Gmail account' : 'Google account');
+}
 const accountLabel = computed(() => {
   const connection = state.value.connections.find((item:any) => item.id === account.value);
-  return connection?.health?.account || (connection?.provider === 'apple' ? 'Apple on this Mac' : 'the selected account');
+  return connection ? accountTitle(connection) : 'the selected account';
 });
+// A workspace never borrows another provider's account: the mismatch is stated, not resolved.
+const mismatch = computed(() => {
+  if (!props.collectionOnly || !account.value || !modeProvider.value) return '';
+  const connection = state.value.connections.find((item:any) => item.id === account.value);
+  if (!connection) return `No ${providerLabel.value} connection in this profile has the id ${account.value}. No records are shown from another account.`;
+  if (connection.provider !== modeProvider.value) return `That link belongs to ${connection.provider === 'apple' ? 'an Apple' : 'a Google'} account, not ${providerArticle.value} ${providerLabel.value} one. Choose ${providerArticle.value} ${providerLabel.value} account instead; none is picked for you.`;
+  return '';
+});
+function collectionKinds(providerId:string):string[] {
+  const collections = state.value.providers?.[providerId]?.capabilities?.collections;
+  if (!collections) return providerId === 'google' ? kinds.filter(kind => kind !== 'notes') : [...kinds];
+  const supported = Object.entries(collections)
+    .filter(([, capability]:[string,any]) => capability && capability.state !== 'unsupported' && capability.supported !== false && capability.available !== false)
+    .map(([kind]) => kind)
+    .filter(kind => kinds.includes(kind));
+  return supported.length ? supported : [...kinds];
+}
+const kindButtons = computed<string[]>(() => {
+  // Vault renders its own collection nav; a provider workspace derives the kinds it can really show.
+  if (props.collectionOnly && !modeProvider.value) return [];
+  return modeProvider.value ? collectionKinds(modeProvider.value) : [...kinds];
+});
+const counts = computed<Record<string,number>>(() => Object.fromEntries(
+  kindButtons.value.map(kind => [kind, allRecords.value.filter(record => record.kind === kind).length]),
+));
+function recordProvenance(record:any):string {
+  const sources = (record.sources || []).map((source:any) => source.account || source.provider).filter(Boolean);
+  const marks = [...(record.data.flags || []), record.data.starred ? 'Starred' : '', record.data.vip ? 'VIP' : ''].filter(Boolean);
+  return [...new Set([...sources, ...marks])].join(' · ');
+}
 function browseAccount(connection:any) {
-  void router.push({path:'/vault', query:{account:connection.id,
-    collection:Object.keys(connection.config.collections)[0] || 'tasks'}});
+  const supported = collectionKinds(connection.provider)
+    .filter(kind => connection.config?.collections?.[kind])
+    .concat(collectionKinds(connection.provider));
+  const { record, ...rest } = route.query;
+  void router.push({path:props.browsePath, query:{...rest, account:connection.id, collection:supported[0] || 'tasks'}});
 }
 async function loadRecords(){
   const accountId = account.value;
   const profileId = identity.activeProfileId;
-  const scope = accountId ? '?' + new URLSearchParams({account:accountId}) : '';
+  if (mismatch.value || (modeProvider.value && !accountId)) {
+    allRecords.value = []; records.value = []; return;
+  }
+  const params = new URLSearchParams();
+  if (accountId) {
+    params.set('account', accountId);
+    if (modeProvider.value) params.set('provider', modeProvider.value);
+  }
+  const scope = params.toString() ? '?' + params.toString() : '';
   const result = await api('/records' + scope);
   if (accountId !== account.value || profileId !== identity.activeProfileId) return;
   allRecords.value = result.records;
   records.value=allRecords.value.filter(r=>r.kind===activeKind.value);
-  state.value.counts=Object.fromEntries(kinds.map(kind=>[kind,allRecords.value.filter(r=>r.kind===kind).length]));
+  state.value.counts=Object.fromEntries(kindButtons.value.map(kind=>[kind,allRecords.value.filter(r=>r.kind===kind).length]));
   const selected=records.value.find(r=>r.id===route.query.record);
   if(!account.value && selected && !edit.value)openRecord(selected);
 }
@@ -218,6 +288,7 @@ function reviewPair(pair:any){mergePair.value={left:allRecords.value.find(r=>r.i
 async function mergeRecords(){await work(async()=>{await api('/records',{merge:{keep:mergePair.value.left.id,other:mergePair.value.right.id}});mergePair.value=null;state.value=await api();await loadRecords();});}
 async function resolve(conflict:any,choice:string){await work(async()=>{await api(`/${conflict.connection}/resolve`,{remote:conflict.remote,choice});state.value=await api();await loadRecords();});}
 watch(()=>props.initialKind,kind=>{activeKind.value=kind;edit.value=null;void loadRecords();});
+watch(kindButtons,list=>{if(list.length && !list.includes(activeKind.value)){activeKind.value=list[0];void work(loadRecords);}});
 watch(account,()=>{allRecords.value=[];records.value=[];edit.value=null;void work(loadRecords);});
 watch(()=>identity.activeProfileId,()=>{allRecords.value=[];records.value=[];state.value={connections:[],setup:{}};edit.value=null;discoveries.value={};previews.value={};authUrl.value='';void load();});
 onMounted(load);

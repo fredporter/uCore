@@ -93,3 +93,19 @@ def test_an_unmatched_activity_stays_unattributed(projection):
     assert metadata["contact_id"] == ""
     assert metadata["contact"] == ""
     assert metadata["contact_vip"] is False
+    assert metadata["sources"] == []
+
+
+def test_an_activity_carries_the_provider_account_of_its_record(projection):
+    connection = projection["engine"].store.configure("tester", "apple", {"collections": {}})
+    projection["engine"].store.acknowledge(
+        connection["id"], "mail:native-1", projection["mail"]["id"], {"title": "Quarterly report"}
+    )
+
+    projection["engine"].project_feed("tester")
+
+    rows = {row["title"]: row for row in activities(projection["tmp"] / "activity.db")}
+    metadata = json.loads(rows["Quarterly report"]["metadata"])
+    assert metadata["sources"] == [
+        {"provider": "apple", "account": "", "connection": connection["id"]}
+    ]

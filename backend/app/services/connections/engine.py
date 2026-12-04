@@ -293,6 +293,17 @@ class SyncEngine:
                     value = str(email).strip().casefold()
                     if value:
                         contacts.setdefault(value, flags)
+            sources: dict[str, list[dict[str, str]]] = {}
+            for connection in self.store.connections(profile):
+                account = str(connection["health"].get("account") or "")
+                for replica in self.store.replicas(connection["id"]):
+                    sources.setdefault(replica["record"], []).append(
+                        {
+                            "provider": connection["provider"],
+                            "account": account,
+                            "connection": connection["id"],
+                        }
+                    )
             for record in self.store.records(profile):
                 if record["kind"] not in {"mail", "calendar", "bookmarks", "tasks"} or record["data"].get("merged_into"):
                     continue
@@ -313,6 +324,7 @@ class SyncEngine:
                         "profile": profile,
                         "collection_id": record["id"],
                         "kind": record["kind"],
+                        "sources": sources.get(record["id"], []),
                         "contact_id": contact_id,
                         "contact": contact,
                         "contact_vip": vip,

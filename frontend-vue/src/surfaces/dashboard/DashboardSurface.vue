@@ -186,10 +186,17 @@ const SURFACE_CARD_DATA: Record<
     color: "var(--usx-color-accent)",
   },
   google: {
-    title: "Google Studio",
-    description: "Google tools",
+    title: "Google Workspace",
+    description: "Google accounts, collections and AI Studio",
     icon: "cloud",
     route: "/google",
+    color: "var(--usx-color-info)",
+  },
+  apple: {
+    title: "Apple Workspace",
+    description: "Mac apps, collections and account snapshots",
+    icon: "computer",
+    route: "/apple",
     color: "var(--usx-color-info)",
   },
   banana: {
@@ -216,7 +223,7 @@ const SURFACE_CARD_DATA: Record<
 };
 
 const displaySettings = useSettingsStore();
-const advancedSurfaceIds = new Set(["developer", "snackbar", "google", "banana"]);
+const advancedSurfaceIds = new Set(["developer", "snackbar", "banana"]);
 const visibleSurfaces = computed(() => {
   const cards: Array<{
     id: string;
@@ -253,6 +260,9 @@ const visibleSurfaces = computed(() => {
 
   if (!seen.has("google")) {
     cards.push({ id: "google", ...SURFACE_CARD_DATA.google });
+  }
+  if (!seen.has("apple")) {
+    cards.push({ id: "apple", ...SURFACE_CARD_DATA.apple });
   }
   if (!seen.has("banana")) {
     cards.push({ id: "banana", ...SURFACE_CARD_DATA.banana });

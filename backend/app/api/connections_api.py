@@ -503,6 +503,7 @@ async def records(request):
     owner, store = profile(request), CollectionStore()
     if request.method == "GET":
         account = request.query.get("account")
+        provider = request.query.get("provider")
         if not account:
             engine = SyncEngine(store)
             await asyncio.to_thread(engine.refresh_tasks, owner)
@@ -522,6 +523,9 @@ async def records(request):
         if account:
             connections = [connection for connection in connections if connection["id"] == account]
             if not connections:
+                raise web.HTTPNotFound()
+            # A workspace names its provider so a mis-linked account cannot borrow another one.
+            if provider and connections[0]["provider"] != provider:
                 raise web.HTTPNotFound()
         replicas = {connection["id"]: store.replicas(connection["id"]) for connection in connections}
         if account:

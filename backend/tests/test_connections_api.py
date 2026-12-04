@@ -270,6 +270,22 @@ async def test_account_snapshots_isolate_overlapping_ids_and_combined_record_fie
 
 
 @pytest.mark.asyncio
+async def test_records_reject_an_account_from_another_provider(store):
+    google = store.configure("alice", "google", {"collections": {}})
+    apple = store.configure("alice", "apple", {"collections": {}})
+    req = request()
+    req.query["account"] = google["id"]
+    req.query["provider"] = "google"
+    assert json.loads((await api.records(req)).text)["records"] == []
+    req.query["account"] = apple["id"]
+    with pytest.raises(web.HTTPNotFound):
+        await api.records(req)
+    # The provider guard is additive: omitting it keeps the existing account behaviour.
+    del req.query["provider"]
+    assert json.loads((await api.records(req)).text)["records"] == []
+
+
+@pytest.mark.asyncio
 async def test_knight_cannot_dispatch_google_actions(store, monkeypatch):
     from app.services import identity
     monkeypatch.setattr(identity, "load_identity", lambda: SimpleNamespace(

@@ -115,10 +115,11 @@
           <span class="wf-feed-row__state" />
           <div class="wf-feed-row__copy">
             <h3>{{ item.title || item.type }}</h3>
-            <div class="wf-feed-card__meta">{{ item.source }} · {{ formatDate(item.timestamp) }}</div>
+            <div class="wf-feed-card__meta">{{ feedMeta(item) }} · {{ formatDate(item.timestamp) }}</div>
           </div>
         </button>
         <div class="feed-row-actions">
+          <RouterLink v-if="collectionLink(item)" class="usx-btn" :to="collectionLink(item)!" title="Open in collection" aria-label="Open in collection"><UIcon name="collections_bookmark" aria-hidden="true" /></RouterLink>
           <button class="usx-btn" type="button" title="Send to Binder" aria-label="Send to Binder"
             :disabled="sending" @click="chooseBinder(item)"><UIcon name="book" aria-hidden="true" /></button>
           <button class="usx-btn" type="button" title="Add to tasks" aria-label="Add to tasks"
@@ -374,7 +375,36 @@ function feedLink(item: Activity) {
   } catch { return ""; }
 }
 
-async function openFeedRecord(item:Activity){try{const meta=typeof item.metadata==='string'?JSON.parse(item.metadata):item.metadata||{};if(meta.collection_id){const response=await fetch(`${UCORE_BASE}/api/connections/records?id=${encodeURIComponent(meta.collection_id)}`);if(!response.ok)throw Error('Record unavailable');viewedRecord.value=(await response.json()).records[0];}else viewedRecord.value={data:{title:item.title,body:item.content}};}catch(exc){error.value=exc instanceof Error?exc.message:'Record unavailable';}}
+function feedMetadata(item: Activity): Record<string, any> {
+  try {
+    return (typeof item.metadata === "string" ? JSON.parse(item.metadata) : item.metadata) || {};
+  } catch { return {}; }
+}
+
+/** Feed rows carry the same provider/account qualification as their collection record. */
+function feedSources(item: Activity): Array<{ provider: string; account: string; connection: string }> {
+  const sources = feedMetadata(item).sources;
+  return Array.isArray(sources) ? sources.filter(source => source && source.connection) : [];
+}
+
+function feedMeta(item: Activity) {
+  const labels = feedSources(item)
+    .map(source => [source.provider, source.account].filter(Boolean).join(" · "))
+    .filter(Boolean);
+  return labels.length ? `${item.source} · ${labels.join(" / ")}` : item.source;
+}
+
+/** One source opens that account's snapshot; several open the combined record, never a guess. */
+function collectionLink(item: Activity) {
+  const meta = feedMetadata(item);
+  if (!meta.collection_id) return null;
+  const sources = feedSources(item);
+  const query: Record<string, string> = { collection: String(meta.kind || "tasks"), record: String(meta.collection_id) };
+  if (sources.length === 1) query.account = sources[0]!.connection;
+  return { path: "/vault", query };
+}
+
+async function openFeedRecord(item:Activity){try{const meta=feedMetadata(item);if(meta.collection_id){const response=await fetch(`${UCORE_BASE}/api/connections/records?id=${encodeURIComponent(meta.collection_id)}`);if(!response.ok)throw Error('Record unavailable');viewedRecord.value=(await response.json()).records[0];}else viewedRecord.value={data:{title:item.title,body:item.content}};}catch(exc){error.value=exc instanceof Error?exc.message:'Record unavailable';}}
 function preview(value: string) { return (value || "No preview").replace(/\s+/g, " ").slice(0, 220); }
 function formatDate(value: string) { return value ? new Date(value).toLocaleString() : "Now"; }
 onMounted(load);
