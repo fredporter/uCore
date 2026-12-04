@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
@@ -15,11 +16,48 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from app.core.logging import log
 from app.core.settings import settings
 from app.utils.sqlite_helpers import get_sqlite_connection
 
 SUPPORTED_KINDS = {"calendar", "delay"}
 DEFAULT_GRACE_SECONDS = 300
+
+#: A claim older than this is a lost wakeup, not a slow one: it is returned to
+#: pending so the next tick reconciles it instead of leaving the row stuck forever.
+#: Longer than the 300 s run budget plus slack, so a legitimately slow run is never
+#: stolen from its executor.
+STALE_CLAIM_SECONDS = 900
+
+#: Receipt statuses that mean the executor was lost: the effect is unknown, so the
+#: occurrence is reconciled as uncertain and never replayed. Every other status
+#: (``completed``, ``failed``, ``cancelled``) is a finished effect and is reattached,
+#: which is the behaviour that already existed. ``interrupted`` is what
+#: ``recover_interrupted_runs()`` writes after a restart, so this is executor loss in
+#: uCore's own vocabulary.
+UNCERTAIN_RUN_STATUSES = frozenset({"running", "interrupted"})
+
+#: One spelling of the uncertain reason, shared with the maintenance scheduler.
+REASON_EXECUTOR_LOST = "executor-lost"
+
+#: A Cronova run id is echoed, never trusted: bounded length, printable set, no
+#: path or SQL metacharacters. Anything else is ignored with a warning.
+CORRELATION_ID_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+
+
+def normalise_correlation_id(value: Any) -> str | None:
+    """Validate an ``X-UCore-Run`` correlation id, or None when it is junk.
+
+    A cosmetic header must never fail a scheduler, so a malformed value is dropped
+    (and logged) rather than raising into the wakeup path.
+    """
+    text = str(value or "").strip()
+    if not text:
+        return None
+    if not CORRELATION_ID_PATTERN.match(text):
+        log.warning("Ignoring unusable correlation id: %r", text[:128])
+        return None
+    return text
 
 
 class ScheduleError(ValueError):
@@ -107,10 +145,19 @@ class TimingStore:
                     run_id TEXT,
                     reason TEXT,
                     created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
+                    updated_at TEXT NOT NULL,
+                    cronova_run TEXT
                 )
                 """
             )
+            # An existing ledger gains the Cronova run id in place: ALTER TABLE keeps
+            # old rows readable with NULL, so no rebuild or backfill is needed.
+            columns = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(occurrence)").fetchall()
+            }
+            if "cronova_run" not in columns:
+                conn.execute("ALTER TABLE occurrence ADD COLUMN cronova_run TEXT")
             conn.commit()
 
     def upsert_schedule(self, schedule: Schedule, *, now: datetime | None = None) -> bool:
@@ -218,51 +265,97 @@ class TimingStore:
         now: datetime,
         grace_seconds: int = DEFAULT_GRACE_SECONDS,
         limit: int = 10,
+        stale_seconds: int = STALE_CLAIM_SECONDS,
     ) -> list[dict[str, Any]]:
-        """Claim due occurrences; expire missed windows and skip overlapping runs."""
-        stamp = now.astimezone(UTC).isoformat()
-        claimed: list[dict[str, Any]] = []
-        with self._connect() as conn:
-            rows = conn.execute(
-                """
-                SELECT o.occurrence_id, o.schedule_id, o.due_at
-                FROM occurrence o
-                JOIN schedule s ON s.schedule_id = o.schedule_id
-                WHERE o.status = 'pending'
-                  AND o.revision = s.revision
-                  AND s.enabled = 1
-                  AND o.due_at <= ?
-                ORDER BY o.due_at ASC
-                LIMIT ?
-                """,
-                (stamp, max(1, min(limit, 100))),
-            ).fetchall()
+        """Claim due occurrences; expire missed windows and skip overlapping runs.
 
-            for row in rows:
-                due = datetime.fromisoformat(row["due_at"])
-                if due + timedelta(seconds=grace_seconds) < now:
-                    conn.execute(
-                        "UPDATE occurrence SET status='missed', reason=?, updated_at=? WHERE occurrence_id=?",
-                        ("missed-window", stamp, row["occurrence_id"]),
+        The whole pass runs under ``BEGIN IMMEDIATE`` and each claim is a conditional
+        update, so a burst of wakeups admits one run per occurrence: sqlite serialises
+        the writers, and the loser's ``rowcount`` is 0 rather than 1. A caller that
+        cannot get the lock returns no claims, which reads as "another waker owns this
+        tick" instead of a second admission.
+        """
+        stamp = now.astimezone(UTC).isoformat()
+        stale_before = (now - timedelta(seconds=max(1, int(stale_seconds)))).astimezone(UTC).isoformat()
+        claimed: list[dict[str, Any]] = []
+        conn = self._connect()
+        conn.isolation_level = None  # the transaction below is explicit
+        try:
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+            except sqlite3.OperationalError as exc:
+                log.warning("Timing claim deferred: %s", exc)
+                return []
+            try:
+                released = self._release_stale_claims(conn, stamp=stamp, cutoff=stale_before)
+                if released:
+                    log.warning("Released %d stale occurrence claim(s)", released)
+                rows = conn.execute(
+                    """
+                    SELECT o.occurrence_id, o.schedule_id, o.due_at
+                    FROM occurrence o
+                    JOIN schedule s ON s.schedule_id = o.schedule_id
+                    WHERE o.status = 'pending'
+                      AND o.revision = s.revision
+                      AND s.enabled = 1
+                      AND o.due_at <= ?
+                    ORDER BY o.due_at ASC
+                    LIMIT ?
+                    """,
+                    (stamp, max(1, min(limit, 100))),
+                ).fetchall()
+
+                for row in rows:
+                    due = datetime.fromisoformat(row["due_at"])
+                    if due + timedelta(seconds=grace_seconds) < now:
+                        conn.execute(
+                            "UPDATE occurrence SET status='missed', reason=?, updated_at=? "
+                            "WHERE occurrence_id=? AND status='pending'",
+                            ("missed-window", stamp, row["occurrence_id"]),
+                        )
+                        continue
+                    overlap = conn.execute(
+                        "SELECT 1 FROM occurrence WHERE schedule_id = ? AND status = 'claimed' LIMIT 1",
+                        (row["schedule_id"],),
+                    ).fetchone()
+                    if overlap:
+                        conn.execute(
+                            "UPDATE occurrence SET status='skipped', reason=?, updated_at=? "
+                            "WHERE occurrence_id=? AND status='pending'",
+                            ("overlap", stamp, row["occurrence_id"]),
+                        )
+                        continue
+                    cursor = conn.execute(
+                        "UPDATE occurrence SET status='claimed', reason=NULL, updated_at=? "
+                        "WHERE occurrence_id=? AND status='pending'",
+                        (stamp, row["occurrence_id"]),
                     )
-                    continue
-                overlap = conn.execute(
-                    "SELECT 1 FROM occurrence WHERE schedule_id = ? AND status = 'claimed' LIMIT 1",
-                    (row["schedule_id"],),
-                ).fetchone()
-                if overlap:
-                    conn.execute(
-                        "UPDATE occurrence SET status='skipped', reason=?, updated_at=? WHERE occurrence_id=?",
-                        ("overlap", stamp, row["occurrence_id"]),
-                    )
-                    continue
-                conn.execute(
-                    "UPDATE occurrence SET status='claimed', updated_at=? WHERE occurrence_id=?",
-                    (stamp, row["occurrence_id"]),
-                )
-                claimed.append(dict(row))
-            conn.commit()
+                    if cursor.rowcount != 1:  # another waker won this occurrence
+                        continue
+                    claimed.append(dict(row))
+                conn.execute("COMMIT")
+            except Exception:
+                try:
+                    conn.execute("ROLLBACK")
+                except sqlite3.Error as exc:  # no transaction left to roll back
+                    log.warning("Timing claim rollback skipped: %s", exc)
+                raise
+        finally:
+            conn.close()
         return claimed
+
+    def _release_stale_claims(self, conn: sqlite3.Connection, *, stamp: str, cutoff: str) -> int:
+        """Return claims whose wakeup never finished to pending, inside the claim pass.
+
+        A claim has no lease of its own, so without this an executor lost after its
+        claim would leave the occurrence 'claimed' forever.
+        """
+        cursor = conn.execute(
+            "UPDATE occurrence SET status='pending', reason='stale-claim', updated_at=? "
+            "WHERE status='claimed' AND updated_at < ?",
+            (stamp, cutoff),
+        )
+        return cursor.rowcount
 
     def reconcile(self, *, now: datetime | None = None) -> int:
         """Return claimed occurrences to pending after a restart."""
@@ -275,12 +368,46 @@ class TimingStore:
             conn.commit()
             return cursor.rowcount
 
-    def complete(self, occurrence_id: str, run_id: str, *, now: datetime | None = None) -> None:
+    def complete(
+        self,
+        occurrence_id: str,
+        run_id: str,
+        *,
+        now: datetime | None = None,
+        cronova_run: str | None = None,
+    ) -> None:
+        """Mark the occurrence done, keeping the Cronova run id when one was seen."""
         stamp = (now or datetime.now(UTC)).astimezone(UTC).isoformat()
         with self._connect() as conn:
             conn.execute(
-                "UPDATE occurrence SET status='completed', run_id=?, reason=NULL, updated_at=? WHERE occurrence_id=?",
-                (run_id, stamp, occurrence_id),
+                "UPDATE occurrence SET status='completed', run_id=?, "
+                "cronova_run=COALESCE(?, cronova_run), reason=NULL, updated_at=? "
+                "WHERE occurrence_id=?",
+                (run_id, cronova_run, stamp, occurrence_id),
+            )
+            conn.commit()
+
+    def mark_uncertain(
+        self,
+        occurrence_id: str,
+        reason: str = REASON_EXECUTOR_LOST,
+        *,
+        run_id: str | None = None,
+        cronova_run: str | None = None,
+        now: datetime | None = None,
+    ) -> None:
+        """Record an occurrence whose effect may or may not have happened.
+
+        This is operator evidence, not a failure: ``prune_occurrences`` only deletes
+        the statuses it names, so an uncertain row survives the retention window.
+        """
+        stamp = (now or datetime.now(UTC)).astimezone(UTC).isoformat()
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE occurrence SET status='uncertain', reason=?, "
+                "run_id=COALESCE(?, run_id), cronova_run=COALESCE(?, cronova_run), "
+                "updated_at=? WHERE occurrence_id=?",
+                (reason, run_id, cronova_run, stamp, occurrence_id),
             )
             conn.commit()
 
@@ -366,13 +493,25 @@ async def admit_due(
     *,
     now: datetime | None = None,
     grace_seconds: int = DEFAULT_GRACE_SECONDS,
+    limit: int = 10,
+    cronova_run: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Claim due occurrences and admit each as one deterministic Gate A run."""
+    """Claim due occurrences and admit each as one deterministic Gate A run.
+
+    A durable receipt is not automatically success. ``completed``, ``failed`` and
+    ``cancelled`` are finished effects and are reattached; ``running`` and
+    ``interrupted`` mean the executor was lost, so the occurrence is marked uncertain
+    and its effect is never replayed. ``cronova_run`` is the Cronova run id from the
+    wakeup, recorded beside the uFlow receipt rather than replacing it.
+    """
     from app.flow.workflow_api import start_workflow_run
 
     moment = (now or datetime.now(UTC)).astimezone(UTC)
+    correlation = normalise_correlation_id(cronova_run)
     results: list[dict[str, Any]] = []
-    for occurrence in store.claim_due(now=moment, grace_seconds=grace_seconds):
+    for occurrence in store.claim_due(
+        now=moment, grace_seconds=grace_seconds, limit=limit
+    ):
         occurrence_id = occurrence["occurrence_id"]
         schedule = store.get_schedule(occurrence["schedule_id"])
         if schedule is None:
@@ -382,9 +521,29 @@ async def admit_due(
 
         run_id = "run-" + hashlib.sha256(occurrence_id.encode("utf-8")).hexdigest()[:10]
         # A restart can return the claim to pending after Gate A persisted the run.
-        # Reattach the occurrence to that durable receipt without replaying its effects.
-        if manager.get_run(run_id, owner=schedule.owner) is not None:
-            store.complete(occurrence_id, run_id)
+        # Reattach the occurrence to that durable receipt without replaying its effects
+        # — but only when the receipt says the effect finished.
+        receipt = manager.get_run(run_id, owner=schedule.owner) if manager is not None else None
+        if receipt is not None:
+            receipt_status = str(receipt.get("status") or "").strip().lower()
+            if receipt_status in UNCERTAIN_RUN_STATUSES:
+                store.mark_uncertain(
+                    occurrence_id,
+                    REASON_EXECUTOR_LOST,
+                    run_id=run_id,
+                    cronova_run=correlation,
+                )
+                results.append(
+                    {
+                        "occurrence_id": occurrence_id,
+                        "status": "uncertain",
+                        "run_id": run_id,
+                        "reason": REASON_EXECUTOR_LOST,
+                        "reconciled": True,
+                    }
+                )
+                continue
+            store.complete(occurrence_id, run_id, cronova_run=correlation)
             results.append({
                 "occurrence_id": occurrence_id,
                 "status": "admitted",
@@ -412,7 +571,7 @@ async def admit_due(
             results.append({"occurrence_id": occurrence_id, "status": "skipped", "reason": str(exc)})
             continue
 
-        store.complete(occurrence_id, run_id)
+        store.complete(occurrence_id, run_id, cronova_run=correlation)
         results.append({"occurrence_id": occurrence_id, "status": "admitted", "run_id": run_id})
     return results
 

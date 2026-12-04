@@ -305,7 +305,7 @@ async def test_tick_endpoint_uses_the_shared_admission_path(monkeypatch):
     )
     calls: list[str] = []
 
-    async def fake_admit():
+    async def fake_admit(*, cronova_run=None):
         calls.append("admit")
         return [{"occurrence_id": "occ-1", "status": "admitted"}]
 
@@ -318,6 +318,67 @@ async def test_tick_endpoint_uses_the_shared_admission_path(monkeypatch):
     assert response.status == 200
     assert json.loads(response.text)["count"] == 1
     assert calls == ["admit"]
+
+
+@pytest.mark.asyncio
+async def test_tick_endpoint_records_the_cronova_run_beside_the_receipt(monkeypatch):
+    """The wakeup's cronova run id is passed down and echoed, never invented."""
+    from aiohttp.test_utils import make_mocked_request
+
+    from app.api import observation_api
+    from app.services import execution_authority, maintenance_scheduler
+
+    monkeypatch.setattr(execution_authority, "active_identity", lambda: {"authenticated": True})
+    seen: list[str | None] = []
+
+    async def fake_admit(*, cronova_run=None):
+        seen.append(cronova_run)
+        return [{"occurrence_id": "occ-1", "status": "admitted"}]
+
+    monkeypatch.setattr(maintenance_scheduler, "admit_timed_occurrences", fake_admit)
+
+    response = await observation_api.handle_schedule_tick(
+        make_mocked_request(
+            "POST",
+            "/api/host/schedules/tick",
+            headers={"X-UCore-Run": "cronova-7:run-42"},
+        )
+    )
+
+    assert response.status == 200
+    assert seen == ["cronova-7:run-42"]
+    assert json.loads(response.text)["cronova_run"] == "cronova-7:run-42"
+
+
+@pytest.mark.asyncio
+async def test_a_malformed_correlation_header_never_fails_a_wakeup(monkeypatch):
+    """Junk in a cosmetic header is dropped: the scheduler still admits its work."""
+    from aiohttp.test_utils import make_mocked_request
+
+    from app.api import observation_api
+    from app.services import execution_authority, maintenance_scheduler
+
+    monkeypatch.setattr(execution_authority, "active_identity", lambda: {"authenticated": True})
+    seen: list[str | None] = []
+    oversize = "x" * 200
+
+    async def fake_admit(*, cronova_run=None):
+        seen.append(cronova_run)
+        return [{"occurrence_id": "occ-1", "status": "admitted"}]
+
+    monkeypatch.setattr(maintenance_scheduler, "admit_timed_occurrences", fake_admit)
+
+    for header in ("has spaces/and slashes", oversize):
+        response = await observation_api.handle_schedule_tick(
+            make_mocked_request(
+                "POST", "/api/host/schedules/tick", headers={"X-UCore-Run": header}
+            )
+        )
+        assert response.status == 200
+        assert json.loads(response.text)["count"] == 1
+        assert json.loads(response.text)["cronova_run"] is None
+
+    assert seen == [None, None]
 
 
 async def test_schedules_endpoint_reports_planned_occurrences(tmp_path, monkeypatch):

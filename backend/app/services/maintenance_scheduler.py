@@ -8,6 +8,8 @@ from pathlib import Path
 
 from app.core.logging import log
 from app.core.settings import settings
+from app.services.installation import owner_key as installation_owner_key
+from app.services.timing import REASON_EXECUTOR_LOST
 from app.skills.registry import run_skill_by_id
 
 
@@ -32,6 +34,75 @@ class MaintenanceJob:
 
 #: Scopes a job may declare.
 JOB_SCOPES = frozenset({"host", "user-session", "macos"})
+
+#: What an uncertain outcome may do next, in the vocabulary of the day key.
+OUTCOME_RECONCILED = "reconciled"
+OUTCOME_RETRY = "retry-allowed"
+OUTCOME_HELD = "held-uncertain"
+
+#: One retry per day key. The day key protects the *effect*; this bounds the attempts,
+#: so a job whose first attempt may have applied its effect is not replayed in a loop.
+LOST_RETRY_BUDGET = 1
+
+
+def _local_day(now: datetime) -> str:
+    """The local calendar day, which is the unit ownership is expressed in."""
+    moment = now.astimezone() if now.tzinfo else now
+    return moment.date().isoformat()
+
+
+def _ran_on(state: dict, skill_id: str, day: str) -> str:
+    """The day-stamped run the owner recorded for this job today, or ''."""
+    for key in ("last_run", "last_success"):
+        recorded = (state.get(key) or {}).get(skill_id)
+        if not recorded:
+            continue
+        try:
+            stamp = datetime.fromisoformat(str(recorded))
+        except ValueError:
+            continue
+        if _local_day(stamp) == day:
+            return stamp.isoformat()
+    return ""
+
+
+def classify_lost(
+    job: MaintenanceJob,
+    *,
+    state: dict,
+    now: datetime,
+    installation: str = "",
+) -> dict:
+    """Decide what an uncertain outcome means for this job today. Pure.
+
+    A receipt for the same day key means the effect already happened, so the job is
+    reconciled and nothing runs. A retry-safe job with the day's retry budget unspent
+    may retry once under the *same* day key. Anything else is held for an operator:
+    replaying an interrupted backup is worse than a late one.
+    """
+    day = _local_day(now)
+    key = installation_owner_key(job.skill_id, day, installation=installation or None)
+    record = (state.get("lost") or {}).get(job.skill_id) or {}
+    same_day = record.get("day") == day
+    retries = int(record.get("retries") or 0) if same_day else 0
+    ran_at = _ran_on(state, job.skill_id, day)
+    if ran_at or (same_day and record.get("outcome") == OUTCOME_RECONCILED):
+        outcome = OUTCOME_RECONCILED
+    elif job.retry_safe and retries < LOST_RETRY_BUDGET:
+        outcome = OUTCOME_RETRY
+    else:
+        outcome = OUTCOME_HELD
+    return {
+        "skill_id": job.skill_id,
+        "day": day,
+        "day_key": key,
+        "outcome": outcome,
+        "reason": REASON_EXECUTOR_LOST,
+        "retry_safe": job.retry_safe,
+        "retries": retries,
+        "retry_budget": LOST_RETRY_BUDGET,
+        "ran_at": ran_at,
+    }
 
 
 DEFAULT_JOBS = (
@@ -111,8 +182,12 @@ def _system_context():
     )
 
 
-async def admit_timed_occurrences() -> list[dict]:
-    """Admit due timing occurrences through the Gate A run contract."""
+async def admit_timed_occurrences(*, cronova_run: str | None = None) -> list[dict]:
+    """Admit due timing occurrences through the Gate A run contract.
+
+    ``cronova_run`` is the caller's Cronova run id, recorded beside the uFlow receipt
+    so an operator can join the two logs without guessing.
+    """
     try:
         from app.flow.workflow_api import get_workflow_manager
         from app.services.timing import (
@@ -124,7 +199,9 @@ async def admit_timed_occurrences() -> list[dict]:
 
         store = TimingStore()
         plan_calendar_window(store, load_schedules())
-        results = await admit_due(store, get_workflow_manager())
+        results = await admit_due(
+            store, get_workflow_manager(), cronova_run=cronova_run
+        )
     except Exception as exc:
         log.warning("Timed admission failed: %s", exc)
         return []
@@ -176,7 +253,7 @@ class MaintenanceScheduler:
                 state = json.load(f)
                 if not isinstance(state, dict):
                     raise ValueError("Invalid maintenance state")
-                for key in ("last_run", "last_result", "last_success", "attempts"):
+                for key in ("last_run", "last_result", "last_success", "attempts", "lost"):
                     if not isinstance(state.get(key, {}), dict):
                         state[key] = {}
                 return state
@@ -198,7 +275,55 @@ class MaintenanceScheduler:
             "last_success": dict(self._state.get("last_success") or {}),
             "last_result": dict(self._state.get("last_result") or {}),
             "attempts": dict(self._state.get("attempts") or {}),
+            "lost": dict(self._state.get("lost") or {}),
         }
+
+    def _lost_record(self, skill_id: str) -> dict:
+        record = (self._state.get("lost") or {}).get(skill_id)
+        return dict(record) if isinstance(record, dict) else {}
+
+    def record_lost_outcome(
+        self,
+        skill_id: str,
+        *,
+        reason: str = REASON_EXECUTOR_LOST,
+        now: datetime | None = None,
+        installation: str = "",
+    ) -> dict:
+        """Record an uncertain outcome and decide what happens to the day key.
+
+        The record is keyed by installation, job and day, so a restart reads the same
+        verdict instead of guessing, and ``status()`` can name the reason instead of
+        leaving an unexplained skip.
+        """
+        job = next((item for item in self.jobs if item.skill_id == skill_id), None)
+        if job is None:
+            raise KeyError(skill_id)
+        moment = now or datetime.now()
+        verdict = classify_lost(
+            job, state=self._state, now=moment, installation=installation
+        )
+        record = {
+            "skill_id": skill_id,
+            "day": verdict["day"],
+            "day_key": verdict["day_key"],
+            "installation": installation,
+            "outcome": verdict["outcome"],
+            "reason": reason,
+            "retries": verdict["retries"],
+            "retry_budget": verdict["retry_budget"],
+            "ran_at": verdict["ran_at"],
+            "at": moment.isoformat(),
+        }
+        self._state.setdefault("lost", {})[skill_id] = record
+        self._save_state()
+        log.warning(
+            "Maintenance job uncertain: %s (%s) day_key=%s",
+            skill_id,
+            verdict["outcome"],
+            verdict["day_key"],
+        )
+        return record
 
     def status(self) -> dict:
         return {
@@ -217,6 +342,7 @@ class MaintenanceScheduler:
                     "last_result": self._state.get("last_result", {}).get(
                         job.skill_id,
                     ),
+                    "lost": self._lost_record(job.skill_id) or None,
                 }
                 for job in self.jobs
             ],
@@ -308,17 +434,30 @@ class MaintenanceScheduler:
             return await self._execute_job(job, datetime.now(), manual=True)
 
     async def _execute_job(self, job: MaintenanceJob, now: datetime, *, manual: bool = False) -> dict:
+        day = _local_day(now)
         attempt = self._state.setdefault("attempts", {}).get(job.skill_id, {})
-        count = attempt.get("count", 0) if attempt.get("date") == now.date().isoformat() else 0
+        count = attempt.get("count", 0) if attempt.get("date") == day else 0
+        # A retry under an uncertain day key spends the day's retry budget before it
+        # runs, so a second loss is held rather than replayed again.
+        lost = self._lost_record(job.skill_id)
+        retrying = (
+            not manual
+            and lost.get("day") == day
+            and lost.get("outcome") == OUTCOME_RETRY
+        )
+        if retrying:
+            lost["retries"] = int(lost.get("retries") or 0) + 1
+            self._state.setdefault("lost", {})[job.skill_id] = lost
         # Persist the attempt before execution so restart cannot loop forever.
         self._state["attempts"][job.skill_id] = {
-            "date": now.date().isoformat(),
+            "date": day,
             "count": count + 1,
             "next_retry": (now + timedelta(minutes=2**min(count, 2))).isoformat(),
         }
         self._save_state()
         params = dict(job.params)
         authorized = manual or job.authorized
+        uncertain = False
         try:
             result = await asyncio.wait_for(
                 run_skill_by_id(
@@ -330,14 +469,29 @@ class MaintenanceScheduler:
                 timeout=job.timeout_seconds,
             )
         except Exception as exc:
+            # A timeout or an exception after the skill started means the effect may
+            # have happened: that is unknown, not failed, so it is classified below
+            # instead of being retried blindly.
+            uncertain = True
             result = {"success": False, "error": str(exc) or type(exc).__name__}
         success = bool(result.get("success"))
         needs_approval = bool(result.get("requires_confirmation"))
         retry = not manual and job.retry_safe and not success and not needs_approval and count + 1 < 3
+        lost_record = None
+        if uncertain and not needs_approval:
+            lost_record = self.record_lost_outcome(
+                job.skill_id,
+                now=now,
+                installation=str(lost.get("installation") or ""),
+            )
+        held = bool(lost_record and lost_record.get("outcome") == OUTCOME_HELD)
         if success or not retry:
-            self._state.setdefault("last_run", {})[job.skill_id] = now.date().isoformat()
+            self._state.setdefault("last_run", {})[job.skill_id] = day
         if success:
             self._state.setdefault("last_success", {})[job.skill_id] = now.isoformat()
+            # A run that completed today reconciles the day key.
+            if self._state.get("lost", {}).pop(job.skill_id, None) is not None:
+                self._save_state()
         self._state.setdefault("last_result", {})[job.skill_id] = {
             "success": success,
             "timestamp": now.isoformat(),
@@ -345,12 +499,17 @@ class MaintenanceScheduler:
             if success
             else "needs_approval"
             if needs_approval
+            else "held-uncertain"
+            if held
             else "retrying"
             if retry
             else "failed",
             "error": result.get("error"),
+            "uncertain": uncertain,
+            "day_key": (lost_record or {}).get("day_key"),
+            "reason": (lost_record or {}).get("reason"),
             "next_retry": self._state["attempts"][job.skill_id]["next_retry"]
-            if retry
+            if retry and not held
             else None,
         }
         self._save_state()
@@ -358,11 +517,21 @@ class MaintenanceScheduler:
         return {"skill_id": job.skill_id, "result": result}
 
     def _is_due(self, job: MaintenanceJob, now: datetime) -> bool:
+        today = _local_day(now)
         last_run = self._state.get("last_run", {}).get(job.skill_id)
-        if last_run == now.date().isoformat():
+        if last_run == today:
             return False
+        # An uncertain outcome holds the day key: a lost executor is evidence awaiting
+        # an operator, not permission to replay the effect. Only an unspent retry for a
+        # retry-safe job is allowed through, and only once.
+        lost = self._lost_record(job.skill_id)
+        if lost.get("day") == today:
+            if lost.get("outcome") != OUTCOME_RETRY:
+                return False
+            if int(lost.get("retries") or 0) >= LOST_RETRY_BUDGET:
+                return False
         attempt = self._state.get("attempts", {}).get(job.skill_id, {})
-        if attempt.get("date") == now.date().isoformat():
+        if attempt.get("date") == today:
             if attempt.get("count", 0) >= 3:
                 return False
             retry_at = attempt.get("next_retry")

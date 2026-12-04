@@ -94,8 +94,12 @@ async def test_maintenance_failure_does_not_block_later_jobs(tmp_path, monkeypat
     await scheduler.run_due(now + timedelta(minutes=1))
     await scheduler.run_due(now + timedelta(minutes=3))
     await scheduler.run_due(now + timedelta(minutes=9))
-    assert calls.count("fails") == 3
-    assert scheduler.status()["jobs"][0]["last_result"]["state"] == "failed"
+    # The skill raised after it had started, so its effect is unknown rather than
+    # failed: the day key allows one retry and then holds the job for an operator.
+    assert calls.count("fails") == 2
+    assert calls.count("works") == 1  # the uncertainty never blocked the later job
+    assert scheduler.status()["jobs"][0]["lost"]["outcome"] == maintenance.OUTCOME_HELD
+    assert scheduler.status()["jobs"][0]["last_result"]["state"] == "held-uncertain"
 
 
 @pytest.mark.asyncio
@@ -115,7 +119,10 @@ async def test_maintenance_timeout_and_approval_are_actionable(tmp_path, monkeyp
     )
     await scheduler.run_due(datetime(2026, 11, 8, 10))
     jobs = scheduler.status()["jobs"]
-    assert jobs[0]["last_result"]["state"] == "failed"
+    # A timeout is the executor never reporting back: the effect may have happened, so
+    # the day is held for an operator instead of being reported as a plain failure.
+    assert jobs[0]["last_result"]["state"] == "held-uncertain"
+    assert jobs[0]["lost"]["reason"] == "executor-lost"
     assert jobs[1]["last_result"]["state"] == "needs_approval"
     assert not jobs[1]["last_result"]["next_retry"]
 

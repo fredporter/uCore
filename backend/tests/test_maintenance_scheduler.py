@@ -270,6 +270,66 @@ async def test_engineering_recovery_requires_execution_authorization():
 
 
 @pytest.mark.asyncio
+async def test_a_lost_backup_is_held_for_an_operator_not_replayed(tmp_path, monkeypatch):
+    """`backup` has no safe replay: an uncertain outcome holds the day key."""
+    from app.services import maintenance_scheduler as mod
+
+    calls: list[str] = []
+
+    async def run(skill_id, **params):
+        calls.append(skill_id)
+        raise RuntimeError("executor lost")
+
+    monkeypatch.setattr(mod, "run_skill_by_id", run)
+    job = mod.MaintenanceJob("backup", "03:00", {"type": "full"}, authorized=True)
+    scheduler = mod.MaintenanceScheduler(state_path=tmp_path / "state.json", jobs=(job,))
+
+    first = await scheduler.run_due(datetime(2026, 6, 21, 3, 5))
+    second = await scheduler.run_due(datetime(2026, 6, 21, 3, 10))
+
+    assert [entry["skill_id"] for entry in first] == ["backup"]
+    assert second == []
+    assert calls == ["backup"]
+    entry = scheduler.status()["jobs"][0]
+    assert entry["lost"]["outcome"] == mod.OUTCOME_HELD
+    assert entry["lost"]["reason"] == "executor-lost"
+    assert entry["lost"]["day"] == "2026-06-21"
+    assert entry["last_result"]["state"] == "held-uncertain"
+    assert entry["last_result"]["uncertain"] is True
+
+
+@pytest.mark.asyncio
+async def test_a_lost_dedupe_job_retries_once_and_then_stops(tmp_path, monkeypatch):
+    """A retry-safe job may retry once under the same day key, never in a loop."""
+    from app.services import maintenance_scheduler as mod
+
+    calls: list[str] = []
+
+    async def run(skill_id, **params):
+        calls.append(skill_id)
+        if len(calls) == 1:
+            raise RuntimeError("executor lost")
+        return {"success": True}
+
+    monkeypatch.setattr(mod, "run_skill_by_id", run)
+    job = mod.MaintenanceJob("flow_dedupe", "04:40", {}, retry_safe=True, authorized=True)
+    scheduler = mod.MaintenanceScheduler(state_path=tmp_path / "state.json", jobs=(job,))
+
+    first = await scheduler.run_due(datetime(2026, 6, 21, 4, 45))
+    allowed = scheduler.status()["jobs"][0]["lost"]
+    second = await scheduler.run_due(datetime(2026, 6, 21, 4, 48))
+    third = await scheduler.run_due(datetime(2026, 6, 21, 4, 52))
+
+    assert [entry["skill_id"] for entry in first] == ["flow_dedupe"]
+    assert allowed["outcome"] == mod.OUTCOME_RETRY
+    assert [entry["skill_id"] for entry in second] == ["flow_dedupe"]
+    assert third == []
+    assert calls == ["flow_dedupe", "flow_dedupe"]
+    assert scheduler.status()["jobs"][0]["lost"] is None
+    assert scheduler.status()["jobs"][0]["last_result"]["state"] == "completed"
+
+
+@pytest.mark.asyncio
 async def test_routine_route_requires_admin_and_confirmation(monkeypatch):
     from unittest.mock import AsyncMock
 
@@ -391,3 +451,97 @@ async def test_retention_runs_at_most_once_per_day(tmp_path, monkeypatch):
 
     assert calls == ["observations", "timing"]
 
+
+@pytest.mark.asyncio
+async def test_the_retry_keeps_one_day_key_across_scheduler_and_shadow(tmp_path, monkeypatch):
+    """The scheduler, `installation.owner_key` and the shadow spell one day key."""
+    from datetime import date
+
+    from app.services import installation, maintenance_shadow
+    from app.services import maintenance_scheduler as mod
+
+    async def run(skill_id, **params):
+        raise RuntimeError("executor lost")
+
+    monkeypatch.setattr(mod, "run_skill_by_id", run)
+    monkeypatch.setattr(installation, "uid", lambda: "host-a")
+    job = mod.MaintenanceJob("flow_dedupe", "04:40", {}, retry_safe=True, authorized=True)
+    scheduler = mod.MaintenanceScheduler(state_path=tmp_path / "state.json", jobs=(job,))
+    expected = installation.owner_key("flow_dedupe", date(2026, 6, 21).isoformat())
+    assert expected == "host-a:flow_dedupe:2026-06-21"
+
+    await scheduler.run_due(datetime(2026, 6, 21, 4, 45))
+    allowed = scheduler.status()["jobs"][0]["lost"]
+    await scheduler.run_due(datetime(2026, 6, 21, 4, 48))
+    after_retry = scheduler.status()["jobs"][0]["lost"]
+
+    assert allowed["day_key"] == expected
+    assert after_retry["day_key"] == expected
+    assert after_retry["outcome"] == mod.OUTCOME_HELD
+    shadow = maintenance_shadow.project(
+        (job,),
+        state=scheduler.state_snapshot(),
+        now=datetime(2026, 6, 21, 4, 50),
+        installation="host-a",
+    )
+    assert shadow["evaluations"][0]["owner_key"] == expected
+
+
+@pytest.mark.asyncio
+async def test_a_day_that_already_has_a_receipt_is_reconciled(tmp_path, monkeypatch):
+    """A receipt for the same day key means the effect happened: nothing runs."""
+    from app.services import maintenance_scheduler as mod
+
+    calls: list[str] = []
+
+    async def run(skill_id, **params):
+        calls.append(skill_id)
+        return {"success": True}
+
+    monkeypatch.setattr(mod, "run_skill_by_id", run)
+    job = mod.MaintenanceJob("backup", "03:00", {"type": "full"}, authorized=True)
+    scheduler = mod.MaintenanceScheduler(state_path=tmp_path / "state.json", jobs=(job,))
+    scheduler._state["last_success"] = {"backup": "2026-06-21T03:00:30"}
+
+    verdict = mod.classify_lost(
+        job, state=scheduler.state_snapshot(), now=datetime(2026, 6, 21, 3, 30)
+    )
+    record = scheduler.record_lost_outcome("backup", now=datetime(2026, 6, 21, 3, 30))
+    ran = await scheduler.run_due(datetime(2026, 6, 21, 3, 35))
+
+    assert verdict["outcome"] == mod.OUTCOME_RECONCILED
+    assert verdict["ran_at"] == "2026-06-21T03:00:30"
+    assert record["outcome"] == mod.OUTCOME_RECONCILED
+    assert ran == []
+    assert calls == []
+
+
+
+
+
+@pytest.mark.asyncio
+async def test_a_hold_survives_a_restart(tmp_path, monkeypatch):
+    """The uncertain record is persisted, so a restart re-reads the same verdict."""
+    from app.services import maintenance_scheduler as mod
+
+    state_path = tmp_path / "state.json"
+    job = mod.MaintenanceJob("backup", "03:00", {"type": "full"}, authorized=True)
+
+    async def lost(skill_id, **params):
+        raise RuntimeError("executor lost")
+
+    monkeypatch.setattr(mod, "run_skill_by_id", lost)
+    first = mod.MaintenanceScheduler(state_path=state_path, jobs=(job,))
+    await first.run_due(datetime(2026, 6, 21, 3, 5))
+    held = first.state_snapshot()["lost"]["backup"]
+
+    async def unexpected(skill_id, **params):
+        pytest.fail("a held day key must not run again")
+
+    monkeypatch.setattr(mod, "run_skill_by_id", unexpected)
+    restarted = mod.MaintenanceScheduler(state_path=state_path, jobs=(job,))
+
+    assert restarted.status()["jobs"][0]["lost"] == held
+    assert restarted.status()["jobs"][0]["lost"]["outcome"] == mod.OUTCOME_HELD
+    assert restarted.status()["jobs"][0]["lost"]["reason"] == "executor-lost"
+    assert await restarted.run_due(datetime(2026, 6, 21, 3, 30)) == []

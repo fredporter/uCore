@@ -65,9 +65,16 @@ async def handle_dispatch(request: web.Request) -> web.Response:
 
 
 async def handle_schedule_tick(request: web.Request) -> web.Response:
-    """POST /api/host/schedules/tick — plan reviewed schedules and admit due work."""
+    """POST /api/host/schedules/tick — plan reviewed schedules and admit due work.
+
+    ``X-UCore-Run`` carries the Cronova run id when a wrapper or an operator trigger
+    supplies one. It is recorded beside the uFlow run receipt, never instead of it.
+    A malformed value is dropped rather than failing the wakeup: a cosmetic header
+    must never stop a scheduler.
+    """
     from app.services.execution_authority import active_identity
     from app.services.maintenance_scheduler import admit_timed_occurrences
+    from app.services.timing import normalise_correlation_id
 
     identity = active_identity()
     if not identity.get("authenticated", True):
@@ -75,8 +82,11 @@ async def handle_schedule_tick(request: web.Request) -> web.Response:
             {"error": "Authenticate a local profile to tick schedules"}, status=403
         )
 
-    results = await admit_timed_occurrences()
-    return web.json_response({"count": len(results), "results": results})
+    cronova_run = normalise_correlation_id(request.headers.get("X-UCore-Run"))
+    results = await admit_timed_occurrences(cronova_run=cronova_run)
+    return web.json_response(
+        {"count": len(results), "results": results, "cronova_run": cronova_run}
+    )
 
 
 async def handle_schedules(request: web.Request) -> web.Response:

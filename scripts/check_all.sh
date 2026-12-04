@@ -51,6 +51,8 @@ step "cronova and ops tests" \
   backend/tests/test_ollama_health.py \
   backend/tests/test_maintenance_shadow_api.py \
   backend/tests/test_maintenance_scheduler.py \
+  backend/tests/test_timing.py \
+  backend/tests/test_observation_intake.py \
   backend/tests/test_depot_coverage.py \
   backend/tests/test_knowledge_lint.py \
   backend/tests/test_device_capabilities.py \

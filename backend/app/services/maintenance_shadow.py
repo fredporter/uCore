@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from app.core.settings import settings
+from app.services.installation import owner_key as installation_owner_key
 from app.services.maintenance_scheduler import MaintenanceJob
 
 SCHEMA = "ucore.shadow.tick/1"
@@ -153,8 +154,14 @@ def project(
     ]
     for item in evaluations:
         # Ownership is per installation: the same job on the same day in another
-        # installation is a different owner, never a duplicate of this one.
-        item["owner_key"] = f"{installation}:{item['skill_id']}:{day}" if installation else ""
+        # installation is a different owner, never a duplicate of this one. The key is
+        # spelled once, in installation.owner_key, so it joins the scheduler's own
+        # uncertain record instead of being a second convention.
+        item["owner_key"] = (
+            installation_owner_key(item["skill_id"], day, installation=installation)
+            if installation
+            else ""
+        )
         item["day"] = day
     counts: dict[str, int] = {}
     for item in evaluations:

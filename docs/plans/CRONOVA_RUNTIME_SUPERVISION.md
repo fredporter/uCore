@@ -61,7 +61,12 @@ References for the existing boundaries include the [automation services plan](OK
 4. Log Cronova run and attempt IDs alongside the uFlow occurrence or transition
    ID and canonical run receipt. Retry transient transport failures with a
    bounded policy and the same identity. Keep external effects behind existing
-   per-action retry and recovery rules.
+   per-action retry and recovery rules. The timing wakeup carries its Cronova run
+   id in `X-UCore-Run`; uCore bounds and validates it, records it in the
+   occurrence's `cronova_run` column beside the uFlow `run_id`, and echoes it, so
+   the two logs join without a second registry. A DAG cannot interpolate its own
+   run id into a fixed command, so the header is supplied by the wrapper or the
+   operator trigger.
 
 One scheduler owns dispatch for each migrated registration. Qualify in shadow
 mode with comparison receipts and effects disabled, then pause the previous
@@ -149,7 +154,13 @@ explicitly with reason `executor lost` after a ~4/s probe loop; a 2.5-minute fre
 two missed minutes in four seconds and realigned; overlap queues, timeouts fire and
 cancellation works. The consequence for uCore is that `executor lost` must be treated as an
 uncertain outcome and a wake burst as normal. Real reboot, DST and pools remain open —
-[evidence](../handovers/CRONOVA_MILESTONE3_2026-12-01.md).
+[evidence](../handovers/CRONOVA_MILESTONE3_2026-12-01.md). H5 then made both consequences
+executable: the occurrence claim is exclusive under `BEGIN IMMEDIATE`, a claim older than
+900 s is released and reconciled, an `interrupted`/`running` receipt marks the occurrence
+`uncertain` (`executor-lost`) instead of completed, and the maintenance day key holds a
+lost non-retry-safe job while allowing one retry for a retry-safe one. Measured 25 due
+occurrences admitted 10/10/5 with zero duplicate claims across two wakers, where the
+previous code produced five.
 | 4. Cutover and retirement review | Demonstrate one active dispatcher and rollback without duplicate effects. Verify installation, removal and Depot receipts. Record timers, wrappers and dashboards that can be retired, their owners, measured savings and any remaining dependencies. |
 
 **Milestone 4 begins with shadow mode, and the two surfaces need different treatment.**

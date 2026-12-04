@@ -1,18 +1,23 @@
 """Gate B milestone 2: durable timing adapter."""
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import sqlite3
+import threading
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
 from app.services import identity
 from app.services.timing import (
+    STALE_CLAIM_SECONDS,
     Schedule,
     ScheduleError,
     TimingStore,
     admit_due,
     load_schedules,
+    normalise_correlation_id,
     occurrence_id_for,
     plan_calendar_window,
     resolve_local,
@@ -240,6 +245,235 @@ async def test_admission_is_deterministic_and_idempotent(tmp_path, monkeypatch):
     assert replay[0]["deduplicated"] is True
     assert len(manager.get_all_runs(owner="alice")) == 1
 
+
+
+def _planned_burst(store: TimingStore, *, count: int = 25, base: datetime | None = None) -> datetime:
+    """Plan ``count`` due occurrences, one per schedule, all due within seconds."""
+    moment = base or datetime(2026, 11, 27, 10, 0, tzinfo=UTC)
+    for index in range(count):
+        schedule = _delay(seconds=10, schedule_id=f"s-{index:02d}")
+        store.upsert_schedule(schedule, now=moment)
+        store.plan_delay(schedule, now=moment)
+    return moment + timedelta(seconds=30)
+
+
+def _run_id_for(occurrence_id: str) -> str:
+    return "run-" + hashlib.sha256(occurrence_id.encode("utf-8")).hexdigest()[:10]
+
+
+@pytest.mark.asyncio
+async def test_a_burst_of_wakeups_admits_one_run_per_occurrence(tmp_path, monkeypatch):
+    """Several wakeups at once still admit exactly one run per occurrence id."""
+    store = _store(tmp_path)
+    manager = _manager(tmp_path, monkeypatch)
+    at = _planned_burst(store)
+
+    burst = await asyncio.gather(*[admit_due(store, manager, now=at) for _ in range(5)])
+    repeated = await admit_due(store, manager, now=at)
+
+    admitted = [item for batch in burst for item in batch if item["status"] == "admitted"]
+    assert len(admitted) == 25
+    assert repeated == []
+    assert len({item["run_id"] for item in admitted}) == 25
+    assert len(manager.get_all_runs(owner="alice")) == 25
+    rows = store.list_occurrences(limit=50)
+    assert [row["status"] for row in rows] == ["completed"] * 25
+    assert len({row["run_id"] for row in rows}) == 25
+
+
+@pytest.mark.asyncio
+async def test_a_freeze_longer_than_the_claim_limit_drains_across_wakeups(tmp_path, monkeypatch):
+    """A backlog larger than one claim pass drains 10/10/5 and then stops."""
+    store = _store(tmp_path)
+    manager = _manager(tmp_path, monkeypatch)
+    at = _planned_burst(store)
+
+    batches = []
+    for _ in range(4):
+        results = await admit_due(store, manager, now=at, limit=10)
+        batches.append(len(results))
+
+    assert batches == [10, 10, 5, 0]
+    assert len(manager.get_all_runs(owner="alice")) == 25
+    assert {row["status"] for row in store.list_occurrences(limit=50)} == {"completed"}
+
+
+def test_two_wakers_cannot_claim_the_same_occurrence(tmp_path):
+    """The reproduced race: two connections claiming the same rows must be disjoint."""
+    store = _store(tmp_path)
+    at = _planned_burst(store)
+    claimed: list[str] = []
+    lock = threading.Lock()
+
+    def waker() -> None:
+        waker_store = TimingStore(tmp_path / "timing.db")
+        while True:
+            rows = waker_store.claim_due(now=at, limit=5)
+            if not rows:
+                return
+            with lock:
+                claimed.extend(row["occurrence_id"] for row in rows)
+
+    threads = [threading.Thread(target=waker) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+
+    assert len(claimed) == 25
+    assert len(set(claimed)) == 25
+
+
+@pytest.mark.asyncio
+async def test_a_stale_claim_is_reconciled_through_the_ledger(tmp_path, monkeypatch):
+    """A wakeup lost after its claim is reconciled on the next tick, not lost."""
+    store = _store(tmp_path)
+    manager = _manager(tmp_path, monkeypatch)
+    base = datetime(2026, 11, 27, 10, 0, tzinfo=UTC)
+    settled_schedule = _delay(seconds=10, schedule_id="s-settled")
+    pending_schedule = _delay(seconds=10, schedule_id="s-pending")
+    store.upsert_schedule(settled_schedule)
+    store.plan_delay(settled_schedule, now=base)
+    store.upsert_schedule(pending_schedule)
+    store.plan_delay(pending_schedule, now=base + timedelta(seconds=1))
+
+    claims = store.claim_due(now=base + timedelta(seconds=30))
+    assert len(claims) == 2
+    by_schedule = {claim["schedule_id"]: claim["occurrence_id"] for claim in claims}
+    settled = by_schedule["s-settled"]
+    pending = by_schedule["s-pending"]
+    # The settled effect finished before its wakeup died: the receipt is durable.
+    manager.save_run(
+        run_id=_run_id_for(settled),
+        workflow_id="wf-1",
+        workflow_name="Workflow",
+        started_at=base.isoformat(),
+        finished_at=(base + timedelta(seconds=20)).isoformat(),
+        status="completed",
+        steps=[],
+        owner="alice",
+    )
+
+    later = base + timedelta(minutes=16)
+    assert later - base > timedelta(seconds=STALE_CLAIM_SECONDS)
+    results = await admit_due(store, manager, now=later, grace_seconds=3600)
+    by_occurrence = {item["occurrence_id"]: item for item in results}
+
+    assert by_occurrence[settled]["deduplicated"] is True
+    assert store.get_occurrence(settled)["run_id"] == _run_id_for(settled)
+    assert by_occurrence[pending]["status"] == "admitted"
+    assert "deduplicated" not in by_occurrence[pending]
+    assert len(manager.get_all_runs(owner="alice")) == 2
+    assert store.get_occurrence(pending)["status"] == "completed"
+
+
+def test_a_stale_claim_past_the_grace_window_is_receipted_not_abandoned(tmp_path):
+    """Released and then receipted as missed: the row never stays 'claimed' forever."""
+    store = _store(tmp_path)
+    schedule = _delay(seconds=10)
+    store.upsert_schedule(schedule)
+    base = datetime(2026, 11, 27, 10, 0, tzinfo=UTC)
+    occurrence = store.plan_delay(schedule, now=base)
+    claimed = store.claim_due(now=base + timedelta(seconds=15))
+    assert [row["occurrence_id"] for row in claimed] == [occurrence]
+
+    assert store.claim_due(now=base + timedelta(minutes=16)) == []
+    row = store.get_occurrence(occurrence)
+    assert row["status"] == "missed"
+    assert row["reason"] == "missed-window"
+
+
+@pytest.mark.asyncio
+async def test_an_interrupted_run_makes_the_occurrence_uncertain(tmp_path, monkeypatch):
+    """Executor loss is uncertain: the occurrence is reconciled, never replayed."""
+    store = _store(tmp_path)
+    manager = _manager(tmp_path, monkeypatch)
+    schedule = _delay(seconds=10)
+    store.upsert_schedule(schedule)
+    base = datetime(2026, 11, 27, 10, 0, tzinfo=UTC)
+    occurrence = store.plan_delay(schedule, now=base)
+    run_id = _run_id_for(occurrence)
+    manager.start_run(
+        run_id=run_id,
+        workflow_id="wf-1",
+        workflow_name="Workflow",
+        started_at=base.isoformat(),
+        owner="alice",
+    )
+    assert manager.recover_interrupted_runs() == 1
+
+    results = await admit_due(
+        store, manager, now=base + timedelta(seconds=30), cronova_run="cronova-9:3"
+    )
+
+    assert results[0]["status"] == "uncertain"
+    assert results[0]["reason"] == "executor-lost"
+    assert results[0]["reconciled"] is True
+    row = store.get_occurrence(occurrence)
+    assert row["status"] == "uncertain"
+    assert row["reason"] == "executor-lost"
+    assert row["run_id"] == run_id
+    assert len(manager.get_all_runs(owner="alice")) == 1  # no replay
+    # Uncertain is operator evidence, so retention leaves it alone.
+    assert store.prune_occurrences(days=1, now=base + timedelta(days=90)) == 0
+    assert store.get_occurrence(occurrence)["status"] == "uncertain"
+
+
+@pytest.mark.asyncio
+async def test_cronova_run_is_recorded_beside_the_run_receipt(tmp_path, monkeypatch):
+    store = _store(tmp_path)
+    manager = _manager(tmp_path, monkeypatch)
+    schedule = _delay(seconds=10)
+    store.upsert_schedule(schedule)
+    base = datetime(2026, 11, 27, 10, 0, tzinfo=UTC)
+    occurrence = store.plan_delay(schedule, now=base)
+
+    results = await admit_due(
+        store, manager, now=base + timedelta(seconds=30), cronova_run="cronova-7:run-42"
+    )
+
+    row = store.get_occurrence(occurrence)
+    assert row["run_id"] == results[0]["run_id"]
+    assert row["cronova_run"] == "cronova-7:run-42"
+    assert normalise_correlation_id("cronova-7:run-42") == "cronova-7:run-42"
+    assert normalise_correlation_id(" has spaces/slashes ") is None
+    assert normalise_correlation_id("x" * 129) is None
+    assert normalise_correlation_id("") is None
+    assert normalise_correlation_id(None) is None
+
+
+def test_occurrence_table_migrates_to_carry_the_cronova_run_id(tmp_path):
+    """An existing ledger upgrades in place; old rows stay readable."""
+    path = tmp_path / "timing.db"
+    with sqlite3.connect(path) as conn:
+        conn.executescript(
+            """
+            CREATE TABLE occurrence (
+                occurrence_id TEXT PRIMARY KEY,
+                schedule_id TEXT NOT NULL,
+                revision INTEGER NOT NULL,
+                due_at TEXT NOT NULL,
+                status TEXT NOT NULL,
+                run_id TEXT,
+                reason TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            INSERT INTO occurrence VALUES (
+                'occ-old', 's-1', 1, '2026-11-26T09:00:00+00:00', 'completed',
+                'run-old', NULL, '2026-11-26T09:00:00+00:00', '2026-11-26T09:00:01+00:00'
+            );
+            """
+        )
+
+    store = TimingStore(path)
+
+    row = store.get_occurrence("occ-old")
+    assert row["status"] == "completed"
+    assert row["run_id"] == "run-old"
+    assert row["cronova_run"] is None
+    store.mark_uncertain("occ-old", "executor-lost", cronova_run="cronova-1")
+    assert store.get_occurrence("occ-old")["cronova_run"] == "cronova-1"
 
 
 def test_prune_removes_finished_occurrences_only(tmp_path):
