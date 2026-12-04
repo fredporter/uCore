@@ -21,12 +21,20 @@ OUT="$RECEIPTS/depot-check-$STAMP.json"
 DRILL=1
 [ "${1:-}" = "--no-drill" ] && DRILL=0
 
+# The Sonic CLI needs its own interpreter: click and its other dependencies live
+# in SonicScrewdriver's virtual environment, and a bare `python3` on this host does
+# not have them. Without this the verify pass failed for every artifact with an
+# import traceback, and the receipt read like 25 corrupt files. Override with
+# SONIC_PYTHON when the environment lives somewhere else.
+PY="${SONIC_PYTHON:-$HOME/Code/SonicScrewdriver/.venv/bin/python}"
+[ -x "$PY" ] || PY="python3"
+
 status=0
 mkdir -p "$RECEIPTS"
 
 verify_json="[]"
 while IFS= read -r id; do
-  out="$(cd "$SONIC_DIR" && python3 -m sonic.cli depot verify "$id" --depot "$DEPOT" 2>&1)"
+  out="$(cd "$SONIC_DIR" && "$PY" -m sonic.cli depot verify "$id" --depot "$DEPOT" 2>&1)"
   if printf '%s' "$out" | grep -q 'integrity OK'; then
     entry="{\"id\": \"$id\", \"status\": \"ok\"}"
   else
