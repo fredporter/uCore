@@ -65,28 +65,18 @@
 
 /*
  * Authoritative section rhythm for every Workflow tab.
- * Several legacy panel styles still target generic `section`/`.wf-section`
- * elements with 24px padding, 16px gaps and bottom margins. Those rules were
- * inflating Mission Control, Automation, Feeds and Flowlog after the canonical
- * row styles had already been applied. Keep this selector intentionally more
- * specific (and important) until those legacy blocks are removed.
+ * A legacy panel can still set its own `section` padding; the canonical
+ * rhythm therefore wins by selector specificity, not by `!important`.
  */
-#app .workflow-layout .wf-zen-surface > :is(.wf-zen-section, .wf-section, .wf-flowlog) {
-  display: block !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  gap: 0 !important;
-}
-
-#app .workflow-layout .wf-panel--zen > .wf-zen-section > .wf-zen-section__heading {
-  box-sizing: border-box;
-  min-height: 4rem;
-  padding: var(--usx-spacing-sm) var(--usx-spacing-xs) !important;
-  margin: 0 !important;
+#app .workflow-layout .wf-zen-surface > .wf-section {
+  display: block;
+  padding: 0;
+  margin: 0;
+  gap: 0;
 }
 
 #app .workflow-layout .wf-zen-surface button { font-family: var(--usx-font-family-sans); }
-#app .workflow-layout .wf-zen-surface :is(.wf-task-row, .wf-mission-row, .task-list__row, .wf-card, .wf-feed-card) {
+#app .workflow-layout .wf-zen-surface :is(.task-list__row, .wf-card, .wf-feed-card) {
   box-sizing: border-box;
   height: var(--wf-zen-row);
   min-height: var(--wf-zen-row);
@@ -96,27 +86,7 @@
   background: transparent;
   box-shadow: none;
 }
-#app .workflow-layout .wf-panel--zen .wf-mission-cards .wf-mission-row {
-  box-sizing: border-box;
-  height: auto;
-  min-height: 6rem;
-  margin: 0 !important;
-  padding: var(--usx-spacing-md);
-}
-#app .workflow-layout .wf-panel--zen .wf-mission-row > .u-icon {
-  width: var(--usx-icon-size);
-  height: var(--usx-icon-size);
-  min-width: var(--usx-icon-size);
-  flex: 0 0 var(--usx-icon-size);
-  font-size: var(--usx-icon-size);
-}
-#app .workflow-layout .wf-panel--zen .wf-mission-cards {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--usx-spacing-sm);
-  padding: 0;
-}
-#app .workflow-layout .wf-zen-surface :is(.wf-card, .wf-feed-card, .wf-flowlog-item) {
+#app .workflow-layout .wf-zen-surface :is(.wf-card, .wf-feed-card) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -124,7 +94,7 @@
   width: 100%;
   padding: var(--usx-spacing-xs) var(--usx-spacing-sm);
 }
-#app .workflow-layout .wf-zen-surface :is(.wf-task-row, .wf-card, .wf-feed-card) {
+#app .workflow-layout .wf-zen-surface :is(.wf-card, .wf-feed-card) {
   min-height: var(--wf-zen-row);
   padding: var(--usx-spacing-xs) var(--usx-spacing-sm);
 }
@@ -148,12 +118,6 @@
   line-height: var(--usx-line-height-normal);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-#app .workflow-layout .wf-zen-surface .wf-task-row {
-  display: grid;
-  grid-template-columns: .75rem minmax(0, 1fr) var(--usx-control-size-sm);
-  gap: var(--usx-spacing-xs);
-  padding-inline: var(--usx-spacing-xs);
 }
 #app .workflow-layout .wf-zen-surface .task-list {
   width: 100%;
@@ -179,21 +143,6 @@
 }
 #app .workflow-layout .wf-zen-surface .task-list__main { display: flex; align-items: center; flex: 1; min-width: 0; gap: var(--usx-spacing-sm); }
 #app .workflow-layout .wf-zen-surface .task-list__copy { display: grid; min-width: 0; gap: 2px; }
-#app .workflow-layout .wf-zen-surface .task-list__state { width: .7rem; height: .7rem; flex: 0 0 auto; border: 2px solid var(--usx-color-border); border-radius: 50%; }
-#app .workflow-layout .wf-zen-surface .task-list__state--in-progress { border-color: var(--usx-color-primary); background: var(--usx-color-primary); }
-#app .workflow-layout .wf-zen-surface .task-list__state--review { border-color: var(--usx-color-warning); }
-#app .workflow-layout .wf-zen-surface .task-list__state--blocked { border-color: var(--usx-color-danger); }
-#app .workflow-layout .wf-zen-surface .task-list__task-title { overflow: hidden; font-size: var(--usx-font-size-base); text-overflow: ellipsis; white-space: nowrap; }
-#app .workflow-layout .wf-zen-surface .task-list__meta { color: var(--usx-color-on-surface-muted); font-size: var(--usx-font-size-xs); }
-#app .workflow-layout .wf-zen-surface .task-list__editor-btn { display: inline-flex; align-items: center; justify-content: center; width: var(--usx-control-size-sm); height: var(--usx-control-size-sm); min-height: 0; flex: 0 0 var(--usx-control-size-sm); padding: 0; border: var(--usx-border-width) solid var(--usx-color-border); border-radius: var(--usx-radius-sm); background: color-mix(in srgb, var(--usx-color-surface) 68%, transparent); color: var(--usx-color-on-surface-muted); }
-#app .workflow-layout .wf-panel--zen .wf-now-list { border-top: 0; }
-@media (min-width: 1100px) {
-  #app .workflow-layout .wf-panel--zen .wf-now-list {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    column-gap: var(--usx-spacing-lg);
-  }
-}
 #app .workflow-layout .wf-zen-surface .wf-canonical-action {
   display: inline-flex;
   align-items: center;
@@ -210,7 +159,7 @@
   color: var(--usx-color-on-surface-muted);
 }
 #app .workflow-layout .wf-zen-surface .wf-card__detail { font-size: var(--usx-font-size-xs); }
-#app .workflow-layout .wf-zen-surface :is(.wf-list, .wf-flowlog-list) {
+#app .workflow-layout .wf-zen-surface .wf-list {
   display: grid;
   gap: 0;
   border-top: var(--wf-zen-rule);
@@ -223,7 +172,7 @@
   color: var(--usx-color-on-surface-muted);
   font-size: var(--usx-font-size-sm);
 }
-#app .workflow-layout .wf-zen-surface :is(.wf-task-row, .wf-mission-row, .task-list__row, .wf-card, .wf-feed-card):hover {
+#app .workflow-layout .wf-zen-surface :is(.task-list__row, .wf-card, .wf-feed-card):hover {
   background: color-mix(in srgb, var(--usx-color-on-surface) 4%, transparent);
 }
 
@@ -243,14 +192,12 @@
 /* Shared density for Overview, Tasks and Binder. Editor keeps its own canvas. */
 .workflow-layout { --wf-zen-pad: clamp(12px, 2vw, 20px); --wf-zen-gap: 16px; --wf-control-height: 32px; }
 #app .workflow-layout .wf-zen-surface h2 { font-size: var(--usx-font-size-xl); line-height: 1.25; }
-#app .workflow-layout .wf-zen-surface :is(.wf-zen-header, .wf-standard-header, .wf-unified-header) { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; padding: 0 0 12px; margin: 0; background: transparent; }
-#app .workflow-layout .wf-zen-surface :is(.wf-zen-header, .wf-standard-header) p { margin: 4px 0 0; font-size: var(--usx-font-size-sm); }
-#app .workflow-layout .wf-zen-surface :is(.wf-zen-kicker, .wf-standard-header__kicker) { margin: 0 0 4px !important; font-size: var(--usx-font-size-xs); line-height: 1.3; }
+#app .workflow-layout .wf-zen-surface :is(.wf-standard-header, .wf-unified-header) { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; padding: 0 0 12px; margin: 0; background: transparent; }
+#app .workflow-layout .wf-zen-surface .wf-standard-header p { margin: 4px 0 0; font-size: var(--usx-font-size-sm); }
+#app .workflow-layout .wf-zen-surface .wf-standard-header__kicker { margin: 0 0 4px !important; font-size: var(--usx-font-size-xs); line-height: 1.3; }
 #app .workflow-layout .wf-zen-surface :is(.wf-header-actions, .header-actions, .stages-nav) { display: flex; align-items: center; gap: 6px; margin: 0; padding: 0; }
-#app .workflow-layout .wf-zen-surface :is(.wf-zen-primary, .wf-standard-header__action, .header-actions .usx-btn, .stage-tab) { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; gap: 4px; height: var(--wf-control-height); min-height: var(--wf-control-height); margin: 0; padding: 0 8px; border-radius: var(--usx-radius-sm); font-size: var(--usx-font-size-sm); line-height: 1; white-space: nowrap; }
-#app .workflow-layout .wf-zen-surface :is(.wf-zen-primary, .header-actions, .stage-tab) .u-icon { width: 18px; height: 18px; font-size: 18px; line-height: 1; }
-#app .workflow-layout .wf-panel--zen > .wf-zen-section > .wf-zen-section__heading { min-height: 40px; padding: 8px 0 !important; }
-#app .workflow-layout .wf-panel--zen .wf-mission-cards .wf-mission-row { min-height: 72px; padding: 12px; }
+#app .workflow-layout .wf-zen-surface :is(.wf-standard-header__action, .header-actions .usx-btn, .stage-tab) { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; gap: 4px; height: var(--wf-control-height); min-height: var(--wf-control-height); margin: 0; padding: 0 8px; border-radius: var(--usx-radius-sm); font-size: var(--usx-font-size-sm); line-height: 1; white-space: nowrap; }
+#app .workflow-layout .wf-zen-surface :is(.header-actions, .stage-tab) .u-icon { width: 18px; height: 18px; font-size: 18px; line-height: 1; }
 #app .workflow-layout .wf-zen-surface .task-destinations { display: flex; align-items: center; gap: 6px; padding: 6px 0; margin: 0; font-size: var(--usx-font-size-sm); }
 #app .workflow-layout .wf-zen-surface .task-destinations .usx-btn { display: inline-flex; align-items: center; height: 28px; min-height: 28px; margin: 0; padding: 0 8px; border-radius: var(--usx-radius-sm); font-size: inherit; line-height: 1; }
 #app .workflow-layout .wf-zen-surface .task-list__row {
@@ -275,27 +222,114 @@
 #app .workflow-layout .notebook-binder-panel .stage-tab { flex-shrink: 0; border: 0; box-shadow: none; }
 #app .workflow-layout .notebook-binder-panel .stage-step { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; min-width: 20px; margin: 0; padding: 0; font-size: var(--usx-font-size-xs); }
 
-/* Overview uses dashboard cards rather than full-width task-list rows. */
-#app .workflow-layout .wf-overview { display: flex; flex-direction: column; gap: 16px; }
-#app .workflow-layout .wf-overview > .wf-zen-header { padding-bottom: 0; }
-#app .workflow-layout .wf-overview .wf-zen-section > h3 { margin: 0; padding: 8px 0; line-height: 1.3; }
-#app .workflow-layout .wf-overview .wf-mission-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; }
-#app .workflow-layout .wf-overview .wf-mission-row { display: flex; align-items: center; width: 100%; height: auto; min-height: 56px; gap: 8px; margin: 0; padding: 8px; border: 0; border-radius: var(--usx-radius-sm); background: var(--usx-color-surface); box-shadow: none; text-align: left; white-space: normal; font-size: var(--usx-font-size-sm); line-height: 1.35; }
-#app .workflow-layout .wf-overview .wf-mission-cards .wf-mission-row { min-height: 72px; height: auto; padding: 8px 10px; border: 1px solid var(--usx-color-border); }
-#app .workflow-layout .wf-overview .wf-mission-row:hover { background: var(--usx-color-surface-variant); }
-#app .workflow-layout .wf-overview .wf-mission-row:focus-visible { outline: 2px solid var(--usx-color-primary); outline-offset: -2px; }
-#app .workflow-layout .wf-overview .wf-mission-row > .u-icon { width: 20px; height: 20px; min-width: 20px; flex: 0 0 20px; font-size: 20px; }
-#app .workflow-layout .wf-overview .wf-mission-row__copy { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 3px; margin: 0; padding: 0; }
-#app .workflow-layout .wf-overview .wf-mission-row__copy strong { font-size: var(--usx-font-size-sm); line-height: 1.3; overflow-wrap: anywhere; }
-#app .workflow-layout .wf-overview .wf-mission-row__copy small { font-size: var(--usx-font-size-xs); line-height: 1.3; }
-#app .workflow-layout .wf-overview progress { display: block; width: 100%; height: 4px; min-height: 0; margin: 3px 0 0; border: 0; border-radius: 2px; overflow: hidden; appearance: none; background: var(--usx-color-surface-variant); accent-color: var(--usx-color-primary); }
-#app .workflow-layout .wf-overview progress::-webkit-progress-bar { background: var(--usx-color-surface-variant); }
-#app .workflow-layout .wf-overview progress::-webkit-progress-value { background: var(--usx-color-primary); }
-#app .workflow-layout .wf-overview progress::-moz-progress-bar { background: var(--usx-color-primary); }
-#app .workflow-layout .wf-overview .wf-dashboard-actions { margin: 0; gap: 8px; }
-#app .workflow-layout .wf-overview .wf-prompt-card { min-height: 0; margin: 0; padding: 8px 0; border: 0; border-top: var(--wf-zen-rule); background: transparent; }
-#app .workflow-layout .wf-overview .wf-prompt-card > summary { min-height: 32px; margin: 0; padding: 4px 0; font-size: var(--usx-font-size-sm); line-height: 1.5; }
-@media (max-width: 34rem) { #app .workflow-layout .wf-overview .wf-mission-cards { grid-template-columns: minmax(0, 1fr); } }
+/*
+ * Shared Workflow presentation vocabulary.
+ * Mission Control, Tasks, Queue and Editor all describe the same things — a
+ * surface heading, a row of work, a labelled field and an empty/busy/error
+ * state — so they share these primitives instead of each panel inventing its
+ * own spacing, borders and focus ring. Tokens only: every colour resolves
+ * through `themes/*.css`.
+ */
+
+/* Surface heading: kicker, title and the actions that belong to it. */
+#app .workflow-layout .wf-surface-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--usx-spacing-xs) var(--usx-spacing-md);
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 var(--usx-spacing-sm);
+  border: 0;
+  border-bottom: var(--wf-zen-rule);
+  background: transparent;
+}
+#app .workflow-layout .wf-surface-head__copy { display: grid; min-width: 0; gap: 2px; }
+#app .workflow-layout .wf-surface-head__copy > p { margin: 0; color: var(--usx-color-on-surface-muted); font-size: var(--usx-font-size-sm); }
+#app .workflow-layout .wf-surface-head__kicker { margin: 0; color: var(--usx-color-on-surface-muted); font-size: var(--usx-font-size-xs); letter-spacing: .08em; line-height: 1.3; text-transform: uppercase; }
+#app .workflow-layout .wf-surface-head__title { margin: 0; font-size: var(--usx-font-size-lg); line-height: var(--usx-line-height-tight); }
+#app .workflow-layout .wf-surface-head__actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--usx-spacing-xs); min-width: 0; }
+#app .workflow-layout .wf-surface-head__actions > .usx-btn { margin: 0; height: var(--wf-control-height); min-height: var(--wf-control-height); padding: 0 8px; font-size: var(--usx-font-size-sm); }
+
+/* A row of work: one bordered band with copy and actions. */
+#app .workflow-layout .wf-row {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  padding: var(--usx-spacing-sm) var(--usx-spacing-md);
+  border: var(--usx-border-width) solid var(--usx-color-border);
+  border-radius: var(--usx-radius-md);
+  background: transparent;
+  color: var(--usx-color-on-surface);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#app .workflow-layout .wf-row__copy { display: grid; flex: 1; min-width: 0; gap: 2px; }
+#app .workflow-layout .wf-row__copy strong { font-weight: var(--usx-font-weight-semibold); }
+#app .workflow-layout .wf-row__copy small { color: var(--usx-color-on-surface-muted); font-size: var(--usx-font-size-sm); }
+#app .workflow-layout .wf-row__meta { color: var(--usx-color-on-surface-muted); font-size: var(--usx-font-size-xs); }
+#app .workflow-layout .wf-row__actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--usx-spacing-xs); min-width: 0; margin-inline-start: auto; }
+
+/* A labelled field: one label above one control. */
+#app .workflow-layout .wf-field { display: grid; gap: var(--usx-spacing-xs); min-width: 0; margin: 0; font-size: var(--usx-font-size-sm); }
+#app .workflow-layout .wf-field > span { color: var(--usx-color-on-surface-muted); font-weight: var(--usx-font-weight-medium); }
+#app .workflow-layout .wf-field :is(input, select, textarea) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 6px 8px;
+  border: var(--usx-border-width) solid var(--usx-color-border);
+  border-radius: var(--usx-radius-sm);
+  background: var(--usx-color-surface);
+  color: var(--usx-color-on-surface);
+  font: inherit;
+}
+
+/*
+ * One primitive for empty, busy and error states. Declared without a
+ * `.workflow-layout` ancestor so a panel can use it wherever it renders.
+ */
+.wf-state {
+  margin: 0;
+  padding: var(--usx-spacing-sm) var(--usx-spacing-md);
+  border: var(--usx-border-width) dashed var(--usx-color-border);
+  border-radius: var(--usx-radius-md);
+  color: var(--usx-color-on-surface-muted);
+  font-size: var(--usx-font-size-sm);
+  line-height: var(--usx-line-height-normal);
+}
+.wf-state--empty { text-align: start; }
+.wf-state--busy { display: flex; align-items: center; gap: var(--usx-spacing-xs); }
+.wf-state--error {
+  border-color: color-mix(in srgb, var(--usx-color-danger) 40%, transparent);
+  background: color-mix(in srgb, var(--usx-color-danger) 8%, transparent);
+  color: var(--usx-color-danger);
+}
+.wf-state > .usx-btn { margin-inline-start: var(--usx-spacing-xs); }
+
+/* One focus ring for every interactive descendant of the primitives. */
+#app .workflow-layout :is(.wf-surface-head, .wf-row, .wf-field, .wf-state) :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--usx-color-primary);
+  outline-offset: 2px;
+}
+
+/* Row and heading geometry follows the panel width, not the viewport. */
+@container (max-width: 34rem) {
+  #app .workflow-layout .wf-surface-head { align-items: stretch; }
+  #app .workflow-layout .wf-surface-head__actions > * { flex: 1 1 auto; }
+  #app .workflow-layout .wf-row__actions { margin-inline-start: 0; }
+}
+
+@container (max-width: 24.4rem) {
+  #app .workflow-layout .wf-surface-head { flex-direction: column; }
+  #app .workflow-layout .wf-surface-head__actions > * { flex: 1 1 100%; }
+  #app .workflow-layout .wf-row { padding-inline: var(--usx-spacing-sm); }
+  #app .workflow-layout .wf-row__actions > * { flex: 1 1 auto; justify-content: center; }
+}
 
 #app .workflow-layout .wf-zen-surface .binder-header__title h2 {
   font-size: var(--usx-font-size-base);

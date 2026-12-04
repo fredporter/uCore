@@ -57,7 +57,7 @@
           <UButton type="submit" :disabled="saving">Save to files</UButton>
           <UButton type="button" variant="secondary" :disabled="saving" @click="saveAsOpen = false">Cancel</UButton>
         </form>
-        <p v-if="saveMessage" :role="saveFailed ? 'alert' : 'status'">{{ saveMessage }}</p>
+        <p v-if="saveMessage" :role="saveFailed ? 'alert' : 'status'" class="wf-state" :class="saveFailed ? 'wf-state--error' : 'wf-state--busy'">{{ saveMessage }}</p>
         <CapabilityRepairPanel
           v-if="blockedRepairs.length > 0"
           :items="blockedRepairs"
@@ -141,7 +141,7 @@
               <PublishPanel :source-title="editorTitle" :source-content="editorContent" embedded />
             </aside>
           </Transition>
-          <div v-if="!activeEditorItem" class="wf-editor-empty">
+          <div v-if="!activeEditorItem" class="wf-state wf-state--empty wf-editor-empty">
             <UIcon name="diamond" :size="48" aria-hidden="true" />
             <p>
               Open a task or binder draft to continue, or choose a file from the sidebar.

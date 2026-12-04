@@ -266,3 +266,64 @@ it('does not infer task membership from a matching source-board name', () => {
   store.showList('garden');
   expect(store.activeBinderId).toBe('garden');
 });
+
+describe('Binder rename', () => {
+  it('sends the trimmed title to the stable ID and keeps its materials across a reload', async () => {
+    let title = 'Garden';
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const request = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(url), init });
+      const path = new URL(String(url), 'http://localhost').pathname;
+      if (path === '/api/binder/list') {
+        return new Response(JSON.stringify({
+          binders: [{ id: 'garden', title, documents: [{ filename: 'seeds.md', path: '/Vault/Binders/garden/docs/seeds.md' }], requirements: [{ id: 'REQ-001' }], sources: [{ id: 'SRC-1' }] }],
+        }));
+      }
+      if (path === '/api/binder/garden/title' && init?.method === 'PATCH') {
+        title = JSON.parse(String(init.body)).title;
+        return new Response(JSON.stringify({ success: true, binder: { id: 'garden', title } }));
+      }
+      return new Response(JSON.stringify({ error: 'unexpected request' }), { status: 500 });
+    });
+    vi.stubGlobal('fetch', request);
+
+    const store = useWorkflowStore();
+    await store.fetchBinders(true);
+    expect(store.binderChoices[0]).toMatchObject({ id: 'garden', title: 'Garden', hasContent: true });
+
+    await store.renameBinder('garden', '  Spring garden  ');
+
+    const patch = calls.find(call => call.url.endsWith('/api/binder/garden/title'));
+    expect(patch?.init).toMatchObject({ method: 'PATCH', body: JSON.stringify({ title: 'Spring garden' }) });
+    expect(store.binders[0].id).toBe('garden');
+    expect(store.binders[0].title).toBe('Spring garden');
+    expect(store.binderChoices[0]).toMatchObject({ id: 'garden', title: 'Spring garden' });
+
+    // A reload persists the new title under the same ID, with every material intact.
+    await store.fetchBinders(true);
+    const reloaded = store.binders[0];
+    expect(reloaded.id).toBe('garden');
+    expect(reloaded.title).toBe('Spring garden');
+    expect(reloaded.documents).toEqual([{ filename: 'seeds.md', path: '/Vault/Binders/garden/docs/seeds.md' }]);
+    expect(reloaded.requirements).toEqual([{ id: 'REQ-001' }]);
+    expect(reloaded.sources).toEqual([{ id: 'SRC-1' }]);
+    expect(store.binderChoices[0]).toMatchObject({ id: 'garden', title: 'Spring garden', hasContent: true });
+  });
+
+  it('reports the server reason and leaves the title untouched when the write is refused', async () => {
+    const request = vi.fn(async (url: RequestInfo | URL) => {
+      const path = new URL(String(url), 'http://localhost').pathname;
+      if (path === '/api/binder/list') {
+        return new Response(JSON.stringify({ binders: [{ id: 'garden', title: 'Garden' }] }));
+      }
+      return new Response(JSON.stringify({ error: 'Binder store unavailable' }), { status: 503 });
+    });
+    vi.stubGlobal('fetch', request);
+
+    const store = useWorkflowStore();
+    await store.fetchBinders(true);
+    await expect(store.renameBinder('garden', 'Spring garden')).rejects.toThrow('Binder store unavailable');
+    expect(store.binders[0].title).toBe('Garden');
+    expect(store.binderChoices[0].title).toBe('Garden');
+  });
+});

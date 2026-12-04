@@ -43,7 +43,7 @@ for (const [width, theme] of layouts) {
     await page.keyboard.press('Enter');
     const sidebar = page.locator('.app-sidebar');
     await expect(sidebar).toBeVisible();
-    await sidebar.locator('.sidebar-mode button').filter({ hasText: 'Binders' }).click();
+    await sidebar.locator('.sidebar-mode').getByRole('button', { name: 'List' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await sidebar.getByRole('button', { name: /Rename Binder/ }).click();
     await sidebar.getByLabel('Binder name').fill('Spring garden');
@@ -55,6 +55,7 @@ for (const [width, theme] of layouts) {
     await expect(page).toHaveURL(/binder=garden/);
     await page.reload();
     if (!await sidebar.isVisible()) await finder.click();
+    await sidebar.locator('.sidebar-mode').getByRole('button', { name: 'List' }).click();
     await expect(sidebar.getByRole('button', { name: /Spring garden/ })).toBeVisible();
     await expect(sidebar.getByRole('button', { name: /Plan planting/ })).toBeVisible();
     await sidebar.getByRole('button', { name: /Plan planting/ }).focus();
@@ -96,7 +97,7 @@ for (const [width, theme] of layouts) {
     });
     await page.goto('/workflow?tab=mission-control');
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    await page.getByLabel('Your objective').fill('Plan a garden');
+    await page.getByLabel('Mission objective').fill('Plan a garden');
     await page.getByRole('button', { name: /Set mission/ }).click();
     await expect(page.getByRole('heading', { name: 'Plan a garden', exact: true })).toBeVisible();
     await page.reload();
@@ -106,8 +107,92 @@ for (const [width, theme] of layouts) {
     await page.getByRole('button', { name: /New Task/ }).click();
     await expect(page).toHaveURL(/tab=editor/);
     expect(tasks[0].mission).toBe('mission-fixture');
-    await page.locator('.surface-tab-nav__link').filter({ hasText: 'Queue' }).click();
+    await page.locator('.surface-tab-nav__link').filter({ hasText: 'Lists' }).click();
+    await page.getByRole('navigation', { name: 'List views' }).getByRole('button', { name: 'Queue' }).click();
     await expect(page.getByRole('region', { name: 'Mission task queue' })).toContainText('Choose seeds');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+  });
+}
+
+// Empty, busy, error and keyboard states across the shared Workflow vocabulary.
+for (const [width, theme] of layouts) {
+  test(`shared Workflow states at ${width}px in ${theme}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const missions: any[] = [];
+    let tasks: any[] = [];
+    let holdApi = true;
+    let release: () => void = () => {};
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    let failTasks = false;
+    await page.route('**/api/**', async route => {
+      const request = route.request(), path = new URL(request.url()).pathname;
+      if (!path.startsWith('/api/')) return route.continue();
+      // The theme read must answer so the layout can settle; everything else
+      // stays in flight until the busy state has been observed.
+      if (holdApi && path !== '/api/user/preferences') await gate;
+      let data: unknown = {};
+      if (path === '/api/user/preferences') data = { preferences: { themeMode: theme } };
+      else if (path === '/api/workflow/missions') {
+        if (request.method() === 'POST') {
+          const mission = { id: 'mission-fixture', title: request.postDataJSON().title, status: 'active', binder: '' };
+          missions.push(mission); data = { mission };
+        } else data = { missions };
+      } else if (path === '/api/workflow/tasks') {
+        if (failTasks) return route.fulfill({ status: 503, json: { error: 'Fixture tasks unavailable' } });
+        data = { tasks };
+      } else if (path === '/api/binder/list') data = { binders: [] };
+      else if (path === '/api/workflows') data = { workflows: [] };
+      else if (path.endsWith('/runs')) data = { runs: [] };
+      else if (path.includes('/capabilities')) data = { ready: true, repair: [] };
+      else if (path === '/api/connections') data = { setup: { completed: true }, connections: [], collections: {} };
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+    });
+
+    // Busy: every read is still in flight, so the panel reports it as a state.
+    await page.goto('/workflow?tab=mission-control');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(page.getByRole('heading', { name: 'Mission Control Dashboard' })).toBeVisible();
+    await expect(page.getByText('Loading mission context…')).toBeVisible();
+    holdApi = false;
+    release();
+    await expect(page.getByText('Loading mission context…')).toBeHidden({ timeout: 15000 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+
+    // Keyboard: the primary control is reachable and submits without a pointer.
+    const objective = page.getByLabel('Mission objective');
+    await objective.focus();
+    await expect(objective).toBeFocused();
+    await objective.fill('Plan a garden');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Plan a garden', exact: true })).toBeVisible();
+
+    // Error then recovery: the same shared state primitive carries the retry.
+    failTasks = true;
+    await page.goto('/workflow?tab=tasks');
+    const error = page.locator('.wf-state--error').first();
+    await expect(error).toBeVisible({ timeout: 15000 });
+    await expect(error).toContainText('503');
+    failTasks = false;
+    await error.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.locator('.wf-state--error')).toHaveCount(0);
+    await expect(page.getByText('No tasks match this view.')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+
+    // Empty queue sections and a keyboard-operated refresh.
+    await page.locator('.surface-tab-nav__link').filter({ hasText: 'Lists' }).click();
+    await page.getByRole('navigation', { name: 'List views' }).getByRole('button', { name: 'Queue' }).click();
+    await expect(page.getByText('No workflow runs yet.')).toBeVisible();
+    await expect(page.getByText('No reviewed schedules.')).toBeVisible();
+    const refresh = page.getByRole('button', { name: 'Refresh queue' });
+    await refresh.focus();
+    await expect(refresh).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Queue', exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+
+    // Editor empty state shares the same primitive.
+    await page.locator('.surface-tab-nav__link').filter({ hasText: 'Editor' }).click();
+    await expect(page.locator('.wf-editor-empty')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
   });
 }

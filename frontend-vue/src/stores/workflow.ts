@@ -298,7 +298,16 @@ export const useWorkflowStore = defineStore("workflow", () => {
   const activeBinderId = ref("");
   const binderStage = ref("brief");
   const binderCreateRequested = ref(false);
-  const binders = ref<Array<{ id: string; title?: string; name?: string; state?: string }>>([]);
+  const binders = ref<Array<{
+    id: string;
+    title?: string;
+    name?: string;
+    state?: string;
+    /** Materials returned by `GET /api/binder/list`; a rename must not drop them. */
+    documents?: Array<{ filename: string; path?: string }>;
+    requirements?: Array<Record<string, unknown>>;
+    sources?: Array<Record<string, unknown>>;
+  }>>([]);
   const trashedBinderIds = ref<string[]>([]);
   const binderDocument = ref<WorkflowFile | null>(null);
   const editorDrafts = ref<Record<string, string>>({});
@@ -439,7 +448,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
     return data;
   }
   async function renameBinder(id: string, title: string) {
-    const data = await mutateBinder(id, "PATCH", title);
+    const data = await mutateBinder(id, "PATCH", title.trim());
     const binder = binders.value.find(item => item.id === id);
     if (binder) binder.title = data.binder.title;
   }

@@ -1,24 +1,30 @@
 <template>
   <section class="mission-control">
-    <header class="mission-control__header">
-      <h2>Mission Control Dashboard</h2>
-      <p>What would you like to do today?</p>
+    <header class="wf-surface-head">
+      <div class="wf-surface-head__copy">
+        <p class="wf-surface-head__kicker">User Workflow</p>
+        <h2 class="wf-surface-head__title">Mission Control Dashboard</h2>
+        <p>What would you like to do today?</p>
+      </div>
     </header>
     <form class="mission-control__form" @submit.prevent="create">
-      <input
-        id="mission-objective"
-        v-model="objective"
-        aria-label="Mission objective"
-        maxlength="500"
-        placeholder="What would you like to achieve?"
-        required
-      />
+      <label class="wf-field mission-control__objective">
+        <span>Mission objective</span>
+        <input
+          id="mission-objective"
+          v-model="objective"
+          maxlength="500"
+          placeholder="What would you like to achieve?"
+          required
+        />
+      </label>
       <button class="usx-btn usx-btn--primary" :disabled="busy || !objective.trim()">
         <UIcon name="flag" />Set mission
       </button>
     </form>
-    <p v-if="error" role="alert" class="mission-control__error">{{ error }}</p>
-    <label v-if="wf.missions.length" class="mission-control__selector">
+    <p v-if="wf.loading" class="wf-state wf-state--busy">Loading mission context…</p>
+    <p v-if="error" role="alert" class="wf-state wf-state--error">{{ error }}</p>
+    <label v-if="wf.missions.length" class="wf-field">
       <span>Current mission</span>
       <select :value="wf.activeMissionId" @change="wf.selectMission(($event.target as HTMLSelectElement).value)">
         <option value="">All missions</option>
@@ -29,7 +35,7 @@
     </label>
     <section v-if="selectedMission" class="mission-control__focus">
       <h3>{{ selectedMission.title }}</h3>
-      <p class="mission-control__progress">{{ completed }} of {{ wf.missionTasks.length }} tasks done</p>
+      <p class="wf-row__meta">{{ completed }} of {{ wf.missionTasks.length }} tasks done</p>
       <div class="mission-control__actions">
         <button class="usx-btn" @click="wf.setTab('tasks')"><UIcon name="checklist" />Tasks</button>
         <button class="usx-btn" @click="wf.setTab('queue')"><UIcon name="queue" />Queue</button>
@@ -37,7 +43,7 @@
           {{ selectedMission.status === 'completed' ? 'Reopen mission' : 'Complete mission' }}
         </button>
       </div>
-      <label class="mission-control__field">
+      <label class="wf-field mission-control__field">
         <span>Result Binder</span>
         <select :value="selectedMission.binder || ''" :disabled="busy" @change="linkBinder(($event.target as HTMLSelectElement).value)">
           <option value="">Choose when ready</option>
@@ -48,7 +54,7 @@
         <UIcon name="create_new_folder" />New Binder for materials
       </button>
     </section>
-    <p v-else-if="!wf.missions.length && !wf.loading" class="mission-control__hint">
+    <p v-else-if="!wf.missions.length && !wf.loading" class="wf-state wf-state--empty">
       A mission gives the work a purpose. Tasks and research move it forward; a Binder collects the results.
     </p>
     <section v-if="nextTask" class="mission-control__next-section">
@@ -94,7 +100,13 @@ async function setStatus(status: string) { if (selectedMission.value) await perf
 async function linkBinder(binder: string) { if (selectedMission.value) await perform(async () => { await wf.updateMission(selectedMission.value!.id, { binder }); wf.activeBinderId = binder; }); }
 </script>
 <style scoped>
+/*
+ * Presentation comes from the shared Workflow vocabulary in
+ * `styles/usx-workflow-zen.css` (`.wf-surface-head`, `.wf-field`, `.wf-state`).
+ * Only panel layout lives here.
+ */
 .mission-control {
+  container-type: inline-size;
   display: grid;
   align-content: start;
   gap: var(--usx-spacing-md);
@@ -102,37 +114,18 @@ async function linkBinder(binder: string) { if (selectedMission.value) await per
   min-width: 0;
 }
 
-h2 {
-  margin: 0;
-  font-size: var(--usx-font-size-xl);
-  line-height: var(--usx-line-height-tight, 1.25);
-  color: var(--usx-color-on-surface);
-}
-
+h2,
+h3,
+p { margin: 0; }
 h3 {
-  margin: 0;
   font-size: var(--usx-font-size-base);
   line-height: 1.4;
   font-weight: var(--usx-font-weight-semibold);
   color: var(--usx-color-on-surface);
 }
-
 p {
-  margin: 0;
   font-size: var(--usx-font-size-base);
-  line-height: var(--usx-line-height-normal, 1.5);
-}
-
-header p {
-  color: var(--usx-color-on-surface-muted);
-}
-
-label {
-  display: grid;
-  gap: var(--usx-spacing-xs);
-  font-size: var(--usx-font-size-sm);
-  font-weight: var(--usx-font-weight-medium);
-  color: var(--usx-color-on-surface);
+  line-height: var(--usx-line-height-normal);
 }
 
 .mission-control__focus {
@@ -152,57 +145,8 @@ label {
   gap: var(--usx-spacing-sm);
 }
 
-.mission-control__form input {
+.mission-control__objective {
   flex: 1 1 18rem;
-}
-
-input,
-select {
-  box-sizing: border-box;
-  min-width: 0;
-  width: 100%;
-  margin: 0;
-  font: inherit;
-  padding: 10px 12px;
-  border: 1px solid var(--usx-color-border);
-  border-radius: var(--usx-radius-sm);
-  background: var(--usx-color-background);
-  color: var(--usx-color-on-surface);
-}
-
-#mission-objective:focus {
-  border-color: transparent;
-  box-shadow: none;
-  outline: 2px solid var(--usx-color-primary);
-  outline-offset: -2px;
-}
-
-select:focus-visible {
-  outline: 2px solid var(--usx-color-primary);
-  outline-offset: 2px;
-}
-
-.usx-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--usx-spacing-xs);
-  margin: 0;
-  width: fit-content;
-  font-size: var(--usx-font-size-base);
-}
-
-.mission-control__error {
-  color: var(--usx-color-danger);
-  font-size: var(--usx-font-size-sm);
-}
-
-.mission-control__progress {
-  color: var(--usx-color-on-surface-muted);
-  font-size: var(--usx-font-size-sm);
-}
-
-.mission-control__hint {
-  color: var(--usx-color-on-surface-muted);
 }
 
 .mission-control__next-section {
@@ -217,12 +161,6 @@ select:focus-visible {
   justify-content: space-between;
 }
 
-.mission-control__form .usx-btn,
-.mission-control__next,
-.mission-control__details-toggle {
-  padding: var(--usx-spacing-sm) var(--usx-spacing-md);
-}
-
 .mission-control__details {
   padding: var(--usx-spacing-md);
   border: 1px solid var(--usx-color-border);
@@ -232,6 +170,7 @@ select:focus-visible {
 }
 
 .mission-control__details p {
+  margin: 0;
   white-space: pre-wrap;
 }
 
@@ -251,12 +190,12 @@ select:focus-visible {
   margin: 0;
 }
 
-@media (max-width: 640px) {
+@container (max-width: 34rem) {
   .mission-control__form {
     align-items: stretch;
     flex-direction: column;
   }
-  .mission-control__form input {
+  .mission-control__objective {
     flex: auto;
   }
   .mission-control__form .usx-btn {

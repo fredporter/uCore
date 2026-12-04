@@ -106,6 +106,55 @@ class BinderAPITest(AioHTTPTestCase):
         restored = await (await self.client.get(path)).json()
         assert restored["binder"]["metadata"]["title"] == "Spring garden"
 
+    async def test_rename_keeps_every_binder_material(self):
+        created = await self.client.post(
+            "/api/binder/create",
+            json={"id": "garden", "title": "Garden", "outcome": "Plan the beds"},
+        )
+        assert created.status == 200
+        intake = await self.client.post(
+            "/api/binder/garden/intake",
+            json={"file_name": "seeds.md", "content": "# Seeds\nTomato and basil.", "author": "User"},
+        )
+        assert intake.status == 200
+        docs = binder_engine.get_binder_documents_dir("garden")
+        docs.mkdir(exist_ok=True)
+        (docs / "seeds.md").write_text("# Seeds\nTomato and basil.", encoding="utf-8")
+        assert (await self.client.post(
+            "/api/binder/garden/authorise",
+            json={"run_budget": {"max_tasks": 2}, "network_allowed": False},
+        )).status == 200
+        assert (await self.client.post("/api/binder/garden/run")).status == 200
+
+        before = (await (await self.client.get("/api/binder/garden")).json())["binder"]
+        assert before["documents"] and before["requirements"] and before["sources"]
+        assert before["brief"] and before["draft"]
+
+        renamed = await self.client.patch("/api/binder/garden/title", json={"title": "  Spring garden  "})
+        assert renamed.status == 200
+        after = (await (await self.client.get("/api/binder/garden")).json())["binder"]
+
+        assert after["metadata"]["title"] == "Spring garden"
+        assert after["metadata"]["id"] == before["metadata"]["id"] == "garden"
+        assert after["metadata"]["created_at"] == before["metadata"]["created_at"]
+        assert after["documents"] == before["documents"]
+        assert after["requirements"] == before["requirements"]
+        assert after["sources"] == before["sources"]
+        assert after["brief"] == before["brief"]
+        assert after["draft"] == before["draft"]
+        assert after["draft_sha256"] == before["draft_sha256"]
+
+    async def test_rename_rejects_invalid_titles_and_unknown_binders(self):
+        assert (await self.client.post("/api/binder/create", json={"id": "garden", "title": "Garden"})).status == 200
+        for body in ({"title": ""}, {"title": "   "}, {"title": "x" * 201}, {"title": ["Spring"]}, {"title": None}):
+            response = await self.client.patch("/api/binder/garden/title", json=body)
+            assert response.status == 400, body
+        list_body = await self.client.patch("/api/binder/garden/title", json=[{"title": "Spring"}])
+        assert list_body.status == 400
+        assert (await self.client.patch("/api/binder/missing/title", json={"title": "Spring"})).status == 404
+        stored = (await (await self.client.get("/api/binder/garden")).json())["binder"]
+        assert stored["metadata"]["title"] == "Garden"
+
     @patch("app.services.identity.get_full_identity", return_value={"publishing_capabilities": {"publish_local": True}})
     async def test_full_binder_api_lifecycle(self, _identity):
         path = "/api/binder/b-system-spec/publish"

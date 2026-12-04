@@ -1,10 +1,15 @@
 <template>
   <section class="workflow-queue">
-    <header>
-      <h2>Queue</h2>
-      <button class="usx-btn" :disabled="refreshing" @click="refresh">
-        <UIcon name="refresh" aria-hidden="true" />Refresh queue
-      </button>
+    <header class="wf-surface-head">
+      <div class="wf-surface-head__copy">
+        <p class="wf-surface-head__kicker">User Workflow</p>
+        <h2 class="wf-surface-head__title">Queue</h2>
+      </div>
+      <div class="wf-surface-head__actions">
+        <button class="usx-btn" :disabled="refreshing" @click="refresh">
+          <UIcon name="refresh" aria-hidden="true" />Refresh queue
+        </button>
+      </div>
     </header>
     <nav aria-label="Related Snackbar workflows">
       <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'feeds', binder: wf.activeBinderId || undefined, mission: wf.activeMissionId || undefined } }">Feeds</RouterLink>
@@ -14,26 +19,26 @@
     </nav>
     <section v-if="wf.activeMissionId" class="queue-section" aria-label="Mission task queue">
       <h3>{{ wf.missions.find(mission => mission.id === wf.activeMissionId)?.title }}</h3>
-      <p v-if="!queuedTasks.length">No queued tasks for this mission.</p>
-      <button v-for="task in queuedTasks" :key="task.id" class="usx-btn queue-run" @click="wf.openTask(task)">
+      <p v-if="!queuedTasks.length" class="wf-state wf-state--empty">No queued tasks for this mission.</p>
+      <button v-for="task in queuedTasks" :key="task.id" class="usx-btn wf-row queue-run" @click="wf.openTask(task)">
         <UIcon name="play_circle" aria-hidden="true" />
-        <span class="queue-run__copy">
+        <span class="wf-row__copy">
           <strong>{{ task.title }}</strong>
           <small>{{ task.status.replaceAll('-', ' ') }}</small>
         </span>
         <UIcon name="arrow_forward" aria-hidden="true" />
       </button>
     </section>
-    <p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="error" role="alert" class="wf-state wf-state--error">{{ error }}</p>
     <section class="queue-section" aria-label="Workflow runs">
       <h3>Workflow runs</h3>
-      <p v-if="!wf.workflowRuns.length">No workflow runs yet.</p>
+      <p v-if="!wf.workflowRuns.length" class="wf-state wf-state--empty">No workflow runs yet.</p>
       <div v-else class="run-board">
         <section v-for="column in runColumns" :key="column.label" class="run-board__column" :aria-label="column.label">
           <h4>{{ column.label }} <span>{{ column.runs.length }}</span></h4>
-          <article v-for="run in column.runs" :key="run.run_id" class="queue-run run-board__card">
+          <article v-for="run in column.runs" :key="run.run_id" class="wf-row queue-run run-board__card">
               <UIcon name="pending_actions" aria-hidden="true" />
-              <div class="queue-run__copy">
+              <div class="wf-row__copy">
                 <strong>{{ run.workflow_name || run.workflow_id }}</strong>
                 <small>
                   {{ run.status }}
@@ -53,7 +58,7 @@
                   </li>
                 </ol>
               </details>
-              <div v-if="run.status === 'running'" class="queue-run__actions">
+              <div v-if="run.status === 'running'" class="wf-row__actions queue-run__actions">
                 <button
                   class="usx-btn"
                   :disabled="busyRunId === run.run_id"
@@ -63,7 +68,7 @@
                   <UIcon name="stop_circle" aria-hidden="true" />Cancel
                 </button>
               </div>
-              <div v-else-if="resumable(run.status)" class="queue-run__actions">
+              <div v-else-if="resumable(run.status)" class="wf-row__actions queue-run__actions">
                 <button
                   class="usx-btn"
                   :disabled="busyRunId === run.run_id"
@@ -84,7 +89,7 @@
           <UIcon name="add" aria-hidden="true" />New schedule
         </button>
       </div>
-      <p v-if="scheduleError" role="alert">{{ scheduleError }}</p>
+      <p v-if="scheduleError" role="alert" class="wf-state wf-state--error">{{ scheduleError }}</p>
 
       <form v-if="draft" class="schedule-form" @submit.prevent="saveDraft">
         <label>
@@ -134,10 +139,10 @@
         </div>
       </form>
 
-      <p v-if="!wf.schedules.length && !draft">No reviewed schedules.</p>
-      <article v-for="schedule in wf.schedules" :key="schedule.schedule_id" class="queue-run queue-run--schedule">
+      <p v-if="!wf.schedules.length && !draft" class="wf-state wf-state--empty">No reviewed schedules.</p>
+      <article v-for="schedule in wf.schedules" :key="schedule.schedule_id" class="wf-row queue-run queue-run--schedule">
         <UIcon name="schedule" aria-hidden="true" />
-        <div class="queue-run__copy">
+        <div class="wf-row__copy">
           <strong>{{ schedule.schedule_id }}</strong>
           <small>
             {{ schedule.local_time }} {{ schedule.timezone }} ·
@@ -151,7 +156,7 @@
             <template v-if="occurrence.reason"> · {{ occurrence.reason }}</template>
           </small>
         </div>
-        <div class="queue-run__actions">
+        <div class="wf-row__actions queue-run__actions">
           <button class="usx-btn" :disabled="saving" @click="startEdit(schedule)">
             <UIcon name="edit" aria-hidden="true" />Edit
           </button>
@@ -431,61 +436,17 @@ h3 {
   font-weight: var(--usx-font-weight-semibold);
 }
 
-p, .queue-run__copy small {
+p {
   color: var(--usx-color-on-surface-muted);
 }
 
-.workflow-queue > header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--usx-spacing-xs);
-}
-
-.workflow-queue header .usx-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--usx-spacing-xs);
-  margin: 0;
-  padding: var(--usx-spacing-sm) var(--usx-spacing-md);
-}
-
+/* Box, border and radius for a queue row come from the shared `.wf-row`. */
 .queue-run {
   display: flex;
   align-items: center;
   gap: var(--usx-spacing-sm);
-  min-width: 0;
-  width: 100%;
-  box-sizing: border-box;
-  margin: 0;
-  padding: var(--usx-spacing-sm) var(--usx-spacing-md);
-  border: 1px solid var(--usx-color-border);
-  border-radius: var(--usx-radius-md);
-  text-align: left;
-  white-space: normal;
 }
 
-.queue-run__copy {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.queue-run__copy strong {
-  font-weight: var(--usx-font-weight-semibold);
-}
-
-.queue-run__copy small {
-  font-size: var(--usx-font-size-sm);
-}
-
-.queue-run__actions {
-  display: flex;
-  gap: var(--usx-spacing-sm);
-  margin-inline-start: auto;
-}
 .queue-run--schedule {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -494,9 +455,7 @@ p, .queue-run__copy small {
 
 .queue-run--schedule .queue-run__actions {
   grid-column: 1 / -1;
-  flex-wrap: wrap;
   margin-inline-start: 0;
-  min-width: 0;
 }
 
 @container workflow-queue (min-width: 44rem) {

@@ -49,7 +49,7 @@
               @click="triggerRemindersSync"
             >
               <UIcon :name="syncingReminders ? 'sync' : 'alarm'" :class="{ 'wf-spin': syncingReminders }" />
-              <span class="wf-toolbar__btn-label">{{ syncingReminders ? "Syncing..." : "Sync connections" }}</span>
+              <span>{{ syncingReminders ? "Syncing..." : "Sync connections" }}</span>
             </button>
             <button class="usx-btn usx-btn--primary" type="button" @click="newTask">
               <UIcon name="add" /> <span>New Task</span>
@@ -58,16 +58,16 @@
         </div>
       </header>
 
-      <div v-if="syncFeedback" class="wf-feedback-banner font-mono">
+      <div v-if="syncFeedback" class="wf-state font-mono">
         <UIcon name="info" /> {{ syncFeedback }}
       </div>
 
-      <div v-if="wf.loading" class="wf-loading">
+      <div v-if="wf.loading" class="wf-state wf-state--busy">
         <UIcon name="sync" /> Loading tasks...
       </div>
 
-      <div v-if="wf.taskError" class="wf-error" role="alert">{{ wf.taskError }} <button class="usx-btn" @click="wf.fetchTasks()">Retry</button></div>
-      <div v-if="dragError" class="wf-error" role="alert">
+      <div v-if="wf.taskError" class="wf-state wf-state--error" role="alert">{{ wf.taskError }} <button class="usx-btn" @click="wf.fetchTasks()">Retry</button></div>
+      <div v-if="dragError" class="wf-state wf-state--error" role="alert">
         <UIcon name="error" /> {{ dragError }}
       </div>
 
@@ -121,7 +121,7 @@
             </div>
           </div>
         </section>
-        <p v-if="!visibleTasks.length">No tasks match this view.</p>
+        <p v-if="!visibleTasks.length" class="wf-state wf-state--empty">No tasks match this view.</p>
       </div>
 
       <div v-else-if="viewMode === 'kanban'" class="kanban-board">
@@ -531,257 +531,7 @@ async function handleApproveAction(task: WorkflowTask) {
   padding: clamp(var(--usx-spacing-md), 3vw, var(--usx-spacing-xl));
 }
 
-/* ── Compact toolbar ────────────────────────────────────────── */
-
-.wf-toolbar {
-  display: flex;
-  align-items: center;
-  gap: var(--usx-spacing-sm);
-  padding: var(--usx-spacing-xs) 0;
-}
-
-.wf-toolbar__toggles {
-  display: flex;
-  gap: 2px;
-  border: var(--usx-border-width) solid var(--usx-color-border);
-  border-radius: var(--usx-radius-sm);
-  background: var(--usx-color-surface);
-  overflow: hidden;
-}
-
-.wf-toolbar__btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: calc(var(--usx-touch-min) * 0.7);
-  height: calc(var(--usx-touch-min) * 0.7);
-  border: none;
-  background: transparent;
-  color: var(--usx-color-on-surface-muted);
-  cursor: pointer;
-  padding: 0;
-  min-height: 0;
-  border-radius: 0;
-}
-
-.wf-toolbar__btn:hover {
-  background: color-mix(in srgb, var(--usx-color-primary) 6%, transparent);
-}
-
-.wf-toolbar__btn--active {
-  background: var(--usx-color-surface-variant);
-  color: var(--usx-color-primary);
-}
-
-.wf-toolbar__count {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--usx-font-size-sm);
-  color: var(--usx-color-on-surface-muted);
-  text-align: right;
-}
-
-.wf-toolbar__count--done {
-  color: var(--usx-color-success);
-}
-
-/* ── Slide-in code editor (from right) ──────────────────────── */
-
-.wf-panel--editor-open .wf-panel__main {
-  flex: 0 0 55%;
-}
-
-.wf-code-editor-slide {
-  flex: 1;
-  min-width: 320px;
-  max-width: 560px;
-  display: flex;
-  flex-direction: column;
-  border-left: var(--usx-border-width) solid var(--usx-color-border);
-  background: var(--usx-color-background);
-  overflow: hidden;
-  flex-shrink: 0;
-}
-
-.wf-code-editor__toolbar {
-  display: flex;
-  align-items: center;
-  gap: var(--usx-spacing-sm);
-  padding: var(--usx-spacing-sm) var(--usx-spacing-md);
-  border-bottom: var(--usx-border-width) solid var(--usx-color-border);
-  background: var(--usx-color-surface);
-  flex-shrink: 0;
-}
-
-.wf-code-editor__title {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--usx-font-size-sm);
-  font-weight: var(--usx-font-weight-semibold);
-  color: var(--usx-color-on-surface);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.wf-code-editor__body {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-
-/* ── Slide transition ───────────────────────────────────────── */
-
-.wf-slide-enter-active,
-.wf-slide-leave-active {
-  transition:
-    width 0.25s ease,
-    opacity 0.2s ease;
-}
-
-.wf-slide-enter-from,
-.wf-slide-leave-to {
-  width: 0 !important;
-  min-width: 0;
-  opacity: 0;
-}
-
-.wf-loading {
-  display: flex;
-  align-items: center;
-  gap: var(--usx-spacing-sm);
-  padding: var(--usx-spacing-md);
-  color: var(--usx-color-on-surface-muted);
-  font-size: var(--usx-font-size-sm);
-}
-
-.wf-error {
-  display: flex;
-  align-items: center;
-  gap: var(--usx-spacing-xs);
-  padding: var(--usx-spacing-sm) var(--usx-spacing-md);
-  border: var(--usx-border-width) solid var(--usx-color-danger);
-  border-radius: var(--usx-radius-md);
-  color: var(--usx-color-danger);
-  background: color-mix(in srgb, var(--usx-color-danger) 8%, transparent);
-  font-size: var(--usx-font-size-sm);
-}
-
-/* ── Compact toolbar ────────────────────────────────────────── */
-
-.wf-toolbar {
-  display: flex;
-  align-items: center;
-  gap: var(--usx-spacing-sm);
-  padding: var(--usx-spacing-xs) 0;
-}
-
-.wf-toolbar__toggles {
-  display: flex;
-  gap: 2px;
-  border: var(--usx-border-width) solid var(--usx-color-border);
-  border-radius: var(--usx-radius-sm);
-  background: var(--usx-color-surface);
-  overflow: hidden;
-}
-
-.wf-toolbar__btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: calc(var(--usx-touch-min) * 0.7);
-  height: calc(var(--usx-touch-min) * 0.7);
-  border: none;
-  background: transparent;
-  color: var(--usx-color-on-surface-muted);
-  cursor: pointer;
-  padding: 0;
-  min-height: 0;
-  border-radius: 0;
-}
-
-.wf-toolbar__btn:hover {
-  background: color-mix(in srgb, var(--usx-color-primary) 6%, transparent);
-  color: var(--usx-color-on-surface);
-}
-
-.wf-toolbar__btn--active {
-  background: var(--usx-color-surface-variant);
-  color: var(--usx-color-primary);
-}
-
-.wf-toolbar__count {
-  font-size: var(--usx-font-size-xs);
-  color: var(--usx-color-on-surface-muted);
-  white-space: nowrap;
-}
-
-.wf-toolbar__count--done {
-  color: var(--usx-color-success);
-}
-
-.wf-flowlog-list {
-  display: grid;
-  border-top: var(--usx-border-width) solid var(--usx-color-border);
-}
-
-.wf-flowlog__header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--usx-spacing-md);
-  padding: var(--usx-spacing-md) var(--usx-spacing-xs) var(--usx-spacing-sm);
-}
-
-.wf-flowlog__header .surface__panel-title,
-.wf-flowlog__header .surface__panel-description { margin: 0; }
-.wf-flowlog__header .surface__panel-description { margin-top: 2px; color: var(--usx-color-on-surface-muted); font-size: var(--usx-font-size-xs); }
-.wf-flowlog__count { color: var(--usx-color-success); font-size: var(--usx-font-size-xs); white-space: nowrap; }
-
-.wf-flowlog-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--usx-spacing-xs);
-  width: 100%;
-  padding: var(--usx-spacing-sm) var(--usx-spacing-xs);
-  border: 0;
-  border-bottom: var(--usx-border-width) solid var(--usx-color-border);
-  border-radius: 0;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-}
-
-.wf-flowlog-item__title {
-  font-size: var(--usx-font-size-base);
-  font-weight: var(--usx-font-weight-semibold);
-}
-
-.wf-flowlog-item__copy { display: grid; min-width: 0; gap: 2px; }
-.wf-flowlog-item__status { display: inline-flex; align-items: center; justify-content: center; color: var(--usx-color-success); }
-
-.wf-flowlog-item__meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--usx-spacing-sm);
-  color: var(--usx-color-on-surface-muted);
-  font-size: var(--usx-font-size-xs);
-}
-
-.wf-flowlog {
-  padding: var(--usx-spacing-lg) 0 0;
-  border: 0;
-  border-top: var(--usx-border-width) solid var(--usx-color-border);
-  border-radius: 0;
-  background: transparent;
-}
-
-.wf-flowlog .surface__panel-title,
-.wf-flowlog .surface__panel-description { margin-left: var(--usx-spacing-xs); margin-right: var(--usx-spacing-xs); }
+/* ── Task list rows ─────────────────────────────────────────── */
 
 .task-list {
   border: 0;
@@ -790,26 +540,6 @@ async function handleApproveAction(task: WorkflowTask) {
   background: transparent;
   overflow: visible;
 }
-
-.wf-flowlog-list {
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--usx-spacing-sm);
-  border-top: 0;
-}
-
-.wf-flowlog-item {
-  min-height: 4rem;
-  padding: var(--usx-spacing-sm) var(--usx-spacing-md);
-  border: var(--usx-border-width) solid var(--usx-color-border);
-  border-radius: var(--usx-radius-sm);
-  background: color-mix(in srgb, var(--usx-color-surface) 72%, transparent);
-}
-
-@media (max-width: 600px) {
-  .wf-flowlog-list { grid-template-columns: 1fr; }
-  .wf-flowlog__header { align-items: flex-start; }
-}
-
 
 .task-list__row {
   display: flex;
@@ -841,24 +571,8 @@ async function handleApproveAction(task: WorkflowTask) {
   min-width: 0;
 }
 
-.task-list__state { width: .7rem; height: .7rem; flex: 0 0 auto; border: 2px solid var(--usx-color-border); border-radius: 50%; }
-.task-list__state--in-progress { border-color: var(--usx-color-primary); background: var(--usx-color-primary); }
-.task-list__state--review { border-color: var(--usx-color-warning); }
-.task-list__state--blocked { border-color: var(--usx-color-danger); }
-.task-list__meta { margin-top: 2px; color: var(--usx-color-on-surface-muted); font-size: var(--usx-font-size-xs); }
-
-.task-list__task-title {
-  font-size: var(--usx-font-size-base);
-  font-weight: var(--usx-font-weight-semibold);
-  color: var(--usx-color-on-surface);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* ── Pills row (under task name) ────────────────────────────── */
 
-.task-list__pills,
 .kanban-card-pills {
   display: flex;
   align-items: center;
@@ -879,55 +593,7 @@ async function handleApproveAction(task: WorkflowTask) {
   border: var(--usx-border-width) solid transparent;
 }
 
-/* Status colours */
-.task-pill--todo {
-  color: var(--usx-color-on-surface-muted);
-  background: var(--usx-color-surface-variant);
-}
-
-.task-pill--in-progress {
-  color: var(--usx-color-primary);
-  background: color-mix(in srgb, var(--usx-color-primary) 10%, transparent);
-  border-color: color-mix(in srgb, var(--usx-color-primary) 25%, transparent);
-}
-
-.task-pill--review {
-  color: var(--usx-color-warning);
-  background: color-mix(in srgb, var(--usx-color-warning) 10%, transparent);
-  border-color: color-mix(in srgb, var(--usx-color-warning) 25%, transparent);
-}
-
-.task-pill--blocked {
-  color: var(--usx-color-danger);
-  background: color-mix(in srgb, var(--usx-color-danger) 8%, transparent);
-  border-color: color-mix(in srgb, var(--usx-color-danger) 20%, transparent);
-}
-
-.task-pill--completed {
-  color: var(--usx-color-success);
-  background: color-mix(in srgb, var(--usx-color-success) 10%, transparent);
-  border-color: color-mix(in srgb, var(--usx-color-success) 25%, transparent);
-}
-
-/* Priority colours */
-.task-pill--priority-high {
-  color: var(--usx-color-danger);
-  background: color-mix(in srgb, var(--usx-color-danger) 6%, transparent);
-}
-
-.task-pill--priority-medium {
-  color: var(--usx-color-warning);
-  background: color-mix(in srgb, var(--usx-color-warning) 6%, transparent);
-}
-
-.task-pill--priority-low {
-  color: var(--usx-color-on-surface-muted);
-  background: var(--usx-color-surface-variant);
-}
-
-.task-pill--priority-high,
-.task-pill--priority-medium,
-.task-pill--priority-low,
+/* Tags stay out of the card surface until the provider field is qualified. */
 .task-pill--tag {
   display: none;
 }
@@ -937,12 +603,6 @@ async function handleApproveAction(task: WorkflowTask) {
   color: var(--usx-color-on-surface-muted);
   background: transparent;
   padding-inline: 0;
-}
-
-.task-pill--tag {
-  color: var(--usx-color-info);
-  background: color-mix(in srgb, var(--usx-color-info) 8%, transparent);
-  border-color: color-mix(in srgb, var(--usx-color-info) 18%, transparent);
 }
 
 .kanban-board {
@@ -1083,140 +743,6 @@ async function handleApproveAction(task: WorkflowTask) {
   .task-list__row {
     padding: var(--usx-spacing-sm) var(--usx-spacing-sm);
   }
-}
-
-/* ── Editor buttons ─────────────────────────────────────────── */
-
-.wf-editor-back-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--usx-spacing-xs);
-  border: var(--usx-border-width) solid var(--usx-color-border);
-  border-radius: var(--usx-radius-sm);
-  background: var(--usx-color-surface);
-  color: var(--usx-color-on-surface);
-  padding: var(--usx-spacing-xs) var(--usx-spacing-sm);
-  font-size: var(--usx-font-size-sm);
-  cursor: pointer;
-}
-
-.wf-editor-back-btn:hover {
-  background: color-mix(in srgb, var(--usx-color-primary) 8%, transparent);
-}
-
-.wf-editor-open-tab-btn,
-.task-list__editor-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: calc(var(--usx-touch-min) * 0.75);
-  height: calc(var(--usx-touch-min) * 0.75);
-  border: var(--usx-border-width) solid var(--usx-color-border);
-  border-radius: var(--usx-radius-sm);
-  background: var(--usx-color-surface);
-  color: var(--usx-color-on-surface-muted);
-  cursor: pointer;
-  padding: 0;
-  min-height: 0;
-}
-
-.wf-editor-open-tab-btn:hover,
-.task-list__editor-btn:hover {
-  color: var(--usx-color-primary);
-  border-color: var(--usx-color-primary);
-  background: color-mix(in srgb, var(--usx-color-primary) 8%, transparent);
-}
-
-.wf-toolbar__actions {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: var(--usx-spacing-sm);
-}
-
-.wf-toolbar__sync-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--usx-spacing-xs);
-  padding: 0.25rem 0.5rem;
-  font-size: 0.75rem;
-  border-radius: var(--usx-radius-sm, 4px);
-  border: var(--usx-border-width) solid var(--usx-color-border);
-  background: var(--usx-color-surface);
-  color: var(--usx-color-on-surface);
-  cursor: pointer;
-}
-
-.wf-toolbar__sync-btn:hover:not(:disabled) {
-  border-color: var(--usx-color-primary);
-  color: var(--usx-color-primary);
-}
-
-.wf-feedback-banner {
-  display: flex;
-  align-items: center;
-  gap: var(--usx-spacing-sm);
-  padding: 0.35rem 0.75rem;
-  margin-bottom: var(--usx-spacing-sm);
-  font-size: 0.75rem;
-  border-radius: var(--usx-radius-sm, 4px);
-  background: color-mix(in srgb, var(--usx-color-success) 12%, transparent);
-  color: var(--usx-color-success);
-  border: 1px solid color-mix(in srgb, var(--usx-color-success) 30%, transparent);
-}
-
-.wf-code-editor__actions {
-  display: flex;
-  align-items: center;
-  gap: var(--usx-spacing-sm);
-}
-
-.wf-btn-action-approve {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.25rem 0.6rem;
-  font-size: 0.75rem;
-  font-weight: 500;
-  border-radius: var(--usx-radius-sm, 4px);
-  border: 1px solid var(--usx-color-success);
-  background: var(--usx-color-success);
-  color: var(--usx-color-on-surface);
-  cursor: pointer;
-}
-
-.wf-btn-action-approve:hover:not(:disabled) {
-  background: var(--usx-color-success-hover);
-}
-
-.wf-action-executed-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  font-size: 0.7rem;
-  padding: 0.15rem 0.4rem;
-  border-radius: var(--usx-radius-sm, 4px);
-  background: color-mix(in srgb, var(--usx-color-success) 15%, transparent);
-  color: var(--usx-color-success);
-}
-
-.wf-editor-sync-rem-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: calc(var(--usx-touch-min) * 0.75);
-  height: calc(var(--usx-touch-min) * 0.75);
-  border-radius: var(--usx-radius-sm, 4px);
-  border: var(--usx-border-width) solid var(--usx-color-border);
-  background: var(--usx-color-surface);
-  color: var(--usx-color-on-surface-muted);
-  cursor: pointer;
-  padding: 0;
-}
-
-.wf-editor-sync-rem-btn:hover:not(:disabled) {
-  color: var(--usx-color-primary);
-  border-color: var(--usx-color-primary);
 }
 
 .wf-spin {
@@ -1420,13 +946,6 @@ async function handleApproveAction(task: WorkflowTask) {
 .wf-approval-card__title {
   font-weight: 600;
   font-size: var(--usx-font-size-sm);
-  color: var(--usx-color-on-surface);
-}
-
-.wf-approval-card__subject {
-  margin: 0.15rem 0 0 0;
-  font-size: var(--usx-font-size-sm);
-  font-weight: 500;
   color: var(--usx-color-on-surface);
 }
 
