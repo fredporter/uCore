@@ -119,12 +119,6 @@ def register_routes(app: web.Application) -> None:
         handle_set_secret,
         handle_sync_github,
     )
-    from .wrangler_api import (
-        handle_wrangler_d1_create,
-        handle_wrangler_r2_create,
-        handle_wrangler_secrets_push,
-        handle_wrangler_status,
-    )
     from .skills import handle_list_skills, handle_run_named_skill, handle_run_skill
     from .snacks import register_snack_routes
     from .surfaces import register_surface_routes
@@ -147,6 +141,12 @@ def register_routes(app: web.Application) -> None:
         handle_get_user_variables,
         handle_get_variables,
         handle_update_user_variables,
+    )
+    from .wrangler_api import (
+        handle_wrangler_d1_create,
+        handle_wrangler_r2_create,
+        handle_wrangler_secrets_push,
+        handle_wrangler_status,
     )
 
     discovered = registry.discover()

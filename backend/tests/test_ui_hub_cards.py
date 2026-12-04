@@ -12,7 +12,6 @@ import pytest
 
 from app.api import ui_hub_cards_api as cards_api
 
-
 VALID = {
     "schema": "udos.ui-hub-card/1",
     "id": "udos-social",
