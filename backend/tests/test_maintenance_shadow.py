@@ -180,6 +180,23 @@ def test_summary_reports_disagreements_and_clean_runs(tmp_path, monkeypatch):
     assert any(item["verdict"] == shadow.VERDICT_LAGGING for item in summary["disagreements"])
 
 
+def test_summary_reports_the_true_disagreement_total(tmp_path, monkeypatch):
+    """The gate reason must name every disagreement, not the 50-item payload cap."""
+    monkeypatch.setattr(shadow, "receipts_dir", lambda: tmp_path / "shadow")
+    jobs = tuple(
+        MaintenanceJob(f"job-{index}", "03:00", {}, authorized=True) for index in range(60)
+    )
+    shadow.record(shadow.project(jobs, state={}, now=at(6, 0)), now=at(6, 0))
+
+    summary = shadow.summarise(days=7, now=at(6, 0))
+
+    assert len(summary["disagreements"]) == 50  # payload stays bounded
+    assert summary["disagreements_total"] == 60
+    assert summary["clean"] is False
+    reasons = shadow.cutover_ready(summary)["reasons"]
+    assert any("60 disagreement(s)" in reason for reason in reasons)
+
+
 def test_summary_of_no_receipts_is_clean_but_stale(tmp_path, monkeypatch):
     """No receipts is not 'clean': a dead supervisor writes nothing."""
     monkeypatch.setattr(shadow, "receipts_dir", lambda: tmp_path / "absent")

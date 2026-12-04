@@ -261,7 +261,11 @@ def summarise(*, days: int = 7, now: datetime | None = None,
         "stale": stale,
         "identities": identities,
         "identity_drift": drift,
+        # The payload is capped so a bad night cannot make the summary huge, but the
+        # *number* is the evidence the gate and the operator act on: reporting the
+        # truncated length said "50 disagreements" on a night that recorded 745.
         "disagreements": disagreements[:50],
+        "disagreements_total": len(disagreements),
         "clean": not disagreements,
     }
 
@@ -278,7 +282,10 @@ def cutover_ready(summary: dict[str, Any], *, nights: int = 7) -> dict[str, Any]
     if summary.get("stale"):
         reasons.append("no fresh receipt: the supervisor may be down")
     if not summary.get("clean"):
-        reasons.append(f"{len(summary.get('disagreements', []))} disagreement(s) recorded")
+        total = summary.get("disagreements_total")
+        if total is None:  # a summary from before the total was recorded
+            total = len(summary.get("disagreements", []))
+        reasons.append(f"{total} disagreement(s) recorded")
     if int(summary.get("days", 0)) < nights:
         reasons.append(f"{summary.get('days', 0)} of {nights} nights observed")
     drift = summary.get("identity_drift") or []

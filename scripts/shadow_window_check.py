@@ -10,8 +10,15 @@ that was progressing — just further away than it should be.
 This refuses to let the window stall unnoticed. It reports the days observed, the last
 receipt day, and whether today has one yet.
 
+Accruing is not the same as *clean*, and on 4 December the difference hid a real
+failure: every night was written, every night counted, and 749 owner-lagging job
+verdicts sat inside those receipts while this script still printed "window accruing"
+and exited 0. ``--require-clean`` makes the card's precondition executable, so a round
+that needs a clean window cannot begin by misreading a green accrual check.
+
     python3 scripts/shadow_window_check.py
     python3 scripts/shadow_window_check.py --json
+    python3 scripts/shadow_window_check.py --require-clean   # cutover precondition
 """
 from __future__ import annotations
 
@@ -26,7 +33,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 WINDOW_NIGHTS = 7
 
 
-def check(*, nights: int = WINDOW_NIGHTS, today: date | None = None) -> dict:
+def _identity() -> str:
+    """This installation's id, or '' when identity has not been initialised.
+
+    Receipts name the installation that wrote them, so drift can only be judged
+    against our own id. An uninitialised identity leaves that check unresolvable
+    rather than inventing an owner.
+    """
+    try:
+        from app.services.installation import uid
+
+        return uid()
+    except Exception:  # noqa: BLE001 - an unreadable identity must not fail the check
+        return ""
+
+
+def check(
+    *,
+    nights: int = WINDOW_NIGHTS,
+    today: date | None = None,
+    require_clean: bool = False,
+    installation: str | None = None,
+) -> dict:
     from app.services import maintenance_shadow
 
     root = maintenance_shadow.receipts_dir()
@@ -37,7 +65,8 @@ def check(*, nights: int = WINDOW_NIGHTS, today: date | None = None) -> dict:
     files = sorted(root.glob("*.jsonl")) if root.is_dir() else []
     days = [path.stem for path in files]
 
-    summary = maintenance_shadow.summarise(days=nights, now=moment, installation="")
+    owner = _identity() if installation is None else installation
+    summary = maintenance_shadow.summarise(days=nights, now=moment, installation=owner)
     gate = maintenance_shadow.cutover_ready(summary, nights=nights)
 
     today_name = observed_today.isoformat()
@@ -65,6 +94,23 @@ def check(*, nights: int = WINDOW_NIGHTS, today: date | None = None) -> dict:
                 "no receipt in the last 26 hours: the supervisor has stopped writing"
             )
 
+    # Accrual, not cleanliness: a window can be fully accrued and still unusable.
+    stalled = bool(problems)
+    total = summary.get("disagreements_total")
+    if total is None:  # a summary from before the total was recorded
+        total = len(summary.get("disagreements", []))
+    if require_clean:
+        if not summary.get("clean"):
+            problems.append(
+                f"{total} owner disagreement(s) recorded: the window is not clean "
+                "(the cutover gate requires zero owner-lagging and zero owner-ahead)"
+            )
+        drift = summary.get("identity_drift") or []
+        if drift:
+            problems.append(
+                f"receipts from {len(drift)} other identity(ies): {', '.join(drift[:3])}"
+            )
+
     return {
         "schema": "udos.shadow.window/1",
         "receipts_dir": str(root),
@@ -76,6 +122,11 @@ def check(*, nights: int = WINDOW_NIGHTS, today: date | None = None) -> dict:
         "eligible_on": gate.get("eligible_on", ""),
         "ready": gate.get("ready", False),
         "reasons": gate.get("reasons", []),
+        "installation": owner,
+        "disagreements_total": total,
+        "clean": bool(summary.get("clean")),
+        "require_clean": require_clean,
+        "stalled": stalled,
         "problems": problems,
         "ok": not problems,
     }
@@ -85,10 +136,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--date", help="Check as if it were this day (YYYY-MM-DD).")
+    parser.add_argument(
+        "--require-clean",
+        action="store_true",
+        help="Also refuse a window that recorded any owner disagreement or identity drift.",
+    )
     args = parser.parse_args()
 
     today = date.fromisoformat(args.date) if args.date else None
-    report = check(today=today)
+    report = check(today=today, require_clean=args.require_clean)
 
     if args.json:
         print(json.dumps(report, indent=2))
@@ -102,9 +158,19 @@ def main() -> int:
             print(
                 f"  window {report['window_started']} → eligible {report['eligible_on']}"
             )
+        if report["require_clean"]:
+            print(
+                f"  disagreements {report['disagreements_total']} · "
+                f"{'clean' if report['clean'] else 'NOT clean'}"
+            )
         for problem in report["problems"]:
             print(f"  {problem}")
-        print("  window accruing" if report["ok"] else "  window STALLED")
+        if report["ok"]:
+            print("  window accruing")
+        elif report["stalled"]:
+            print("  window STALLED")
+        else:
+            print("  window NOT CLEAN: the cutover gate cannot open")
     return 0 if report["ok"] else 1
 
 
