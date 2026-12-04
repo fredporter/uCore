@@ -77,7 +77,11 @@ def combine_records(left, right):
         if not result.get(key):
             result[key] = value
         elif isinstance(value, list) and isinstance(result[key], list):
-            result[key] = list(dict.fromkeys(result[key] + value))
+            combined = []
+            for item in result[key] + value:
+                if item not in combined:
+                    combined.append(item)
+            result[key] = combined
         elif result[key] != value and key not in {"merged_into", "alternatives"}:
             alternatives.setdefault(key, [])
             if value not in alternatives[key]:

@@ -34,7 +34,12 @@ def contacts(store):
     twin = store.save(
         "alice",
         "contacts",
-        {"title": "A Smith", "emails": ["alice@example.com"], "phones": []},
+        {
+            "title": "A Smith",
+            "emails": ["alice@example.com"],
+            "phones": [],
+            "links": [{"kind": "binder", "target": "binder-42"}],
+        },
     )
     bob = store.save("alice", "contacts", {"title": "Bob Jones", "emails": ["bob@example.com"]})
     return {"alice": alice, "twin": twin, "bob": bob}
@@ -62,7 +67,12 @@ def test_search_matches_name_email_and_phone(store, contacts):
 
 
 def test_merge_keeps_one_record_and_writes_a_receipt(store, contacts):
+    actions.link("alice", contacts["alice"]["id"], "task", "task-1")
     receipt = actions.merge("alice", contacts["alice"]["id"], contacts["twin"]["id"])
+    assert store.record("alice", receipt["keep"])["data"]["links"] == [
+        {"kind": "task", "target": "task-1"},
+        {"kind": "binder", "target": "binder-42"},
+    ]
 
     assert receipt["schema"] == "ucore.contacts.action/1"
     assert receipt["keep"] == contacts["alice"]["id"]
@@ -70,6 +80,12 @@ def test_merge_keeps_one_record_and_writes_a_receipt(store, contacts):
     stored = json.loads(open(receipt["receipt"], encoding="utf-8").read())
     assert stored["action"] == "merge"
     assert len(store.records("alice", kind="contacts")) == 3
+    assert actions.duplicates("alice")["contacts"] == 2
+    assert [card["id"] for card in actions.search("alice", "alice@example")["results"]] == [
+        contacts["alice"]["id"]
+    ]
+    with pytest.raises(actions.ContactsActionError, match="no longer active"):
+        actions.merge("alice", contacts["alice"]["id"], contacts["twin"]["id"])
 
 
 def test_merge_refuses_the_same_record(store, contacts):

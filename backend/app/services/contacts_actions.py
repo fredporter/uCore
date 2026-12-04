@@ -66,8 +66,30 @@ def duplicates(profile: str, *, limit: int = 100) -> dict[str, Any]:
     """Duplicate proposals for one profile, strongest evidence first."""
     from app.services.connections.reconcile import duplicate_candidates
 
-    records = _store().records(profile, kind="contacts")
-    pairs = duplicate_candidates(records)
+    store = _store()
+    records = [
+        record for record in store.records(profile, kind="contacts")
+        if not record["data"].get("merged_into") and not record["data"].get("deleted")
+    ]
+    sources: dict[str, set[str]] = {}
+    for connection in store.connections(profile):
+        for replica in store.replicas(connection["id"]):
+            if replica["remote"].startswith("contacts:"):
+                sources.setdefault(replica["record"], set()).add(connection["provider"])
+    cards = {
+        record["id"]: {
+            "title": record["data"].get("title"),
+            "company": record["data"].get("company"),
+            "emails": record["data"].get("emails") or [],
+            "phones": record["data"].get("phones") or [],
+            "sources": sorted(sources.get(record["id"], set())),
+        }
+        for record in records
+    }
+    pairs = [
+        {**pair, "left_card": cards[pair["left"]], "right_card": cards[pair["right"]]}
+        for pair in duplicate_candidates(records)
+    ]
     strong = [pair for pair in pairs if pair.get("reason") in STRONG]
     weak = [pair for pair in pairs if pair.get("reason") not in STRONG]
     return {
@@ -90,7 +112,7 @@ def search(profile: str, query: str, *, limit: int = 50) -> dict[str, Any]:
     results = []
     for record in _store().records(profile, kind="contacts"):
         data = record["data"]
-        if data.get("deleted"):
+        if data.get("deleted") or data.get("merged_into"):
             continue
         haystack = " ".join(
             [
@@ -130,7 +152,14 @@ def merge(profile: str, keep: str, other: str, *, reason: str = "contact merge")
 
     if keep == other:
         raise ContactsActionError("choose two different contacts")
-    result = SyncEngine(_store()).merge(profile, keep, other)
+    store = _store()
+    for record_id in (keep, other):
+        record = store.record(profile, record_id)
+        if not record or record["kind"] != "contacts":
+            raise ContactsActionError("contact not found")
+        if record["data"].get("merged_into") or record["data"].get("deleted"):
+            raise ContactsActionError("contact is no longer active")
+    result = SyncEngine(store).merge(profile, keep, other)
     return _receipt(
         "merge",
         {

@@ -30,10 +30,16 @@ export interface RuntimeSystemSnack {
   kind: string;
 }
 
+type ContactPreview = Pick<ContactResult, "title" | "company" | "emails" | "phones"> & {
+  sources: string[];
+};
+
 export interface ContactPair {
   left: string;
   right: string;
   reason: string;
+  left_card?: ContactPreview;
+  right_card?: ContactPreview;
 }
 
 export interface ContactResult {

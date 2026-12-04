@@ -60,21 +60,34 @@ it('merges strong evidence and refuses a title-only proposal', async () => {
   srv().contactStrong = 1
   srv().contactWeak = 1
   srv().contactDuplicates = [
-    { left: 'aaaa', right: 'bbbb', reason: 'email' },
+    {
+      left: 'aaaa', right: 'bbbb', reason: 'email',
+      right_card: { title: 'Alice Smith', sources: ['google'], emails: ['alice@example.com'], phones: [] },
+    },
     { left: 'cccc', right: 'dddd', reason: 'similar title — review content' },
   ]
 
   const wrapper = mount(SnackbarContactsPanel, { global: { stubs } })
   await flushPromises()
 
-  const merges = wrapper.findAll('button').filter((button) => button.text() === 'Merge')
+  expect(wrapper.text()).toContain('Alice Smith')
+  expect(wrapper.text()).toContain('alice@example.com')
+  const merges = wrapper.findAll('button').filter((button) => button.text() === 'Keep second')
   expect(merges).toHaveLength(2)
 
   await merges[1].trigger('click')
   expect(srv().mergeContacts).not.toHaveBeenCalled()
 
-  await merges[0].trigger('click')
-  expect(srv().mergeContacts).toHaveBeenCalledWith('aaaa', 'bbbb')
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  try {
+    await merges[0].trigger('click')
+    expect(srv().mergeContacts).not.toHaveBeenCalled()
+    confirm.mockReturnValue(true)
+    await merges[0].trigger('click')
+    expect(srv().mergeContacts).toHaveBeenCalledWith('bbbb', 'aaaa')
+  } finally {
+    confirm.mockRestore()
+  }
 })
 
 it('surfaces an action error', async () => {

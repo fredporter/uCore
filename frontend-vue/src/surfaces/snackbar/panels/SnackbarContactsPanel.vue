@@ -7,8 +7,8 @@
       </UButton>
     </div>
     <p class="server-muted-text">
-      Apple Contacts stay authoritative. These actions work on the uCore mirror and
-      every one writes a receipt.
+      Review matched cards and choose which uCore contact to keep. Merge records a receipt
+      for the change to the uCore mirror.
     </p>
 
     <p v-if="srv.contactNotice" class="server-muted-text">{{ srv.contactNotice }}</p>
@@ -25,16 +25,20 @@
         <table class="server-table">
           <thead>
             <tr>
-              <th>Keep</th>
-              <th>Merge away</th>
+              <th>First card</th>
+              <th>Second card</th>
               <th>Evidence</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="pair in srv.contactDuplicates" :key="pair.left + pair.right">
-              <td>{{ short(pair.left) }}</td>
-              <td>{{ short(pair.right) }}</td>
+            <tr v-for="pair in srv.contactDuplicates" :key="`${pair.left}:${pair.right}`">
+              <td v-for="side in sides" :key="side">
+                {{ pair[`${side}_card`]?.title || short(pair[side]) }}
+                <div v-if="pair[`${side}_card`]" class="server-muted-text">
+                  {{ cardDetails(pair, side) }}
+                </div>
+              </td>
               <td>
                 <UBadge :type="pair.reason === 'email' || pair.reason === 'phone' ? 'success' : 'neutral'" size="sm">
                   {{ pair.reason }}
@@ -45,9 +49,17 @@
                   variant="secondary"
                   size="sm"
                   :disabled="srv.contactBusy || !isStrong(pair)"
-                  @click="srv.mergeContacts(pair.left, pair.right)"
+                  @click="merge(pair, 'left')"
                 >
-                  Merge
+                  Keep first
+                </UButton>
+                <UButton
+                  variant="secondary"
+                  size="sm"
+                  :disabled="srv.contactBusy || !isStrong(pair)"
+                  @click="merge(pair, 'right')"
+                >
+                  Keep second
                 </UButton>
               </td>
             </tr>
@@ -133,10 +145,25 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
-import { useSnackbarOpsStore } from '../../../stores/snackbarOps';
+import { useSnackbarOpsStore, type ContactPair } from '../../../stores/snackbarOps';
 
 const srv = useSnackbarOpsStore();
 const query = ref('');
+const sides = ['left', 'right'] as const;
+type Side = typeof sides[number];
+
+function cardDetails(pair: ContactPair, side: Side): string {
+  const card = pair[`${side}_card`];
+  return card ? [card.company, ...card.sources, ...card.emails, ...card.phones].filter(Boolean).join(' · ') : '';
+}
+
+async function merge(pair: ContactPair, side: Side): Promise<void> {
+  const other = side === 'left' ? 'right' : 'left';
+  const title = pair[`${side}_card`]?.title || short(pair[side]);
+  if (!window.confirm(`Merge these uCore contact records and keep ${title}?`)) return;
+  await srv.mergeContacts(pair[side], pair[other]);
+}
+
 
 function short(id: string): string {
   return id.length > 10 ? `${id.slice(0, 8)}…` : id;
