@@ -12,7 +12,9 @@ BASE = "http://127.0.0.1:8090"
 
 
 def fake_fetcher(*, ready=200, overview=200, version="v0.5.0", failing=0, dags=2,
-                 executor="in-process", auth=False):
+                 executor="in-process", auth=False, next_schedule="in 1m",
+                 latest_state="success", paused=False, tasks=None, log_text="",
+                 log_ok=True, run_ok=True):
     async def _fetch(url, timeout):
         if url.endswith(probe.READY_PATH):
             return {"ok": ready == 200, "status": ready, "payload": {"status": "ok"}}
@@ -27,12 +29,32 @@ def fake_fetcher(*, ready=200, overview=200, version="v0.5.0", failing=0, dags=2
                     "tick": "2s",
                 },
             }
-        activity = [{"state": "success", "finished": "2026-12-01T02:00:00Z"}]
-        activity += [{"state": "failed", "finished": "2026-12-01T02:01:00Z"} for _ in range(failing)]
+        if "/api/runs/" in url:
+            run_id = url.rsplit("/", 1)[-1]
+            rows = tasks if tasks is not None else [
+                {"id": 42, "task_id": "project", "state": "failed",
+                 "try_number": 3, "max_retries": 2},
+            ]
+            return {
+                "ok": run_ok,
+                "status": 200 if run_ok else 500,
+                "payload": {"run": {"run_id": run_id}, "tasks": rows},
+            }
+        if url.endswith("/log"):
+            return {"ok": log_ok, "status": 200 if log_ok else 404, "text": log_text}
+        activity = [{"dag_id": "ucore_maintenance_shadow", "state": "success",
+                     "run_id": "run-newest", "finished": "2026-12-01T02:00:00Z"}]
+        activity += [{"dag_id": "ucore_maintenance_shadow", "state": "failed",
+                      "run_id": f"run-failed-{index}",
+                      "finished": "2026-12-01T02:01:00Z"} for index in range(failing)]
         return {
             "ok": overview == 200,
             "status": overview,
-            "payload": {"dags": [{}] * dags, "activity": activity},
+            "payload": {
+                "dags": [{"dag_id": "ucore_maintenance_shadow", "paused": paused,
+                          "next_schedule": next_schedule, "latest_state": latest_state}] * dags,
+                "activity": activity,
+            },
         }
 
     return _fetch
@@ -174,3 +196,76 @@ def test_pinned_version_reads_an_id_keyed_manifest(tmp_path: Path):
 def test_pinned_version_is_empty_when_unregistered(tmp_path: Path):
     assert probe.pinned_version(tmp_path) == ""
     assert probe.pinned_version(tmp_path / "absent") == ""
+
+
+@pytest.mark.asyncio
+async def test_next_wakeup_uses_the_consoles_own_vocabulary():
+    result = await probe.probe(BASE, expected_version="0.5.0",
+                               fetcher=fake_fetcher(next_schedule="in 1m"))
+
+    assert result["next_wakeup"] == "in 1m"
+    assert result["last_state"] == "success"
+    assert result["status"] == "up"
+
+
+@pytest.mark.asyncio
+async def test_paused_schedule_is_reported_verbatim():
+    result = await probe.probe(BASE, expected_version="0.5.0",
+                               fetcher=fake_fetcher(next_schedule="paused", paused=True))
+
+    assert result["next_wakeup"] == "paused"
+
+
+@pytest.mark.asyncio
+async def test_failed_run_carries_the_attempt_and_its_tail():
+    tail = "".join(f"line {index}\n" for index in range(40))
+    result = await probe.probe(
+        BASE, expected_version="0.5.0",
+        fetcher=fake_fetcher(failing=1, log_text=tail),
+    )
+
+    attempt = result["attempt"]
+    assert attempt["task_id"] == "project"
+    assert attempt["try_number"] == 3
+    assert attempt["max_retries"] == 2
+    assert attempt["run_id"] == "run-failed-0"
+    assert "line 39" in attempt["tail"]
+    assert "line 0\n" not in attempt["tail"]
+    assert len(attempt["tail"].splitlines()) <= probe.TAIL_LINES
+
+
+@pytest.mark.asyncio
+async def test_unreadable_log_leaves_the_status_alone_and_adds_no_reason():
+    healthy = await probe.probe(BASE, expected_version="0.5.0", fetcher=fake_fetcher())
+    broken = await probe.probe(
+        BASE, expected_version="0.5.0",
+        fetcher=fake_fetcher(failing=1, log_ok=False),
+    )
+
+    assert broken["status"] == healthy["status"]
+    assert broken["attempt"].get("tail", "") == ""
+    assert broken["reasons"] == healthy["reasons"] + ["1 failing run(s)"]
+    assert not any("log" in reason for reason in broken["reasons"])
+
+
+@pytest.mark.asyncio
+async def test_healthy_probe_spends_no_extra_requests():
+    seen: list[str] = []
+
+    async def _fetch(url, timeout):
+        seen.append(url)
+        return await fake_fetcher()(url, timeout)
+
+    async def _text(url, timeout):
+        seen.append(url)
+        return {"ok": True, "status": 200, "text": "unexpected"}
+
+    result = await probe.probe(BASE, expected_version="0.5.0",
+                               fetcher=_fetch, text_fetcher=_text)
+
+    assert result["attempt"] == {}
+    assert seen == [
+        f"{BASE}{probe.READY_PATH}",
+        f"{BASE}{probe.OVERVIEW_PATH}",
+        f"{BASE}{probe.INFO_PATH}",
+    ]

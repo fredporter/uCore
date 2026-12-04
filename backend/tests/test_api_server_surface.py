@@ -38,6 +38,23 @@ class ServerSurfaceAPITest(AioHTTPTestCase):
         assert "feed-spool" not in names
         assert "secret-server" not in names
 
+    async def test_cronova_is_registered_so_services_health_counts_it(self):
+        resp = await self.client.get("/api/server/services")
+        assert resp.status == 200
+        data = await resp.json()
+        cronova = [s for s in data["services"] if s["name"] == "cronova"]
+
+        assert len(cronova) == 1
+        assert cronova[0]["port"] == 8090
+        assert cronova[0]["_raw"]["health"]["path"] == "/readyz"
+        assert "restart" not in cronova[0]["_raw"]
+
+    async def test_cronova_refuses_a_managed_restart(self):
+        resp = await self.client.post("/api/server/services/cronova/restart")
+        assert resp.status == 409
+        data = await resp.json()
+        assert "no managed restart adapter" in data["error"]
+
     async def test_get_service_found(self):
         resp = await self.client.get("/api/server/services/snackbar")
         assert resp.status == 200

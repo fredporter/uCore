@@ -4,6 +4,7 @@
     <div class="surface__content snackbar-content">
       <template v-if="tab==='dashboard'">
         <header><h2>Snackbar</h2></header>
+        <CronovaSupervisor compact />
         <SnackbarMenu />
         <SnackbarSyncPanel />
         <CloudOfficeHandoff />
@@ -41,6 +42,7 @@ import SnackbarContactsPanel from './panels/SnackbarContactsPanel.vue';
 import SnackbarSnacksPanel from './panels/SnackbarSnacksPanel.vue';
 import SnackbarRoutinesPanel from './panels/SnackbarRoutinesPanel.vue';
 import SnackbarLogsPanel from './panels/SnackbarLogsPanel.vue';
+import CronovaSupervisor from './panels/CronovaSupervisor.vue';
 const shell=useShellStore(),srv=useSnackbarOpsStore(),route=useRoute(),router=useRouter();
 const tabs = [
   { id: 'dashboard', label: 'Snackbar', icon: 'storefront' },

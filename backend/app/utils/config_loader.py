@@ -66,6 +66,24 @@ _DEFAULT_SERVICES: list[dict[str, Any]] = [
         "health": {"path": "/api/tags", "accept_status": [200]},
         "description": "Local LLM inference runtime",
     },
+    # Cronova is registered here, not only in a machine-local YAML, because this
+    # list is the reviewable default: an operator's service-registry.yaml is
+    # untracked, so a registration that lives only there evaporates on the next
+    # install and never appears in a diff. Probe semantics live in
+    # app.services.cronova_probe; the registry probe is liveness-only while the
+    # Routines block is pin-qualified, so the two can disagree on purpose.
+    # ``restart`` is absent: uCore restarts only services with a reviewed
+    # recovery adapter, and Cronova must drain and cancel first.
+    {
+        "id": "cronova",
+        "name": "Cronova",
+        "category": "system",
+        "host": "127.0.0.1",
+        "port": 8090,
+        "health": {"path": "/readyz"},
+        "probe": {"timeout_seconds": 2},
+        "description": "Background job supervisor (DAGs, retries, attempt logs)",
+    },
 ]
 
 _DEFAULT_PROBE = {

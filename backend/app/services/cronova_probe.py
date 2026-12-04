@@ -34,7 +34,14 @@ from urllib.parse import urlparse
 READY_PATH = "/readyz"
 OVERVIEW_PATH = "/api/overview"
 INFO_PATH = "/api/info"
+RUNS_PATH = "/api/runs/{run_id}"
+TASK_LOG_PATH = "/api/tasks/{task_id}/log"
 DEFAULT_TIMEOUT = 2.0
+
+# An attempt tail is a bounded courtesy, not a log viewer. Twenty lines is what
+# fits in the Routines block before it stops being a summary.
+TAIL_LINES = 20
+TAIL_CHARS = 2000
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 
@@ -94,19 +101,89 @@ def pinned_version(depot_root: Path | None = None, artifact_id: str = PIN_ARTIFA
 
 
 def _summarise_overview(payload: object) -> dict:
-    """Dag count, recent activity and failing runs from the console overview."""
+    """Dag count, recent activity, failing runs and the next wakeup.
+
+    ``next_wakeup`` is the console's own vocabulary — ``due``, ``in 1m``,
+    ``paused`` — taken verbatim. Recomputing it from the cron expression would
+    be a second clock disagreeing with the first, so this module never parses
+    a schedule; it only reports what the supervisor says about itself.
+    """
+    empty = {
+        "dags": 0,
+        "failing": 0,
+        "activity": 0,
+        "last_run": "",
+        "last_run_id": "",
+        "next_wakeup": "",
+        "latest_state": "",
+        "failures": [],
+    }
     if not isinstance(payload, dict):
-        return {"dags": 0, "failing": 0, "activity": 0, "last_run": ""}
+        return empty
     dags = payload.get("dags")
     activity = payload.get("activity")
-    dag_rows = dags if isinstance(dags, list) else []
+    dag_rows = [row for row in dags if isinstance(row, dict)] if isinstance(dags, list) else []
     activity_rows = activity if isinstance(activity, list) else []
     failing = [row for row in activity_rows if isinstance(row, dict) and row.get("state") == "failed"]
+    wakeup = next((row for row in dag_rows if not row.get("paused")), dag_rows[0] if dag_rows else {})
+    latest = activity_rows[0] if activity_rows and isinstance(activity_rows[0], dict) else {}
     return {
-        "dags": len(dag_rows),
+        "dags": len(dags) if isinstance(dags, list) else 0,
         "failing": len(failing),
         "activity": len(activity_rows),
-        "last_run": str(activity_rows[0].get("finished", "")) if activity_rows else "",
+        "last_run": str(latest.get("finished", "")),
+        "last_run_id": str(latest.get("run_id", "")),
+        "next_wakeup": str(wakeup.get("next_schedule", "") or ""),
+        "latest_state": str(wakeup.get("latest_state", "") or latest.get("state", "") or ""),
+        "failures": [
+            {
+                "dag_id": str(row.get("dag_id", "") or ""),
+                "run_id": str(row.get("run_id", "") or ""),
+                "finished": str(row.get("finished", "") or ""),
+            }
+            for row in failing
+        ],
+    }
+
+
+def _tail(text: str, *, lines: int = TAIL_LINES, chars: int = TAIL_CHARS) -> str:
+    """The last few lines of an attempt log, bounded on both axes."""
+    kept = [line.rstrip() for line in (text or "").splitlines() if line.strip()][-lines:]
+    return "\n".join(kept)[-chars:]
+
+
+async def _read_attempt(base: str, run_id: str, fetcher, text_fetcher, timeout: float) -> dict:
+    """Read the newest failed attempt: which task, which try, and its tail.
+
+    Two bounded GETs, and only while something is failing. Nothing here can
+    degrade the supervisor: an unreadable run or log leaves the attempt empty
+    and adds no reason, because a missing tail is not a broken console.
+    """
+    from urllib.parse import quote
+
+    if not run_id:
+        return {}
+    detail = await fetcher(f"{base}{RUNS_PATH.format(run_id=quote(run_id, safe=''))}", timeout)
+    payload = detail.get("payload") if detail and detail.get("ok") else None
+    tasks = payload.get("tasks") if isinstance(payload, dict) else None
+    rows = [task for task in tasks if isinstance(task, dict)] if isinstance(tasks, list) else []
+    if not rows:
+        return {}
+    chosen = next((row for row in rows if row.get("state") == "failed"), rows[0])
+
+    task_ref = str(chosen.get("id", "") or "")
+    text = ""
+    if task_ref:
+        log = await text_fetcher(f"{base}{TASK_LOG_PATH.format(task_id=quote(task_ref, safe=''))}", timeout)
+        text = str(log.get("text", "") or "") if log and log.get("ok") else ""
+
+    return {
+        "task_id": str(chosen.get("task_id", "") or ""),
+        "run_id": str(run_id),
+        "try_number": int(chosen.get("try_number") or 0),
+        "max_retries": int(chosen.get("max_retries") or 0),
+        "state": str(chosen.get("state", "") or ""),
+        "tail": _tail(text),
     }
 
 
@@ -116,6 +193,7 @@ async def probe(
     expected_version: str = "",
     timeout: float = DEFAULT_TIMEOUT,
     fetcher=None,
+    text_fetcher=None,
 ) -> dict:
     """Probe one Cronova instance. Read-only and bounded; never raises for a down service."""
     try:
@@ -130,6 +208,11 @@ async def probe(
             "failing": 0,
             "activity": 0,
             "last_run": "",
+            "last_run_id": "",
+            "next_wakeup": "",
+            "last_state": "",
+            "failures": [],
+            "attempt": {},
             "version": "",
             "expected_version": normalise_version(expected_version),
             "pin_ok": False,
@@ -139,6 +222,11 @@ async def probe(
 
     if fetcher is None:
         fetcher = _fetch_json
+        text_fetcher = _fetch_text
+    elif text_fetcher is None:
+        # An injected fetcher is a transport, not a JSON reader: it is expected to
+        # answer both the JSON endpoints and the text/plain attempt log.
+        text_fetcher = fetcher
 
     reasons: list[str] = []
     notes: list[str] = []
@@ -153,6 +241,11 @@ async def probe(
             "failing": 0,
             "activity": 0,
             "last_run": "",
+            "last_run_id": "",
+            "next_wakeup": "",
+            "last_state": "",
+            "failures": [],
+            "attempt": {},
             "version": "",
             "expected_version": normalise_version(expected_version),
             "pin_ok": False,
@@ -196,6 +289,11 @@ async def probe(
     if not ready.get("ok"):
         status = STATUS_DOWN
 
+    attempt: dict = {}
+    if summary["failing"]:
+        newest = summary["failures"][0]["run_id"] if summary["failures"] else ""
+        attempt = await _read_attempt(base, newest or summary["last_run_id"], fetcher, text_fetcher, timeout)
+
     return {
         "status": status,
         "base_url": base,
@@ -205,12 +303,35 @@ async def probe(
         "failing": summary["failing"],
         "activity": summary["activity"],
         "last_run": summary["last_run"],
+        "last_run_id": summary["last_run_id"],
+        "next_wakeup": summary["next_wakeup"],
+        "last_state": summary["latest_state"],
+        "failures": summary["failures"],
+        "attempt": attempt,
         "version": version,
         "expected_version": normalise_version(expected_version),
         "pin_ok": pin_ok,
         "executor": executor,
         "auth_enabled": auth_enabled,
     }
+
+
+async def _fetch_text(url: str, timeout: float) -> dict:
+    """GET a plain-text document. Returns {'ok','status','text'}; never raises.
+
+    The attempt log endpoint answers ``text/plain``, so the JSON reader would
+    quietly return an empty payload for a perfectly good response.
+    """
+    from aiohttp import ClientSession, ClientTimeout
+
+    try:
+        async with ClientSession(timeout=ClientTimeout(total=timeout)) as session:
+            async with session.get(url) as response:
+                ok = 200 <= response.status < 300
+                text = await response.text(errors="replace") if ok else ""
+                return {"ok": ok, "status": response.status, "text": text}
+    except Exception:  # noqa: BLE001 - down, refused or timed out
+        return None
 
 
 async def _fetch_json(url: str, timeout: float) -> dict:

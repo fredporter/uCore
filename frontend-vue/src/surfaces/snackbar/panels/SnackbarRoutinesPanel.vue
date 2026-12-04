@@ -29,6 +29,7 @@
       </li>
     </ul>
     <p v-if="runNotice" :role="runFailed ? 'alert' : 'status'">{{ runNotice }}</p>
+    <CronovaSupervisor />
     <section class="intake-check" aria-label="Binder intake check">
       <h3>Binder intake check</h3>
       <form @submit.prevent="checkBinder">
@@ -72,6 +73,7 @@ import { onMounted, ref } from "vue";
 import { UCORE_BASE } from "../../../api/base";
 import { useWorkflowStore } from "../../../stores/workflow";
 import UIcon from "../../../skills/atoms/UIcon.vue";
+import CronovaSupervisor from "./CronovaSupervisor.vue";
 
 interface Routine {
   skill_id: string;
