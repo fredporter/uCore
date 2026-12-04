@@ -20,10 +20,16 @@ PYTHONPATH=backend python3 scripts/check_documentation_route_contract.py
 # 5. Extension manifests
 python3 scripts/validate_extension_manifests.py
 
-# 6. Duplicate API routes audit
+# 6. Extension register (disposition drift against the manifests)
+python3 scripts/check_extension_register.py
+
+# 7. Documentation guides and redirects
+python3 scripts/check_documentation_guides.py
+
+# 8. Duplicate API routes audit
 python3 scripts/audit_duplicate_routes.py
 
-# 7. Legacy settings cleanup validation
+# 9. Legacy settings cleanup validation
 python3 scripts/validate_legacy_settings_cleanup.py
 
 echo "All validation steps completed successfully."

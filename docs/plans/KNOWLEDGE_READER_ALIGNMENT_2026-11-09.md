@@ -1,3 +1,8 @@
+<!-- superseded-by: guides/KNOWLEDGE_AND_OVERLAYS.md | recorded 2026-12-04 -->
+
+> **Superseded.** This page is kept for provenance and is not maintained. Read
+> [Find knowledge and manage overlays](../guides/KNOWLEDGE_AND_OVERLAYS.md) instead.
+
 # Knowledge and reading alignment
 
 Implemented on 9 November 2026.

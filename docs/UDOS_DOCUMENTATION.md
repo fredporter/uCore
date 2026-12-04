@@ -1,14 +1,17 @@
 # uDos Documentation
 
-Updated 2026-11-10. Owner: uCore documentation; workflow contracts belong to uFlow, language learning to uCode, media provisioning to Sonic Screwdriver. This index consolidates guidance without copying source corpora or creating another runtime store. Maintain it with product changes; remove superseded entries after their replacements are verified.
+Updated 2026-12-04. Owner: uCore documentation; workflow contracts belong to uFlow, language learning to uCode, media provisioning to Sonic Screwdriver. This index consolidates guidance without copying source corpora or creating another runtime store. Maintain it with product changes; remove superseded entries after their replacements are verified.
 
 ## Work in uDos
 
-- **Start a project.** Open Workflow → Mission Control and set an objective. Use Tasks to track the work and Queue to inspect background results. A Binder collects briefs, drafts and research. Select the Binder in the shared sidebar to rename it.
-- **Find your files.** Open Settings → Apps → Vault to use the shared Vault sidebar. Use Knowledge for the installed Global Knowledge baseline and any Shared or Vault overlays. Keep personal edits in Vault or in a Shared collection you manage.
-- **Connect an account.** Choose Google or Apple in Settings → Apps. Select the lists and sync direction in Connection settings. Use **Browse synced records** for an account's read-only snapshots. Legacy Snackbar collection links open the corresponding Vault view.
-- **Exchange files on Linux.** Use Apps to import or export bookmark HTML. Evolution and Thunderbird manage their own accounts. Check the workspace's adapter status before configuring sync.
-- **Prepare an edition.** Gather the selected material in a Binder and export locally. Review the audience, provenance and permissions before releasing it. uCore-Publish has an opt-in WordPress post transport for reviewed editions. Staging qualification and runtime integration remain open.
+Each flow below has one canonical guide. Follow the guide rather than an older page that
+describes the same task.
+
+- **Start a project.** Open Workflow → Mission Control and set an objective. Use Tasks to track the work and Queue to inspect background results. A Binder collects briefs, drafts and research. Select the Binder in the shared sidebar to rename it. Full guide: [Start a mission and keep a Binder](guides/MISSIONS_AND_BINDERS.md).
+- **Find your files.** Open Settings → Apps → Vault to use the shared Vault sidebar. Use Knowledge for the installed Global Knowledge baseline and any Shared or Vault overlays. Keep personal edits in Vault or in a Shared collection you manage. Full guide: [Find knowledge and manage overlays](guides/KNOWLEDGE_AND_OVERLAYS.md).
+- **Connect an account.** Choose Google or Apple in Settings → Apps. Select the lists and sync direction in Connection settings. Use **Browse synced records** for an account's read-only snapshots. Legacy Snackbar collection links open the corresponding Vault view. Full guide: [Connect an account and sync](guides/CONNECT_ACCOUNTS_AND_SYNC.md).
+- **Exchange files on Linux.** Use Apps to import or export bookmark HTML. Evolution and Thunderbird manage their own accounts. Check the workspace's adapter status before configuring sync. Full guide: [Exchange files on Linux](guides/FILES_ON_LINUX.md).
+- **Prepare an edition.** Gather the selected material in a Binder and export locally. Review the audience, provenance and permissions before releasing it. uCore-Publish has an opt-in WordPress post transport for reviewed editions. Staging qualification and runtime integration remain open. Full guide: [Prepare and publish an edition](guides/EDITIONS_AND_PUBLISHING.md).
 
 ## Target role permission matrix
 
@@ -78,20 +81,20 @@ Wizard manages the domain, route mapping and approved publishing origins. Sorcer
 
 ## Consolidation register
 
-Keep one user-facing uDos Documentation entry beside the uCode learning tab. Public usage guides belong here; restricted system operations remain Wizard-authorized. uCode retains language curriculum. The following bounded repository/archive scan identifies candidates, not permission to restore obsolete implementations.
+Keep one user-facing uDos Documentation entry beside the uCode learning tab. Public usage guides belong here; restricted system operations remain Wizard-authorized. uCode retains language curriculum. The scan below is a bounded record of what happened to each candidate — a candidate is not canon, and a product name is not evidence that its material should be archived or restored.
 
-| Source | Destination / treatment |
-| --- | --- |
-| uCore/docs/VAULT_BINDER_WORKFLOW_INTEGRATION.md | Missions and Binders guide; reconcile older project/folder terminology with objective → collection. |
-| uCore/docs/UKNOWLEDGE_OFFLINE_LIBRARY_ARCHITECTURE.md; docs/plans/KNOWLEDGE_READER_ALIGNMENT_2026-11-09.md | Offline knowledge, Personal/Shared overlays and immutable canon; align with configured storage roots. |
-| uCore/docs/UCORE_UCODE_ROLE_BOUNDARY.md | Wizard architecture reference; “role” here means product ownership, not human grants. Verify older runtime/dependency claims. |
-| uCode/docs/learning-pathway/binders-and-publishing.md; specs/udo/udo-publish.md; specs/usxd/obf-publish.md | Compile/publish guide, local Beacon presentation and format references; reconcile historical family/repository names and role assumptions. |
-| SonicScrewdriver/docs/REVIVAL-PLAN-2026-09.md | Hardware revival, standalone readers and capsule provisioning; current brief overrides older Tomb-as-public-or-encrypted wording. |
-| ARCHIVED/DevStudio-2026-06-21/docs/specs/mission-control-proseui.md; docs/plans/mission-control-dev-plan.md | Recover Mission Control objectives, queue and Binder concepts; exclude old paths, coupling and obsolete execution. |
-| ARCHIVED/DevStudio-2026-06-21/docs/specs/WEB3_CONVERGENCE_BRIEF.md | Historical BitChat/mesh/Sonic Beacon concepts; distinguish aspirational transports and crypto claims from tested features. |
-| ARCHIVED/uConnect-2026-06-21/docs/GHOST_MODE.md; docs/course/lesson-1-markdown-grimoire.md | Review local-first messaging and starter Vault examples; discard fake identity and obsolete role grants. |
-| ARCHIVED/DevStudio-2026-06-21/docs/NARRATOR.md | Terminology/glossary only; narrative substitution is not encryption. |
-| ARCHIVED/DevStudio-2026-06-21/docs/specs/UDN-SONIC-V2-001.md; docs/UDN-ECOSYSTEM-001.md | Historical universal OS and ownership evidence; validate against native Apple Silicon/non-destructive USB doctrine. |
-| uCore/backend/app/identity/wordpress_rbac.py; services/mesh_transport.py; api/bitchat_api.py; services/docs_publish.py | Implementation evidence for role migration, discovery, messaging and retired publishing. Source code is evidence, not a user tutorial. |
+| Source | Canonical destination or owner | Recorded status |
+| --- | --- | --- |
+| uCore/docs/VAULT_BINDER_WORKFLOW_INTEGRATION.md | [Start a mission and keep a Binder](guides/MISSIONS_AND_BINDERS.md) | Redirected 2026-12-04; source keeps a banner and its content for provenance |
+| uCore/docs/UKNOWLEDGE_OFFLINE_LIBRARY_ARCHITECTURE.md; docs/plans/KNOWLEDGE_READER_ALIGNMENT_2026-11-09.md | [Find knowledge and manage overlays](guides/KNOWLEDGE_AND_OVERLAYS.md) | Redirected 2026-12-04; both sources keep a banner |
+| uCore/docs/UCORE_UCODE_ROLE_BOUNDARY.md | uCore architecture reference | Retained in place; it is a role/ownership reference, not a task guide |
+| uCode/docs/learning-pathway/binders-and-publishing.md; specs/udo/udo-publish.md; specs/usxd/obf-publish.md | uCode and uCorePub | Owned by another repository; edition work is summarised in [Prepare and publish an edition](guides/EDITIONS_AND_PUBLISHING.md) |
+| SonicScrewdriver/docs/REVIVAL-PLAN-2026-09.md | Sonic Screwdriver | Owned by Sonic; its current brief overrides older Tomb-as-public-or-encrypted wording |
+| ARCHIVED/DevStudio-2026-06-21/docs/specs/mission-control-proseui.md; docs/plans/mission-control-dev-plan.md | [Start a mission and keep a Binder](guides/MISSIONS_AND_BINDERS.md) | Recovered as objective, queue and Binder concepts; old paths and coupling excluded |
+| ARCHIVED/DevStudio-2026-06-21/docs/specs/WEB3_CONVERGENCE_BRIEF.md | none | Excluded: historical aspirational transports and crypto claims |
+| ARCHIVED/uConnect-2026-06-21/docs/GHOST_MODE.md; docs/course/lesson-1-markdown-grimoire.md | none | Excluded: fake identity and obsolete role grants discarded |
+| ARCHIVED/DevStudio-2026-06-21/docs/NARRATOR.md | none | Excluded from the guide set; terminology only, narrative substitution is not encryption |
+| ARCHIVED/DevStudio-2026-06-21/docs/specs/UDN-SONIC-V2-001.md; docs/UDN-ECOSYSTEM-001.md | none | Excluded: historical evidence, not a current contract |
+| uCore/backend/app/identity/wordpress_rbac.py; services/mesh_transport.py; api/bitchat_api.py; services/docs_publish.py | none | Retained as implementation evidence, not a user tutorial |
 
-Consolidation order: inventory and mark authority/date → reconcile against this matrix → author task-focused guides → preserve provenance and redirect superseded pages → verify links, offline reading and capability enforcement. Do not bulk import archived docs into the canonical baseline. K09 covers roles/migration, K14 network/resource profiles, K15 BitChat, and F10 Mission attribution; these remain backlog work.
+Consolidation order: inventory and mark authority/date → reconcile against this matrix → author task-focused guides → preserve provenance and redirect superseded pages → verify links, offline reading and capability enforcement. Do not bulk import archived docs into the canonical baseline, and do not archive or revive a document because of the product name attached to it. K09 covers roles/migration, K14 network/resource profiles, K15 BitChat, and F10 Mission attribution; these remain backlog work.

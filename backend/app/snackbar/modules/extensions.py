@@ -31,7 +31,7 @@ KNOWN_EXTERNAL: list[dict] = [
         "icon": "terminal",
         "description": "GridCore 2D BASIC runtime & Amiga NetHack pod",
         "repo": "uCode",
-        "manifest_path": "ucore-extension.json",
+        "manifest_path": None,
         "deps": [],
     },
     {
@@ -49,7 +49,7 @@ KNOWN_EXTERNAL: list[dict] = [
         "name": "HomeNook",
         "kind": "application",
         "icon": "tv",
-        "description": "Home media server & living-room controller UI",
+        "description": "Standalone media player and Steam living-room console",
         "repo": "HomeNook",
         "manifest_path": "ucore-extension.json",
         "deps": [],
@@ -71,7 +71,7 @@ KNOWN_EXTERNAL: list[dict] = [
         "icon": "music_note",
         "description": "Standalone pattern music synthesis suite",
         "repo": "Groovebox",
-        "manifest_path": "ucore-extension.json",
+        "manifest_path": None,
         "deps": [],
     },
     {
@@ -79,7 +79,7 @@ KNOWN_EXTERNAL: list[dict] = [
         "name": "Sonic Screwdriver",
         "kind": "tool",
         "icon": "build",
-        "description": "Hardware diagnostics, device revival, and provisioning",
+        "description": "Hardware diagnostics, explicit state intake and offline library lookup",
         "repo": "SonicScrewdriver",
         "manifest_path": "ucore-extension.json",
         "deps": [],
@@ -89,7 +89,7 @@ KNOWN_EXTERNAL: list[dict] = [
         "name": "uCoreGoo Bridge",
         "kind": "plugin",
         "icon": "cloud",
-        "description": "Google Workspace OAuth, Drive mirror, and DreamBeans morning briefing",
+        "description": "Google Workspace OAuth and Gemini Studio bridge with DreamBeans morning briefing",
         "repo": "uCoreGoo",
         "manifest_path": "ucore-extension.json",
         "deps": [],
@@ -101,7 +101,7 @@ KNOWN_EXTERNAL: list[dict] = [
         "icon": "fastfood",
         "description": "Standalone action runner and Apple activity capture",
         "repo": "SnackMachine",
-        "manifest_path": "ucore-extension.json",
+        "manifest_path": None,
         "deps": [],
     },
 ]
@@ -137,8 +137,14 @@ def _repo_exists(repo_name: str) -> bool:
     return (settings.udos_root / repo_name).is_dir()
 
 
-def _check_manifest(repo_name: str, manifest_path: str) -> bool:
-    """Check if the extension manifest file exists in the repo."""
+def _check_manifest(repo_name: str, manifest_path: str | None) -> bool:
+    """Check if the extension manifest file exists in the repo.
+
+    A ``None`` path records a package that ships no manifest; the absence is
+    reported rather than assumed to be present.
+    """
+    if not manifest_path:
+        return False
     return (settings.udos_root / repo_name / manifest_path).is_file()
 
 
@@ -173,7 +179,7 @@ def _probe_extension(ext: dict) -> dict:
     result = dict(ext)
     repo = ext.get("repo", ext["id"])
     result["repo_exists"] = _repo_exists(repo)
-    manifest_file = ext.get("manifest_path", "ucore-extension.json")
+    manifest_file = ext.get("manifest_path")
     result["manifest_exists"] = _check_manifest(repo, manifest_file)
     result["is_installed"] = (
         result["repo_exists"] and result["manifest_exists"]

@@ -31,6 +31,8 @@ step "canon index matches the corpus (hashes)" python3 ~/Code/global-knowledge/b
 step "published canon matches its manifest" python3 ~/Code/global-knowledge/bin/publish_canon.py --verify
 step "knowledge doctrine (generated drift, brand-as-subject, primitive routing)" python3 scripts/knowledge_lint.py
 step "connection capability matrix matches the adapters" python3 scripts/check_connection_capability_matrix.py --check
+step "extension register matches the manifests" python3 scripts/check_extension_register.py
+step "documentation guides and redirects resolve" python3 scripts/check_documentation_guides.py
 step "uKnowledge index matches disk (content hashes)" .venv/bin/python scripts/knowledge_index_check.py
 step "device docs match the capability dataset" python3 ~/Code/global-knowledge/bin/generate_device_docs.py --check
 step "software library matches its sources" python3 ~/Code/global-knowledge/bin/build_software_library.py --check

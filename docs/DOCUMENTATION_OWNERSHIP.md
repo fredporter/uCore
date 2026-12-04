@@ -5,6 +5,7 @@ Edit product documentation in its owning repository. Publish reviewed snapshots 
 | Material | Source |
 | --- | --- |
 | System setup, onboarding, workflow, Library and integration contracts | `uCore/docs/` |
+| Canonical user guides and their redirects | `uCore/docs/guides/` |
 | BASIC, GridCore, runtime contracts and hands-on learning | `uCode/docs/`, starting with `manual/README.md` and `learning-pathway/README.md` |
 | Spatial and vector implementation | `uCodePlus/docs/` |
 | Shared standards and reference knowledge | `global-knowledge`, with the installed Public copy serving readers |

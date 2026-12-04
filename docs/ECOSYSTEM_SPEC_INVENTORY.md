@@ -35,6 +35,11 @@ inspect remote repositories, extension manifests, workspace references, links
 inside specifications, and named planned projects that have no local checkout
 or repository.
 
+Current names and extension ids differ from that first pass: `HomeNest` is now `HomeNook`
+(manifest `homenook`), and the `udos-*` extension repositories became `ucore-google`,
+`ucore-publish` and the platform addons. The [extension register](EXTENSION_REGISTER.md) records
+what exists now; the table above stays as the discovery snapshot it was written as.
+
 ## Required inventory record
 
 Each discovered document or coherent concept receives a durable record with:

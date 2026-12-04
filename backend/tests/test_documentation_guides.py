@@ -1,0 +1,93 @@
+"""Canonical guides and redirects are checked against each other, not trusted by name."""
+import importlib.util
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def load_check(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / (name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def build_guides(tmp_path: Path, banner_target: str | None = "guides/guide.md", link: str = "guide.md"):
+    guides = tmp_path / "docs" / "guides"
+    guides.mkdir(parents=True, exist_ok=True)
+    (guides / "guide.md").write_text("# Guide\n\nDo the thing.\n", encoding="utf-8")
+
+    source = tmp_path / "docs" / "source.md"
+    header = []
+    if banner_target is not None:
+        header = [f"<!-- superseded-by: {banner_target} | recorded 2026-12-04 -->", ""]
+    source.write_text("\n".join(header) + "# Source\n\nOld page.\n", encoding="utf-8")
+
+    index = guides / "README.md"
+    index.write_text(
+        "\n".join(
+            [
+                "# User guides",
+                "",
+                "| Guide | Use it when |",
+                "| --- | --- |",
+                f"| [{link}]({link}) | Always |",
+                "",
+                "## Superseded pages and their redirects",
+                "",
+                "| Superseded source | Canonical guide | Recorded |",
+                "| --- | --- | --- |",
+                f"| [Source](../source.md) | [Guide]({link}) | 2026-12-04 |",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    return index
+
+
+def test_guides_and_redirects_agree(tmp_path):
+    check = load_check("check_documentation_guides")
+    assert check.check(index_path=build_guides(tmp_path)) == []
+
+
+def test_missing_banner_is_reported(tmp_path):
+    check = load_check("check_documentation_guides")
+    findings = check.check(index_path=build_guides(tmp_path, banner_target=None))
+    assert any("missing the 'superseded-by:' banner" in finding for finding in findings)
+
+
+def test_banner_recording_another_target_is_reported(tmp_path):
+    check = load_check("check_documentation_guides")
+    findings = check.check(index_path=build_guides(tmp_path, banner_target="guides/elsewhere.md"))
+    assert any("banner records 'guides/elsewhere.md'" in finding for finding in findings)
+
+
+def test_broken_guide_link_is_reported(tmp_path):
+    check = load_check("check_documentation_guides")
+    findings = check.check(index_path=build_guides(tmp_path, link="missing.md"))
+    assert any("broken link to missing.md" in finding for finding in findings)
+
+
+def test_unlinked_guide_is_reported(tmp_path):
+    check = load_check("check_documentation_guides")
+    index = build_guides(tmp_path)
+    (index.parent / "orphan.md").write_text("# Orphan\n", encoding="utf-8")
+    findings = check.check(index_path=index)
+    assert any("not linked from README.md" in finding for finding in findings)
+
+
+def test_link_into_an_archived_tree_is_reported(tmp_path):
+    check = load_check("check_documentation_guides")
+    index = build_guides(tmp_path)
+    guide = index.parent / "guide.md"
+    guide.write_text("# Guide\n\nSee [old](../archive/old.md).\n", encoding="utf-8")
+    findings = check.check(index_path=index)
+    assert any("links into an archived tree" in finding for finding in findings)
+
+
+def test_checked_in_guides_are_current():
+    check = load_check("check_documentation_guides")
+    assert check.check() == []

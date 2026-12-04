@@ -41,9 +41,12 @@ uCore/
 | udos-agents   | uDosGo/udos-agents   | Task-to-agent routing                                   |
 | udos-identity | uDosGo/udos-identity | UDos unique identity system                             |
 
-## HomeNest / HomeRuntime Guidance
+## HomeNook
 
-HomeRuntime should be treated as part of the HomeNest ecosystem. If the runtime and application concerns converge, the preferred direction is to unify them under the HomeNest repo rather than keeping a separate runtime identity alive indefinitely.
+HomeNook is the living-room media player and console product; its extension manifest declares
+`homenook`. The earlier HomeNest/HomeRuntime naming is superseded — the product is HomeNook and
+its disposition is recorded in the [extension register](docs/EXTENSION_REGISTER.md). uCore does
+not keep a separate runtime identity for it.
 
 ## Open Source Replacements
 

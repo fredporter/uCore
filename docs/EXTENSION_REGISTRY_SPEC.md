@@ -27,8 +27,9 @@ In this architecture, **extension** is the top-level runtime contract and
 Practical classification used now:
 
 1. `uflow` and `uknowledge` are **required extensions** (not plugins).
-2. `udos-*` repos are **plugin extensions**.
-3. Surface projects such as Groovebox, HomeNest, and SonicScrewdriver can be
+2. `ucore-*` packages (`ucore-google`, `ucore-publish`, `ucore-mac`, `ucore-linux`) are
+   **plugin extensions**; `udos-*` remains a compatibility identifier only.
+3. Surface projects such as Groovebox, HomeNook, and SonicScrewdriver can be
    treated as independent project surfaces that may consume uCore, but are not
    automatically extension manifests unless explicitly onboarded.
 
@@ -75,6 +76,7 @@ Each extension ships a `ucore-extension.json` at its repo root:
 | `entrypoint`      | no       | Dotted path to `setup(app)` callable                                 |
 | `route_registrar` | no       | Dotted path to `register_routes(app)` callable                       |
 | `dependencies`    | no       | List of extension IDs this one requires                              |
+| `platform`        | no       | `sys.platform` value required to activate this extension             |
 
 ### Contract Validation Rules
 
@@ -82,7 +84,7 @@ The manifest contract is strict and validated in code/CI:
 
 1. Allowed fields are locked to: `id`, `name`, `kind`, `version`,
    `description`, `entrypoint`, `dependencies`, `optional`, `api_prefix`,
-   `route_registrar`.
+   `route_registrar`, `platform`.
 2. Required fields: `id`, `name`, `kind`.
 3. `kind` must be one of: `core`, `workflow`, `knowledge`, `plugin`,
    `surface`, `tool`.
@@ -113,8 +115,12 @@ python3 scripts/validate_extension_manifests.py
 | Scope Type                  | Typical Kind                               | Runtime Coupling to uCore                      | Naming Pattern   | Examples                                                             |
 | --------------------------- | ------------------------------------------ | ---------------------------------------------- | ---------------- | -------------------------------------------------------------------- |
 | Core companion extension    | `workflow`, `knowledge`, `tool`, `surface` | often required for active routes               | no strict prefix | `uflow`, `uknowledge`                                                |
-| Domain plugin extension     | `plugin`                                   | usually optional and preflight-gated           | `udos-*`         | `udos-identity`, `udos-google`, `udos-dreamscape`, `udos-publishing` |
-| Independent project/surface | n/a unless onboarded                       | may consume uCore but can evolve independently | project-specific | Groovebox, HomeNest, SonicScrewdriver                                |
+| Domain plugin extension     | `plugin`                                   | usually optional and preflight-gated           | `ucore-*`        | `ucore-google`, `ucore-publish`, `ucore-linux`                       |
+| Independent project/surface | n/a unless onboarded                       | may consume uCore but can evolve independently | project-specific | Groovebox, HomeNook, SonicScrewdriver                                |
+
+Current disposition, dependencies, budgets and removal for every one of these rows is recorded in
+the [extension register](EXTENSION_REGISTER.md). That register is the authority for *disposition*;
+this specification remains the authority for the *manifest contract*.
 
 ## Discovery
 
@@ -214,12 +220,13 @@ This calls each extension's `route_registrar` for extension-owned paths
 (`/api/workflows/*`, `/api/knowledge/*`) so client contracts stay stable while
 host-shell routes remain in uCore.
 
-## Creating a udos- Plugin
+## Creating an external plugin
 
-1. Copy the `HomeNest/modules/home-ops/udos-home` module
+1. Copy the `HomeNook/modules/home-ops/udos-home` module
 2. Update `ucore-extension.json` with your plugin id/name
 3. Create a Python package that exports `register_routes(app)`
 4. Install alongside uCore — automatically discovered
+5. Record the package's disposition in the [extension register](EXTENSION_REGISTER.md)
 
 ## Status Endpoint
 
@@ -255,11 +262,12 @@ Returns:
 8. **Phase 8 (planned):** Dead settings and compatibility-note cleanup across docs/scripts
 9. **Phase 9 (planned):** Release cutover with stop-the-line evidence bundle per wave
 
-## External Plugin Migration Matrix (Phase 7)
+## External Plugin Migration Matrix (Phase 7, proposed)
 
-This matrix defines the first `udos-*` migration targets beyond `udos-home`.
-Each row must complete route ownership transfer, capability preflight parity,
-and wave evidence bundles before marking done.
+This matrix is a **proposal**, not a record of current extensions. No row below is a discovered
+extension today; the current set is recorded in the [extension register](EXTENSION_REGISTER.md).
+Each row must complete route ownership transfer, capability preflight parity, and wave evidence
+bundles before it can be marked done.
 
 | Plugin ID         | Owner Repo            | Route Prefix        | Capability Scope                | Dependencies                         | Acceptance Gates                 |
 | ----------------- | --------------------- | ------------------- | ------------------------------- | ------------------------------------ | -------------------------------- |
@@ -280,6 +288,10 @@ Execution should prefer explicit repair flows over fallback behavior for
 required capability paths.
 
 ## uCode+ Position (Current)
+
+`uCodePlus` now ships `ucore-extension.json` (`ucode_plus`, `kind: tool`, `/api/vector`), recorded
+in the [extension register](EXTENSION_REGISTER.md). The analysis below is retained as position
+evidence for how the engine is classified; it is not a statement that no manifest exists.
 
 `uCode+` is currently best treated as an **extension-class engine candidate**
 aligned with future uCode rendering profiles, not as a `udos-*` domain

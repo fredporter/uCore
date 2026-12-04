@@ -49,16 +49,16 @@
     "secrets": []
   },
   "publishing_mirror": {
-    "extensions": ["ucore-publish", "udos-publishing"],
+    "extensions": ["ucore-publish"],
     "tools": [],
-    "repos": ["uCorePub", "udos-publishing"],
+    "repos": ["uCorePub"],
     "variables": [],
     "secrets": []
   },
   "google_ai_bridge": {
-    "extensions": ["udos-google"],
+    "extensions": ["ucore-google"],
     "tools": [],
-    "repos": ["udos-google"],
+    "repos": ["uCoreGoo"],
     "variables": [],
     "secrets": [
       "GOOGLE_CLIENT_ID",
@@ -67,9 +67,9 @@
     ]
   },
   "dreamscape_orchestration": {
-    "extensions": ["udos-dreamscape"],
+    "extensions": [],
     "tools": [],
-    "repos": ["udos-dreamscape"],
+    "repos": [],
     "variables": ["CHRONOS_ENDPOINT", "CHRONOS_TIMEZONE"],
     "secrets": ["CHRONOS_API_KEY"]
   }

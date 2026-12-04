@@ -1,3 +1,11 @@
+<!-- superseded-by: guides/MISSIONS_AND_BINDERS.md | recorded 2026-12-04 -->
+
+> **Superseded.** This page is kept for provenance and is not maintained. Read
+> [Start a mission and keep a Binder](guides/MISSIONS_AND_BINDERS.md) instead.
+>
+> Route note: `/assistui/*` now redirects through the router — to the dashboard, or to a
+> Snackbar tab where one exists. Link to the dashboard and Snackbar routes, not the old paths.
+
 # Vault, Binder, Workflow, and AssistUI Integration
 
 **Status:** Active Guide

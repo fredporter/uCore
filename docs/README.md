@@ -8,6 +8,8 @@ Target product authority: [September 12 refactor plan](UDOS_PRODUCT_REFACTOR_PLA
 
 | Doc                                                                                      | Purpose                           |
 | ---------------------------------------------------------------------------------------- | --------------------------------- |
+| [guides/README.md](guides/README.md)                                                     | Canonical user guides and redirects for superseded pages |
+| [EXTENSION_REGISTER.md](EXTENSION_REGISTER.md)                                           | Extension disposition, lifecycle and removal |
 | [MCP_SETUP.md](MCP_SETUP.md)                                                             | Build and configure `udos-mcp`    |
 | [USER_SETUP_VAULT_MCP_WORKSPACES.md](USER_SETUP_VAULT_MCP_WORKSPACES.md)                 | Vault and workspace setup         |
 
