@@ -245,17 +245,16 @@ def _get_tray_state() -> dict:
     return tray
 
 
-async def ops_summary_handler(request: web.Request) -> web.Response:
-    """GET /api/system/ops — one read-only view for the Snackbar Routines tab.
+async def _local_ops_payload() -> dict:
+    """The one projection behind ``/api/system/ops`` and the local fleet row.
 
-    Answers the three questions an operator has without opening a console: which
-    installation is this, what does the maintenance clock owe today, and is the
-    supervisor healthy. Nothing here admits work, and the supervisor probe is
-    skipped unless a loopback URL is configured.
+    Both surfaces read this, so the Snackbar host panel cannot drift from the
+    single-host view it is built on.
     """
     import os as _os
+    from datetime import datetime as _datetime
 
-    from app.services import cronova_probe, installation, maintenance_shadow
+    from app.services import cronova_probe, host_ledger, installation, maintenance_shadow
     from app.services.identity import get_full_identity
     from app.services.maintenance_scheduler import DEFAULT_JOBS, get_maintenance_scheduler
 
@@ -265,6 +264,23 @@ async def ops_summary_handler(request: web.Request) -> web.Response:
     running = bool(scheduler is not None and scheduler.status().get("status") == "running")
     identity = get_full_identity()
     install_id = str(identity.get("install_id") or "")
+    today = _datetime.now().astimezone().date().isoformat()
+
+    # Which host owns which job today. The scheduler records a refusal when another
+    # host holds the row; the local ledger is read only when it already exists, so a
+    # read cannot create one.
+    claims = {
+        str(job_id): str((record or {}).get("owner") or "")
+        for job_id, record in (state.get("claims") or {}).items()
+        if isinstance(record, dict) and record.get("day") == today
+    }
+    ledger_path = settings.data_dir / "ownership.db"
+    if ledger_path.exists():
+        try:
+            claims.update(host_ledger.HostLedger(ledger_path).claims(today))
+        except Exception as exc:  # noqa: BLE001 - a read-only view must not fail on this
+            log_claims_failure(exc)
+    claims = {job_id: owner for job_id, owner in claims.items() if owner}
 
     projection = maintenance_shadow.project(
         jobs,
@@ -274,32 +290,85 @@ async def ops_summary_handler(request: web.Request) -> web.Response:
         host=plat.node(),
         session=installation.has_session(),
         installation=install_id,
+        claims=claims,
     )
 
     supervisor = {"status": "not-configured", "base_url": ""}
     base_url = _os.environ.get("UCORE_CRONOVA_URL", "").strip()
+    transport = installation.federation_record()
     if base_url:
         supervisor = await cronova_probe.probe(
-            base_url, expected_version=cronova_probe.pinned_version()
+            base_url,
+            expected_version=cronova_probe.pinned_version(),
+            transport=transport["transport"],
         )
 
     receipts = maintenance_shadow.summarise(days=7, installation=install_id)
-    return web.json_response({
+    return {
         "schema": "ucore.ops/1",
         "installation": {
             "install_id": install_id,
+            "host_id": installation.host_id(),
             "role": installation.role(),
             "host": plat.node(),
             "device_name": identity.get("device_name", ""),
             "authenticated": bool(identity.get("authenticated", False)),
         },
-        "loopback_only": True,
+        # Derived, not hardcoded: the default transport keeps this True, and a
+        # federated install says so rather than asserting a loopback it does not have.
+        "loopback_only": transport["transport"] not in installation.FEDERATION_REMOTE_CHOICES,
+        "federation": transport,
         "maintenance": projection,
         "supervisor": supervisor,
         "receipts": receipts,
         "cutover": maintenance_shadow.cutover_ready(receipts, nights=7),
-        "canon": canon_state(),
-    })
+    }
+
+
+def log_claims_failure(exc: Exception) -> None:
+    """A ledger read failure is worth a line, never a failed ops view."""
+    import logging
+
+    logging.getLogger(__name__).warning("Host ledger unreadable: %s", exc)
+
+
+async def _local_ops_row(*, now=None) -> dict:
+    """Build the local row from a fresh projection (``now`` is passed through)."""
+    from app.services import host_fleet
+
+    payload = await _local_ops_payload()
+    return host_fleet.row_from_ops(
+        plat.node(), payload, state=host_fleet.STATE_LOCAL, now=now
+    )
+
+
+async def ops_summary_handler(request: web.Request) -> web.Response:
+    """GET /api/system/ops — one read-only view for the Snackbar Routines tab.
+
+    Answers the three questions an operator has without opening a console: which
+    installation is this, what does the maintenance clock owe today, and is the
+    supervisor healthy. Nothing here admits work, and the supervisor probe is
+    skipped unless a loopback URL is configured.
+    """
+    payload = await _local_ops_payload()
+    payload["canon"] = canon_state()
+    return web.json_response(payload)
+
+
+async def hosts_handler(request: web.Request) -> web.Response:
+    """GET /api/system/hosts — the fleet as read-only rows, local host first.
+
+    Under the default transport this is one row and no network I/O: a loopback
+    console has no peers to read. With a named transport each declared peer is read
+    from its own ``/api/system/ops`` with a 2 s bound, and an unreachable peer keeps
+    its last good row with the age attached rather than blocking the tab.
+    """
+    from app.services import host_fleet, installation
+
+    transport = installation.federation_record()
+    local = await _local_ops_row()
+    fleet = await host_fleet.snapshot(local=local, transport=transport["transport"])
+    return web.json_response({**fleet, "federation": transport})
 
 
 def canon_state() -> dict:

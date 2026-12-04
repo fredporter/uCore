@@ -103,6 +103,51 @@ the same occurrence ledger.
   revoke tokens. Preserve durable uFlow history. Use Sonic retention for
   delivery artifact removal and its receipt.
 
+## Transport choice
+
+Two uCore runtimes now exist: the Snackbar Mac and an always-on CMMint drone. The
+drone runs the same build with `UCORE_HOST_ROLE=drone`. Because the console ships
+with authentication disabled, the old doctrine was "loopback, because
+authentication is off". That doctrine inverts the moment a console leaves the host,
+so the transport is now a recorded choice rather than an assumption.
+
+| Transport | Recorded as | What confines the console |
+| --- | --- | --- |
+| Loopback (default) | `loopback` | The bind itself. Authentication optional. |
+| Tailnet | `tailnet` | The tailnet interface (100.64/10). Auth required. |
+| WireGuard | `wireguard` | The WireGuard interface (10/8, fd00::/8). Auth required. |
+| Cronova auth | `cronova-auth` | An admin/viewer token on the console itself. Auth required. |
+
+The choice is made with `UCORE_FEDERATION_TRANSPORT`, normalised to lower case, and
+refused when it is not one of the four. It is reported by
+`installation.federation_record()` on `/api/system/ops` (`federation`, and a
+`loopback_only` flag derived from it) and on `/api/system/hosts`, and
+`cronova_probe.registration_contract()` records it beside the loopback rule.
+
+Three rules follow from the choice, and each one is enforced in code:
+
+1. **A non-loopback bind needs consent and a transport.** `enforce_loopback`
+   refuses `0.0.0.0` unless `UCORE_ALLOW_REMOTE=1` *and* a remote transport is
+   named. Consent alone no longer suffices — it says "I mean it", not "it is
+   confined".
+2. **A remote console must sit inside a private overlay.** `cronova_probe`
+   accepts a non-loopback base URL only under `tailnet`, `wireguard` or
+   `cronova-auth` *and* only for an address in 10/8, 172.16/12, 192.168/16,
+   100.64/10 or fd00::/8. A public hostname is refused under every transport.
+3. **Authentication stops being optional.** A probe that reports
+   `auth_enabled: false` off loopback is `degraded`, never `up`, with the reason
+   "remote console has no authentication; the transport must confine it". On
+   loopback the same finding stays a note.
+
+Cronova itself stays host-local: `UCORE_CRONOVA_URL` is loopback on each host, and
+Snackbar never reaches another host's supervisor. What federates is the read-only
+uCore ops projection, not the console.
+
+**What un-does it.** Unset `UCORE_FEDERATION_TRANSPORT`, or set it to `loopback`,
+and every rule above collapses back to the single-host contract: `loopback_only`
+returns `True`, `/api/system/hosts` returns one row and performs no network I/O,
+and peers declared in `$UDOS_HOME/config/hosts.json` are skipped rather than read.
+
 ## Cline MCP decision
 
 Start with CLI and uCore API verification. If Cline benefits from interactive

@@ -43,6 +43,8 @@ step "cronova and ops tests" \
   backend/tests/test_cronova_dags.py \
   backend/tests/test_cronova_qualify.py \
   backend/tests/test_installation.py \
+  backend/tests/test_host_ledger.py \
+  backend/tests/test_host_fleet.py \
   backend/tests/test_maintenance_shadow.py \
   backend/tests/test_cutover_window.py \
   backend/tests/test_shadow_window_check.py \
@@ -67,6 +69,7 @@ step "cronova and ops tests" \
   backend/tests/test_canon_publish.py \
   backend/tests/test_depot_adopt.py \
   backend/tests/test_depot_reconcile.py \
+  backend/tests/test_drone_install_doc.py \
   backend/tests/test_device_verify.py
 
 printf '\n'

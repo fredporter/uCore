@@ -83,11 +83,18 @@ def evaluate(
     now: datetime,
     paused: bool = False,
     session: bool = True,
+    owner: str = "",
+    host: str = "",
 ) -> dict[str, Any]:
     """One job's verdict for today. Pure: reads state, never writes it.
 
     ``session`` says whether this host has a logged-in user. A headless drone passes
     False, which makes ``user-session`` jobs ineligible here rather than late.
+
+    ``owner`` is the host the ledger says owns this job-day; ``host`` is this host.
+    When another host owns it, the verdict is ``ineligible-here`` — the job is not
+    late, it is somebody else's — which is precisely why it adds no disagreement to
+    the gate. A laptop asleep is not a failure; a drone missing is.
     """
     local_now = now.astimezone() if now.tzinfo else now
     today = local_now.date()
@@ -95,10 +102,13 @@ def evaluate(
     ran_at = _ran_on(state, job.skill_id, today)
     scope = getattr(job, "scope", "host")
     eligible = scope == "host" or (scope == "user-session" and session)
+    held_by = owner if owner and host and owner != host else ""
 
     verdict = VERDICT_AGREES
     reason = ""
-    if not eligible:
+    if held_by:
+        verdict, reason = VERDICT_INELIGIBLE, f"owned by {held_by}"
+    elif not eligible:
         verdict, reason = (
             VERDICT_INELIGIBLE,
             f"scope {scope}: this host cannot run it",
@@ -131,6 +141,7 @@ def evaluate(
         "ran_at": ran_at,
         "verdict": verdict,
         "reason": reason,
+        "owner": held_by,
     }
 
 
@@ -144,12 +155,28 @@ def project(
     host: str = "this-mac",
     session: bool = True,
     installation: str = "",
+    claims: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Whole-board projection plus the agreement counts a reviewer reads."""
+    """Whole-board projection plus the agreement counts a reviewer reads.
+
+    ``claims`` is the host ledger's answer for today (``skill_id → owning host``).
+    Passing it changes nothing about admission — the projection still cannot run a
+    job — but it lets the board say "owned by cmmint-drone" instead of reporting the
+    drone's work as this host lagging.
+    """
     moment = now or datetime.now(UTC)
     day = moment.astimezone().date().isoformat()
+    held = dict(claims or {})
     evaluations = [
-        evaluate(job, state=state, now=moment, paused=paused, session=session)
+        evaluate(
+            job,
+            state=state,
+            now=moment,
+            paused=paused,
+            session=session,
+            owner=held.get(job.skill_id, ""),
+            host=host,
+        )
         for job in jobs
     ]
     for item in evaluations:
@@ -188,6 +215,7 @@ def project(
         "agrees": counts.get(VERDICT_AGREES, 0) + counts.get(VERDICT_DUE, 0),
         "disagreements": disagreements,
         "evaluations": evaluations,
+        "claims": held,
         "admitted": 0,
     }
 

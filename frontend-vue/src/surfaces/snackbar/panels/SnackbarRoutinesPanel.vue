@@ -29,6 +29,7 @@
       </li>
     </ul>
     <p v-if="runNotice" :role="runFailed ? 'alert' : 'status'">{{ runNotice }}</p>
+    <SnackbarHostsPanel />
     <CronovaSupervisor />
     <section class="intake-check" aria-label="Binder intake check">
       <h3>Binder intake check</h3>
@@ -74,6 +75,7 @@ import { UCORE_BASE } from "../../../api/base";
 import { useWorkflowStore } from "../../../stores/workflow";
 import UIcon from "../../../skills/atoms/UIcon.vue";
 import CronovaSupervisor from "./CronovaSupervisor.vue";
+import SnackbarHostsPanel from "./SnackbarHostsPanel.vue";
 
 interface Routine {
   skill_id: string;

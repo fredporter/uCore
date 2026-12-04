@@ -188,6 +188,102 @@ async def test_authorized_scheduled_job_runs_without_manual_step(tmp_path, monke
     assert scheduler.status()["jobs"][0]["authorized"] is True
 
 
+@pytest.mark.asyncio
+async def test_a_laptop_does_not_run_the_job_the_drone_owns(tmp_path, monkeypatch):
+    """The card's requirement: no replay, no duplicate, and no unexplained skip."""
+    from app.services import host_ledger
+    from app.services import maintenance_scheduler as mod
+
+    ledger = host_ledger.HostLedger(tmp_path / "ownership.db")
+    drone = mod.MaintenanceScheduler(
+        state_path=tmp_path / "drone-state.json",
+        jobs=(mod.MaintenanceJob("backup", "03:00", {"type": "full"}, authorized=True),),
+        ledger=ledger,
+        host="cmmint-drone#drone",
+    )
+
+    calls: list[str] = []
+
+    async def run(skill_id, **params):
+        calls.append(skill_id)
+        return {"success": True}
+
+    monkeypatch.setattr(mod, "run_skill_by_id", run)
+
+    assert [entry["skill_id"] for entry in await drone.run_due(datetime(2026, 6, 21, 4, 0))] == [
+        "backup"
+    ]
+    assert calls == ["backup"]
+
+    laptop = mod.MaintenanceScheduler(
+        state_path=tmp_path / "laptop-state.json",
+        jobs=(mod.MaintenanceJob("backup", "03:00", {"type": "full"}, authorized=True),),
+        ledger=ledger,
+        host="macbook#laptop",
+    )
+
+    refused = await laptop.run_due(datetime(2026, 6, 21, 9, 30))
+
+    assert calls == ["backup"], "the laptop performed no skill call"
+    assert refused[0]["outcome"] == mod.OUTCOME_HELD_OVERSEAS
+    assert refused[0]["owner"] == "cmmint-drone#drone"
+    assert refused[0]["day_key"] == "backup:2026-06-21"
+    assert refused[0]["result"]["held_by"] == "cmmint-drone#drone"
+    assert laptop.status()["jobs"][0]["last_run"] is None, "a held job is not a run"
+
+
+@pytest.mark.asyncio
+async def test_the_owning_host_retries_its_own_claim(tmp_path, monkeypatch):
+    """A re-attach, not a duplicate: the owner is never locked out of its own job."""
+    from app.services import host_ledger
+    from app.services import maintenance_scheduler as mod
+
+    ledger = host_ledger.HostLedger(tmp_path / "ownership.db")
+    calls: list[str] = []
+
+    async def run(skill_id, **params):
+        calls.append(skill_id)
+        return {"success": True}
+
+    monkeypatch.setattr(mod, "run_skill_by_id", run)
+    jobs = (mod.MaintenanceJob("docs_mirror_sync", "04:10", {}, authorized=True),)
+
+    for name in ("first.json", "second.json"):
+        scheduler = mod.MaintenanceScheduler(
+            state_path=tmp_path / name, jobs=jobs, ledger=ledger, host="cmmint-drone#drone"
+        )
+        await scheduler.run_due(datetime(2026, 6, 21, 4, 30))
+
+    assert calls == ["docs_mirror_sync", "docs_mirror_sync"]
+
+
+@pytest.mark.asyncio
+async def test_a_manual_run_is_an_operator_decision_not_a_replay(tmp_path, monkeypatch):
+    """A human asking for one run is not the laptop waking up on its own."""
+    from app.services import host_ledger
+    from app.services import maintenance_scheduler as mod
+
+    ledger = host_ledger.HostLedger(tmp_path / "ownership.db")
+    ledger.admit("backup", datetime.now().astimezone().date().isoformat(), host="cmmint-drone#drone")
+    calls: list[str] = []
+
+    async def run(skill_id, **params):
+        calls.append(skill_id)
+        return {"success": True}
+
+    monkeypatch.setattr(mod, "run_skill_by_id", run)
+    laptop = mod.MaintenanceScheduler(
+        state_path=tmp_path / "state.json",
+        jobs=(mod.MaintenanceJob("backup", "03:00", {"type": "full"}, authorized=True),),
+        ledger=ledger,
+        host="macbook#laptop",
+    )
+
+    await laptop.run_once("backup")
+
+    assert calls == ["backup"]
+
+
 def test_every_unattended_write_job_holds_a_standing_grant():
     """Owner-data jobs run unattended; adding one must still be a reviewed change."""
     import app.services.maintenance_scheduler as mod

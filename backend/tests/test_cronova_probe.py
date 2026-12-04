@@ -85,9 +85,58 @@ async def test_disabled_console_auth_is_noted_not_fatal():
     assert any("loopback" in note for note in result["notes"])
 
 
-def test_non_loopback_is_refused():
+def test_non_loopback_is_refused_under_the_loopback_transport():
     with pytest.raises(probe.ProbeError):
         probe.validate_base_url("http://192.168.1.20:8090")
+
+    with pytest.raises(probe.ProbeError):
+        probe.validate_base_url("http://100.64.1.9:8090", transport="loopback")
+
+
+@pytest.mark.parametrize("transport", ["tailnet", "wireguard", "cronova-auth"])
+def test_a_private_overlay_address_is_accepted_under_a_named_transport(transport):
+    assert (
+        probe.validate_base_url("http://100.64.1.9:8090", transport=transport)
+        == "http://100.64.1.9:8090"
+    )
+
+
+def test_a_public_address_is_refused_whatever_the_transport():
+    """The transport confines the console; a public hostname is not confined."""
+    for transport in ("tailnet", "wireguard", "cronova-auth"):
+        with pytest.raises(probe.ProbeError):
+            probe.validate_base_url("http://cronova.example.com:8090", transport=transport)
+        with pytest.raises(probe.ProbeError):
+            probe.validate_base_url("http://8.8.8.8:8090", transport=transport)
+
+
+@pytest.mark.asyncio
+async def test_an_unauthenticated_remote_console_is_degraded_not_up():
+    """Off loopback "auth is off" becomes a reason, not a note."""
+    result = await probe.probe(
+        "http://100.64.1.9:8090",
+        expected_version="0.5.0",
+        fetcher=fake_fetcher(auth=False),
+        transport="cronova-auth",
+    )
+
+    assert result["status"] == "degraded"
+    assert result["transport"] == "cronova-auth"
+    assert any("no authentication" in reason for reason in result["reasons"])
+    assert not any("loopback" in note for note in result["notes"])
+
+
+@pytest.mark.asyncio
+async def test_an_authenticated_remote_console_can_be_up():
+    result = await probe.probe(
+        "http://100.64.1.9:8090",
+        expected_version="0.5.0",
+        fetcher=fake_fetcher(auth=True),
+        transport="tailnet",
+    )
+
+    assert result["status"] == "up"
+    assert result["transport"] == "tailnet"
 
 
 def test_https_is_refused():
@@ -183,6 +232,42 @@ def test_registration_contract_records_the_boundaries():
     assert contract["health_path"] == "/readyz"
     assert any("popcorn" in item for item in contract["forbidden"])
     assert any("restart" in item for item in contract["forbidden"])
+
+
+def test_registration_contract_records_the_transport_choice(monkeypatch):
+    """The doctrine inverts off loopback, so which transport was chosen is evidence."""
+    monkeypatch.delenv("UCORE_FEDERATION_TRANSPORT", raising=False)
+
+    default = probe.registration_contract()
+    assert default["transport"] == "loopback"
+    assert default["transport_requires_auth"] is False
+
+    monkeypatch.setenv("UCORE_FEDERATION_TRANSPORT", "tailnet")
+    chosen = probe.registration_contract()
+    assert chosen["transport"] == "tailnet"
+    assert chosen["transport_requires_auth"] is True
+    assert "authentication" in chosen["transport_doctrine"]
+    assert "overlay" in chosen["off_loopback"]
+
+
+def test_host_service_entry_matches_the_registry_schema():
+    entry = probe.host_service_entry({"host": "cmmint-drone", "base_url": "http://100.64.1.9:8484"})
+
+    assert entry["id"] == "ucore-cmmint-drone"
+    assert entry["name"] == "uCore · cmmint-drone"
+    assert entry["category"] == "system"
+    assert entry["host"] == "cmmint-drone"
+    assert entry["port"] == 8484
+    assert entry["health"]["path"] == "/api/health"
+    assert entry["probe"]["timeout_seconds"] == 2
+    assert "restart" not in json.dumps(entry).casefold()
+
+
+def test_host_service_entry_needs_a_host_and_defaults_the_port():
+    with pytest.raises(probe.ProbeError):
+        probe.host_service_entry({})
+
+    assert probe.host_service_entry({"host": "cmmint-drone"})["port"] == probe.UCORE_PORT
 
 
 def test_pinned_version_reads_an_id_keyed_manifest(tmp_path: Path):

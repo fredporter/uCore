@@ -158,6 +158,48 @@ def test_scope_defaults_to_host_so_a_drone_can_own_it():
     assert session_only == ["clipboard_maintenance"]
 
 
+def test_a_job_owned_by_another_host_is_ineligible_here():
+    """A laptop asleep is not a failure; a job the drone owns is not this host's lag."""
+    result = shadow.project(
+        (JOBS[0],),
+        state={},
+        now=at(6, 0),
+        host="macbook#laptop",
+        claims={"backup": "cmmint-drone#drone"},
+    )
+
+    evaluation = result["evaluations"][0]
+    assert evaluation["verdict"] == shadow.VERDICT_INELIGIBLE
+    assert evaluation["reason"] == "owned by cmmint-drone#drone"
+    assert evaluation["owner"] == "cmmint-drone#drone"
+    assert result["disagreements"] == [], "somebody else's job never poisons the gate"
+    assert result["counts"][shadow.VERDICT_INELIGIBLE] == 1
+    assert result["claims"] == {"backup": "cmmint-drone#drone"}
+
+
+def test_a_job_this_host_owns_is_judged_normally():
+    result = shadow.project(
+        (JOBS[0],),
+        state=state("backup"),
+        now=at(6, 0),
+        host="macbook#laptop",
+        claims={"backup": "macbook#laptop"},
+    )
+
+    assert result["evaluations"][0]["verdict"] == shadow.VERDICT_AGREES
+    assert result["evaluations"][0]["owner"] == ""
+
+
+def test_no_claims_means_no_change_to_the_verdict():
+    without = shadow.project((JOBS[0],), state={}, now=at(6, 0), host="macbook#laptop")
+    empty = shadow.project(
+        (JOBS[0],), state={}, now=at(6, 0), host="macbook#laptop", claims={}
+    )
+
+    assert without["evaluations"] == empty["evaluations"]
+    assert without["claims"] == {}
+
+
 def test_lagging_is_a_disagreement():
     result = shadow.project((JOBS[0],), state={}, now=at(6, 0))
 

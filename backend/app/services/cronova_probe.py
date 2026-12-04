@@ -27,9 +27,13 @@ Evidence: docs/handovers/CRONOVA_MILESTONE1_2026-12-01.md
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 from pathlib import Path
 from urllib.parse import urlparse
+
+from app.services import installation
+from app.services.installation import TransportError
 
 READY_PATH = "/readyz"
 OVERVIEW_PATH = "/api/overview"
@@ -45,6 +49,15 @@ TAIL_CHARS = 2000
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 
+#: Private overlay ranges a remote console may live in. A tailnet hands out
+#: 100.64/10; WireGuard typically 10/8 or fd00::/8; a home LAN is 192.168/16. A
+#: public address is never acceptable, whatever transport is declared, because the
+#: transport is what confines the console and a public hostname is not confined.
+OVERLAY_NETWORKS = tuple(
+    ipaddress.ip_network(cidr)
+    for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fd00::/8")
+)
+
 PIN_ARTIFACT_ID = "cronova-v0.5.0-darwin-arm64"
 PIN_SCHEMA = "ucore.cronova.pin/1"
 
@@ -52,23 +65,71 @@ STATUS_UP = "up"
 STATUS_DEGRADED = "degraded"
 STATUS_DOWN = "down"
 
+#: The uCore console's default port, used when a host stanza does not say.
+UCORE_PORT = 8484
+
 
 class ProbeError(ValueError):
     """Raised when a Cronova endpoint is not usable under the runtime contract."""
 
 
-def validate_base_url(base_url: str) -> str:
-    """Return a normalised loopback base URL, or refuse it.
+def _is_overlay_host(host: str) -> bool:
+    """Whether ``host`` is an IP inside a private overlay range.
 
-    The console is unauthenticated by default, so anything off-host is refused
-    here rather than left to a deployment mistake.
+    A hostname is not: DNS can resolve anywhere, and the point of the check is that
+    the address itself cannot be reached from the public internet.
     """
+    try:
+        address = ipaddress.ip_address((host or "").strip())
+    except ValueError:
+        return False
+    return any(address in network for network in OVERLAY_NETWORKS if network.version == address.version)
+
+
+def _transport(transport: str | None) -> str:
+    """The declared transport, defaulting to the recorded one (``loopback``)."""
+    if transport:
+        return str(transport).strip().lower()
+    try:
+        return installation.federation_transport()
+    except TransportError:
+        # An unreadable transport is not a licence to probe remotely.
+        return installation.FEDERATION_DEFAULT
+
+
+def validate_base_url(base_url: str, *, transport: str | None = None) -> str:
+    """Return a normalised base URL this transport permits, or refuse it.
+
+    Loopback is unchanged: the console ships with authentication disabled, so a
+    same-host console is the default and remains the only place where auth may be
+    absent. Off loopback the transport has to be named *and* the address has to sit
+    inside a private overlay, because "loopback because auth is off" inverts the
+    moment the console leaves the host.
+    """
+    choice = _transport(transport)
+    if choice not in installation.FEDERATION_CHOICES:
+        raise ProbeError(
+            f"{installation.FEDERATION_ENV}={choice!r} is not a recorded transport"
+        )
     parsed = urlparse((base_url or "").strip())
     if parsed.scheme != "http":
-        raise ProbeError("Cronova must be probed over plain http on the loopback interface")
+        raise ProbeError("Cronova must be probed over plain http inside a private transport")
     host = (parsed.hostname or "").casefold()
-    if host not in LOOPBACK_HOSTS:
-        raise ProbeError(f"Cronova must bind loopback, not {host or 'an empty host'!r}")
+    if host in LOOPBACK_HOSTS:
+        if not parsed.port:
+            raise ProbeError("Cronova base URL needs an explicit port")
+        return f"http://{parsed.hostname}:{parsed.port}"
+    if choice not in installation.FEDERATION_REMOTE_CHOICES:
+        raise ProbeError(
+            f"Cronova must bind loopback, not {host or 'an empty host'!r}; "
+            f"a remote console needs {installation.FEDERATION_ENV} set to one of "
+            f"{', '.join(sorted(installation.FEDERATION_REMOTE_CHOICES))}"
+        )
+    if not _is_overlay_host(host):
+        raise ProbeError(
+            f"Cronova at {host!r} is not inside a private overlay; a public address is "
+            "never acceptable, whatever transport is declared"
+        )
     if not parsed.port:
         raise ProbeError("Cronova base URL needs an explicit port")
     return f"http://{parsed.hostname}:{parsed.port}"
@@ -194,14 +255,17 @@ async def probe(
     timeout: float = DEFAULT_TIMEOUT,
     fetcher=None,
     text_fetcher=None,
+    transport: str | None = None,
 ) -> dict:
     """Probe one Cronova instance. Read-only and bounded; never raises for a down service."""
+    choice = _transport(transport)
     try:
-        base = validate_base_url(base_url)
+        base = validate_base_url(base_url, transport=choice)
     except ProbeError as exc:
         return {
             "status": STATUS_DOWN,
             "base_url": base_url,
+            "transport": choice,
             "reasons": [str(exc)],
             "notes": [],
             "dags": 0,
@@ -235,6 +299,7 @@ async def probe(
         return {
             "status": STATUS_DOWN,
             "base_url": base,
+            "transport": choice,
             "reasons": ["no answer from /readyz"],
             "notes": [],
             "dags": 0,
@@ -277,14 +342,26 @@ async def probe(
         reasons.append("running version unknown; pin unverified")
     if executor and executor not in {"remote", "executor"}:
         notes.append(f"{executor} executor: running tasks are lost if the scheduler restarts")
-    if auth_enabled is False:
+    # Off loopback the old doctrine inverts: an unauthenticated console is no longer
+    # protected by the bind, so "auth is off" becomes a reason rather than a note.
+    auth_degraded = auth_enabled is False and choice in installation.FEDERATION_REMOTE_CHOICES
+    if auth_degraded:
+        reasons.append(
+            f"remote console has no authentication; the {choice} transport must confine it"
+        )
+    elif auth_enabled is False:
         notes.append("console authentication disabled; loopback binding is load-bearing")
 
     if summary["failing"]:
         reasons.append(f"{summary['failing']} failing run(s)")
 
     status = STATUS_UP
-    if not ready.get("ok") or not (overview and overview.get("ok")) or not pin_ok:
+    if (
+        not ready.get("ok")
+        or not (overview and overview.get("ok"))
+        or not pin_ok
+        or auth_degraded
+    ):
         status = STATUS_DEGRADED
     if not ready.get("ok"):
         status = STATUS_DOWN
@@ -297,6 +374,7 @@ async def probe(
     return {
         "status": status,
         "base_url": base,
+        "transport": choice,
         "reasons": reasons,
         "notes": notes,
         "dags": summary["dags"],
@@ -374,12 +452,51 @@ def service_entry(base_url: str, *, description: str = "") -> dict:
     }
 
 
+def host_service_entry(row: dict) -> dict:
+    """Service-registry stanza for one uCore host, in the shape ``load_service_registry`` reads.
+
+    The Popcorn "Services Health" item already counts ``downServices``, so listing
+    each host as a stanza makes the existing item show the down count without a new
+    menu id and without a trigger path.
+
+    ``restart`` is absent for the same reason as ``service_entry``: uCore restarts
+    only services with a reviewed recovery adapter, and a federated host is not this
+    host's process to restart.
+    """
+    payload = row if isinstance(row, dict) else {}
+    host = str(payload.get("host", "") or "").strip()
+    if not host:
+        raise ProbeError("a host service entry needs a host identity")
+    port = int(payload.get("port") or 0)
+    if not port:
+        try:
+            port = int(urlparse(str(payload.get("base_url", "") or "")).port or 0)
+        except ValueError:
+            port = 0
+    return {
+        "id": f"ucore-{host}",
+        "name": f"uCore · {host}",
+        "category": "system",
+        "host": host,
+        "port": port or UCORE_PORT,
+        "health": {"path": "/api/health"},
+        "probe": {"timeout_seconds": int(DEFAULT_TIMEOUT)},
+        "description": f"uCore console on {host}",
+    }
+
+
 def registration_contract() -> dict:
     """The rules a Cronova registration must satisfy. Evidence for the review."""
+    transport = installation.federation_record()
     return {
         "schema": "ucore.cronova.registration/1",
         "entry_id": "cronova",
         "loopback_only": sorted(LOOPBACK_HOSTS),
+        "transport": transport["transport"],
+        "transport_source": transport["source"],
+        "transport_requires_auth": transport["requires_auth"],
+        "transport_doctrine": transport["doctrine"],
+        "off_loopback": "only inside a private overlay, and only with an authenticated console",
         "health_path": READY_PATH,
         "diagnostics_path": OVERVIEW_PATH,
         "pin_artifact": PIN_ARTIFACT_ID,

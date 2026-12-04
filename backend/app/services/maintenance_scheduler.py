@@ -8,7 +8,10 @@ from pathlib import Path
 
 from app.core.logging import log
 from app.core.settings import settings
+from app.services.host_ledger import OUTCOME_HELD_OVERSEAS, Claim, HostLedger
+from app.services.installation import host_id as installation_host_id
 from app.services.installation import owner_key as installation_owner_key
+from app.services.installation import uid as installation_uid
 from app.services.timing import REASON_EXECUTOR_LOST
 from app.skills.registry import run_skill_by_id
 
@@ -235,6 +238,8 @@ class MaintenanceScheduler:
         state_path: Path | None = None,
         jobs: tuple[MaintenanceJob, ...] = DEFAULT_JOBS,
         interval_seconds: int = 60,
+        ledger: HostLedger | None = None,
+        host: str = "",
     ) -> None:
         self.state_path = state_path or (settings.data_dir / "maintenance_state.json")
         self.jobs = jobs
@@ -242,6 +247,30 @@ class MaintenanceScheduler:
         self._state = self._load_state()
         self._task: asyncio.Task | None = None
         self._run_lock = asyncio.Lock()
+        # Ownership is per host, so the ledger lives beside the scheduler's own state
+        # rather than in a second configured location. ``host`` lets a drill pretend
+        # to be the other machine without changing the environment.
+        self._ledger = ledger
+        self._host = (host or "").strip()
+
+    def host_id(self) -> str:
+        """This scheduler's host identity; empty when the installation is unnamed."""
+        return self._host or installation_host_id()
+
+    def _ledger_store(self) -> HostLedger:
+        if self._ledger is None:
+            self._ledger = HostLedger(self.state_path.parent / "ownership.db")
+        return self._ledger
+
+    def claim(self, job: MaintenanceJob, now: datetime) -> Claim:
+        """Ask the ledger whether this host may run this job today."""
+        return self._ledger_store().admit(
+            job.skill_id,
+            _local_day(now),
+            host=self.host_id(),
+            installation=installation_uid(),
+            now=now,
+        )
 
     def _load_state(self) -> dict:
         if not self.state_path.exists():
@@ -253,7 +282,7 @@ class MaintenanceScheduler:
                 state = json.load(f)
                 if not isinstance(state, dict):
                     raise ValueError("Invalid maintenance state")
-                for key in ("last_run", "last_result", "last_success", "attempts", "lost"):
+                for key in ("last_run", "last_result", "last_success", "attempts", "lost", "claims"):
                     if not isinstance(state.get(key, {}), dict):
                         state[key] = {}
                 return state
@@ -276,6 +305,7 @@ class MaintenanceScheduler:
             "last_result": dict(self._state.get("last_result") or {}),
             "attempts": dict(self._state.get("attempts") or {}),
             "lost": dict(self._state.get("lost") or {}),
+            "claims": dict(self._state.get("claims") or {}),
         }
 
     def _lost_record(self, skill_id: str) -> dict:
@@ -433,8 +463,58 @@ class MaintenanceScheduler:
         async with self._run_lock:
             return await self._execute_job(job, datetime.now(), manual=True)
 
+    def _hold_for_another_host(
+        self, job: MaintenanceJob, day: str, now: datetime
+    ) -> dict | None:
+        """Refuse a job another host already owns today. Returns the refusal, or None.
+
+        A laptop waking while the drone owns the night must not replay it: the damage
+        is not a duplicate receipt, it is a second full backup. The refusal is
+        recorded under ``claims`` so the ops view can name the owner instead of
+        showing an unexplained skip, and the ``lost`` day-key machinery is untouched.
+        """
+        host = self.host_id()
+        claim = self.claim(job, now)
+        if not claim.owner or claim.owner == host:
+            # No unresolved identity, a fresh claim, or a re-attach by the owner
+            # itself. Only a *different* host turns the job away.
+            return None
+        record = {
+            "skill_id": job.skill_id,
+            "day": day,
+            "day_key": claim.day_key,
+            "owner_key": claim.owner_key,
+            "owner": claim.owner,
+            "outcome": OUTCOME_HELD_OVERSEAS,
+            "at": now.isoformat(),
+        }
+        self._state.setdefault("claims", {})[job.skill_id] = record
+        self._save_state()
+        log.info(
+            "Maintenance job held overseas: %s owned by %s (day_key=%s)",
+            job.skill_id,
+            claim.owner,
+            claim.day_key,
+        )
+        return {
+            "skill_id": job.skill_id,
+            "outcome": OUTCOME_HELD_OVERSEAS,
+            "owner": claim.owner,
+            "day_key": claim.day_key,
+            "owner_key": claim.owner_key,
+            "result": {
+                "success": False,
+                "held_by": claim.owner,
+                "error": f"owned by {claim.owner}",
+            },
+        }
+
     async def _execute_job(self, job: MaintenanceJob, now: datetime, *, manual: bool = False) -> dict:
         day = _local_day(now)
+        if not manual:
+            held = self._hold_for_another_host(job, day, now)
+            if held is not None:
+                return held
         attempt = self._state.setdefault("attempts", {}).get(job.skill_id, {})
         count = attempt.get("count", 0) if attempt.get("date") == day else 0
         # A retry under an uncertain day key spends the day's retry budget before it

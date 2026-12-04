@@ -54,6 +54,7 @@ async def test_drone_role_marks_session_jobs_ineligible(tmp_path, monkeypatch):
 async def test_ops_summary_is_one_read_only_view(tmp_path, monkeypatch):
     monkeypatch.setattr(shadow, "receipts_dir", lambda: tmp_path / "shadow")
     monkeypatch.setattr(metadata.settings, "udos_home", tmp_path)
+    monkeypatch.delenv("UCORE_FEDERATION_TRANSPORT", raising=False)
     request = make_mocked_request("GET", "/api/system/ops")
 
     response = await metadata.ops_summary_handler(request)
@@ -67,6 +68,87 @@ async def test_ops_summary_is_one_read_only_view(tmp_path, monkeypatch):
     assert body["maintenance"]["admitted"] == 0
     assert body["supervisor"]["status"] == "not-configured"
     assert set(body["receipts"]) >= {"days", "clean"}
+
+
+@pytest.mark.asyncio
+async def test_ops_summary_records_the_federation_transport(tmp_path, monkeypatch):
+    """Which transport was chosen is evidence, so it rides on the ops view."""
+    monkeypatch.setattr(shadow, "receipts_dir", lambda: tmp_path / "shadow")
+    monkeypatch.setattr(metadata.settings, "udos_home", tmp_path)
+    monkeypatch.delenv("UCORE_FEDERATION_TRANSPORT", raising=False)
+
+    body = json.loads(
+        (await metadata.ops_summary_handler(make_mocked_request("GET", "/api/system/ops"))).text
+    )
+
+    assert body["federation"]["transport"] == "loopback"
+    assert body["federation"]["requires_auth"] is False
+    assert body["loopback_only"] is True, "the default transport keeps the old assertion true"
+    assert body["installation"]["host_id"].endswith("#laptop")
+
+
+@pytest.mark.asyncio
+async def test_a_federated_install_no_longer_claims_to_be_loopback_only(tmp_path, monkeypatch):
+    monkeypatch.setattr(shadow, "receipts_dir", lambda: tmp_path / "shadow")
+    monkeypatch.setattr(metadata.settings, "udos_home", tmp_path)
+    monkeypatch.setenv("UCORE_FEDERATION_TRANSPORT", "tailnet")
+
+    body = json.loads(
+        (await metadata.ops_summary_handler(make_mocked_request("GET", "/api/system/ops"))).text
+    )
+
+    assert body["federation"]["transport"] == "tailnet"
+    assert body["federation"]["requires_auth"] is True
+    assert body["loopback_only"] is False
+
+
+@pytest.mark.asyncio
+async def test_hosts_endpoint_returns_one_local_row_on_loopback(tmp_path, monkeypatch):
+    monkeypatch.setattr(shadow, "receipts_dir", lambda: tmp_path / "shadow")
+    monkeypatch.setattr(metadata.settings, "udos_home", tmp_path)
+    monkeypatch.setattr(metadata.settings, "data_dir", tmp_path / "data")
+    monkeypatch.delenv("UCORE_FEDERATION_TRANSPORT", raising=False)
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "hosts.json").write_text(
+        '{"hosts": [{"host": "cmmint-drone", "base_url": "http://100.64.1.9:8484"}]}',
+        encoding="utf-8",
+    )
+
+    body = json.loads(
+        (await metadata.hosts_handler(make_mocked_request("GET", "/api/system/hosts"))).text
+    )
+
+    assert body["schema"] == "ucore.hosts/1"
+    assert body["transport"] == "loopback"
+    assert len(body["hosts"]) == 1, "no peers are read without a transport"
+    row = body["hosts"][0]
+    assert row["state"] == "local"
+    assert row["installation"]
+    assert set(row["maintenance"]["verdicts"]) == {
+        "agrees",
+        "owner-lagging",
+        "blocked",
+        "ineligible-here",
+    }
+    assert row["maintenance"]["paused"] is True, "no scheduler is running in this test"
+    assert row["supervisor"]["status"] == "not-configured"
+    assert set(row["receipts"]) >= {"days", "clean", "disagreements_total"}
+
+
+@pytest.mark.asyncio
+async def test_hosts_endpoint_carries_the_transport_and_never_triggers(tmp_path, monkeypatch):
+    monkeypatch.setattr(shadow, "receipts_dir", lambda: tmp_path / "shadow")
+    monkeypatch.setattr(metadata.settings, "udos_home", tmp_path)
+    monkeypatch.setattr(metadata.settings, "data_dir", tmp_path / "data")
+    monkeypatch.setenv("UCORE_FEDERATION_TRANSPORT", "tailnet")
+
+    body = json.loads(
+        (await metadata.hosts_handler(make_mocked_request("GET", "/api/system/hosts"))).text
+    )
+
+    assert body["federation"]["transport"] == "tailnet"
+    assert body["requires_auth"] is True
+    assert [row["host"] for row in body["hosts"]][0]  # the local row is always emitted
 
 
 @pytest.mark.asyncio
