@@ -256,6 +256,7 @@
         <SkillsSettingsPanel />
       </div>
       <ConnectionSettingsPanel v-if="currentTab === 'connections'" />
+      <SocialConnectPanel v-if="currentTab === 'social-connect'" />
       <!-- Pages Browser -->
       <div v-if="currentTab === 'pages'" class="system-panel system-tab-shell">
         <h3 class="surface__panel-title">System Pages</h3>
@@ -457,6 +458,7 @@ export const SYSTEM_TABS: TabDef[] = [
   { id: "skills", label: "Skills", icon: "extension" },
   { id: "pages", label: "Pages", icon: "dashboard" },
   { id: "identity", label: "Profiles", icon: "person" },
+  { id: "social-connect", label: "Social Connect", icon: "share" },
 ];
 </script>
 
@@ -477,6 +479,7 @@ import {
   type CapabilityPreflightResult,
 } from "../../api/preflight";
 import ConnectionSettingsPanel from "./ConnectionSettingsPanel.vue";
+import SocialConnectPanel from "./SocialConnectPanel.vue";
 import UIcon from "../../skills/atoms/UIcon.vue";
 import UBadge from "../../skills/atoms/UBadge.vue";
 import SurfaceTabNav from "../../skills/molecules/SurfaceTabNav.vue";
