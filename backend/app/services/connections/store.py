@@ -76,6 +76,9 @@ class CollectionStore:
         scopes = config.get("collections", {})
         if not isinstance(scopes, dict) or not set(scopes) <= PIM_KINDS:
             raise ValueError("Invalid collections")
+        if provider == "google" and "notes" in scopes:
+            # No Drive notes adapter exists; a stored scope would only sit inert.
+            raise ValueError("Use Snackbar file handoff for Drive notes")
         for kind, scope in scopes.items():
             if not isinstance(scope, dict) or scope.get("direction", "pull") not in {
                 "pull",

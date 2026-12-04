@@ -71,19 +71,21 @@ async def state(request):
     except PermissionError:
         drone_admin = False
     host_platform = platform.system()
+    apple_capabilities = provider_capabilities("apple", host_platform=host_platform)
+    google_capabilities = provider_capabilities("google", host_platform=host_platform)
     return web.json_response(
         {
             "providers": {
                 "apple": {
-                    "available": host_platform == "Darwin",
-                    "mode": "local-apps",
-                    "capabilities": provider_capabilities("apple", host_platform=host_platform),
+                    "available": apple_capabilities["adapter_available"],
+                    "mode": apple_capabilities["mode"],
+                    "capabilities": apple_capabilities,
                 },
                 "google": {
-                    "available": True,
-                    "mode": "direct-cloud",
+                    "available": google_capabilities["adapter_available"],
+                    "mode": google_capabilities["mode"],
                     "direct_access_allowed": google_direct_allowed,
-                    "capabilities": provider_capabilities("google", host_platform=host_platform),
+                    "capabilities": google_capabilities,
                 },
             },
             "coordinator": "snackbar",

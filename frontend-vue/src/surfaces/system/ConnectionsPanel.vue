@@ -23,7 +23,8 @@
           <p>Code support only. Connection, consent and permissions are required; live qualification is pending.</p>
           <p v-if="id === 'google' && visibleProviders[id].direct_access_allowed === false">This profile needs a Drone grant to preview a shared task list.</p>
           <p v-if="!visibleProviders[id].capabilities.adapter_available">Unavailable on this host.</p>
-          <dl><template v-for="(capability,kind) in visibleProviders[id].capabilities.collections" :key="kind"><dt>{{ names[String(kind)] }}</dt><dd>{{ capability.read ? 'Read' : 'Read unavailable' }} · {{ capability.create ? 'Create' : 'Create unavailable' }} · {{ capability.update ? 'Update' : 'Update unavailable' }} · Delete unavailable<p>{{ capability.limitations }}</p></dd></template></dl>
+          <p>Account identity: {{ accountIdentity(visibleProviders[id]) }}. Records are never matched to an account automatically.</p>
+          <dl><template v-for="(capability,kind) in visibleProviders[id].capabilities.collections" :key="kind"><dt>{{ names[String(kind)] }}</dt><dd>{{ capability.state === 'unsupported' ? 'Not supported' : capability.read ? 'Read' : 'Read unavailable' }} · {{ capability.create ? 'Create' : 'Create unavailable' }} · {{ capability.update ? 'Update' : 'Update unavailable' }} · {{ capability.delete ? 'Delete' : 'Delete unavailable' }}<p>Native identity: {{ capability.native_identity }}</p><p v-if="capability.preconditions?.length">Requires: {{ capability.preconditions.join(' ') }}</p><p>{{ capability.limitations }}</p></dd></template></dl>
         </details>
       </section>
     </div>
@@ -150,6 +151,14 @@ const visibleConnections=computed(()=>state.value.connections.filter((c:any)=>pr
 function adapterAvailable(connection:any):boolean {
   const provider = state.value.providers?.[connection.provider];
   return provider?.capabilities?.adapter_available === true && provider.direct_access_allowed !== false;
+}
+// Recorded in the server capability contract; never inferred from the provider name here.
+const accountIdentityLabels:Record<string,string>={
+  oauth_profile_email_and_subject:'the signed-in Google profile email, with the stored account subject checked on every request',
+  host_local_account_not_recorded:'not recorded; access is scoped to the apps on this Mac',
+};
+function accountIdentity(provider:any):string {
+  return accountIdentityLabels[provider?.capabilities?.account_identity] || 'not recorded';
 }
 function healthLabel(value:string){return ({setup_required:'Choose apps and lists',scope_required:'Choose lists',connected:'Up to date',running:'Syncing',conflict:'Review changes',error:'Needs attention',disconnected:'Disconnected'} as Record<string,string>)[value]||value?.replaceAll('_',' ')||'Not connected';}
 const visibleDuplicates=computed(()=>(state.value.duplicates || []).filter((pair:any)=>!props.collectionOnly || allRecords.value.find(r=>r.id===pair.left)?.kind===activeKind.value));

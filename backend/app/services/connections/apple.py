@@ -8,17 +8,13 @@ import platform
 import subprocess
 import tempfile
 
+from .capabilities import WRITABLE
 from .reconcile import COLOURS
 
 
 class AppleAdapter:
-    writable = {
-        "tasks": {"title", "body", "status", "due"},
-        "contacts": {"title", "body", "emails", "phones"},
-        "notes": {"title", "body"},
-        "calendar": {"title", "body", "start", "end"},
-        "mail": {"read", "flags"},
-    }
+    #: Declared write map; capabilities.py is the single record of every operation.
+    writable = WRITABLE["apple"]
 
     def __init__(self, runner=None):
         self.runner = runner or self.run

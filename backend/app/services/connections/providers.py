@@ -4,6 +4,7 @@ import json
 import time
 import urllib.parse
 
+from .capabilities import WRITABLE
 from .google_auth import access_token, request_json
 
 
@@ -12,12 +13,8 @@ def quote(value):
 
 
 class GoogleAdapter:
-    writable = {
-        "tasks": {"title", "body", "status", "due"},
-        "contacts": {"title", "body", "emails", "phones", "starred"},
-        "calendar": {"title", "body", "start", "end"},
-        "mail": {"read", "starred", "flags"},
-    }
+    #: Declared write map; capabilities.py is the single record of every operation.
+    writable = WRITABLE["google"]
 
     def api(self, connection, url, *, method="GET", data=None, version=""):
         if time.monotonic() > connection.get("_deadline", float("inf")):
@@ -395,25 +392,6 @@ class GoogleAdapter:
 
 from .apple import AppleAdapter  # noqa: E402,F401
 
-
-def provider_capabilities(provider: str, *, host_platform: str) -> dict:
-    """Describe adapter code support, never credential or authorization readiness."""
-    adapter = {"google": GoogleAdapter, "apple": AppleAdapter}.get(provider)
-    available = adapter is not None and (provider != "apple" or host_platform == "Darwin")
-    return {
-        "adapter_available": available,
-        "qualified": False,
-        "readiness": "requires_connection_and_permissions" if available else "unsupported_platform",
-        "collections": {
-            kind: {
-                "discover": available,
-                "read": available,
-                "create": available and kind != "mail",
-                "update": available,
-                "delete": False,
-                "writable_fields": sorted(fields) if available else [],
-                "limitations": "Existing message flags/read state only; no sending or copying" if kind == "mail" else "Native field round-trip qualification pending",
-            }
-            for kind, fields in (adapter.writable.items() if adapter else [])
-        },
-    }
+# The declared inventory lives in capabilities.py. Re-exported here because the engine and
+# the Connections API import the contract from this module.
+from .capabilities import provider_capabilities  # noqa: E402,F401

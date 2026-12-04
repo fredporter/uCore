@@ -44,6 +44,80 @@ describe('connection setup',()=>{
   });
 });
 
+it('records native identity, unsupported state and truthful operations from the contract', async () => {
+  const collection = (extra: Record<string, unknown>) => ({
+    supported: true,
+    available: true,
+    read_only: false,
+    preconditions: [] as string[],
+    ...extra,
+  });
+  const state = {
+    setup: { completed: true, display_name: 'Fixture' },
+    connections: [],
+    counts: {},
+    duplicates: [],
+    conflicts: [],
+    providers: {
+      google: {
+        available: true,
+        mode: 'direct-cloud',
+        direct_access_allowed: true,
+        capabilities: {
+          adapter_available: true,
+          qualified: false,
+          account_identity: 'oauth_profile_email_and_subject',
+          account_identity_detail: 'health.account records the profile email',
+          collections: {
+            tasks: collection({ state: 'read-write', read: true, create: true, update: true, delete: false, native_identity: "TaskList.id + '/' + Task.id", limitations: 'Native field round-trip qualification pending.' }),
+            notes: collection({ supported: false, available: false, state: 'unsupported', read: false, create: false, update: false, delete: false, native_identity: 'none: no adapter path', limitations: 'No Drive notes adapter exists. Use Snackbar file handoff for Drive notes.' }),
+            mail: collection({ state: 'read-write', read: true, create: false, update: true, delete: false, native_identity: 'Gmail message id (users/me/messages/<id>)', limitations: 'Existing message flags and read state only.' }),
+          },
+        },
+      },
+      apple: {
+        available: false,
+        mode: 'local-apps',
+        capabilities: {
+          adapter_available: false,
+          qualified: false,
+          account_identity: 'host_local_account_not_recorded',
+          account_identity_detail: 'the adapter is scoped to the apps on this Mac',
+          collections: {
+            mail: collection({ available: false, state: 'unavailable', read: false, create: false, update: false, delete: false, native_identity: 'RFC Message-ID header of the message (not mailbox-unique)', limitations: 'Inbox only, first 200 messages.' }),
+          },
+        },
+      },
+    },
+  };
+  const fetchMock = vi.fn(async (url: string) => ({
+    ok: true,
+    json: async () => (url.endsWith('/records') ? { records: [] } : state),
+  }));
+  vi.stubGlobal('fetch', fetchMock);
+  const wrapper = mount(ConnectionsPanel, { global: { plugins: [createPinia()] } });
+  await flushPromises();
+  const card = (provider: string) => wrapper.findAll('section.connection-card')
+    .find(section => section.find('h3').text().includes(provider))!;
+  const google = card('Google').find('details.connection-capabilities');
+  expect(google.text()).toContain('Account identity: the signed-in Google profile email');
+  expect(google.text()).toContain("Native identity: TaskList.id + '/' + Task.id");
+  expect(google.text()).toContain('Native identity: none: no adapter path');
+  expect(google.text()).toContain('Not supported');
+  expect(google.text()).toContain('Snackbar file handoff');
+  const mail = google.findAll('dd').find(row => row.text().includes('Gmail message id'))!;
+  expect(mail.text()).toContain('Create unavailable');
+  expect(mail.text()).not.toMatch(/· Create ·/);
+  expect(google.text()).toContain('Delete unavailable');
+  expect(google.text()).not.toMatch(/· Delete ·/);
+  const apple = card('Local Mac apps').find('details.connection-capabilities');
+  expect(apple.text()).toContain('Unavailable on this host.');
+  expect(apple.text()).toContain('Account identity: not recorded');
+  expect(apple.text()).toContain('not mailbox-unique');
+  expect(apple.text()).not.toMatch(/· (Create|Update) ·/);
+  wrapper.unmount();
+});
+
 it('keeps same-name task lists separate within an account', async () => {
   route.query = { account: 'google-fixture' };
   const records = [

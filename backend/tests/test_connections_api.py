@@ -205,6 +205,47 @@ async def test_unavailable_host_rejects_effects_before_adapter_dispatch(store, m
 
 
 @pytest.mark.asyncio
+async def test_google_notes_scope_is_rejected_instead_of_stored(store):
+    with pytest.raises(web.HTTPBadRequest) as rejected:
+        await api.configure(
+            request("POST", {"provider": "google", "config": {"collections": {"notes": {}}}})
+        )
+    assert "handoff" in rejected.value.text
+    assert store.connections("alice") == []
+    accepted = await api.configure(
+        request("POST", {"provider": "apple", "config": {"collections": {"notes": {}}}})
+    )
+    assert "notes" in json.loads(accepted.text)["config"]["collections"]
+
+
+@pytest.mark.asyncio
+async def test_state_records_account_identity_and_native_identity(store):
+    data = json.loads((await api.state(request())).text)
+    google = data["providers"]["google"]["capabilities"]
+    apple = data["providers"]["apple"]["capabilities"]
+    assert google["account_identity"] == "oauth_profile_email_and_subject"
+    assert apple["account_identity"] == "host_local_account_not_recorded"
+    assert data["providers"]["apple"]["available"] is True  # store fixture pins Darwin
+    assert data["providers"]["google"]["available"] is True
+    assert google["collections"]["notes"]["state"] == "unsupported"
+    assert google["collections"]["mail"]["create"] is False
+    assert apple["collections"]["mail"]["native_identity"].endswith("(not mailbox-unique)")
+    assert apple["collections"]["contacts"]["preconditions"]
+
+
+@pytest.mark.asyncio
+async def test_state_reports_apple_unavailable_off_macos(store, monkeypatch):
+    monkeypatch.setattr(api.platform, "system", lambda: "Linux")
+    data = json.loads((await api.state(request())).text)
+    assert data["providers"]["apple"]["available"] is False
+    assert data["providers"]["google"]["available"] is True
+    states = {
+        item["state"] for item in data["providers"]["apple"]["capabilities"]["collections"].values()
+    }
+    assert states == {"unavailable"}
+
+
+@pytest.mark.asyncio
 async def test_account_snapshots_isolate_overlapping_ids_and_combined_record_fields(store):
     a = store.configure("alice", "google", {"collections": {}})
     b = store.configure("alice", "google", {"collections": {}})
