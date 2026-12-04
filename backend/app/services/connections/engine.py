@@ -8,10 +8,55 @@ import re
 import time
 from datetime import UTC, datetime, timedelta
 
+from app.services import run_control
+
 from .reconcile import combine_records, merge_fields, selected
 from .store import CollectionStore, now
 
 _LOCKS: dict[str, asyncio.Lock] = {}
+
+
+def cancel_key(cid):
+    """Cancellation key for one connection sync.
+
+    Connection ids are 32 hex characters and workflow run ids never take this
+    prefix, so both share ``run_control`` without a second store or schema.
+    """
+    return "connection:" + cid
+
+
+def sync_plan(store, connection):
+    """What one run would read and write, from local state only.
+
+    No adapter is constructed and no provider call is made, so the plan is safe
+    to show before an account is reachable or a role is granted.
+    """
+    collections = (connection.get("config") or {}).get("collections", {})
+    replicas = store.replicas(connection["id"])
+    plan = {}
+    for kind, scope in collections.items():
+        linked = {row["record"] for row in replicas if row["remote"].startswith(kind + ":")}
+        outbound = 0
+        if scope.get("direction") == "both":
+            outbound = sum(
+                1
+                for record in store.records(connection["profile"], kind)
+                if not record["data"].get("merged_into")
+                and not record["data"].get("deleted")
+                and (
+                    record["id"] in linked
+                    or connection["id"] in record["data"].get("destinations", [])
+                )
+            )
+        plan[kind] = {
+            "direction": scope.get("direction", "pull"),
+            "lists": list(scope.get("lists") or []),
+            "selection": scope.get("selection", "all"),
+            "records_selected": len(scope.get("records") or []),
+            "linked": len(linked),
+            "outbound": outbound,
+        }
+    return plan
 
 
 class SyncEngine:
@@ -50,6 +95,9 @@ class SyncEngine:
         if lock.locked():
             return {"state": "running"}
         async with lock:
+            key = cancel_key(cid)
+            # A stop requested between runs belongs to the run that just ended.
+            run_control.clear(key)
             self.store.health(cid, state="running", last_attempt=now())
             try:
                 # A single bounded native/network worker owns each connection.
@@ -64,9 +112,13 @@ class SyncEngine:
                 stopped = self._interruption(connection)
                 if stopped == "scope_changed":
                     self.store.health(cid, state="scope_required", error="")
+                if stopped == "cancelled":
+                    self.interrupted(cid)
                 if stopped:
                     return {"state": stopped}
-                if result["state"] in {"disabled", "disconnected", "scope_changed"}:
+                if result["state"] in {"disabled", "disconnected", "scope_changed", "cancelled"}:
+                    if result["state"] == "cancelled":
+                        self.interrupted(cid)
                     return result
                 self.store.health(cid, **result, last_success=now(), failures=0, next_attempt=None)
                 return result
@@ -74,6 +126,8 @@ class SyncEngine:
                 stopped = self._interruption(connection)
                 if stopped == "scope_changed":
                     self.store.health(cid, state="scope_required", error="")
+                if stopped == "cancelled":
+                    self.interrupted(cid)
                 if stopped:
                     return {"state": stopped}
                 attempts = int(connection["health"].get("failures", 0)) + 1
@@ -87,8 +141,19 @@ class SyncEngine:
                     next_attempt=retry.isoformat(),
                 )
                 return {"state": "error", "error": str(exc)[:250]}
+            finally:
+                # No stale stop survives this run, so the next one starts clean.
+                run_control.clear(key)
+
+    def interrupted(self, cid):
+        """A stop is not a failure: keep the last success and any retry schedule."""
+        self.store.health(cid, state="cancelled", error="")
 
     def _interruption(self, connection):
+        # Checked before the config comparison so a stop is never reported as a
+        # scope change caused by a concurrent save.
+        if run_control.is_cancelled(cancel_key(connection["id"])):
+            return "cancelled"
         latest = self.store.connection(connection["profile"], connection["id"])
         if not latest:
             return "disabled"

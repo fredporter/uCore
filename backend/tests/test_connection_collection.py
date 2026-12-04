@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import ast
 import asyncio
 import copy
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from app.services.connections.engine import SyncEngine
+from app.services.connections.engine import SyncEngine, cancel_key, sync_plan
 from app.services.connections.reconcile import (
     combine_records,
     duplicate_candidates,
@@ -403,3 +405,160 @@ async def test_scheduled_sync_rechecks_role_after_revocation(fixture, monkeypatc
     result = await engine.sync("default", connection["id"])
     assert result["state"] == "permission_required"
     assert not store.connection("default", connection["id"])["health"].get("last_success")
+
+
+@pytest.mark.asyncio
+async def test_cancel_stops_further_pulls_and_keeps_imported_records(fixture, monkeypatch):
+    from app.services import run_control
+
+    store, adapter, connection, engine = fixture
+    cid = connection["id"]
+    # An earlier import, with no successful run recorded for this connection.
+    imported = store.save(
+        "default", "contacts", {"title": "Alice", "body": "Original", "emails": ["a@example.com"]}
+    )
+    store.acknowledge(cid, "contacts:remote-1", imported["id"], imported["data"], "1")
+    # A second scope means a stop has remaining work it must skip.
+    config = store.connection("default", cid)["config"]
+    config["collections"]["tasks"] = {"lists": ["list-1"], "direction": "pull"}
+    store.configure("default", "google", config, cid)
+    pulls = []
+
+    def cancel_during_pull(_connection, kind, _scope):
+        pulls.append(kind)
+        run_control.request_cancel(cancel_key(cid))
+        return copy.deepcopy(adapter.rows)
+
+    monkeypatch.setattr(adapter, "pull", cancel_during_pull)
+    assert await engine.sync("default", cid, manual=True) == {"state": "cancelled"}
+    # The bounded call in flight finished; nothing after it started and nothing was written.
+    assert pulls == ["contacts"]
+    assert adapter.writes == []
+    assert [r["id"] for r in store.records("default")] == [imported["id"]]
+    assert store.replica(cid, "contacts:remote-1")["record"] == imported["id"]
+    health = store.connection("default", cid)["health"]
+    assert health["state"] == "cancelled"
+    # A stop is not a failure: no last success and no retry backoff.
+    assert not health.get("last_success")
+    assert not health.get("failures")
+    assert not health.get("next_attempt")
+    # The flag never leaks into the next run.
+    assert not run_control.is_cancelled(cancel_key(cid))
+
+
+@pytest.mark.asyncio
+async def test_retry_after_cancel_imports_and_exports_each_record_once(fixture, monkeypatch):
+    from app.services import run_control
+
+    store, adapter, connection, engine = fixture
+    cid = connection["id"]
+    shared = store.save("default", "contacts", {"title": "Bob", "body": "", "destinations": [cid]})
+    original_pull = adapter.pull
+
+    def cancel_before_import(_connection, _kind, _scope):
+        run_control.request_cancel(cancel_key(cid))
+        return copy.deepcopy(adapter.rows)
+
+    monkeypatch.setattr(adapter, "pull", cancel_before_import)
+    assert await engine.sync("default", cid, manual=True) == {"state": "cancelled"}
+    assert [r["id"] for r in store.records("default")] == [shared["id"]]
+    assert adapter.writes == [] and store.pending_exports("default") == []
+    monkeypatch.setattr(adapter, "pull", original_pull)
+
+    result = await engine.sync("default", cid, manual=True)
+    assert result["pulled"] == 1 and result["pushed"] == 1
+    assert [row["remote"] for row in store.replicas(cid)].count("contacts:remote-1") == 1
+    titles = [r["data"]["title"] for r in store.records("default")]
+    assert titles.count("Alice") == 1 and titles.count("Bob") == 1
+    assert [w["id"] for w in adapter.writes] == [shared["id"]]
+    assert store.pending_exports("default") == []
+
+
+def test_plan_reports_each_direction_from_local_state_only(tmp_path):
+    store = CollectionStore(tmp_path / "plan.sqlite3")
+    engine = SyncEngine(store, {})
+    connection = store.configure(
+        "default",
+        "google",
+        {
+            "collections": {
+                "contacts": {"lists": ["people/me"], "direction": "both", "target": "people/me"},
+                "tasks": {"lists": ["list-1"], "direction": "pull"},
+                "calendar": {
+                    "lists": ["primary"],
+                    "direction": "pull",
+                    "selection": "records",
+                    "records": ["event-1", "event-2"],
+                },
+            }
+        },
+    )
+    cid = connection["id"]
+    linked = store.save("default", "contacts", {"title": "Linked"})
+    store.acknowledge(cid, "contacts:linked", linked["id"], {"title": "Linked"})
+    store.save("default", "contacts", {"title": "Shared", "destinations": [cid]})
+    store.save("default", "contacts", {"title": "Local only"})
+    store.save("default", "contacts", {"title": "Merged away", "merged_into": linked["id"]})
+    store.save("default", "tasks", {"title": "Task"})
+    store.save("other", "contacts", {"title": "Other profile", "destinations": [cid]})
+    plan = sync_plan(store, connection)
+    assert plan["contacts"] == {
+        "direction": "both",
+        "lists": ["people/me"],
+        "selection": "all",
+        "records_selected": 0,
+        "linked": 1,
+        "outbound": 2,
+    }
+    # Pull-only scopes never advertise an outbound write.
+    assert plan["tasks"]["direction"] == "pull" and plan["tasks"]["outbound"] == 0
+    assert plan["tasks"]["linked"] == 0 and plan["tasks"]["lists"] == ["list-1"]
+    assert plan["calendar"]["selection"] == "records" and plan["calendar"]["records_selected"] == 2
+    # Local rows alone produced the plan: this engine was given no adapter at all.
+    assert engine.adapters == {}
+
+
+def test_one_scheduler_and_one_coordinator_own_connection_syncs():
+    """A second scheduler or coordinator would appear here as a new call site."""
+    root = Path(__file__).resolve().parents[1] / "app"
+    calls: dict[str, set[str]] = {}
+    for path in sorted(root.rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                if node.func.id in {"sync_connection", "sync_due_connections"}:
+                    calls.setdefault(node.func.id, set()).add(
+                        f"{path.relative_to(root).as_posix()}:{node.lineno}"
+                    )
+    coordinator = {entry.split(":")[0] for entry in calls["sync_connection"]}
+    assert coordinator == {
+        "api/apps_api.py",
+        "api/connections_api.py",
+        "services/connections/engine.py",
+        "skills/builtin/connections_sync.py",
+    }
+    assert len(calls["sync_connection"]) == 4
+    scheduler = {entry.split(":")[0] for entry in calls["sync_due_connections"]}
+    assert scheduler == {"services/maintenance_scheduler.py"}
+    assert len(calls["sync_due_connections"]) == 1
+
+
+def test_disconnect_retains_records_replicas_and_pending_exports(fixture):
+    store, adapter, connection, engine = fixture
+    cid = connection["id"]
+    assert asyncio.run(engine.sync("default", cid))["pulled"] == 1
+    imported = store.records("default")[0]
+    uncertain = store.save("default", "contacts", {"title": "Uncertain", "destinations": [cid]})
+    store.begin_export(cid, uncertain["id"], "contacts")
+    disconnected = store.configure(
+        "default", "google", {**connection["config"], "enabled": False}, cid
+    )
+    store.health(cid, state="disconnected")
+    assert disconnected["config"]["enabled"] is False
+    # Disconnect removes access, not the local collection or its source links.
+    assert store.record("default", imported["id"])["data"]["title"] == "Alice"
+    assert store.replica(cid, "contacts:remote-1")["record"] == imported["id"]
+    assert [row["record"] for row in store.pending_exports("default")] == [uncertain["id"]]
+    assert asyncio.run(engine.sync("default", cid, manual=True)) == {"state": "disconnected"}

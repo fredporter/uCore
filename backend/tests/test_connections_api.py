@@ -297,3 +297,126 @@ async def test_knight_cannot_dispatch_google_actions(store, monkeypatch):
         req.match_info["action"] = command
         with pytest.raises(web.HTTPForbidden):
             await api.action(req)
+
+
+@pytest.mark.asyncio
+async def test_cancel_is_a_conflict_when_no_sync_is_running(store):
+    connection = store.configure("alice", "apple", {"collections": {}})
+    req = request("POST", {}, connection=connection["id"])
+    req.match_info["action"] = "cancel"
+    with pytest.raises(web.HTTPConflict):
+        await api.action(req)
+    store.health(connection["id"], state="connected")
+    with pytest.raises(web.HTTPConflict):
+        await api.action(req)
+
+
+@pytest.mark.asyncio
+async def test_cancel_reaches_a_running_connection_before_the_adapter_gate(store, monkeypatch):
+    from app.services import run_control
+    from app.services.connections.engine import cancel_key
+
+    connection = store.configure("alice", "apple", {"collections": {}})
+    store.health(connection["id"], state="running")
+    monkeypatch.setattr(api.platform, "system", lambda: "Linux")
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("A stop must not construct an adapter or an engine")
+
+    monkeypatch.setattr(api, "SyncEngine", forbidden)
+    req = request("POST", {}, connection=connection["id"])
+    req.match_info["action"] = "cancel"
+    try:
+        response = await api.action(req)
+        assert response.status == 202
+        assert json.loads(response.text) == {"state": "cancelling"}
+        assert run_control.is_cancelled(cancel_key(connection["id"]))
+    finally:
+        run_control.clear(cancel_key(connection["id"]))
+
+
+@pytest.mark.asyncio
+async def test_knight_cannot_cancel_a_google_sync(store, monkeypatch):
+    from app.services import identity
+    from app.services.connections.engine import cancel_key
+
+    monkeypatch.setattr(identity, "load_identity", lambda: SimpleNamespace(
+        profiles=[SimpleNamespace(id="alice", role="knight")]
+    ))
+    connection = store.configure("alice", "google", {"collections": {}})
+    store.health(connection["id"], state="running")
+    req = request("POST", {}, connection=connection["id"])
+    req.match_info["action"] = "cancel"
+    from app.services import run_control
+
+    try:
+        with pytest.raises(web.HTTPForbidden):
+            await api.action(req)
+        assert not run_control.is_cancelled(cancel_key(connection["id"]))
+    finally:
+        run_control.clear(cancel_key(connection["id"]))
+
+
+@pytest.mark.asyncio
+async def test_cancel_cannot_reach_another_profiles_connection(store):
+    other = store.configure("bob", "apple", {"collections": {}})
+    store.health(other["id"], state="running")
+    req = request("POST", {}, connection=other["id"])
+    req.match_info["action"] = "cancel"
+    with pytest.raises(web.HTTPNotFound):
+        await api.action(req)
+
+
+@pytest.mark.asyncio
+async def test_state_reports_local_plans_without_building_an_engine(store, monkeypatch):
+    connection = store.configure("alice", "google", {
+        "collections": {"contacts": {"lists": ["people/me"], "direction": "both", "target": "people/me"}},
+    })
+    record = store.save("alice", "contacts", {"title": "Shared", "destinations": [connection["id"]]})
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Reporting a plan must not construct an adapter")
+
+    monkeypatch.setattr(api, "SyncEngine", forbidden)
+    data = json.loads((await api.state(request())).text)
+    assert data["plans"][connection["id"]] == {
+        "contacts": {
+            "direction": "both",
+            "lists": ["people/me"],
+            "selection": "all",
+            "records_selected": 0,
+            "linked": 0,
+            "outbound": 1,
+        }
+    }
+    assert data["connections"][0]["id"] == connection["id"]
+    assert store.record("alice", record["id"])["data"]["title"] == "Shared"
+
+
+@pytest.mark.asyncio
+async def test_disconnect_drops_access_and_keeps_records_links_and_exports(store, monkeypatch):
+    connection = store.configure("alice", "google", {
+        "enabled": True,
+        "collections": {"contacts": {"lists": ["people/me"], "direction": "both", "target": "people/me"}},
+    })
+    cid = connection["id"]
+    kept = store.save("alice", "contacts", {"title": "Kept", "body": "Local only"})
+    store.acknowledge(cid, "contacts:remote-1", kept["id"], {"title": "Kept"})
+    pending = store.save("alice", "contacts", {"title": "Pending", "destinations": [cid]})
+    store.begin_export(cid, pending["id"], "contacts")
+    revoked, dropped = [], []
+    monkeypatch.setattr(api.drone, "revoke_connection", lambda *_a: revoked.append(cid))
+    monkeypatch.setattr(
+        api, "disconnect_credentials", lambda connection: dropped.append(connection["id"])
+    )
+    req = request("POST", {}, connection=cid)
+    req.match_info["action"] = "disconnect"
+    assert json.loads((await api.action(req)).text) == {"state": "disconnected"}
+    assert revoked == [cid] and dropped == [cid]
+    saved = store.connection("alice", cid)
+    assert saved["config"]["enabled"] is False
+    assert saved["health"]["state"] == "disconnected"
+    # Disconnect removes access and credentials, never the local collection.
+    assert store.record("alice", kept["id"])["data"]["title"] == "Kept"
+    assert store.replica(cid, "contacts:remote-1")["record"] == kept["id"]
+    assert [row["record"] for row in store.pending_exports("alice")] == [pending["id"]]

@@ -140,3 +140,91 @@ it('keeps same-name task lists separate within an account', async () => {
   expect(lists.map(list => list.text())).toEqual(['First task', 'Second task']);
   wrapper.unmount();
 });
+
+const scopedConnection = (health: string) => ({
+  setup: { completed: true, display_name: 'Fixture' },
+  connections: [{
+    id: 'google-fixture',
+    provider: 'google',
+    config: {
+      enabled: true,
+      oauth_purpose: 'workspace',
+      interval: 300,
+      collections: {
+        contacts: { lists: ['people/me'], direction: 'both', target: 'people/me', filter: 'all', selection: 'all', records: [], flag_labels: {} },
+        tasks: { lists: ['list-1'], direction: 'pull', filter: 'all', selection: 'all', records: [], flag_labels: {} },
+      },
+    },
+    health: { state: health },
+  }],
+  counts: {},
+  duplicates: [],
+  conflicts: [],
+  plans: {
+    'google-fixture': {
+      contacts: { direction: 'both', lists: ['people/me'], selection: 'all', records_selected: 0, linked: 1, outbound: 3 },
+      tasks: { direction: 'pull', lists: ['list-1'], selection: 'all', records_selected: 0, linked: 0, outbound: 0 },
+    },
+  },
+  providers: {
+    google: { available: true, mode: 'direct-cloud', direct_access_allowed: true, capabilities: { adapter_available: true, qualified: false, account_identity: 'oauth_profile_email_and_subject', collections: {} } },
+    apple: { available: false, mode: 'local-apps', capabilities: { adapter_available: false, collections: {} } },
+  },
+});
+function stateFetch(initial: string) {
+  let health = initial;
+  const mock = vi.fn(async (url: string, options?: any) => ({
+    ok: true,
+    json: async () => {
+      if (url.endsWith('/records')) return { records: [] };
+      if (options?.method !== 'POST') return scopedConnection(health);
+      health = url.endsWith('/disconnect') ? 'disconnected' : 'cancelled';
+      return url.endsWith('/disconnect') ? { state: 'disconnected' } : { state: 'cancelling' };
+    },
+  }));
+  return mock;
+}
+const stopControl = (wrapper: any) => wrapper.findAll('button')
+  .find((button: any) => button.attributes('aria-label') === 'Stop sync');
+
+it('states what each direction would do before a run starts', async () => {
+  vi.stubGlobal('fetch', stateFetch('connected'));
+  const wrapper = mount(ConnectionsPanel, { global: { plugins: [createPinia()] } });
+  await flushPromises();
+  expect(wrapper.text()).toContain('Pull 1 list · all matching records. Nothing is written to the provider.');
+  expect(wrapper.text()).toContain('Pull 1 list · all matching records. Push 3 linked or shared records.');
+  expect(stopControl(wrapper)).toBeUndefined();
+  wrapper.unmount();
+});
+
+it('stops a running sync with its own request instead of re-saving the scope', async () => {
+  const fetchMock = stateFetch('running');
+  vi.stubGlobal('fetch', fetchMock);
+  const wrapper = mount(ConnectionsPanel, { global: { plugins: [createPinia()] } });
+  await flushPromises();
+  const stop = stopControl(wrapper)!;
+  expect(stop).toBeTruthy();
+  await stop.trigger('click');
+  await flushPromises();
+  const posts = fetchMock.mock.calls
+    .filter(call => call[1]?.method === 'POST')
+    .map(call => String(call[0]));
+  expect(posts).toHaveLength(1);
+  expect(posts[0].endsWith('/api/connections/google-fixture/cancel')).toBe(true);
+  expect(wrapper.text()).toContain('Stopping sync after the current step. Imported records are kept.');
+  wrapper.unmount();
+});
+
+it('names a stopped sync and states that disconnect keeps local records', async () => {
+  const fetchMock = stateFetch('cancelled');
+  vi.stubGlobal('fetch', fetchMock);
+  const wrapper = mount(ConnectionsPanel, { global: { plugins: [createPinia()] } });
+  await flushPromises();
+  expect(wrapper.text()).toContain('Sync stopped');
+  const disconnect = wrapper.findAll('button').find(button => button.text().includes('Disconnect'))!;
+  await disconnect.trigger('click');
+  await flushPromises();
+  expect(wrapper.text()).toContain('Disconnected. Local records and source links are kept.');
+  expect(stopControl(wrapper)).toBeUndefined();
+  wrapper.unmount();
+});

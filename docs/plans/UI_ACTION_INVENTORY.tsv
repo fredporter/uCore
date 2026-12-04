@@ -696,28 +696,29 @@ src/surfaces/system/ConnectionsPanel.vue	42	input		change: toggleKind(connection
 src/surfaces/system/ConnectionsPanel.vue	45	button	Choose Google account	click: authorize(connection)	conditional/static	bound; outcome needs verification	not exercised by static audit
 src/surfaces/system/ConnectionsPanel.vue	45	button	Choose lists and folders	click: discover(connection)	conditional/static	bound; outcome needs verification	not exercised by static audit
 src/surfaces/system/ConnectionsPanel.vue	60	button	Choose individual records	click: preview(connection,String(kind))	conditional/static	bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/ConnectionsPanel.vue	63	button	Save connection	click: saveConnection(connection)	conditional/static	bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/ConnectionsPanel.vue	63	button	Sync now	click: sync(connection)	conditional/static	bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/ConnectionsPanel.vue	63	button	Disconnect	click: disconnect(connection)	conditional/static	bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/ConnectionsPanel.vue	67	form	Your profile Name Your contact card Choose after importing contacts r.kind==='contacts')" :key="contact.id" :value="contact.id">{{ contact.data.title }} Save pr	submit: completeSetup		bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/ConnectionsPanel.vue	67	button	Save profile	form: submit: completeSetup	conditional/static	bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/ConnectionsPanel.vue	68	button	Find destination record	click: previewPending(pending)		bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/ConnectionsPanel.vue	68	button	Link and review differences	click: linkPending(pending)		bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/ConnectionsPanel.vue	73	button	{{ accountTitle(connection) }} · {{ healthLabel(connection.health.state) }}	click: browseAccount(connection)	conditional/static	bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/ConnectionsPanel.vue	78	button	{{ names[kind] }} {{ counts[kind] || 0 }}	click: activeKind=kind; loadRecords()		bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/ConnectionsPanel.vue	78	button	New record	click: newRecord		bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/ConnectionsPanel.vue	90	button	{{ record.data.title }} {{ recordProvenance(record) }}	click: openRecord(record)		bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/ConnectionsPanel.vue	93	form	{{ edit.id ? 'Edit record' : 'New record' }} Open in Editor Connected copies: {{ edit.sources.map((source:any)=>source.account || source.provider).join(' · ') }	submit: saveRecord		bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/ConnectionsPanel.vue	93	button	Open in Editor	click: openInEditor(edit)		bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/ConnectionsPanel.vue	93	input		change: edit.data.due=isoDate(($event.target as HTMLInputElement).value)		bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/ConnectionsPanel.vue	93	input		change: edit.data.start={dateTime:isoDate(($event.target as HTMLInputElement).value)}		bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/ConnectionsPanel.vue	93	input		change: edit.data.end={dateTime:isoDate(($event.target as HTMLInputElement).value)}		bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/ConnectionsPanel.vue	95	button	Save	form: submit: saveRecord	conditional/static	bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/ConnectionsPanel.vue	95	button	Cancel	click: edit=null		bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/ConnectionsPanel.vue	97	button	Review	click: reviewPair(pair)		bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/ConnectionsPanel.vue	97	button	Combine, keeping left preferred values	click: mergeRecords	conditional/static	bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/ConnectionsPanel.vue	97	button	Cancel	click: mergePair=null		bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/ConnectionsPanel.vue	98	button	{{ choice === 'local' ? 'Keep local' : choice === 'remote' ? 'Use incoming' : 'Combine values' }}	click: resolve(conflict,choice)		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	64	button	Save connection	click: saveConnection(connection)	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	64	button	Sync now	click: sync(connection)	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	64	button	Stop sync	click: stopSync(connection)	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	64	button	Disconnect	click: disconnect(connection)	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	68	form	Your profile Name Your contact card Choose after importing contacts r.kind==='contacts')" :key="contact.id" :value="contact.id">{{ contact.data.title }} Save pr	submit: completeSetup		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	68	button	Save profile	form: submit: completeSetup	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	69	button	Find destination record	click: previewPending(pending)		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	69	button	Link and review differences	click: linkPending(pending)		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	74	button	{{ accountTitle(connection) }} · {{ healthLabel(connection.health.state) }}	click: browseAccount(connection)	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	79	button	{{ names[kind] }} {{ counts[kind] || 0 }}	click: activeKind=kind; loadRecords()		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	79	button	New record	click: newRecord		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	91	button	{{ record.data.title }} {{ recordProvenance(record) }}	click: openRecord(record)		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	94	form	{{ edit.id ? 'Edit record' : 'New record' }} Open in Editor Connected copies: {{ edit.sources.map((source:any)=>source.account || source.provider).join(' · ') }	submit: saveRecord		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	94	button	Open in Editor	click: openInEditor(edit)		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	94	input		change: edit.data.due=isoDate(($event.target as HTMLInputElement).value)		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	94	input		change: edit.data.start={dateTime:isoDate(($event.target as HTMLInputElement).value)}		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	94	input		change: edit.data.end={dateTime:isoDate(($event.target as HTMLInputElement).value)}		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	96	button	Save	form: submit: saveRecord	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	96	button	Cancel	click: edit=null		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	98	button	Review	click: reviewPair(pair)		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	98	button	Combine, keeping left preferred values	click: mergeRecords	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	98	button	Cancel	click: mergePair=null		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/ConnectionsPanel.vue	99	button	{{ choice === 'local' ? 'Keep local' : choice === 'remote' ? 'Use incoming' : 'Combine values' }}	click: resolve(conflict,choice)		bound; outcome needs verification	not exercised by static audit
 src/surfaces/system/DroneGrantsPanel.vue	5	form	Recipient Choose a profile {{ profile.name }} Google account Choose an account {{ connection.health.account || connection.id.slice(0, 6) }} Task list Choose a t	submit: enroll		bound; outcome needs verification	not exercised by static audit
 src/surfaces/system/DroneGrantsPanel.vue	29	button	Grant preview access	form: submit: enroll	conditional/static	bound; outcome needs verification	not exercised by static audit
 src/surfaces/system/DroneGrantsPanel.vue	37	button	Preview tasks	click: preview(grant.id)	conditional/static	bound; outcome needs verification	not exercised by static audit

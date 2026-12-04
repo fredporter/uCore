@@ -1,7 +1,11 @@
-"""Cooperative cancellation for workflow runs.
+"""Cooperative cancellation for workflow runs and connection syncs.
 
 uCore serves the API and the scheduler from one process, so an in-memory flag is
 exact. If uCore ever runs multiple workers, this must move into the run store.
+
+Connection syncs reuse the same flag set under ``connection:<id>`` keys, so
+cancellation stays one primitive and needs no second store. A flag is cleared
+when a run starts and again when it ends, so a stop never leaks into a later run.
 """
 from __future__ import annotations
 

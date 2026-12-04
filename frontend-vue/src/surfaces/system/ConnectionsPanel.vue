@@ -58,9 +58,10 @@
         <fieldset v-if="connection.provider === 'google' && String(kind) === 'mail'"><legend>Flag colours → Gmail labels</legend><label v-for="colour in colours" :key="colour">{{ colour }}<select v-model="scope.flag_labels[colour]"><option value="">No mapping</option><option v-for="list in (discoveries[connection.id]?.mail || []).filter((label:any)=>label.type==='user')" :key="list.id" :value="list.id">{{ list.title }}</option></select></label></fieldset>
         <label>Selection<select v-model="scope.selection"><option value="all">All matching records</option><option value="records">Choose individual records</option></select></label>
         <button v-if="scope.selection === 'records'" class="usx-btn" :disabled="busy || !adapterAvailable(connection) || !scope.lists.length" @click="preview(connection,String(kind))">Choose individual records</button><small>{{ scope.records?.length || 'All matching' }} records selected</small>
+        <p class="connection-plan">{{ planLine(connection,String(kind)) }}</p>
         <div v-if="previews[connection.id]?.[kind]" class="connection-preview"><label v-for="item in previews[connection.id][kind]" :key="item.id" class="inline"><input type="checkbox" v-model="scope.records" :value="item.id" />{{ item.data.title }}</label></div>
       </div>
-      <div class="connection-actions"><label v-if="connection.provider === 'apple'" class="inline"><input type="checkbox" v-model="connection.config.enabled" />Schedule local intake</label><label v-if="connection.provider === 'apple'">Every <input type="number" min="60" max="86400" v-model.number="connection.config.interval" /> seconds</label><button class="usx-btn" :disabled="busy" @click="saveConnection(connection)" aria-label="Save connection"><UIcon name="save" aria-hidden="true" />Save</button><button class="usx-btn" :disabled="busy || !adapterAvailable(connection)" @click="sync(connection)"><UIcon name="sync" aria-hidden="true" />Sync now</button><button class="usx-btn" :disabled="busy" @click="disconnect(connection)"><UIcon name="link_off" aria-hidden="true" />Disconnect</button></div>
+      <div class="connection-actions"><label v-if="connection.provider === 'apple'" class="inline"><input type="checkbox" v-model="connection.config.enabled" />Schedule local intake</label><label v-if="connection.provider === 'apple'">Every <input type="number" min="60" max="86400" v-model.number="connection.config.interval" /> seconds</label><button class="usx-btn" :disabled="busy" @click="saveConnection(connection)" aria-label="Save connection"><UIcon name="save" aria-hidden="true" />Save</button><button class="usx-btn" :disabled="busy || !adapterAvailable(connection)" @click="sync(connection)"><UIcon name="sync" aria-hidden="true" />Sync now</button><button v-if="syncing === connection.id || connection.health.state === 'running'" class="usx-btn" :disabled="cancelling === connection.id" aria-label="Stop sync" @click="stopSync(connection)"><UIcon name="stop_circle" aria-hidden="true" />Cancel</button><button class="usx-btn" :disabled="busy" @click="disconnect(connection)"><UIcon name="link_off" aria-hidden="true" />Disconnect</button></div>
       </details>
     </article>
     </div>
@@ -151,6 +152,8 @@ const discoveries=ref<Record<string,any>>({}), previews=ref<Record<string,any>>(
 const activeKind=ref(props.initialKind), edit=ref<any>(null), emails=ref(''), phones=ref(''), displayName=ref('');
 const pendingChoices=ref<Record<string,any[]>>({}), pendingRemote=ref<Record<string,string>>({});
 const busy=ref(false), error=ref(''), notice=ref(''), mergePair=ref<any>(null);
+// The connection whose /sync request is in flight, and the one being stopped.
+const syncing=ref(''), cancelling=ref('');
 const visibleProviders=computed(()=>Object.fromEntries(Object.entries(state.value.providers || {}).filter(([id,provider]:[string,any])=>provider.capabilities && (props.providerMode==='all'||(props.providerMode==='local'?id==='apple':props.providerMode==='cloud'?id==='google':false))))) as import('vue').ComputedRef<Record<string,any>>;
 const modeProvider=computed(()=>props.providerMode==='cloud'?'google':props.providerMode==='local'?'apple':'');
 const providerLabel=computed(()=>({google:'Google',apple:'Apple',linux:'Linux'} as Record<string,string>)[modeProvider.value] || '');
@@ -186,7 +189,16 @@ const accountIdentityLabels:Record<string,string>={
 function accountIdentity(provider:any):string {
   return accountIdentityLabels[provider?.capabilities?.account_identity] || 'not recorded';
 }
-function healthLabel(value:string){return ({setup_required:'Choose apps and lists',scope_required:'Choose lists',connected:'Up to date',running:'Syncing',conflict:'Review changes',error:'Needs attention',disconnected:'Disconnected'} as Record<string,string>)[value]||value?.replaceAll('_',' ')||'Not connected';}
+function healthLabel(value:string){return ({setup_required:'Choose apps and lists',scope_required:'Choose lists',connected:'Up to date',running:'Syncing',cancelled:'Sync stopped',conflict:'Review changes',error:'Needs attention',disconnected:'Disconnected'} as Record<string,string>)[value]||value?.replaceAll('_',' ')||'Not connected';}
+// One line per scope from the server's local plan: what a run would read and write.
+function planLine(connection:any,kind:string):string {
+  const plan = state.value.plans?.[connection.id]?.[kind];
+  if (!plan) return '';
+  const lists = plan.lists.length === 1 ? '1 list' : `${plan.lists.length} lists`;
+  const records = plan.selection === 'records' ? `${plan.records_selected} chosen records` : 'all matching records';
+  if (plan.direction !== 'both') return `Pull ${lists} · ${records}. Nothing is written to the provider.`;
+  return `Pull ${lists} · ${records}. Push ${plan.outbound} linked or shared records.`;
+}
 const visibleDuplicates=computed(()=>(state.value.duplicates || []).filter((pair:any)=>!props.collectionOnly || allRecords.value.find(r=>r.id===pair.left)?.kind===activeKind.value));
 const visibleConflicts=computed(()=>(state.value.conflicts || []).filter((conflict:any)=>!props.collectionOnly || allRecords.value.find(r=>r.id===conflict.record)?.kind===activeKind.value));
 async function api(path='',body?:any){const profile=identity.activeProfileId; const response=await fetch(`${UCORE_BASE}/api/connections${path}`,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});if(profile!==identity.activeProfileId)throw Error('Profile changed; reloading connections');if(!response.ok)throw Error((await response.text()).slice(0,300));return response.json();}
@@ -270,8 +282,10 @@ async function saveConnection(c:any){await api('',{id:c.id,provider:c.provider,c
 async function discover(c:any){await work(async()=>{await saveConnection(c);discoveries.value[c.id]=(await api(`/${c.id}/discover`,{})).collections;for(const [kind,lists] of Object.entries(discoveries.value[c.id]))c.config.collections[kind].list_titles=Object.fromEntries((lists as any[]).map(list=>[list.id,list.title]));});}
 async function authorize(c:any){await work(async()=>{await saveConnection(c);const result=await api(`/${c.id}/authorize`,{open_browser:true});notice.value='Open this sign-in link in your system browser, then return and choose lists.';authUrl.value=result.url;});}
 const authUrl=ref('');
-async function sync(c:any){await work(async()=>{await saveConnection(c);const result=await api(`/${c.id}/sync`,{});notice.value=result.state==='error'?result.error:`Sync: ${result.state}`;state.value=await api();await loadRecords();});}
-async function disconnect(c:any){await work(async()=>{await api(`/${c.id}/disconnect`,{});state.value=await api();});}
+async function sync(c:any){await work(async()=>{syncing.value=c.id;try{await saveConnection(c);const result=await api(`/${c.id}/sync`,{});notice.value=result.state==='error'?result.error:result.state==='cancelled'?'Sync stopped before it finished. Records already imported are kept.':`Sync: ${result.state}`;state.value=await api();await loadRecords();}finally{syncing.value='';}});}
+// A stop is its own request: it never re-saves the scope, so the cause stays clear.
+async function stopSync(c:any){if(cancelling.value)return;cancelling.value=c.id;error.value='';try{await api(`/${c.id}/cancel`,{});notice.value='Stopping sync after the current step. Imported records are kept.';}catch(e){error.value=e instanceof Error?e.message:'Connection unavailable';}finally{cancelling.value='';}}
+async function disconnect(c:any){await work(async()=>{await api(`/${c.id}/disconnect`,{});notice.value='Disconnected. Local records and source links are kept.';state.value=await api();});}
 async function preview(c:any,kind:string){await work(async()=>{await saveConnection(c);previews.value[c.id]||={};previews.value[c.id][kind]=(await api(`/${c.id}/preview`,{kind})).records;});}
 function parseIncoming(value:string){try{return JSON.parse(value);}catch{return {};}}
 function displayValue(value:any):string{return Array.isArray(value)?value.map(displayValue).join(' · '):value && typeof value==='object'?Object.values(value).map(displayValue).join(' · '):String(value ?? '');}
@@ -290,7 +304,7 @@ async function resolve(conflict:any,choice:string){await work(async()=>{await ap
 watch(()=>props.initialKind,kind=>{activeKind.value=kind;edit.value=null;void loadRecords();});
 watch(kindButtons,list=>{if(list.length && !list.includes(activeKind.value)){activeKind.value=list[0];void work(loadRecords);}});
 watch(account,()=>{allRecords.value=[];records.value=[];edit.value=null;void work(loadRecords);});
-watch(()=>identity.activeProfileId,()=>{allRecords.value=[];records.value=[];state.value={connections:[],setup:{}};edit.value=null;discoveries.value={};previews.value={};authUrl.value='';void load();});
+watch(()=>identity.activeProfileId,()=>{allRecords.value=[];records.value=[];state.value={connections:[],setup:{}};edit.value=null;discoveries.value={};previews.value={};authUrl.value='';syncing.value='';cancelling.value='';void load();});
 onMounted(load);
 </script>
 <style scoped>

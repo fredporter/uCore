@@ -9,7 +9,7 @@ import platform
 from aiohttp import web
 
 from app.services.connections import drone
-from app.services.connections.engine import SyncEngine
+from app.services.connections.engine import SyncEngine, cancel_key, sync_plan
 from app.services.connections.google_auth import (
     disconnect_credentials,
     finish,
@@ -73,6 +73,7 @@ async def state(request):
     host_platform = platform.system()
     apple_capabilities = provider_capabilities("apple", host_platform=host_platform)
     google_capabilities = provider_capabilities("google", host_platform=host_platform)
+    connections = store.connections(owner)
     return web.json_response(
         {
             "providers": {
@@ -95,7 +96,9 @@ async def state(request):
             "setup_story": story,
             "google_auth_configured": google_configured,
             "gmail_auth_configured": gmail_configured,
-            "connections": store.connections(owner),
+            "connections": connections,
+            # What each direction would do, from local state only: no adapter, no provider call.
+            "plans": {connection["id"]: sync_plan(store, connection) for connection in connections},
             "counts": {
                 kind: sum(r["kind"] == kind and not r["data"].get("merged_into") for r in records)
                 for kind in ["tasks", "contacts", "notes", "calendar", "mail"]
@@ -297,6 +300,20 @@ async def action(request):
     if not connection:
         raise web.HTTPNotFound()
     command = request.match_info["action"]
+    if command == "cancel":
+        # Cooperative stop only: no adapter, no engine and no provider dispatch, so a
+        # run can be stopped on the same terms that disconnect is available.
+        if connection["provider"] == "google":
+            try:
+                require_direct_google(owner)
+            except PermissionError as exc:
+                raise web.HTTPForbidden(text=str(exc)) from None
+        if connection["health"].get("state") != "running":
+            raise web.HTTPConflict(text="Sync is not running")
+        from app.services import run_control
+
+        run_control.request_cancel(cancel_key(connection["id"]))
+        return web.json_response({"state": "cancelling"}, status=202)
     if command in {"discover", "preview", "sync", "authorize", "link"}:
         if connection["provider"] == "google":
             try:
