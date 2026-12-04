@@ -65,3 +65,10 @@ Thumbs.db
 __pycache__/
 .mypy_cache/
 ucore.egg-info/
+
+# Cronova Dag-run residue: a DAG whose working directory is the repo root drops
+# its SQLite store (plus WAL/SHM sidecars) here. Cronova's real state lives in
+# $UDOS_HOME/cronova/data/, so nothing under /data/ is ever tracked.
+/data/*.db
+/data/*.db-wal
+/data/*.db-shm
