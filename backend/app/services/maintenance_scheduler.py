@@ -88,6 +88,7 @@ DEFAULT_JOBS = (
         {"apply": True, "detangle": True},
         authorized=True,
     ),
+    MaintenanceJob("engineering_reconcile", "04:50", {}, retry_safe=True, authorized=True),
 )
 
 

@@ -91,6 +91,17 @@
       ]
     },
     {
+      "module": "engineering_reconcile.py",
+      "owner": "uEngineering",
+      "lifecycle": "active",
+      "risk": "write",
+      "lane": "maintenance",
+      "allowed_roots": [
+        "UDOS_HOME",
+        "Code"
+      ]
+    },
+    {
       "module": "episodic_log.py",
       "owner": "uCore",
       "lifecycle": "review",
