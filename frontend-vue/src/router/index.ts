@@ -1,4 +1,5 @@
 import { recipeDestination } from "./recipeDestinations";
+import { cardDestination, fetchUiHubCards, matchCard } from "../api/uiHubCards";
 /**
  * @module router
  * @description Vue Router 4 — canonical surface routes.
@@ -216,6 +217,27 @@ const routes: RouteRecordRaw[] = [
 export const router = createRouter({
   history: createWebHistory(),
   routes,
+});
+
+/**
+ * A card installed in `$UDOS_HOME/ui-hub/cards` owns its path.
+ *
+ * uCore has no static route per product, so a card's path arrives here as the
+ * unmatched catch-all. If a card claims it, the browser goes to the card's own
+ * origin with the rest of the path, query and hash intact — `/social/posts?x=1`
+ * becomes `https://<instance>/posts?x=1`. Anything unclaimed still reaches the
+ * recovery surface, which is the honest answer for a path nothing owns.
+ */
+router.beforeEach(async (to) => {
+  if (to.name !== "not-found") return;
+
+  const { cards } = await fetchUiHubCards();
+  const match = matchCard(cards, to.path);
+  if (!match || match.card.kind !== "external" || !match.card.target) return;
+
+  const suffix = to.fullPath.slice(to.path.length);
+  window.location.assign(cardDestination(match.card, match.rest, suffix));
+  return false;
 });
 
 router.beforeEach((to) => {

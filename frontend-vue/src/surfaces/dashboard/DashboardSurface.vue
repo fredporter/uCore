@@ -20,7 +20,7 @@
 
         <div class="dashboard-surface__grid-inner">
           <SurfaceCard
-            v-for="surface in visibleSurfaces"
+            v-for="surface in surfaceCards"
             :key="surface.id"
             :surface="surface"
             @click="navigate(surface.route)"
@@ -60,6 +60,7 @@ import { useRouter } from "vue-router";
 import { useSettingsStore } from "../../stores/settings";
 import { useShellStore } from "../../stores/shell";
 import { useExtensionStore } from "../../stores/extensions";
+import { fetchUiHubCards, type UiHubCard } from "../../api/uiHubCards";
 import { ucoreApi } from "../../api/client";
 import SurfaceCard from "../../skills/molecules/SurfaceCard.vue";
 import SurfaceTabNav from "../../skills/molecules/SurfaceTabNav.vue";
@@ -270,6 +271,39 @@ const visibleSurfaces = computed(() => {
 
   if (!seen.has("ucode")) cards.push({ id: "ucode", ...SURFACE_CARD_DATA.ucode });
   return cards.filter(card => displaySettings.advancedView || !advancedSurfaceIds.has(card.id));
+});
+
+/**
+ * Cards declared outside uCore (`$UDOS_HOME/ui-hub/cards/*.json`).
+ *
+ * A product owns its card in its own repository: uCore carries no name, route or
+ * icon for it. They are appended after the built-in surfaces and skipped when a
+ * built-in already occupies the same route, so a stale card can never shadow a
+ * surface uCore really serves.
+ */
+const declaredCards = ref<UiHubCard[]>([]);
+
+onMounted(() => {
+  void fetchUiHubCards().then(({ cards }) => {
+    declaredCards.value = cards;
+  });
+});
+
+const surfaceCards = computed(() => {
+  const taken = new Set(
+    visibleSurfaces.value.map((card) => card.route.split(/[?#]/)[0]),
+  );
+  const extra = declaredCards.value
+    .filter((card) => !taken.has(card.route.split(/[?#]/)[0]))
+    .map((card) => ({
+      id: card.id,
+      title: card.title,
+      description: card.description || "",
+      icon: card.icon,
+      route: card.route,
+      color: card.color || "var(--usx-color-primary)",
+    }));
+  return [...visibleSurfaces.value, ...extra];
 });
 
 // Active extensions to show as cards below the main surfaces

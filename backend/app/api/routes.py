@@ -177,6 +177,11 @@ def register_routes(app: web.Application) -> None:
     app.router.add_post("/api/secrets/{name}", handle_set_secret)
     app.router.add_delete("/api/secrets/{name}", handle_delete_secret)
 
+    # UI Hub cards — declared outside uCore, in the card's own repository
+    from .ui_hub_cards_api import register_ui_hub_card_routes
+
+    register_ui_hub_card_routes(app)
+
     # Central config
     app.router.add_get("/api/config", handle_get_config)
     # Spatial tap and handshake endpoints
