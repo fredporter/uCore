@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
+import { applyPreviewFixture } from '../../recipes/previewFixture'
 import UIcon from '../../skills/atoms/UIcon.vue'
 import {
   SAMPLE_TASK_LIST,
@@ -26,7 +27,7 @@ import TeletextRecipeView from '../../recipes/components/TeletextRecipeView.vue'
 import TerminalRecipeView from '../../recipes/components/TerminalRecipeView.vue'
 import AuthoringRecipeView from '../../recipes/components/AuthoringRecipeView.vue'
 
-const props = defineProps<{ lane: 'usx' | 'gridcore'; previewRecipe?: string }>()
+const props = defineProps<{ lane: 'usx' | 'gridcore'; previewRecipe?: string; fixture?: string }>()
 const selectedLane = computed(() => props.lane)
 
 // Active recipe keys per lane
@@ -64,7 +65,10 @@ const allRecipes: Record<string, AnyRecipe> = {
   'terminal-ansi': SAMPLE_TERMINAL,
 }
 
-const currentRecipe = computed(() => allRecipes[selectedRecipeKey.value])
+const currentRecipe = computed(() => {
+  const recipe = allRecipes[selectedRecipeKey.value]
+  return recipe && applyPreviewFixture(recipe, props.fixture)
+})
 </script>
 
 <template>

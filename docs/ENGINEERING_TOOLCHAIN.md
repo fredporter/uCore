@@ -68,48 +68,7 @@ that is where they were captured.
 
 ## Quick start
 
-```sh
-cd ~/Code/uCore
-
-# Report what is present and what is missing. Changes nothing.
-bash scripts/install-engineering-toolchain.sh --check
-
-# Install only what is missing.
-bash scripts/install-engineering-toolchain.sh
-```
-
-| Flag | Effect |
-| --- | --- |
-| `--check` | Report only. Exits non-zero when a required tool is missing. |
-| `--dry-run` | Print the commands that would run, without running them. |
-| `--no-https` | Skip `mkcert` and the local CA. Use when the standalone app is not needed. |
-| `--help` | Usage. |
-
-The script is idempotent: every step is guarded by a presence test, so running
-it twice is safe. It never writes credentials and never edits a repository.
-
-## Verification
-
-Each line below is an observation, not a claim that the tool works:
-
-```sh
-node -v                     # v22.x or newer
-pnpm -v                     # 9.x or newer
-cline --version             # 3.x
-fzf --version               # 0.4x
-cd frontend-vue && pnpm exec playwright --version
-mkcert -CAROOT              # prints the CA directory
-security find-certificate -c mkcert /Library/Keychains/System.keychain
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3486/   # 200 when uEngineering serves
-```
-
-Then exercise the reviewed catalogue:
-
-```sh
-python3 ~/Code/uCore/scripts/ucmd.py --mode dev --list
-python3 ~/Code/uCore/scripts/ucmd.py --mode dev --select check-toolchain
-```
-
+See the [uEngineering installer and verification guide](https://github.com/fredporter/uEngineering/blob/main/docs/ENGINEERING_TOOLCHAIN.md#quick-start).
 
 ## Standalone web app (Safari Add to Dock)
 
@@ -129,8 +88,7 @@ click its icon and choose `frontend-vue/public/icon-1024.png`.
 The app uses `https://localhost:5176`. On macOS, the installer and the
 `start` command register a per-user LaunchAgent that serves this listener
 across logins. Vite proxies uCore and Snackbar API requests to the local
-backend. Engineering opens Cline Kanban in Safari on port 3484. The existing
-Kanban supervisor owns that separate development process.
+backend. Engineering opens the standalone uEngineering board on port 3486.
 
 ```sh
 bash scripts/enable-engineering-https.sh status
@@ -243,69 +201,8 @@ job.
 
 ## Depot-managed Cline CLI
 
-uCore Engineering owns launcher selection and rollback. SonicScrewdriver owns
-Depot registration and retention. Wizard review owns publication of distribution
-catalogue provenance. The npm lock lives in `config/kanban-toolchain`; the two
-upstream tarballs are retained through Sonic under the versioned IDs
-`kanban-0.1.70` and `cline-3.0.76`. Verify both with `sonic depot verify`.
-The install checks their pinned SHA-256 before it opens a new prefix.
-
-Using Node 22 and its matching npm, seed a cache in a disposable staging checkout
-of the two lock inputs with `npm ci --ignore-scripts --no-audit --no-fund --cache
-"$cache"`. The seed downloads the graph for the current platform. Retain this
-cache as a separate, platform-labelled Depot artifact if shipping an offline
-installation. Use the same Node and npm versions for seed and install.
-
-```sh
-python3 scripts/kanban_toolchain.py --depot "$depot" --cache "$cache" \
-  --destination "$prefix"
-export UCORE_KANBAN_TOOLCHAIN="$prefix"
-python3 scripts/kanban_toolchain.py --check cline
-```
-
-Use an absolute, new prefix under the settings-resolved `UDOS_HOME/toolchains`
-for the host install. `npm ci` runs offline with scripts disabled. A successful
-installation writes `install.json` with the Node path, lock and tarball digests,
-installed versions and entry-point digests. Changing the lock or a selected
-entry point causes the launcher to reject the selection.
-
-For `2081d`, the Depot retention receipt is
-`Depot/receipts/2081d-kanban-toolchain-retention.json`. Sonic verification
-passed for both upstream tarballs and the macOS arm64 npm cache
-(`kanban-cline-npm-cache-macos-arm64`). The tarballs match the npm lock's
-upstream URLs and integrity values. All three artifacts match the published
-catalogue's SHA-256 digests and byte counts.
-
-The pinned Kanban 0.1.70 native runtime does not ship a `cline-pass` provider.
-That failed route remains historical evidence on `b8c39`; do not select it for
-new rounds. The active route uses topped-up Cline Credits with provider `cline`
-and model `deepseek/deepseek-v4.1-flash-1017`, the cheapest model verified
-through the Cline CLI (`deepseek/deepseek-chat` returns 404 on the gateway;
-`deepseek/deepseek-v4-flash` returned 403 on some surfaces). Card `2081d`
-records that choice. Cline Pass remains historical qualification evidence only.
+See [Depot-managed Cline CLI](https://github.com/fredporter/uEngineering/blob/main/docs/ENGINEERING_TOOLCHAIN.md#depot-managed-cline-cli).
 
 ## Manual rounds and Cline
 
-The operator drives every Cline session. uEngineering reserves the primary
-checkout, records the starting commit, and gates approval on a pushed commit,
-successful CI for that commit, and review evidence bound to it. The Cline
-handoff text on the round page is pasted into the operator's own session.
-
-Nothing in uCore starts, schedules or pays for a Cline session. The previous
-automation was removed with the board:
-
-| Retired entry point | Was |
-| --- | --- |
-| `scripts/dev_kanban.py` | launch, export and verify the loopback board |
-| `scripts/kanban_supervisor.py` | heal the board, refresh `kanban.json`, readiness |
-| `scripts/kanban_cli_round.py` | scheduled read-only Plan dispatch |
-| `scripts/kanban_advance.py` | advance cards that passed their gates |
-| `scripts/kanban_round_settings.py` | backfill round settings on cards |
-| `scripts/preview_server.py` and the approvals API | worktree previews, captures and annotations |
-| `backend/app/services/round_*.py` | board-to-git reconciliation |
-| `com.udos.kanban-supervisor`, `com.udos.kanban-plan-dispatch` | launchd jobs for the above |
-
-Card, board, approval and round state now lives in uEngineering under
-`$UDOS_HOME/runtime/engineering`. The legacy Cline board export, round receipts
-and archived worktrees stay available for audit; `$UDOS_HOME/runtime/kanban-paused`
-is no longer read by any code and can be removed.
+See [Manual rounds and Cline](https://github.com/fredporter/uEngineering/blob/main/docs/ENGINEERING_TOOLCHAIN.md#manual-rounds-and-cline).

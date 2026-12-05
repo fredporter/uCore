@@ -16,7 +16,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_MANIFEST = REPO_ROOT / "config" / "engineering-commands.json"
+DEFAULT_MANIFEST = REPO_ROOT.parent / "uEngineering" / "config" / "engineering-commands.json"
 DEFAULT_BASE_URL = "http://127.0.0.1:8484"
 
 

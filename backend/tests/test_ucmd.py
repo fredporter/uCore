@@ -8,9 +8,17 @@ import pytest
 from scripts import ucmd
 
 
-def test_manifest_uses_fixed_argument_arrays():
-    commands = ucmd.load_engineering_commands()
-    assert {item["id"] for item in commands} >= {"status", "check-paths", "test"}
+def test_manifest_uses_fixed_argument_arrays(tmp_path):
+    assert ucmd.DEFAULT_MANIFEST == (
+        ucmd.REPO_ROOT.parent / "uEngineering" / "config" / "engineering-commands.json"
+    )
+    manifest = tmp_path / "engineering-commands.json"
+    manifest.write_text(json.dumps([
+        {"id": "status", "name": "Status", "description": "Check status",
+         "argv": ["git", "status", "--short"]},
+    ]), encoding="utf-8")
+    commands = ucmd.load_engineering_commands(manifest)
+    assert {item["id"] for item in commands} == {"status"}
     assert all(isinstance(item["argv"], list) for item in commands)
 
 

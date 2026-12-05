@@ -12,6 +12,7 @@
       <RecipeGallerySurface
         v-if="engineeringTab === 'recipes' || engineeringTab === 'grid-recipes'"
         :preview-recipe="embeddedRecipe && typeof route.query.recipe === 'string' ? route.query.recipe : undefined"
+        :fixture="embeddedRecipe && typeof route.query.fixture === 'string' ? route.query.fixture : undefined"
         :lane="engineeringTab === 'grid-recipes' ? 'gridcore' : 'usx'"
       />
       <template v-else>
