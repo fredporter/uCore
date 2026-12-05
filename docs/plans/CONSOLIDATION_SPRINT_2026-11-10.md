@@ -1,6 +1,6 @@
 # Consolidation sprint — 2026-11-10
 
-Status: ready; first correctness fix complete locally. Owner: external Wizard/maintainer.
+Status: closed; C01–C08 delivered, local qualification recorded, live-provider/release gates remain with the parent backlog. Owner: external Wizard/maintainer.
 Authority: existing curated-applications backlog and bundled uFlow; this is a delivery plan, not a second task engine.
 
 ## Outcome and boundaries
@@ -38,6 +38,8 @@ C02 selective delivery proposal prepared on global-knowledge branch `plan/select
 
 C05 complete locally: default documentation-mirror roots now reference uCore, uCode and uCode+, removing retired sibling uFlow/uKnowledge assumptions. Bundled service documentation remains under uCore; optional missing roots remain tolerated. Existing extension discovery and read-only/writeback boundaries are preserved. Twelve mirror tests pass, including fresh-install/missing-optional coverage; home-path policy and whitespace checks pass. C04 remains open: SnackMachine README assigns packaging metadata/catalogs to the extension and queue/lifecycle to uCore; uCode2 describes spatial conversion. Runtime manifest/dependency and install/removal qualification are still required before a disposition decision.
 
+C08 closeout: C01–C05 were delivered in PRs #43 (`55e7da7`) and #46 (`144e1fa`); C06 landed at `110743f` and C07 at `0ea555b`, the pre-closeout `origin/main` tip. This closeout commit becomes the new `origin/main` tip; its own SHA is captured in the round handoff because a commit cannot contain its own hash. Changed-product checks pass for this documentation-only change: planning governance, home-path policy (full and `--diff-stdin`), documentation guides and redirects, extension register and documentation non-regression were run against the branch. No source, path or runtime change is introduced, so the path policy records no new path. The full backend, frontend, build and action-audit suites recorded above remain the qualification for the delivered product; the docs non-regression gate currently reports two pre-existing runbook findings (`Stop-the-line bundle is required` and `validate_legacy_settings_cleanup.py` were removed from `docs/specs/AUTONOMOUS_DEV_ROUNDS_RUNBOOK.md` in `e8c1223`) that predate and are unrelated to this closeout.
+
 ## Extension disposition
 
 These packages remain with their current owners. Installation, budgets and removal apply only where the named component is actually enabled. The existing extension registry remains the discovery contract.
@@ -54,8 +56,11 @@ C04 disposition and C06 task-oriented documentation are recorded here and in the
 
 ## Closeout evidence
 
+- Remote SHAs: C01–C05 were delivered in PRs #43 (`55e7da7`) and #46 (`144e1fa`); C06 is `110743f` and C07 is `0ea555b`, the pre-closeout `origin/main` tip. This C08 closeout commit becomes the new `origin/main` tip; its own SHA is recorded in the round handoff because a commit cannot contain its own hash.
 - C01 and C05 are delivered. C02's selective proposal is published on Global Knowledge branch `plan/selective-canon-reconciliation` at `1b19557`. The recovery branch and broader corpus remain local for provenance and distribution review.
 - C04 and C06 have a disposition register and a canonical task guide. Package lifecycle qualification and archive-wide provenance review remain follow-up work.
 - C07 GitHub descriptions for SonicScrewdriver and HomeNest now match their active product scope. The knowledge and publishing validation scripts use bundled uCore and the current uCore-Publish repository.
 - Final local qualification passed with 770 backend tests against disposable roots, 164 frontend tests, production build, 917 action controls with zero unresolved handlers, six publishing tests, route contracts, extension manifests, packaging smoke, planning governance and home path policy. The build reports large chunks and a redundant dynamic import.
+- Changed-product checks for this documentation-only closeout pass: planning governance, home-path policy (full and `--diff-stdin`), documentation guides and redirects, extension register and documentation non-regression. No path change is introduced. The docs non-regression gate's two findings are pre-existing runbook gaps from `e8c1223`, unrelated to this closeout.
+- Remaining parent-backlog work, explicitly linked: [CURATED_APPLICATIONS_CLEANUP_SPRINT_2026-11-09.md](CURATED_APPLICATIONS_CLEANUP_SPRINT_2026-11-09.md) (K09/K14/K10/K12/K03); [WORKSPACES_AND_VAULT_GOVERNANCE_2026-11-10.md](WORKSPACES_AND_VAULT_GOVERNANCE_2026-11-10.md) (W01–W06); and [final qualification rounds](WORKSPACE_COMPLETION_SPRINT_2026-11-10.md#final-qualification-rounds) (live Google/Apple/WordPress, Linux native adapters, remote Drone enrollment, independent profile auth, optional package lifecycle).
 - Release follow-up covers the disposable live Google and Apple rounds, populated Workflow layout checks, authenticated local profile switching and remote Drone enrollment. Linux native adapters, WordPress transport and optional package lifecycle certification remain open. See [final qualification rounds](WORKSPACE_COMPLETION_SPRINT_2026-11-10.md#final-qualification-rounds).
