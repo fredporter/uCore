@@ -481,6 +481,8 @@ def create_app() -> web.Application:
     app = web.Application(middlewares=[budget_middleware, cors_middleware])
     from app.api.research_api import research_queue_ctx
     app.cleanup_ctx.append(research_queue_ctx)
+    from app.api.model_inventory_api import model_inventory_ctx
+    app.cleanup_ctx.append(model_inventory_ctx)
     app.cleanup_ctx.append(maintenance_scheduler_ctx)
     app.cleanup_ctx.append(health_monitor_ctx)
 

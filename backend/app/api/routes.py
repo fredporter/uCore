@@ -349,6 +349,12 @@ def register_routes(app: web.Application) -> None:
     from .chat_openrouter import handle_chat_stream, handle_models_cloud
     app.router.add_post("/api/chat/stream", handle_chat_stream)
     app.router.add_get("/api/models/cloud", handle_models_cloud)
+    from .model_inventory_api import (
+        handle_inventory, handle_inventory_changes, handle_inventory_refresh,
+    )
+    app.router.add_get("/api/models/inventory", handle_inventory)
+    app.router.add_get("/api/models/inventory/changes", handle_inventory_changes)
+    app.router.add_post("/api/models/inventory/refresh", handle_inventory_refresh)
     app.router.add_post("/api/skills/{skill_id}/run", handle_run_skill)
     app.router.add_post("/api/skills/run", handle_run_named_skill)
     # Health and skill state endpoints
