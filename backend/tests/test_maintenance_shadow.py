@@ -274,7 +274,10 @@ def test_old_receipts_are_stale(tmp_path, monkeypatch):
 
 def test_cutover_needs_nights_freshness_and_agreement(tmp_path, monkeypatch):
     monkeypatch.setattr(shadow, "receipts_dir", lambda: tmp_path / "shadow")
-    now = datetime.now(UTC)
+    # A fixed instant after every job's scheduled time keeps this deterministic:
+    # at wall-clock 03:xx the 03:05 vault_sync run reads as "ahead" of its 04:00
+    # slot and the night is no longer clean (the CI flake this replaces).
+    now = at(6, 0)
     clean = shadow.project(JOBS, state=state("backup", "vault_sync"), now=now)
     shadow.record(clean, now=now)
     summary = shadow.summarise(days=7, now=now)

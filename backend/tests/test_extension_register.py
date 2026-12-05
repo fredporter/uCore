@@ -168,9 +168,17 @@ def test_empty_column_is_reported(tmp_path):
 
 
 def test_undeclared_missing_manifest_is_reported(tmp_path):
+    (tmp_path / "WidgetRepo").mkdir()  # present repository that ships no manifest
     check, register, spec, requirements = build(tmp_path, [row("widget", "WidgetRepo")])
     findings = findings_for(check, register, spec, requirements, tmp_path)
     assert any("no discoverable manifest" in finding for finding in findings)
+
+
+def test_repo_absent_from_this_checkout_is_not_a_defect(tmp_path):
+    """A partial checkout (CI) lacks sibling repos; an absent repo is not drift."""
+    check, register, spec, requirements = build(tmp_path, [row("widget", "WidgetRepo")])
+    findings = findings_for(check, register, spec, requirements, tmp_path)
+    assert findings == []
 
 
 def test_declared_missing_manifest_is_accepted(tmp_path):

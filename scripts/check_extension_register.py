@@ -287,7 +287,11 @@ def check(
                     f"{ext_id}: declared as having no manifest, "
                     f"but {manifest_gate.MANIFEST_FILE_NAME} exists"
                 )
-        elif ext_id not in pending:
+        elif ext_id not in pending and (Path(repo_root) / row["Repo"]).is_dir():
+            # A package whose owning repository is not part of this checkout cannot
+            # be verified here — CI checks out uCore alone, so its sibling repos are
+            # absent — and that absence is not drift. A repository that *is* present
+            # but ships no manifest, and is not declared pending, still fails.
             errors.append(
                 f"{ext_id}: no discoverable manifest and not declared under "
                 f"{PENDING_BEGIN} (record the absence or fill the fields)"
