@@ -208,7 +208,7 @@ const SURFACE_CARD_DATA: Record<
   },
   homenest: {
     title: "HomeNook",
-    description: "Media and games",
+    description: "Linux Steam gaming and media",
     icon: "tv",
     route: "/homenook",
     color: "var(--usx-color-info)",

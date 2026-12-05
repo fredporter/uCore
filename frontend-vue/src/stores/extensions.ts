@@ -113,7 +113,7 @@ const BUILTIN_MANIFESTS: ExtensionManifest[] = [
     icon: "build_circle",
     route: "/sonic",
     activation_required: false,
-    description: "System diagnostics and repair",
+    description: "Hardware revival diagnostics and offline library",
   },
   {
     id: "documentation",
@@ -253,7 +253,7 @@ const BUILTIN_MANIFESTS: ExtensionManifest[] = [
     icon: "tv",
     route: "/homenook",
     activation_required: false,
-    description: "Standalone media player and Steam living-room console",
+    description: "Standalone Linux Steam gaming and media console",
   },
 ];
 

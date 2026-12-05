@@ -3,7 +3,7 @@
     <header class="sonic-header">
       <div class="sonic-header__title-group">
         <h1 class="sonic-header__title">SonicScrewdriver</h1>
-        <p>USB bootloader and device toolkit</p>
+        <p>Hardware revival diagnostics and offline library</p>
       </div>
       <nav class="sonic-header__actions" aria-label="Sonic links">
         <RouterLink class="usx-btn usx-btn--sm usx-btn--secondary" to="/teletext?page=600">
@@ -16,7 +16,7 @@
         </RouterLink>
         <a
           class="usx-btn usx-btn--sm usx-btn--secondary"
-          href="https://github.com/uDosGo/SonicScrewdriver"
+          href="https://github.com/fredporter/SonicScrewdriver"
           target="_blank"
           rel="noopener noreferrer"
           title="Open SonicScrewdriver on GitHub"
@@ -41,7 +41,7 @@
 <script setup lang="ts">
 /**
  * @component SonicScrewdriverSurface
- * @description uCore surface for SonicScrewdriver — USB bootloader & device toolkit.
+ * @description uCore surface for SonicScrewdriver — hardware revival diagnostics and offline library.
  * @category surfaces
  * @usage Routed at '/sonic'
  */

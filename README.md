@@ -39,7 +39,7 @@ See [backend environment ownership and recovery](docs/guides/BACKEND_ENVIRONMENT
 Required baseline: macOS, Python 3.12, Node.js 22+, and pnpm 9+.
 
 ```bash
-git clone https://github.com/uDosGo/uCore.git
+git clone https://github.com/fredporter/uCore.git
 cd uCore
 ./scripts/setup.sh
 
