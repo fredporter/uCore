@@ -49,6 +49,9 @@ jobs:
       - name: Validate docs non-regression
         run: python3 scripts/validate_docs_nonregression.py
 
+      - name: Validate documentation guides and redirects
+        run: python3 scripts/check_documentation_guides.py
+
       - name: Validate documentation route contract
         run: PYTHONPATH=backend python3 scripts/check_documentation_route_contract.py
 

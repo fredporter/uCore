@@ -91,3 +91,37 @@ def test_link_into_an_archived_tree_is_reported(tmp_path):
 def test_checked_in_guides_are_current():
     check = load_check("check_documentation_guides")
     assert check.check() == []
+
+
+def test_checked_in_canonical_index_is_current():
+    check = load_check("check_documentation_guides")
+    assert check.check_canonical_index() == []
+
+
+def test_broken_canonical_index_link_is_reported(tmp_path):
+    check = load_check("check_documentation_guides")
+    docs = tmp_path / "docs"
+    (docs / "guides").mkdir(parents=True)
+    (docs / "guides" / "guide.md").write_text("# Guide\n", encoding="utf-8")
+    index = docs / "UDOS_DOCUMENTATION.md"
+    index.write_text(
+        "# uDos Documentation\n\nSee [the guide](guides/guide.md) and "
+        "[a missing page](guides/missing.md).\n",
+        encoding="utf-8",
+    )
+    findings = check.check_canonical_index(index_path=index)
+    assert any("broken link to guides/missing.md" in finding for finding in findings)
+
+
+def test_canonical_index_guide_outside_guides_is_reported(tmp_path):
+    check = load_check("check_documentation_guides")
+    docs = tmp_path / "docs"
+    (docs / "guides").mkdir(parents=True)
+    (docs / "elsewhere.md").write_text("# Elsewhere\n", encoding="utf-8")
+    index = docs / "UDOS_DOCUMENTATION.md"
+    index.write_text(
+        "# uDos Documentation\n\nSee [a page](guides/../elsewhere.md).\n",
+        encoding="utf-8",
+    )
+    findings = check.check_canonical_index(index_path=index)
+    assert any("outside the guides directory" in finding for finding in findings)

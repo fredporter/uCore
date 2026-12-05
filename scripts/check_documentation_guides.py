@@ -11,7 +11,9 @@ gate would notice. This check makes the guide set canonical:
 - every local link in the index and in the guides resolves;
 - every row of the redirect table resolves on both sides;
 - each redirected source carries the matching ``superseded-by`` banner;
-- no guide links into ``docs/archive``, ``docs/archived`` or ``docs/legacy``.
+- no guide links into ``docs/archive``, ``docs/archived`` or ``docs/legacy``;
+- the canonical index ``docs/UDOS_DOCUMENTATION.md`` has no broken local link and
+  every ``guides/*.md`` target it names exists.
 
     python3 scripts/check_documentation_guides.py
 """
@@ -26,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 GUIDES = ROOT / "docs" / "guides"
 INDEX = GUIDES / "README.md"
+CANONICAL_INDEX = ROOT / "docs" / "UDOS_DOCUMENTATION.md"
 
 REDIRECT_HEADING = "## Superseded pages and their redirects"
 MARKER = "superseded-by:"
@@ -177,12 +180,49 @@ def check(index_path: Path | None = None) -> list[str]:
     return errors
 
 
+def check_canonical_index(index_path: Path | None = None) -> list[str]:
+    """Return findings for the canonical uDos Documentation index.
+
+    The canonical index is the single user-facing entry beside the uCode learning
+    tab, so it must not rot: every local link resolves and every ``guides/*.md``
+    target it names exists in the guides directory.
+    """
+    index_path = index_path or CANONICAL_INDEX
+
+    try:
+        text = index_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        return [f"canonical documentation index unreadable: {exc}"]
+
+    guides_dir = (index_path.parent / "guides").resolve()
+    errors: list[str] = []
+    for target in _local_targets(text):
+        if any(part in FORBIDDEN_DIRS for part in Path(target).parts):
+            errors.append(
+                f"{_rel(index_path)}: links into an archived tree ({target})"
+            )
+            continue
+        resolved = (index_path.parent / target).resolve()
+        if not resolved.exists():
+            errors.append(f"{_rel(index_path)}: broken link to {target}")
+            continue
+        if target.startswith("guides/") and target.endswith(".md"):
+            if resolved.parent != guides_dir:
+                errors.append(
+                    f"{_rel(index_path)}: guide target is outside the guides "
+                    f"directory ({target})"
+                )
+
+    return errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--index", type=Path, default=INDEX)
     args = parser.parse_args()
 
     errors = check(index_path=args.index)
+    errors.extend(check_canonical_index())
 
     if errors:
         print("Documentation guides FAILED:")
