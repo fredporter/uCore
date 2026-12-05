@@ -80,3 +80,8 @@ class InventoryApiTests(AioHTTPTestCase):
             self.assertEqual([m["id"] for m in body["models"]], ["a:free"])
             self.assertFalse(body["stale"])
             self.assertEqual((await (await self.client.get("/chg")).json())["changes"], [])
+
+
+def test_variable_router_prices_are_unknown_not_negative():
+    assert inv._per_million("-1") is None
+    assert inv._per_million("0.000002") == 2.0

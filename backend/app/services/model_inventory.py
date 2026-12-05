@@ -50,9 +50,11 @@ def _fetch_json(url: str) -> Any:
 
 def _per_million(value: Any) -> float | None:
     try:
-        return round(float(value) * 1_000_000, 6)
+        price = float(value) * 1_000_000
     except (TypeError, ValueError):
         return None
+    # OpenRouter marks routed models with a negative price: the cost is variable.
+    return round(price, 6) if price >= 0 else None
 
 
 def fetch_openrouter() -> list[dict[str, Any]]:
