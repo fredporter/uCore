@@ -11,6 +11,7 @@
     <div class="engineering-content" :class="{ 'engineering-content--tools': engineeringTab === 'tools' }">
       <RecipeGallerySurface
         v-if="engineeringTab === 'recipes' || engineeringTab === 'grid-recipes'"
+        :preview-recipe="embeddedRecipe && typeof route.query.recipe === 'string' ? route.query.recipe : undefined"
         :lane="engineeringTab === 'grid-recipes' ? 'gridcore' : 'usx'"
       />
       <template v-else>

@@ -26,7 +26,7 @@ import TeletextRecipeView from '../../recipes/components/TeletextRecipeView.vue'
 import TerminalRecipeView from '../../recipes/components/TerminalRecipeView.vue'
 import AuthoringRecipeView from '../../recipes/components/AuthoringRecipeView.vue'
 
-const props = defineProps<{ lane: 'usx' | 'gridcore' }>()
+const props = defineProps<{ lane: 'usx' | 'gridcore'; previewRecipe?: string }>()
 const selectedLane = computed(() => props.lane)
 
 // Active recipe keys per lane
@@ -36,6 +36,10 @@ const selectedGridcoreRecipe = ref<string>('teletext-mode7')
 // Active recipe key getter/setter depending on lane
 const selectedRecipeKey = computed({
   get() {
+    const key = props.previewRecipe
+    if (key && Object.hasOwn(allRecipes, key) && allRecipes[key]?.paradigm === selectedLane.value) {
+      return key
+    }
     return selectedLane.value === 'usx' ? selectedUsxRecipe.value : selectedGridcoreRecipe.value
   },
   set(val: string) {
@@ -64,12 +68,12 @@ const currentRecipe = computed(() => allRecipes[selectedRecipeKey.value])
 </script>
 
 <template>
-  <header class="gallery-topbar">
+  <header v-if="!previewRecipe" class="gallery-topbar">
     <h3 class="gallery-title">Recipe Gallery</h3>
     <p class="gallery-subtitle">{{ selectedLane === 'usx' ? 'Preview USX surface layouts.' : 'Preview GridCore character layouts.' }}</p>
   </header>
 
-  <nav v-if="selectedLane === 'usx'" class="recipe-nav-tabs" aria-label="Prose recipes">
+  <nav v-if="!previewRecipe && selectedLane === 'usx'" class="recipe-nav-tabs" aria-label="Prose recipes">
     <button
       type="button"
       class="usx-btn recipe-tab-btn"
@@ -145,7 +149,7 @@ const currentRecipe = computed(() => allRecipes[selectedRecipeKey.value])
     </button>
   </nav>
 
-  <nav v-else class="recipe-nav-tabs recipe-nav-tabs--grid" aria-label="Grid recipes">
+  <nav v-else-if="!previewRecipe" class="recipe-nav-tabs recipe-nav-tabs--grid" aria-label="Grid recipes">
     <button
       type="button"
       class="usx-btn recipe-tab-btn"

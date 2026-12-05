@@ -24,7 +24,7 @@ follow research jobs and workflow runs.
 
 Existing knowledge skills cover Vault discovery and lookup, library index
 refresh, and docs mirror sync. The external
-[knowledge curation skill](../maintainer/knowledge-curation/SKILL.md)
+[knowledge curation skill](https://github.com/fredporter/uEngineering/blob/main/skills/knowledge-curation/SKILL.md)
 and evidence audit live in the maintainer workflow. The registered skill
 catalogue and unified executable list do not expose that workflow or
 the publisher's edition compiler. Keep Wizard approval and edition
