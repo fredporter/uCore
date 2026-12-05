@@ -155,7 +155,9 @@
             </div>
           </section>
 
-          <section class="system-panel settings-card" aria-labelledby="secret-store-heading">
+        </template>
+        <template v-if="showSecretStore">
+          <section id="secret-store" class="system-panel settings-card" aria-labelledby="secret-store-heading">
             <h2 id="secret-store-heading" class="surface__panel-title">Secret Store</h2>
             <p class="system-muted-copy">
               Encrypted secret storage. Values are masked by default.
@@ -503,6 +505,10 @@ const currentTab = computed(() => {
 const showAdvancedSettings = computed(() => currentTab.value === "preferences" && preferences.advancedView);
 const showLocalModels = computed(() =>
   route.query.section === "ollama-models" || route.hash === "#ollama-model-library",
+);
+const showSecretStore = computed(() =>
+  currentTab.value === "preferences" && !showLocalModels.value &&
+  (preferences.advancedView || route.hash === "#secret-store"),
 );
 function openOllamaModel(model: string) {
   if (model) void router.push({ path: "/system", query: { tab: "preferences", section: "ollama-models", model } });
@@ -992,7 +998,10 @@ function loadAdvancedSettings() {
 watch(showAdvancedSettings, visible => {
   if (!visible) return;
   void fetchVariables();
-  void fetchSecrets();
+}, { immediate: true });
+
+watch(showSecretStore, visible => {
+  if (visible) void fetchSecrets();
 }, { immediate: true });
 
 watch(currentTab, tab => {
@@ -1005,7 +1014,15 @@ watch(() => preferences.advancedView, enabled => {
   if (enabled) loadAdvancedSettings();
   if (!enabled && route.query.tab !== currentTab.value) activeTab.value = currentTab.value;
 });
+function scrollToSecretStore() {
+  if (showSecretStore.value && route.hash === "#secret-store") {
+    document.getElementById("secret-store")?.scrollIntoView?.({ block: "start" });
+  }
+}
+watch([showSecretStore, () => route.hash], scrollToSecretStore, { flush: "post" });
+
 onMounted(async () => {
+  scrollToSecretStore();
   if (String(route.query.tab || "") !== activeTab.value) {
     router.replace({ path: "/system", query: { ...route.query, tab: activeTab.value } });
   }
