@@ -88,7 +88,7 @@ def get_active_launchers(include_absent: bool = False) -> List[Dict[str, Any]]:
             "repo_path": code_root / "uCorePub" if (code_root / "uCorePub").exists() else code_root / "udos-publishing",
         },
         {
-            "id": "homenest",
+            "id": "homenook",
             "name": "HomeNook",
             "category": "ecosystem",
             "icon": "tv",

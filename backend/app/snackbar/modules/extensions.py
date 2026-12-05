@@ -45,7 +45,7 @@ KNOWN_EXTERNAL: list[dict] = [
         "deps": [],
     },
     {
-        "id": "homenest",
+        "id": "homenook",
         "name": "HomeNook",
         "kind": "application",
         "icon": "tv",

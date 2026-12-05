@@ -206,7 +206,7 @@ const SURFACE_CARD_DATA: Record<
     route: "/ucode-plus",
     color: "var(--usx-color-warning)",
   },
-  homenest: {
+  homenook: {
     title: "HomeNook",
     description: "Linux Steam gaming and media",
     icon: "tv",
@@ -270,8 +270,8 @@ const visibleSurfaces = computed(() => {
   if (!seen.has("sonic")) {
     cards.push({ id: "sonic", ...SURFACE_CARD_DATA.sonic });
   }
-  if (!seen.has("homenest")) {
-    cards.push({ id: "homenest", ...SURFACE_CARD_DATA.homenest });
+  if (!seen.has("homenook")) {
+    cards.push({ id: "homenook", ...SURFACE_CARD_DATA.homenook });
   }
   if (!seen.has("bitchat")) {
     cards.push({ id: "bitchat", ...SURFACE_CARD_DATA.bitchat });

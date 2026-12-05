@@ -246,7 +246,7 @@ const BUILTIN_MANIFESTS: ExtensionManifest[] = [
     description: "Specialized agent scaffolding",
   },
   {
-    id: "homenest",
+    id: "homenook",
     name: "HomeNook",
     kind: "surface",
     required: false,
