@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from "vue";
 import MarkdownEditor from "../../skills/molecules/editor/MarkdownEditor.vue";
 import DiffEditorPanel from "../../skills/molecules/editor/DiffEditorPanel.vue";
 import { renderProseFast } from "../../utils/markdownRenderer";
@@ -22,6 +22,7 @@ interface DocPayload {
   editable?: boolean;
   prosePreview?: boolean;
   editTitle?: boolean;
+  hostToolbar?: boolean;
   review?: boolean;
   version?: string;
 }
@@ -34,7 +35,10 @@ const loaded = ref(false);
 const editable = computed(() => payload.value.editable === true);
 const editMode = ref<"prose" | "code">("prose");
 const hasMarkdownTable = computed(() => /^\s*\|.*\|\s*\n\s*\|[ :|-]+\|\s*$/m.test(body.value));
-const canSave = computed(() => editable.value && (!payload.value.editTitle || !!title.value.trim()));
+const canSave = computed(() => editable.value
+  && (payload.value.hostToolbar || !payload.value.editTitle || !!title.value.trim()));
+const canSwitchMode = computed(() => editable.value && !!payload.value.prosePreview && !hasMarkdownTable.value);
+const effectiveMode = computed(() => payload.value.editTitle && hasMarkdownTable.value ? "code" : editMode.value);
 const previewHtml = computed(() => payload.value.prosePreview ? renderProseFast(body.value) : "");
 
 function post(message: Record<string, unknown>): void {
@@ -44,12 +48,20 @@ function post(message: Record<string, unknown>): void {
 function save(): void {
   if (!canSave.value) return;
   post({ type: "udoc:save", version: payload.value.version ?? "", body: body.value,
-         ...(payload.value.editTitle ? { title: title.value } : {}) });
+         ...(payload.value.editTitle && !payload.value.hostToolbar ? { title: title.value } : {}) });
 }
 
 function onMessage(event: MessageEvent): void {
   if (event.source !== window.parent) return;
   const data = (event.data ?? {}) as DocPayload & { type?: string };
+  if (data.type === "udoc:request-save" && payload.value.hostToolbar) {
+    save();
+    return;
+  }
+  if (data.type === "udoc:toggle-source" && payload.value.hostToolbar && canSwitchMode.value) {
+    editMode.value = editMode.value === "code" ? "prose" : "code";
+    return;
+  }
   if (data.type !== "udoc:load") return;
   payload.value = data;
   body.value = data.content ?? "";
@@ -57,6 +69,12 @@ function onMessage(event: MessageEvent): void {
   editMode.value = data.editTitle && hasMarkdownTable.value ? "code" : "prose";
   loaded.value = true;
 }
+
+watchEffect(() => {
+  if (loaded.value && payload.value.hostToolbar) {
+    post({ type: "udoc:state", mode: effectiveMode.value, canSwitchMode: canSwitchMode.value });
+  }
+});
 
 function onKeydown(event: KeyboardEvent): void {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
@@ -79,13 +97,13 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="embedded-doc-editor">
-    <header class="embedded-doc-editor__bar">
+    <header v-if="!payload.hostToolbar" class="embedded-doc-editor__bar">
       <input v-if="editable && payload.editTitle" v-model="title" class="embedded-doc-editor__title"
         aria-label="Card title" maxlength="240" required />
       <span v-else class="embedded-doc-editor__path">{{ payload.path || "Document" }}</span>
       <span v-if="payload.changed" class="embedded-doc-editor__badge">diff tracked</span>
       <button
-        v-if="editable && payload.prosePreview && !hasMarkdownTable"
+        v-if="canSwitchMode"
         type="button"
         class="usx-btn"
         :aria-pressed="editMode === 'code'"
@@ -101,7 +119,7 @@ onBeforeUnmount(() => {
       <MarkdownEditor
         v-model="body"
         :read-only="!editable"
-        :edit-mode="payload.editTitle && hasMarkdownTable ? 'code' : editMode"
+        :edit-mode="effectiveMode"
       />
       <section v-if="payload.prosePreview" class="embedded-doc-editor__preview" aria-label="Prose preview">
         <h2>Prose preview</h2>
