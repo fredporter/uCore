@@ -21,14 +21,18 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { usePolling } from "../../composables/usePolling";
 import { RouterLink } from "vue-router";
 import UBadge from "../../skills/atoms/UBadge.vue";
 import UIcon from "../../skills/atoms/UIcon.vue";
 interface Action { id: string; label: string }
 interface Run { id: string; action: string; status: string; durationSeconds?: number; output: string; error?: string }
 const props = defineProps<{ repository: string }>();
-const actions = ref<Action[]>([]); const runs = ref<Run[]>([]); let timer: ReturnType<typeof setInterval> | undefined;
-const latest = computed(() => runs.value[0]); const running = computed(() => runs.value.some((item) => ["queued","running"].includes(item.status)));
+const actions = ref<Action[]>([]);
+const runs = ref<Run[]>([]);
+const latest = computed(() => runs.value[0]);
+const running = computed(() => runs.value.some((item) => ["queued", "running"].includes(item.status)));
+
 async function refresh() {
   if (!props.repository) return;
   const [actionResponse, runsResponse] = await Promise.all([
@@ -38,10 +42,21 @@ async function refresh() {
   if (actionResponse.ok) actions.value = (await actionResponse.json()).actions || [];
   if (runsResponse.ok) runs.value = (await runsResponse.json()).runs || [];
 }
-async function run(action: string) { await fetch(`/api/developer/repos/${encodeURIComponent(props.repository)}/actions/run`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({action,timeout:300}) }); await refresh(); }
-async function cancel(id: string) { await fetch(`/api/developer/command-runs/${id}/cancel`, {method:"POST"}); await refresh(); }
-function statusType(status:string): "success"|"warning"|"info"|"error" { if(status==="passed")return "success"; if(["failed","timed_out","cancelled"].includes(status))return "error"; return "info"; }
-watch(() => props.repository, refresh); onMounted(() => { refresh(); timer=setInterval(() => {if(running.value)refresh();},1000);}); onBeforeUnmount(() => {if(timer)clearInterval(timer);});
+
+const { pause, resume } = usePolling(refresh, {
+  activeInterval: 1000,
+  idleInterval: 5000,
+  pauseWhenHidden: true,
+  pauseWhenOffline: true,
+  immediate: true,
+});
+
+async function run(action: string) { await fetch(`/api/developer/repos/${encodeURIComponent(props.repository)}/actions/run`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, timeout: 300 }) }); await refresh(); }
+async function cancel(id: string) { await fetch(`/api/developer/command-runs/${id}/cancel`, { method: "POST" }); await refresh(); }
+function statusType(status: string): "success" | "warning" | "info" | "error" { if (status === "passed") return "success"; if (["failed", "timed_out", "cancelled"].includes(status)) return "error"; return "info"; }
+watch(() => props.repository, refresh);
+onMounted(refresh);
+onBeforeUnmount(() => pause());
 </script>
 
 <style scoped>

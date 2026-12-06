@@ -217,6 +217,7 @@
 <script setup lang="ts">
 import { SNACKBAR_BASE as API_BASE } from "../../api/base"
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue"
+import { usePolling } from "../../composables/usePolling"
 import { useRoute, useRouter } from "vue-router"
 import UInput from "../../skills/atoms/UInput.vue"
 import UIcon from "../../skills/atoms/UIcon.vue"
@@ -868,9 +869,24 @@ async function saveToBinder(payload: { title: string; content: string; tags: str
   router.push({ path: "/workflow", query: { tab: "editor" } })
 }
 
+// Research jobs polling using shared usePolling composable
+const { state: researchPollingState, pause: pauseResearchPolling, resume: resumeResearchPolling } = usePolling(
+  hydrateResearchJobs,
+  {
+    activeInterval: 5000,
+    idleInterval: 30000,
+    pauseWhenHidden: true,
+    pauseWhenOffline: true,
+    immediate: true,
+  },
+);
+
+let researchViewActive = true;
+
+// Keep old timer for backward compatibility during transition
 let researchRefreshTimer: ReturnType<typeof setTimeout> | undefined;
 let researchRefreshInFlight = false;
-let researchViewActive = true;
+
 async function refreshResearchProgress() {
   if (researchRefreshTimer) clearTimeout(researchRefreshTimer);
   if (researchRefreshInFlight || !researchViewActive) return;
@@ -1048,9 +1064,7 @@ onMounted(async () => {
     void runResearchSearch()
   }
   await fetchBookmarks()
-  document.addEventListener("visibilitychange", refreshResearchProgress);
-  window.addEventListener("online", refreshResearchProgress);
-  await Promise.all([refreshResearchProgress(), detectKnowledgeGaps()])
+  await Promise.all([hydrateResearchJobs(), detectKnowledgeGaps()])
 })
 </script>
 
