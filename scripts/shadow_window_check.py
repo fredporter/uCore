@@ -2,8 +2,8 @@
 
 Owner: uCore Engineering, run in CI and by the ``shadow_window`` skill.
 
-The seven-night window before the Cronova cutover only means something if a receipt
-lands *every* day. Nothing was watching that: the cutover gate reports how many nights
+The seven-cycle window before the Cronova cutover only means something if a receipt
+lands *every* day. Nothing was watching that: the cutover gate reports how many cycles
 have been observed, so a window that silently stopped accruing looked exactly like one
 that was progressing — just further away than it should be.
 
@@ -11,7 +11,7 @@ This refuses to let the window stall unnoticed. It reports the days observed, th
 receipt day, and whether today has one yet.
 
 Accruing is not the same as *clean*, and on 4 December the difference hid a real
-failure: every night was written, every night counted, and 749 owner-lagging job
+failure: every cycle was recorded and counted, and 749 owner-lagging job
 verdicts sat inside those receipts while this script still printed "window accruing"
 and exited 0. ``--require-clean`` makes the card's precondition executable, so a round
 that needs a clean window cannot begin by misreading a green accrual check.
@@ -150,7 +150,7 @@ def main() -> int:
         print(json.dumps(report, indent=2))
     else:
         print(
-            f"{report['days']} of {report['nights_required']} night(s) observed · "
+            f"{report['days']} of {report['nights_required']} cycles observed · "
             f"last {report['last_day'] or '(none)'} · today "
             f"{'received' if report['received_today'] else 'MISSING'}"
         )

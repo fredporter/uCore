@@ -127,7 +127,7 @@ def shadow_dag(base_url: str, *, schedule: str = "* * * * *", retries: int = 2,
 
     Shadow mode only: the endpoint projects due jobs and writes a comparison
     receipt. It cannot admit work, which is why this DAG may run beside the live
-    scheduler for the seven-night window before any cutover.
+    scheduler for the seven-cycle observation window before any cutover.
     """
     base = validate_base_url(base_url)
     return {

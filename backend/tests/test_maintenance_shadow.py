@@ -284,7 +284,7 @@ def test_cutover_needs_nights_freshness_and_agreement(tmp_path, monkeypatch):
 
     verdict = shadow.cutover_ready(summary, nights=7)
     assert verdict["ready"] is False
-    assert any("1 of 7 nights" in reason for reason in verdict["reasons"])
+    assert any("1 of 7 cycles" in reason for reason in verdict["reasons"])
 
     ready = shadow.cutover_ready({**summary, "days": 7}, nights=7)
     assert ready["ready"] is True

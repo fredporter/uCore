@@ -244,7 +244,7 @@ def summarise(*, days: int = 7, now: datetime | None = None,
 
     ``clean`` alone is not a gate: a dead supervisor writes nothing, and old clean
     receipts would pass forever. ``stale`` and ``last_receipt_at`` are what make the
-    seven-night window falsifiable.
+    seven-cycle window falsifiable.
     """
     moment = now or datetime.now(UTC)
     bounded = max(1, min(int(days), 30))
@@ -296,9 +296,9 @@ def summarise(*, days: int = 7, now: datetime | None = None,
         "stale": stale,
         "identities": identities,
         "identity_drift": drift,
-        # The payload is capped so a bad night cannot make the summary huge, but the
+        # The payload is capped so a bad cycle cannot make the summary huge, but the
         # *number* is the evidence the gate and the operator act on: reporting the
-        # truncated length said "50 disagreements" on a night that recorded 745.
+        # truncated length said "50 disagreements" on a cycle that recorded 745.
         "disagreements": disagreements[:50],
         "disagreements_total": len(disagreements),
         "clean": not disagreements,
@@ -322,7 +322,7 @@ def cutover_ready(summary: dict[str, Any], *, nights: int = 7) -> dict[str, Any]
             total = len(summary.get("disagreements", []))
         reasons.append(f"{total} disagreement(s) recorded")
     if int(summary.get("days", 0)) < nights:
-        reasons.append(f"{summary.get('days', 0)} of {nights} nights observed")
+        reasons.append(f"{summary.get('days', 0)} of {nights} cycles observed")
     drift = summary.get("identity_drift") or []
     if drift:
         reasons.append(
