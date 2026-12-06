@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import MarkdownEditor from "../../skills/molecules/editor/MarkdownEditor.vue";
 import DiffEditorPanel from "../../skills/molecules/editor/DiffEditorPanel.vue";
+import { renderProseFast } from "../../utils/markdownRenderer";
 
 /**
  * Embedded document editor for uEngineering repo-tracked card files.
@@ -19,6 +20,7 @@ interface DocPayload {
   before?: string;
   changed?: boolean;
   editable?: boolean;
+  prosePreview?: boolean;
   review?: boolean;
   version?: string;
 }
@@ -28,6 +30,8 @@ const body = ref("");
 const loaded = ref(false);
 
 const editable = computed(() => payload.value.editable === true);
+const editMode = ref<"prose" | "code">("prose");
+const previewHtml = computed(() => payload.value.prosePreview ? renderProseFast(body.value) : "");
 
 function post(message: Record<string, unknown>): void {
   window.parent.postMessage(message, "*");
@@ -70,14 +74,29 @@ onBeforeUnmount(() => {
     <header class="embedded-doc-editor__bar">
       <span class="embedded-doc-editor__path">{{ payload.path || "Document" }}</span>
       <span v-if="payload.changed" class="embedded-doc-editor__badge">diff tracked</span>
+      <button
+        v-if="editable && payload.prosePreview"
+        type="button"
+        class="usx-btn"
+        :aria-pressed="editMode === 'code'"
+        @click="editMode = editMode === 'code' ? 'prose' : 'code'"
+      >Markdown source</button>
       <button v-if="editable" type="button" class="embedded-doc-editor__save" @click="save">Save</button>
     </header>
-    <main v-if="loaded" class="embedded-doc-editor__body">
+    <main
+      v-if="loaded"
+      class="embedded-doc-editor__body"
+      :class="{ 'embedded-doc-editor__body--split': payload.prosePreview }"
+    >
       <MarkdownEditor
         v-model="body"
         :read-only="!editable"
-        edit-mode="prose"
+        :edit-mode="editMode"
       />
+      <section v-if="payload.prosePreview" class="embedded-doc-editor__preview" aria-label="Prose preview">
+        <h2>Prose preview</h2>
+        <article class="usx-prose" v-html="previewHtml" />
+      </section>
       <DiffEditorPanel
         v-if="payload.changed"
         :original="payload.before ?? ''"
@@ -134,6 +153,35 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+.embedded-doc-editor__body--split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  --document-editor-inset: var(--usx-spacing-md);
+}
+.embedded-doc-editor__body--split > * {
+  min-width: 0;
+  min-height: 0;
+}
+.embedded-doc-editor__preview {
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border-inline-start: 1px solid var(--usx-color-border);
+  padding: var(--usx-spacing-md);
+}
+.embedded-doc-editor__preview h2 { margin: 0 0 var(--usx-spacing-md); font-size: var(--usx-font-size-sm); }
+.embedded-doc-editor__preview :deep(table),
+.embedded-doc-editor__preview :deep(pre) { display: block; overflow-x: auto; }
+@media (max-width: 42rem) {
+  .embedded-doc-editor__body--split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(16rem, 1fr));
+    overflow: auto;
+  }
+  .embedded-doc-editor__preview {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--usx-color-border);
+  }
 }
 .embedded-doc-editor__waiting {
   padding: var(--usx-spacing-lg);
