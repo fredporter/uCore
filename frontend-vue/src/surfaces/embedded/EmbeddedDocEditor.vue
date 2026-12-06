@@ -112,13 +112,24 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .embedded-doc-editor {
+  /* Match the uEngineering workspace scale inside the embedded route. */
+  --usx-font-size-xs: 12px;
+  --usx-font-size-sm: 14px;
+  --usx-font-size-base: 14px;
+  --usx-font-size-lg: 16px;
+  --usx-font-size-xl: 18px;
+  --usx-font-size-2xl: 22px;
+  --usx-line-height-relaxed: 1.5;
   display: flex;
   flex-direction: column;
   height: 100vh;
   background: var(--usx-color-background);
   color: var(--usx-color-on-surface);
   font-family: var(--usx-font-family-sans);
+  font-size: var(--usx-font-size-base);
+  line-height: var(--usx-line-height-normal);
 }
+.embedded-doc-editor :deep(.ProseMirror) { line-height: var(--usx-line-height-normal); }
 .embedded-doc-editor__bar {
   display: flex;
   align-items: center;
@@ -127,6 +138,7 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--usx-color-border);
   flex-shrink: 0;
 }
+.embedded-doc-editor__bar > button { font-size: var(--usx-font-size-sm); }
 .embedded-doc-editor__path {
   font-weight: var(--usx-font-weight-semibold);
   overflow: hidden;
