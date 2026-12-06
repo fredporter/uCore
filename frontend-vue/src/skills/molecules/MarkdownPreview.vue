@@ -1,110 +1,72 @@
 <template>
-  <div ref="rootRef" class="md-preview" :class="`md-preview--${format}`">
-    <slot name="metadata" />
-    <!-- Story format: slide viewer with navigation -->
-    <template v-if="format === 'story' && slides.length > 1">
-      <div class="md-preview__slide-bar">
-        <button
-          class="md-preview__slide-btn"
-          :disabled="currentSlide === 0"
-          @click="currentSlide--"
-        >
-          <span class="material-symbols-outlined">chevron_left</span>
-        </button>
-        <span class="md-preview__slide-counter">
-          {{ currentSlide + 1 }} / {{ slides.length }}
-        </span>
-        <button
-          class="md-preview__slide-btn"
-          :disabled="currentSlide === slides.length - 1"
-          @click="currentSlide++"
-        >
-          <span class="material-symbols-outlined">chevron_right</span>
-        </button>
-      </div>
-      <div class="md-preview__slide-content" v-html="slides[currentSlide]" />
+  <DocumentRenderer
+    ref="renderer"
+    :content="content"
+    :filename="filename"
+    :format="format"
+    :extract-headings="false"
+    :neutralize-external-links="false"
+    :hydrate-diagrams="true"
+    @loaded="onLoaded"
+    @slide-change="onSlideChange"
+  >
+    <template #header>
+      <slot name="metadata" />
     </template>
-
-    <!-- Prose / fallback: full rendered HTML -->
-    <div v-else class="md-preview__prose usx-prose" v-html="html" />
-
-    <!-- Loading state -->
-    <div v-if="loading" class="md-preview__loading">
-      <span class="material-symbols-outlined">refresh</span>
-      Rendering…
-    </div>
-  </div>
+  </DocumentRenderer>
 </template>
 
 <script setup lang="ts">
 /**
  * @component MarkdownPreview
- * @description Renders markdown as HTML via markdownRenderer. Supports prose and story formats,
+ * @description Renders markdown as HTML via DocumentRenderer. Supports prose and story formats,
  * diagrams (Mermaid, declarative SVG charts), Teletext character grids, and KaTeX math.
+ * Thin presenter wrapper around DocumentRenderer organism.
  */
-import { ref, watch, onMounted, nextTick } from "vue";
-import {
-  renderDocument,
-  type MarkdownFormat,
-} from "../../utils/markdownRenderer";
-import { hydrateDiagrams } from "../../utils/diagramHydrator";
+import { ref } from "vue";
+import DocumentRenderer from "../organisms/DocumentRenderer.vue";
+import type { MarkdownFormat, RenderResult } from "../../utils/markdownRenderer";
 
 const props = defineProps<{
   content: string;
   filename?: string;
 }>();
 
-const rootRef = ref<HTMLElement | null>(null);
-const html = ref("");
+const emit = defineEmits<{}>();
+
+const renderer = ref<InstanceType<typeof DocumentRenderer> | null>(null);
 const format = ref<MarkdownFormat>("prose");
 const slides = ref<string[]>([]);
 const currentSlide = ref(0);
 const loading = ref(false);
 
-async function update() {
-  if (!props.content) {
-    html.value = "";
-    return;
-  }
-  loading.value = true;
-  try {
-    const result = await renderDocument(props.content, props.filename);
-    html.value = result.html;
-    format.value = result.format;
-
-    // Split story HTML into individual slide sections
-    if (result.format === "story") {
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(result.html, "text/html");
-      const sections = doc.querySelectorAll("section");
-      if (sections.length > 1) {
-        slides.value = Array.from(sections).map((s) => s.outerHTML);
-        currentSlide.value = 0;
-      } else {
-        slides.value = [];
-      }
-    } else {
-      slides.value = [];
-    }
-  } finally {
-    loading.value = false;
-  }
-
-  await nextTick();
-  if (rootRef.value) {
-    await hydrateDiagrams(rootRef.value);
+function onLoaded(result: RenderResult) {
+  format.value = result.format;
+  if (result.format === "story" && result.slideCount && result.slideCount > 1) {
+    // Slides are handled internally by DocumentRenderer
   }
 }
 
-watch(currentSlide, async () => {
-  await nextTick();
-  if (rootRef.value) {
-    await hydrateDiagrams(rootRef.value);
-  }
-});
+function onSlideChange(index: number) {
+  currentSlide.value = index;
+}
 
-watch(() => props.content, update, { immediate: false });
-onMounted(update);
+// Expose minimal API for backwards compatibility
+defineExpose({
+  get format() {
+    return format.value;
+  },
+  get slides() {
+    return slides.value;
+  },
+  get currentSlide() {
+    return currentSlide.value;
+  },
+  get loading() {
+    return loading.value;
+  },
+  update: () => renderer.value?.update(),
+});
 </script>
 
 <style>
@@ -114,13 +76,13 @@ onMounted(update);
    (@udos/usx-tokens/usx-prose.css). Only uDOS document policy lives here. */
 
 
-/* In uDOS prose, thematic/page-break markers remain authoring metadata.
+/ * In uDOS prose, thematic/page-break markers remain authoring metadata.
    Story/print renderers retain their own separators and pagination. */
-.md-preview--prose :is(.md-preview__prose, .usx-prose) hr {
+.document-renderer--prose :is(.document-renderer__prose, .usx-prose) hr {
   display: none;
 }
 
-.md-preview--prose :is(.md-preview__prose, .usx-prose) h2 {
+.document-renderer--prose :is(.document-renderer__prose, .usx-prose) h2 {
   border-block-end: 0;
   padding-block-end: 0;
 }

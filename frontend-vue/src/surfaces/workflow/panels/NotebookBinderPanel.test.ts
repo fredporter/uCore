@@ -6,7 +6,7 @@ import NotebookBinderPanel from './NotebookBinderPanel.vue';
 import { useWorkflowStore } from '../../../stores/workflow';
 vi.mock('../../../utils/diagramHydrator', () => ({ hydrateDiagrams: vi.fn() }));
 const document = { filename: 'seeds.md', path: '/Binders/garden/docs/seeds.md' };
-const content = '---\ntitle: Garden\ntags: [planting]\n---\n# Garden\n## Plan\n<img src="x" onerror="alert(1)">\n\n[Seeds](docs/seeds.md)';
+const content = '---\ntitle: Garden\ntags: [planting]\n---\n# Garden\n## Plan\n### Tasks\n<img src="x" onerror="alert(1)">\n\n[Seeds](docs/seeds.md)';
 beforeEach(() => {
   setActivePinia(createPinia());
   const wf = useWorkflowStore();
@@ -20,13 +20,15 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 it('shares safe properties, contents and prose between Binder brief and draft', async () => {
   const wrapper = mount(NotebookBinderPanel);
   await flushPromises();
-  expect(wrapper.find('.reading-article').exists()).toBe(true);
+  expect(wrapper.find('.document-renderer').exists()).toBe(true);
   expect(wrapper.find('[aria-label="Document properties"]').text()).toContain('planting');
+  // Open the Contents details to access the nav
+  await wrapper.get('.reading-contents summary').trigger('click');
   expect(wrapper.find('[aria-label="Document contents"]').text()).toContain('Plan');
   expect(wrapper.find('img[onerror]').exists()).toBe(false);
   useWorkflowStore().binderStage = 'draft';
   await flushPromises();
-  expect(wrapper.find('.reading-article').exists()).toBe(true);
+  expect(wrapper.find('.document-renderer').exists()).toBe(true);
   expect(wrapper.find('img[onerror]').exists()).toBe(false);
   wrapper.unmount();
 });

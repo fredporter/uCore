@@ -77,14 +77,32 @@
       <div v-else-if="doc.format === 'code'" class="doc-sidepanel__source usx-prose usx-prose--full">
         <pre><code :data-language="doc.language">{{ doc.content }}</code></pre>
       </div>
-      <DocumentArticle v-else :content="doc.content" @navigate="emit('openRelative', $event)" />
+      <DocumentRenderer
+        v-else
+        ref="renderer"
+        :content="doc.content"
+        :filename="doc.path"
+        :extract-headings="true"
+        :neutralize-external-links="true"
+        :hydrate-diagrams="true"
+        :fullscreen="fullscreen"
+        @navigate="onOpenRelative"
+      >
+        <template #header="{ frontmatter }">
+          <details v-if="Object.keys(frontmatter).length" class="reading-properties">
+            <summary>Document properties</summary>
+            <DocumentProperties :frontmatter="frontmatter" />
+          </details>
+        </template>
+      </DocumentRenderer>
     </div>
   </aside>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import DocumentArticle from "./DocumentArticle.vue";
+import DocumentRenderer from "../organisms/DocumentRenderer.vue";
+import DocumentProperties from "./DocumentProperties.vue";
 import UIcon from "../atoms/UIcon.vue";
 import type {
   ReaderDocument,
@@ -121,6 +139,7 @@ const emit = defineEmits<{
 const drawer = ref<HTMLElement | null>(null);
 const readerBody = ref<HTMLElement | null>(null);
 const fullscreenButton = ref<HTMLElement | null>(null);
+const renderer = ref<InstanceType<typeof DocumentRenderer> | null>(null);
 const fullscreen = ref(false);
 const queue = computed(() => props.queue ?? []);
 const position = computed(() => props.position ?? -1);
@@ -135,6 +154,10 @@ function onKeydown(event: KeyboardEvent) {
     fullscreen.value = false;
     fullscreenButton.value?.focus();
   });
+}
+
+function onOpenRelative(href: string) {
+  emit("openRelative", href);
 }
 
 watch(fullscreen, async () => {

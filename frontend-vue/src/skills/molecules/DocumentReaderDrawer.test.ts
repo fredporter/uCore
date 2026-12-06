@@ -32,7 +32,7 @@ describe("DocumentReaderDrawer", () => {
     expect(wrapper.get(".doc-sidepanel__title").text()).toBe("Part 1: First Steps");
     expect(wrapper.get('[aria-label="Reading location"]').text()).toContain("1 of 2");
     expect(wrapper.get('[aria-label="Previous document"]').attributes("disabled")).toBeDefined();
-    expect(wrapper.get(".reading-prose").classes()).toContain("usx-prose");
+    expect(wrapper.get(".document-renderer__prose").classes()).toContain("usx-prose");
 
     await wrapper.get('[aria-label="Full screen"]').trigger("click");
     expect(wrapper.find(".doc-sidepanel--fullscreen").exists()).toBe(true);
@@ -52,7 +52,7 @@ describe("DocumentReaderDrawer", () => {
     const wrapper = mount(DocumentReaderDrawer, {
       props: {
         doc: {
-          title: "BBC BASIC Lab · Source",
+          title: "BBC BASIC Lab \u00b7 Source",
           content: "10 PRINT \"HELLO\"\n20 END",
           source: "ucode-library",
           path: "programs/basic-lab/src/basic_lab.bbc",
@@ -65,7 +65,7 @@ describe("DocumentReaderDrawer", () => {
     await flushPromises();
     expect(wrapper.get("pre code").text()).toContain('10 PRINT "HELLO"');
     expect(wrapper.get("pre code").attributes("data-language")).toBe("basic");
-    expect(wrapper.find(".reading-prose").exists()).toBe(false);
+    expect(wrapper.find(".document-renderer__prose").exists()).toBe(false);
     wrapper.unmount();
   });
 });
