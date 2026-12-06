@@ -23,6 +23,7 @@ interface DocPayload {
   prosePreview?: boolean;
   editTitle?: boolean;
   hostToolbar?: boolean;
+  hostProse?: boolean;
   review?: boolean;
   version?: string;
 }
@@ -39,7 +40,7 @@ const canSave = computed(() => editable.value
   && (payload.value.hostToolbar || !payload.value.editTitle || !!title.value.trim()));
 const canSwitchMode = computed(() => editable.value && !!payload.value.prosePreview && !hasMarkdownTable.value);
 const effectiveMode = computed(() => payload.value.editTitle && hasMarkdownTable.value ? "code" : editMode.value);
-const previewHtml = computed(() => payload.value.prosePreview ? renderProseFast(body.value) : "");
+const previewHtml = computed(() => payload.value.prosePreview && !payload.value.hostProse ? renderProseFast(body.value) : "");
 
 function post(message: Record<string, unknown>): void {
   window.parent.postMessage(message, "*");
@@ -73,6 +74,12 @@ function onMessage(event: MessageEvent): void {
 watchEffect(() => {
   if (loaded.value && payload.value.hostToolbar) {
     post({ type: "udoc:state", mode: effectiveMode.value, canSwitchMode: canSwitchMode.value });
+  }
+});
+
+watchEffect(() => {
+  if (loaded.value && payload.value.hostProse) {
+    post({ type: "udoc:preview", body: body.value });
   }
 });
 
@@ -114,14 +121,14 @@ onBeforeUnmount(() => {
     <main
       v-if="loaded"
       class="embedded-doc-editor__body"
-      :class="{ 'embedded-doc-editor__body--split': payload.prosePreview }"
+      :class="{ 'embedded-doc-editor__body--split': payload.prosePreview && !payload.hostProse }"
     >
       <MarkdownEditor
         v-model="body"
         :read-only="!editable"
         :edit-mode="effectiveMode"
       />
-      <section v-if="payload.prosePreview" class="embedded-doc-editor__preview" aria-label="Prose preview">
+      <section v-if="payload.prosePreview && !payload.hostProse" class="embedded-doc-editor__preview" aria-label="Prose preview">
         <h2 class="embedded-doc-editor__preview-label">Prose preview</h2>
         <article class="usx-prose" v-html="previewHtml" />
       </section>
