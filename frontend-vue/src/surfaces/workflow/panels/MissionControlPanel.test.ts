@@ -57,7 +57,7 @@ it('shows progress and opens the active mission next task without mixing other m
   const wrapper = mount(MissionControlPanel);
   expect(wrapper.text()).toContain('1 of 2 tasks done');
   expect(wrapper.text()).not.toContain('Unrelated work');
-  await wrapper.get('.mission-control__next').trigger('click');
+  await wrapper.get('.mission-dashboard__next').trigger('click');
   expect(open).toHaveBeenCalledWith(expect.objectContaining({ id: 'next' }));
   wrapper.unmount();
 });

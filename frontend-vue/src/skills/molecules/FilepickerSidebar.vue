@@ -2,7 +2,7 @@
   <div class="filepicker-sidebar">
     <SidebarModeSwitch />
     <div id="workflow-editor-sidebar-context" />
-    <WorkflowNavigator v-if="shell.sidebarMode !== 'vault'" :mission-mode="shell.sidebarMode === 'mission'" />
+    <BinderBrowser v-if="shell.sidebarMode === 'binders'" />
     <template v-else>
       <div :id="`${vaultContentId}-public-actions`" class="filepicker-sidebar__public-actions" />
       <div class="filepicker-sidebar__actions filepicker-sidebar__toolbar" role="toolbar" aria-label="Vault actions">
@@ -317,7 +317,7 @@ import { useRoute, useRouter } from "vue-router";
 import { ref, computed, onMounted, watch, useId } from "vue";
 import { useShellStore } from "../../stores/shell";
 import SidebarModeSwitch from "./SidebarModeSwitch.vue";
-import WorkflowNavigator from "./WorkflowNavigator.vue";
+import BinderBrowser from "./BinderBrowser.vue";
 import UIcon from "../atoms/UIcon.vue";
 import UButton from "../atoms/UButton.vue";
 import USpinner from "../atoms/USpinner.vue";

@@ -6,7 +6,6 @@
     }"
   >
     <aside v-if="connectionSetupNeeded" class="dashboard-setup"><span>Set up your local profile and workspace.</span><button class="usx-btn" @click="router.push('/setup')">Set up workspace</button></aside>
-    <!-- Hub navigation: quick-launch links to key surfaces -->
     <SurfaceTabNav
       v-model="activeHubTab"
       :tabs="visibleHubTabs"
@@ -16,30 +15,117 @@
     <div class="surface__content">
       <div class="dashboard-surface">
         <h1 class="dashboard-surface__title">Dashboard</h1>
-        <p class="dashboard-surface__subtitle">Select a surface to begin</p>
+        <p class="dashboard-surface__subtitle">Mission-led overview</p>
 
-        <div class="dashboard-surface__grid-inner">
-          <SurfaceCard
-            v-for="surface in surfaceCards"
-            :key="surface.id"
-            :surface="surface"
-            @click="navigate(surface.route)"
+        <section v-if="wf.missions.length" class="dashboard-surface__section">
+          <div class="dashboard-surface__section-header">
+            <h2 class="dashboard-surface__section-title">Mission</h2>
+            <RouterLink class="usx-btn" to="/workflow?tab=mission-control"><UIcon name="open_in_new" />Open</RouterLink>
+          </div>
+          <div v-if="activeMission" class="dashboard-surface__mission">
+            <h3>{{ activeMission.title }}</h3>
+            <p class="dashboard-surface__mission-meta">
+              <span class="mission-status-badge" :class="`mission-status-badge--${activeMission.status}`">{{ activeMission.status }}</span>
+              <span>{{ activeMissionProgress.completed }} of {{ activeMissionProgress.total }} tasks done</span>
+            </p>
+            <p v-if="activeMission.description" class="dashboard-surface__mission-desc">{{ activeMission.description }}</p>
+            <div class="dashboard-surface__mission-actions">
+              <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'tasks', mission: activeMission.id } }"><UIcon name="checklist" />Tasks</RouterLink>
+              <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'queue', mission: activeMission.id } }"><UIcon name="queue" />Queue</RouterLink>
+              <RouterLink v-if="activeMission.binder" class="usx-btn" :to="{ path: '/workflow', query: { tab: 'binder', binder: activeMission.binder } }"><UIcon name="book" />Binder</RouterLink>
+              <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'research', binder: activeMission.binder } }"><UIcon name="search" />Research</RouterLink>
+            </div>
+            <div v-if="nextMissionTask" class="dashboard-surface__next-task">
+              <strong>Next:</strong>
+              <RouterLink class="dashboard-surface__task-link" :to="{ path: '/workflow', query: { tab: 'editor', task: nextMissionTask.id } }">
+                <UIcon name="play_circle" />{{ nextMissionTask.title }}
+              </RouterLink>
+            </div>
+          </div>
+          <p v-else class="dashboard-surface__empty">Select a mission from Workflow to see progress here.</p>
+        </section>
+
+        <section v-if="wf.binders.length" class="dashboard-surface__section">
+          <div class="dashboard-surface__section-header">
+            <h2 class="dashboard-surface__section-title">Binder</h2>
+            <RouterLink class="usx-btn" to="/workflow?tab=binder"><UIcon name="open_in_new" />Open</RouterLink>
+          </div>
+          <div v-if="activeBinder" class="dashboard-surface__binder">
+            <h3>{{ activeBinder.title || activeBinder.id }}</h3>
+            <p class="dashboard-surface__binder-meta">
+              <span class="binder-status-badge" :class="`binder-status-badge--${activeBinder.state || 'draft_brief'}`">{{ (activeBinder.state || 'draft_brief').replaceAll('_', ' ') }}</span>
+              <span>{{ activeBinderTaskCount }} tasks · {{ activeBinder.documents?.length || 0 }} docs</span>
+            </p>
+            <div class="dashboard-surface__binder-actions">
+              <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'binder', binder: activeBinder.id } }"><UIcon name="book" />Open Binder</RouterLink>
+              <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'editor', binder: activeBinder.id, document: 'draft' } }"><UIcon name="edit" />Draft</RouterLink>
+              <RouterLink v-if="true" class="usx-btn" :to="{ path: '/workflow', query: { tab: 'editor', binder: activeBinder.id, document: 'brief' } }"><UIcon name="description" />Brief</RouterLink>
+            </div>
+          </div>
+          <div v-else class="dashboard-surface__binder-list">
+            <button
+              v-for="binder in recentBinders"
+              :key="binder.id"
+              class="usx-btn dashboard-surface__binder-item"
+              @click="selectBinder(binder.id)"
+            >
+              <UIcon name="book" />
+              <span>{{ binder.title || binder.id }}</span>
+              <span class="dashboard-surface__binder-count">{{ binderTaskCount(binder.id) }} tasks</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="dashboard-surface__section">
+          <div class="dashboard-surface__section-header">
+            <h2 class="dashboard-surface__section-title">Research</h2>
+            <RouterLink class="usx-btn" to="/workflow?tab=research"><UIcon name="open_in_new" />Open</RouterLink>
+          </div>
+          <ResearchDashboard
+            :jobs="researchJobsForActiveBinder"
+            :gaps="researchGaps"
+            inline
+            @approve="approveResearchJob"
+            @cancel="cancelResearchJob"
+            @retry="retryResearchJob"
+            @startResearch="startResearchJob"
+            @fillGap="fillResearchGap"
           />
-        </div>
+        </section>
 
-        <!-- Active Extensions section -->
-        <template v-if="activeExtensions.length > 0">
-          <h2 class="dashboard-surface__section-title">Active Extensions</h2>
-          <div
-            class="dashboard-surface__grid-inner dashboard-surface__grid-inner--extensions"
-          >
+        <section class="dashboard-surface__section dashboard-surface__section--actions">
+          <h2 class="dashboard-surface__section-title">Quick actions</h2>
+          <div class="dashboard-surface__action-grid">
+            <RouterLink class="usx-btn" to="/workflow?tab=mission-control"><UIcon name="flag" />New Mission</RouterLink>
+            <RouterLink class="usx-btn" to="/workflow?tab=binder"><UIcon name="create_new_folder" />New Binder</RouterLink>
+            <RouterLink class="usx-btn" to="/workflow?tab=tasks"><UIcon name="checklist" />Tasks</RouterLink>
+            <RouterLink class="usx-btn" to="/workflow?tab=research"><UIcon name="search" />Research</RouterLink>
+            <RouterLink class="usx-btn" to="/workflow?tab=editor"><UIcon name="diamond" />Editor</RouterLink>
+            <RouterLink class="usx-btn" to="/ucode"><UIcon name="grid" />uCode</RouterLink>
+          </div>
+        </section>
+
+        <template v-if="showSurfaceCards">
+          <h2 class="dashboard-surface__section-title">Surfaces</h2>
+          <div class="dashboard-surface__grid-inner">
             <SurfaceCard
-              v-for="ext in activeExtensions"
-              :key="ext.id"
-              :surface="ext"
-              @click="navigate(ext.route)"
+              v-for="surface in surfaceCards"
+              :key="surface.id"
+              :surface="surface"
+              @click="navigate(surface.route)"
             />
           </div>
+          <template v-if="activeExtensions.length > 0">
+            <h2 class="dashboard-surface__section-title">Active Extensions</h2>
+            <div class="dashboard-surface__grid-inner dashboard-surface__grid-inner--extensions">
+              <SurfaceCard
+                v-for="ext in activeExtensions"
+                :key="ext.id"
+                :surface="ext"
+                @click="navigate(ext.route)"
+              />
+            </div>
+          </template>
         </template>
       </div>
     </div>
@@ -52,6 +138,7 @@
  * @description Mission Control — surface hub dashboard with surface cards and hub navigation.
  * Ported from DashboardSurface.tsx (React).
  * Enhanced with Dev Mode filtering — dev-only surfaces hidden when Dev Mode is off.
+ * Now composes Mission context + Binder content + Research.
  * @category surfaces
  * @usage Routed at '/' — default landing page.
  */
@@ -60,16 +147,29 @@ import { useRouter } from "vue-router";
 import { useSettingsStore } from "../../stores/settings";
 import { useShellStore } from "../../stores/shell";
 import { useExtensionStore } from "../../stores/extensions";
+import { useWorkflowStore } from "../../stores/workflow";
 import { fetchUiHubCards, type UiHubCard } from "../../api/uiHubCards";
 import { ucoreApi } from "../../api/client";
 import SurfaceCard from "../../skills/molecules/SurfaceCard.vue";
 import SurfaceTabNav from "../../skills/molecules/SurfaceTabNav.vue";
 import UIcon from "../../skills/atoms/UIcon.vue";
 import UBadge from "../../skills/atoms/UBadge.vue";
+import ResearchDashboard from "../browserui/panels/ResearchDashboard.vue";
+import { listResearchJobs } from "../browserui/ApiBridge";
+import type { ResearchJob as DashboardResearchJob, ResearchGap as DashboardResearchGap } from "../browserui/panels/ResearchDashboard.vue";
+
+interface ResearchGap {
+  topic: string;
+  reason: string;
+  priority?: string;
+}
 
 const router = useRouter();
 const shell = useShellStore();
 const extStore = useExtensionStore();
+const wf = useWorkflowStore();
+
+const showSurfaceCards = ref(true);
 
 // Hub navigation tabs — core + running surfaces
 const HUB_TABS = [
@@ -95,6 +195,88 @@ watch(activeHubTab, (tabId) => {
   const path = routes[tabId];
   if (path) router.push(path);
 });
+
+// Active mission (from workflow store)
+const activeMission = computed(() => wf.missions.find(m => m.id === wf.activeMissionId));
+
+const activeMissionProgress = computed(() => ({
+  completed: wf.missionTasks.filter(t => t.status === 'completed').length,
+  total: wf.missionTasks.length,
+}));
+
+const nextMissionTask = computed(() => {
+  if (!activeMission.value) return null;
+  return [...wf.missionTasks]
+    .filter(t => ['todo', 'in-progress', 'review'].includes(t.status))
+    .sort((a, b) => (a.status === 'in-progress' ? -1 : b.status === 'in-progress' ? 1 : a.title.localeCompare(b.title)))[0] || null;
+});
+
+// Active binder
+const activeBinder = computed(() => wf.binders.find(b => b.id === wf.activeBinderId));
+
+const activeBinderTaskCount = computed(() => {
+  if (!activeBinder.value) return 0;
+  return wf.tasks.filter(t => t.binder === activeBinder.value!.id).length;
+});
+
+const binderTaskCount = (binderId: string) => {
+  return wf.tasks.filter(t => t.binder === binderId).length;
+};
+
+const recentBinders = computed(() => {
+  return [...wf.binders]
+    .sort((a, b) => (b.title || '').localeCompare(a.title || ''))
+    .slice(0, 5);
+});
+
+function selectBinder(binderId: string) {
+  wf.showBinder(binderId);
+  router.push({ path: "/workflow", query: { tab: "binder", binder: binderId } });
+}
+
+// Research jobs for active binder
+const researchJobs = ref<DashboardResearchJob[]>([]);
+const researchGaps = ref<DashboardResearchGap[]>([]);
+
+const researchJobsForActiveBinder = computed(() => {
+  const binderId = activeBinder.value?.id || wf.activeBinderId;
+  if (!binderId) return researchJobs.value;
+  return researchJobs.value.filter(job => job.binder === binderId);
+});
+
+async function refreshResearch() {
+  try {
+    const jobs = await listResearchJobs(undefined, activeBinder.value?.id || wf.activeBinderId);
+    researchJobs.value = jobs.map(job => ({
+      ...job,
+      error: job.error || undefined,
+      result: typeof job.result === "string" ? JSON.parse(job.result || "null") : job.result,
+    })) as DashboardResearchJob[];
+  } catch {
+    // backend offline
+  }
+}
+
+function approveResearchJob(job: DashboardResearchJob) {
+  // Delegate to BrowserUISurface logic
+  console.log('Approve research job:', job);
+}
+
+function cancelResearchJob(job: DashboardResearchJob) {
+  console.log('Cancel research job:', job);
+}
+
+function retryResearchJob(job: DashboardResearchJob) {
+  console.log('Retry research job:', job);
+}
+
+function startResearchJob(payload: { url: string; binder?: string; tags?: string[]; mode?: string }) {
+  console.log('Start research job:', payload);
+}
+
+function fillResearchGap(gap: DashboardResearchGap) {
+  console.log('Fill research gap:', gap);
+}
 
 // Surface cards — driven by extension store: required OR running
 const SURFACE_CARD_DATA: Record<
@@ -297,6 +479,7 @@ onMounted(() => {
   void fetchUiHubCards().then(({ cards }) => {
     declaredCards.value = cards;
   });
+  void refreshResearch();
 });
 
 const surfaceCards = computed(() => {
@@ -378,7 +561,6 @@ onMounted(async () => {
 });
 onMounted(() => {
   void extStore.fetchCatalogue();
-
 });
 
 function navigate(route: string) {
@@ -418,6 +600,174 @@ function navigate(route: string) {
   color: var(--usx-color-on-surface-muted);
   margin-bottom: var(--usx-spacing-md);
   font-size: var(--usx-font-size-base);
+}
+
+.dashboard-surface__section {
+  margin-bottom: var(--usx-spacing-xl);
+}
+
+.dashboard-surface__section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--usx-spacing-sm);
+  margin-bottom: var(--usx-spacing-md);
+  flex-wrap: wrap;
+}
+
+.dashboard-surface__section-title {
+  font-size: var(--usx-font-size-xl);
+  font-weight: var(--usx-font-weight-semibold);
+  color: var(--usx-color-on-surface-muted);
+  margin: 0;
+  padding-bottom: var(--usx-spacing-sm);
+  border-bottom: var(--usx-border-width) solid var(--usx-color-border);
+}
+
+.dashboard-surface__mission {
+  padding: var(--usx-spacing-md);
+  border: 1px solid var(--usx-color-border);
+  border-radius: var(--usx-radius-md);
+  background: var(--usx-color-surface);
+}
+
+.dashboard-surface__mission h3 {
+  margin: 0 0 var(--usx-spacing-sm);
+  font-size: var(--usx-font-size-lg);
+}
+
+.dashboard-surface__mission-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--usx-spacing-sm);
+  margin-bottom: var(--usx-spacing-sm);
+  flex-wrap: wrap;
+}
+
+.mission-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--usx-radius-full);
+  font-size: var(--usx-font-size-xs);
+  font-weight: var(--usx-font-weight-medium);
+  text-transform: capitalize;
+}
+
+.mission-status-badge--active { background: var(--usx-color-primary); color: var(--usx-color-on-primary); }
+.mission-status-badge--completed { background: var(--usx-color-success); color: var(--usx-color-on-success); }
+.mission-status-badge--archived { background: var(--usx-color-on-surface-muted); color: var(--usx-color-surface); }
+.mission-status-badge--planning { background: var(--usx-color-info); color: var(--usx-color-on-info); }
+
+.dashboard-surface__mission-desc {
+  color: var(--usx-color-on-surface-muted);
+  margin-bottom: var(--usx-spacing-md);
+}
+
+.dashboard-surface__mission-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--usx-spacing-sm);
+  margin-bottom: var(--usx-spacing-md);
+}
+
+.dashboard-surface__next-task {
+  padding-top: var(--usx-spacing-md);
+  border-top: 1px solid var(--usx-color-border);
+}
+
+.dashboard-surface__task-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--usx-spacing-xs);
+  margin-left: var(--usx-spacing-sm);
+  color: var(--usx-color-primary);
+  text-decoration: none;
+}
+
+.dashboard-surface__binder {
+  padding: var(--usx-spacing-md);
+  border: 1px solid var(--usx-color-border);
+  border-radius: var(--usx-radius-md);
+  background: var(--usx-color-surface);
+}
+
+.dashboard-surface__binder h3 {
+  margin: 0 0 var(--usx-spacing-sm);
+  font-size: var(--usx-font-size-lg);
+}
+
+.dashboard-surface__binder-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--usx-spacing-sm);
+  margin-bottom: var(--usx-spacing-md);
+  flex-wrap: wrap;
+}
+
+.binder-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--usx-radius-full);
+  font-size: var(--usx-font-size-xs);
+  font-weight: var(--usx-font-weight-medium);
+  text-transform: capitalize;
+}
+
+.binder-status-badge--draft_brief { background: var(--usx-color-surface-variant); color: var(--usx-color-on-surface-muted); }
+.binder-status-badge--planned { background: var(--usx-color-info); color: var(--usx-color-on-info); }
+.binder-status-badge--authorised { background: var(--usx-color-warning); color: var(--usx-color-on-warning); }
+.binder-status-badge--running { background: var(--usx-color-primary); color: var(--usx-color-on-primary); }
+.binder-status-badge--blocked { background: var(--usx-color-danger); color: var(--usx-color-on-danger); }
+.binder-status-badge--completed { background: var(--usx-color-success); color: var(--usx-color-on-success); }
+.binder-status-badge--accepted { background: var(--usx-color-success); color: var(--usx-color-on-success); }
+
+.dashboard-surface__binder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--usx-spacing-sm);
+}
+
+.dashboard-surface__binder-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--usx-spacing-sm);
+}
+
+.dashboard-surface__binder-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--usx-spacing-xs);
+  padding: var(--usx-spacing-sm) var(--usx-spacing-md);
+  border: 1px solid var(--usx-color-border);
+  border-radius: var(--usx-radius-md);
+  background: var(--usx-color-surface);
+  color: var(--usx-color-on-surface);
+  text-align: left;
+}
+
+.dashboard-surface__binder-item:hover {
+  border-color: var(--usx-color-primary);
+  background: var(--usx-color-surface-hover);
+}
+
+.dashboard-surface__binder-count {
+  margin-left: auto;
+  font-size: var(--usx-font-size-xs);
+  color: var(--usx-color-on-surface-muted);
+}
+
+.dashboard-surface__action-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--usx-spacing-sm);
+}
+
+.dashboard-surface__empty {
+  color: var(--usx-color-on-surface-muted);
+  font-style: italic;
+  padding: var(--usx-spacing-md);
 }
 
 /* ── Sync Card ───────────────────────────── */
@@ -558,15 +908,6 @@ function navigate(route: string) {
 .dashboard-surface__grid-inner--extensions {
   --dashboard-column-min: calc(var(--usx-touch-min) * 10);
   opacity: 0.85;
-}
-
-.dashboard-surface__section-title {
-  font-size: var(--usx-font-size-xl);
-  font-weight: var(--usx-font-weight-semibold);
-  color: var(--usx-color-on-surface-muted);
-  margin: var(--usx-spacing-xl) 0 var(--usx-spacing-md);
-  padding-bottom: var(--usx-spacing-sm);
-  border-bottom: var(--usx-border-width) solid var(--usx-color-border);
 }
 
 .dashboard-setup { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin:12px; padding:12px; border:1px solid var(--usx-color-border); border-radius:var(--usx-radius-sm); font-size:var(--usx-font-size-sm); }

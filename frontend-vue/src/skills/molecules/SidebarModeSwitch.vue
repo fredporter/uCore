@@ -7,7 +7,7 @@
 import { useShellStore } from '../../stores/shell';
 import UIcon from '../atoms/UIcon.vue';
 const shell = useShellStore();
-const modes = [{ id: 'vault', label: 'Vault', icon: 'folder_open' }, { id: 'workflow', label: 'List', icon: 'list_alt' }, { id: 'mission', label: 'Mission', icon: 'flag' }] as const;
+const modes = [{ id: 'vault', label: 'Vault', icon: 'folder_open' }, { id: 'binders', label: 'Binders', icon: 'book' }] as const;
 </script>
 <style scoped>
 .sidebar-mode { display: flex; gap: 0; padding: var(--usx-spacing-sm); border-bottom: 1px solid var(--usx-color-border); flex-shrink: 0; }

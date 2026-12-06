@@ -13,10 +13,10 @@ export type TabOrientation = 'horizontal' | 'vertical'
 export const useShellStore = defineStore('shell', () => {
   const sidebarOpen = ref(false)
   const savedSidebarMode = localStorage.getItem('ucore-sidebar-mode')
-  const sidebarMode = ref<'vault' | 'workflow' | 'mission'>(
-    savedSidebarMode === 'workflow' || savedSidebarMode === 'mission' ? savedSidebarMode : 'vault',
+  const sidebarMode = ref<'vault' | 'binders'>(
+    savedSidebarMode === 'binders' ? savedSidebarMode : 'vault',
   )
-  function setSidebarMode(mode: 'vault' | 'workflow' | 'mission') {
+  function setSidebarMode(mode: 'vault' | 'binders') {
     sidebarMode.value = mode
     localStorage.setItem('ucore-sidebar-mode', mode)
   }

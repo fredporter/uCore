@@ -72,12 +72,120 @@
             <h3>Tasks in this Binder</h3>
             <small>{{ relatedTasks.filter(task => task.status === 'completed').length }} of {{ relatedTasks.length }} done</small>
           </div>
-          <button class="usx-btn" @click="wf.showList('', selectedBinderId)"><UIcon name="checklist" /> View tasks</button>
+          <div class="wf-segmented-group" role="group" aria-label="Task view mode">
+            <button
+              type="button"
+              class="usx-btn wf-segmented-btn"
+              :class="{ 'wf-segmented-btn--active': binderTaskViewMode === 'list' }"
+              title="Task rows"
+              @click="binderTaskViewMode = 'list'"
+            >
+              <UIcon name="table_rows" />
+              <span>List</span>
+            </button>
+            <button
+              type="button"
+              class="usx-btn wf-segmented-btn"
+              :class="{ 'wf-segmented-btn--active': binderTaskViewMode === 'kanban' }"
+              title="Kanban view"
+              @click="binderTaskViewMode = 'kanban'"
+            >
+              <UIcon name="view_kanban" />
+              <span>Kanban</span>
+            </button>
+          </div>
           <button class="usx-btn" @click="addBinderTask"><UIcon name="add" /> Add task</button>
           <button class="usx-btn" @click="openDraftInEditor"><UIcon name="edit_document" /> Open draft in Editor</button>
         </div>
+
         <p v-if="!relatedTasks.length">Drop tasks here to link them to this binder.</p>
-        <button v-for="task in relatedTasks" :key="task.id" class="usx-btn" @click="wf.openTask(task)" draggable="true" @dragstart="wf.startTaskDrag($event, task)"><UIcon :name="task.status === 'completed' ? 'check_circle' : 'radio_button_unchecked'" /> {{ task.title }} · {{ task.status }}</button>
+
+        <!-- List View -->
+        <div v-if="binderTaskViewMode === 'list'" class="binder-task-list">
+          <div
+            v-for="group in binderTaskGroups"
+            :key="group.name"
+            class="binder-task-group"
+            @dragover.prevent
+            @drop.prevent="dropIntoGroup($event, group.name === 'Ungrouped' ? '' : group.name)"
+          >
+            <h4>{{ group.name }} <small>{{ group.tasks.length }}</small></h4>
+            <p v-if="!group.tasks.length">Drop tasks here to group them.</p>
+            <div
+              v-for="task in group.tasks"
+              :key="task.id"
+              class="binder-task-row"
+              :class="{ 'binder-task-row--selected': wf.selectedTask?.id === task.id }"
+              draggable="true"
+              @dragstart="wf.startTaskDrag($event, task)"
+            >
+              <input type="checkbox" :checked="task.status === 'completed'" :aria-label="`Complete ${task.title}`" @change="changeBinderTask(task, { status: task.status === 'completed' ? 'todo' : 'completed' })" />
+              <button class="binder-task-main usx-btn" @click="openBinderTask(task)">
+                <span class="binder-task-copy">
+                  <strong>{{ task.title }}</strong>
+                  <small>{{ wf.binders.find(b => b.id === task.binder)?.title || task.binder || "No Binder" }} · {{ formatStatus(task.status) }}</small>
+                </span>
+              </button>
+              <div class="binder-task-controls">
+                <select :value="task.status" :aria-label="`Status for ${task.title}`" @change="changeBinderTask(task, { status: ($event.target as HTMLSelectElement).value })">
+                  <option v-if="!binderTaskStatuses.includes(task.status as any)" :value="task.status">{{ formatStatus(task.status) }}</option>
+                  <option v-for="status in binderTaskStatuses" :key="status" :value="status">{{ formatStatus(status) }}</option>
+                </select>
+                <button class="usx-btn" :aria-label="`Move ${task.title}`" @click="moveBinderTask(task)"><UIcon name="drive_file_move" /></button>
+                <button class="usx-btn" :aria-label="`Copy ${task.title}`" @click="copyBinderTask(task)"><UIcon name="content_copy" /></button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Kanban View -->
+        <div v-else-if="binderTaskViewMode === 'kanban'" class="binder-kanban-board">
+          <div
+            v-for="status in binderTaskStatuses"
+            :key="status"
+            class="binder-kanban-column"
+            @dragover.prevent
+            @drop.prevent="dropIntoStatus($event, status)"
+          >
+            <div class="binder-kanban-column-header" :class="`binder-kanban-column-header--${status}`">
+              <span class="binder-kanban-column-label">
+                <UIcon :name="columnIcon(status)" />{{ formatStatus(status) }}
+              </span>
+            </div>
+            <div class="binder-kanban-cards">
+              <div v-if="binderVisibleByStatus[status]?.length === 0" class="binder-kanban-empty">No tasks</div>
+              <div
+                v-for="task in binderVisibleByStatus[status] || []"
+                :key="task.id"
+                class="binder-kanban-card"
+                :class="{ 'binder-kanban-card--selected': wf.selectedTask?.id === task.id }"
+                draggable="true"
+                @dragstart="wf.startTaskDrag($event, task)"
+                @click="openBinderTask(task)"
+              >
+                <div class="binder-kanban-card-top">
+                  <button type="button" class="usx-btn binder-kanban-card-title" @click.stop="openBinderTask(task)">
+                    {{ task.title }}
+                  </button>
+                </div>
+                <p v-if="nextKanbanStep(task)" class="binder-kanban-card-next">{{ nextKanbanStep(task) }}</p>
+                <div v-if="task.binder || task.tags.length" class="binder-kanban-card-pills">
+                  <span v-if="task.binder" class="task-pill task-pill--board">{{ wf.binders.find(b => b.id === task.binder)?.title || task.binder }}</span>
+                  <span v-for="tag in task.tags" :key="tag" class="task-pill task-pill--tag">{{ tag }}</span>
+                </div>
+                <select
+                  class="binder-kanban-card-status"
+                  :aria-label="`Status for ${task.title}`"
+                  :value="task.status"
+                  @click.stop
+                  @change="changeBinderKanbanStatus(task, $event)"
+                >
+                  <option v-for="option in binderTaskStatuses" :key="option" :value="option">{{ formatStatus(option) }}</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
       <section v-if="activeBinder && !loading" class="binder-card" aria-label="Binder documents">
         <h3><UIcon name="description" aria-hidden="true" /> Documents</h3>
@@ -897,6 +1005,82 @@ async function startBinderMission() {
 }
 
 const relatedTasks = computed(() => wf.tasks.filter(task => task.binder === selectedBinderId.value));
+
+// Binder task view mode
+const binderTaskViewMode = ref<"list" | "kanban">("list");
+const binderTaskStatuses = ["todo", "in-progress", "review", "blocked", "completed"] as const;
+
+const binderVisibleTasks = computed(() => relatedTasks.value.filter(task => binderTaskCompletionFilter.value === "all" || (binderTaskCompletionFilter.value === "done" ? task.status === "completed" : !["completed", "superseded", "cancelled", "archived"].includes(task.status))));
+const binderVisibleByStatus = computed(() => Object.fromEntries(binderTaskStatuses.map(status => [status, binderVisibleTasks.value.filter(task => task.status === status)])));
+const binderTaskGroups = computed(() => [...new Set(binderVisibleTasks.value.map(task => task.group || "Ungrouped"))].map(name => ({ name, tasks: binderVisibleTasks.value.filter(task => (task.group || "Ungrouped") === name) })));
+const binderTaskCompletionFilter = ref<"active" | "done" | "all">("active");
+
+function nextKanbanStep(task: any) {
+  return task.steps?.find((step: any) => step.status !== "completed")?.title;
+}
+
+function formatStatus(status: string): string {
+  const labels: Record<string, string> = {
+    todo: "To Do",
+    "in-progress": "In Progress",
+    review: "Review",
+    blocked: "Blocked",
+    completed: "Done",
+  };
+  return labels[status] || status;
+}
+
+function columnIcon(status: string): string {
+  const icons: Record<string, string> = {
+    todo: "radio_button_unchecked",
+    "in-progress": "play_circle",
+    review: "rate_review",
+    blocked: "block",
+    completed: "task_alt",
+  };
+  return icons[status] || "circle";
+}
+
+async function changeBinderTask(task: any, patch: { status?: string; group?: string; binder?: string }) {
+  if (task.steps?.some((s: any) => s.status !== "completed") && (patch.status === "in-progress" || patch.status === "completed")) {
+    // Would open story form, but for binder panel just update directly
+  }
+  try { await wf.patchTask(task.id, patch); }
+  catch (error) { errorMessage.value = error instanceof Error ? error.message : "Could not update task"; }
+}
+
+async function changeBinderKanbanStatus(task: any, event: Event) {
+  const control = event.target as HTMLSelectElement;
+  const status = control.value;
+  control.value = task.status;
+  await changeBinderTask(task, { status });
+}
+
+function moveBinderTask(task: any) {
+  const binder = window.prompt("Move to Binder ID", task.binder || "");
+  if (binder?.trim()) changeBinderTask(task, { binder: binder.trim() });
+}
+
+function copyBinderTask(task: any) {
+  const binder = window.prompt("Copy to Binder ID", task.binder || "");
+  if (!binder?.trim()) return;
+  wf.duplicateTask(task.id, { binder: binder.trim() }).catch((e: any) => { errorMessage.value = e instanceof Error ? e.message : "Could not copy task"; });
+}
+
+function openBinderTask(task: any) {
+  wf.openTask(task);
+}
+
+async function dropIntoGroup(event: DragEvent, group: string) {
+  try { await wf.dropTask(event, { group }); }
+  catch (error) { errorMessage.value = error instanceof Error ? error.message : "Could not move task"; }
+}
+
+async function dropIntoStatus(event: DragEvent, status: string) {
+  try { await wf.dropTask(event, { status }); }
+  catch (error) { errorMessage.value = error instanceof Error ? error.message : "Could not move task"; }
+}
+
 async function dropRelatedTask(event: DragEvent) {
   try { await wf.dropTask(event, { binder: selectedBinderId.value }); }
   catch (error) { errorMessage.value = error instanceof Error ? error.message : "Could not link task"; }
@@ -2976,4 +3160,253 @@ onMounted(() => {
   border-color: var(--accent, var(--usx-color-primary));
   color: var(--accent, var(--usx-color-primary));
 }
+
+/* ── Binder Task View (List/Kanban) ───────────────────────────── */
+
+.binder-card__toolbar .wf-segmented-group {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  background: var(--usx-color-surface-variant);
+  border: var(--usx-border-width) solid var(--usx-color-border);
+  border-radius: var(--usx-radius-md);
+  gap: 2px;
+}
+
+.binder-card__toolbar .wf-segmented-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--usx-spacing-xs);
+  padding: 0.25rem 0.6rem;
+  font-size: var(--usx-font-size-xs);
+  font-weight: 500;
+  border: none;
+  border-radius: var(--usx-radius-sm);
+  background: transparent;
+  color: var(--usx-color-on-surface-muted);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.binder-card__toolbar .wf-segmented-btn:hover {
+  color: var(--usx-color-on-surface);
+  background: color-mix(in srgb, var(--usx-color-surface) 60%, transparent);
+}
+
+.binder-card__toolbar .wf-segmented-btn--active {
+  background: var(--usx-color-surface);
+  color: var(--usx-color-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--usx-color-scrim) 8%, transparent);
+}
+
+.binder-task-list {
+  container-type: inline-size;
+}
+
+.binder-task-group {
+  min-height: 4rem;
+  border-top: 1px solid var(--usx-color-border);
+  padding: var(--usx-spacing-sm);
+}
+
+.binder-task-group h4 {
+  font-size: var(--usx-font-size-base);
+}
+
+.binder-task-row {
+  display: flex;
+  align-items: center;
+  gap: var(--usx-spacing-sm);
+  min-height: 3.25rem;
+  padding: var(--usx-spacing-xs) var(--usx-spacing-sm);
+  border-bottom: var(--usx-border-width) solid var(--usx-color-border);
+  cursor: pointer;
+}
+
+.binder-task-row:last-child {
+  border-bottom: none;
+}
+
+.binder-task-row:hover {
+  background: color-mix(in srgb, var(--usx-color-primary) 5%, transparent);
+}
+
+.binder-task-row--selected {
+  background: color-mix(in srgb, var(--usx-color-primary) 10%, transparent);
+}
+
+.binder-task-main {
+  display: flex;
+  align-items: center;
+  gap: var(--usx-spacing-sm);
+  flex: 1;
+  min-width: 0;
+}
+
+.binder-task-copy {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.binder-task-copy strong {
+  font-size: var(--usx-font-size-sm);
+  line-height: var(--usx-line-height-tight);
+}
+
+.binder-task-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--usx-spacing-xs);
+  min-width: 0;
+}
+
+.binder-task-controls select {
+  width: auto;
+  max-width: min(10rem, 100%);
+}
+
+.binder-kanban-board {
+  --kanban-col-min: calc(var(--usx-touch-min) * 5.5);
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, var(--kanban-col-min)), 1fr)
+  );
+  gap: var(--usx-spacing-md);
+  align-items: start;
+  min-width: 0;
+}
+
+.binder-kanban-column {
+  background: transparent;
+  border-radius: 0;
+  border: 0;
+  border-top: var(--usx-border-width) solid var(--usx-color-border);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: calc(var(--usx-touch-min) * 5);
+}
+
+.binder-kanban-column-header {
+  padding: var(--usx-spacing-sm) var(--usx-spacing-md);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--usx-spacing-sm);
+  font-weight: var(--usx-font-weight-semibold);
+  font-size: var(--usx-font-size-sm);
+  border-top-style: solid;
+  border-top-width: calc(
+    var(--usx-border-width) + var(--usx-border-width-thick)
+  );
+}
+
+.binder-kanban-column-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--usx-spacing-xs);
+}
+
+.binder-kanban-column-header--completed {
+  border-top-color: var(--usx-color-success);
+}
+.binder-kanban-column-header--in-progress {
+  border-top-color: var(--usx-color-primary);
+}
+.binder-kanban-column-header--review {
+  border-top-color: var(--usx-color-warning);
+}
+.binder-kanban-column-header--blocked {
+  border-top-color: var(--usx-color-danger);
+}
+.binder-kanban-column-header--todo {
+  border-top-color: var(--usx-color-on-surface-muted);
+}
+
+.binder-kanban-cards {
+  flex: 1;
+  padding: var(--usx-spacing-sm) var(--usx-spacing-md) var(--usx-spacing-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--usx-spacing-sm);
+  min-width: 0;
+}
+
+.binder-kanban-empty {
+  padding: var(--usx-spacing-lg);
+  text-align: center;
+  color: var(--usx-color-on-surface-muted);
+  font-size: var(--usx-font-size-sm);
+  font-style: italic;
+}
+
+.binder-kanban-card {
+  padding: var(--usx-spacing-xs) var(--usx-spacing-sm);
+  background: var(--usx-color-surface);
+  border-radius: var(--usx-radius-sm);
+  border: var(--usx-border-width) solid var(--usx-color-border);
+  cursor: pointer;
+  min-width: 0;
+  transition:
+    background var(--usx-transition-fast),
+    border-color var(--usx-transition-fast),
+    box-shadow var(--usx-transition-fast),
+    transform var(--usx-transition-fast);
+}
+
+.binder-kanban-card:hover {
+  background: color-mix(in srgb, var(--usx-color-primary) 5%, transparent);
+}
+
+.binder-kanban-card--selected {
+  background: color-mix(in srgb, var(--usx-color-primary) 10%, transparent);
+}
+
+.binder-kanban-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--usx-spacing-sm);
+}
+
+.binder-kanban-card-title.usx-btn {
+  min-width: 0;
+  min-height: var(--usx-touch-min-sm);
+  justify-content: flex-start;
+  padding: 0;
+  text-align: start;
+  white-space: normal;
+  background: transparent;
+  border-color: transparent;
+  color: var(--usx-color-on-surface);
+  font-weight: var(--usx-font-weight-semibold);
+  font-size: var(--usx-font-size-sm);
+  line-height: var(--usx-line-height-tight);
+  overflow-wrap: anywhere;
+}
+
+.binder-kanban-card-next {
+  margin: 0;
+  color: var(--usx-color-on-surface-muted);
+  font-size: var(--usx-font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.binder-kanban-card-pills {
+  display: flex;
+  align-items: center;
+  gap: var(--usx-spacing-xs);
+  flex-wrap: wrap;
+  margin-top: var(--usx-spacing-xs);
+}
+
+.binder-kanban-card-status {
+  max-width: 100%;
+  min-height: var(--usx-touch-min);
+  margin-top: var(--usx-spacing-xs);
+}
+
 </style>

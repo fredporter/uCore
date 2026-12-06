@@ -10,10 +10,10 @@ it('switches the shared sidebar mode and remembers the choice', async () => {
   const buttons = wrapper.findAll('button');
   expect(buttons[0].attributes('aria-pressed')).toBe('true');
   await buttons[1].trigger('click');
-  expect(useShellStore().sidebarMode).toBe('workflow');
+  expect(useShellStore().sidebarMode).toBe('binders');
   expect(buttons[1].attributes('aria-pressed')).toBe('true');
-  expect(localStorage.getItem('ucore-sidebar-mode')).toBe('workflow');
+  expect(localStorage.getItem('ucore-sidebar-mode')).toBe('binders');
   wrapper.unmount();
   setActivePinia(createPinia());
-  expect(useShellStore().sidebarMode).toBe('workflow');
+  expect(useShellStore().sidebarMode).toBe('binders');
 });
