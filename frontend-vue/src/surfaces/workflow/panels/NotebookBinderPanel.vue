@@ -2,17 +2,19 @@
   <div class="wf-panel notebook-binder-panel">
     <div class="wf-panel__main wf-zen-surface">
       <!-- Standard Header -->
-      <header class="binder-header">
-        <div class="binder-header__title">
-          <h2>Binders</h2>
-          <p v-if="activeBinder" class="binder-header__status">
-            <span class="binder-status-badge" :class="`binder-status-badge--${activeBinder.metadata.state}`">
-              {{ activeBinder.metadata.state.replaceAll('_', ' ') }}
-            </span>
-          </p>
-          <p v-else>Select or create a binder.</p>
-        </div>
-        <div class="binder-header__controls">
+      <SurfaceToolbar label="Binder actions" density="comfortable">
+        <template #left>
+          <div class="binder-toolbar__title">
+            <h2>Binders</h2>
+            <p v-if="activeBinder" class="binder-toolbar__status">
+              <span class="binder-status-badge" :class="`binder-status-badge--${activeBinder.metadata.state}`">
+                {{ activeBinder.metadata.state.replaceAll('_', ' ') }}
+              </span>
+            </p>
+            <p v-else>Select or create a binder.</p>
+          </div>
+        </template>
+        <template #center>
           <select
             v-if="binders.length"
             v-model="selectedBinderId"
@@ -25,17 +27,17 @@
               {{ b.title || b.name }}
             </option>
           </select>
-          <div class="binder-header__actions">
-            <RouterLink class="usx-btn" :to="{ name: 'reference-library', query: { binder: selectedBinderId || undefined } }">
-              <UIcon name="book" aria-hidden="true" /> Reference Library
-            </RouterLink>
-            <BinderActions icon-only />
-            <button class="usx-btn binder-header__new" type="button" @click="showCreateModal = true">
-              <UIcon name="add" aria-hidden="true" /> New Binder
-            </button>
-          </div>
-        </div>
-      </header>
+        </template>
+        <template #right>
+          <RouterLink class="usx-btn" :to="{ name: 'reference-library', query: { binder: selectedBinderId || undefined } }">
+            <UIcon name="book" aria-hidden="true" /> Reference Library
+          </RouterLink>
+          <BinderActions icon-only />
+          <button class="usx-btn" type="button" @click="showCreateModal = true">
+            <UIcon name="add" aria-hidden="true" /> New Binder
+          </button>
+        </template>
+      </SurfaceToolbar>
 
       <!-- Loading / Error states -->
       <div v-if="loading" class="wf-loading">
@@ -868,6 +870,7 @@
 <script setup lang="ts">
 import { ref, onMounted, computed, watch, toRefs } from "vue";
 import BinderActions from "../../../skills/molecules/BinderActions.vue";
+import SurfaceToolbar from "../../../skills/organisms/SurfaceToolbar.vue";
 import { useWorkflowStore } from "@/stores/workflow";
 import DocumentArticle from "@/skills/molecules/DocumentArticle.vue";
 import UIcon from "@/skills/atoms/UIcon.vue";
@@ -1731,24 +1734,24 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.binder-header {
+.binder-toolbar {
   display: grid;
   gap: var(--usx-spacing-sm);
   padding-block-end: var(--usx-spacing-sm);
 }
 
-.binder-header__title {
+.binder-toolbar__title {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--usx-spacing-xs) var(--usx-spacing-sm);
 }
 
-.binder-header__title h2,
-.binder-header__title p { margin: 0; }
+.binder-toolbar__title h2,
+.binder-toolbar__title p { margin: 0; }
 
-.binder-header__controls,
-.binder-header__actions {
+.binder-toolbar__controls,
+.binder-toolbar__actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -1756,7 +1759,7 @@ onMounted(() => {
   min-width: 0;
 }
 
-.binder-header__controls .binder-select {
+.binder-toolbar__controls .binder-select {
   flex: 1 1 12rem;
   min-width: 0;
   height: 32px;
@@ -1769,8 +1772,8 @@ onMounted(() => {
   border-color: var(--usx-color-border);
 }
 
-.binder-header__actions .usx-btn,
-.binder-header__actions :deep(.binder-actions .usx-btn) {
+.binder-toolbar__actions .usx-btn,
+.binder-toolbar__actions :deep(.binder-actions .usx-btn) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1784,18 +1787,18 @@ onMounted(() => {
   font-size: var(--usx-font-size-sm);
 }
 
-.binder-header__actions .binder-header__new {
+.binder-toolbar__actions .binder-toolbar__new {
   border: 1px solid var(--usx-color-primary);
   border-radius: var(--usx-radius-sm);
   background: color-mix(in srgb, var(--usx-color-primary) 12%, transparent);
   color: var(--usx-color-primary);
 }
-.binder-header__actions .binder-header__new:hover {
+.binder-toolbar__actions .binder-toolbar__new:hover {
   background: color-mix(in srgb, var(--usx-color-primary) 22%, transparent);
 }
-.binder-header__actions :deep(.u-icon) { font-size: 18px; }
+.binder-toolbar__actions :deep(.u-icon) { font-size: 18px; }
 
-.binder-header__actions :deep(.binder-actions .usx-btn) {
+.binder-toolbar__actions :deep(.binder-actions .usx-btn) {
   width: 32px;
   padding: 0;
   background: var(--usx-color-surface);
@@ -1803,7 +1806,7 @@ onMounted(() => {
   border: 1px solid var(--usx-color-border);
 }
 
-.binder-header__actions :deep(.binder-actions .usx-btn:hover) {
+.binder-toolbar__actions :deep(.binder-actions .usx-btn:hover) {
   background: var(--usx-color-surface-variant);
 }
 
