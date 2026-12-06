@@ -231,6 +231,12 @@ const routes: RouteRecordRaw[] = [
       `/system/${String(to.params.pathMatch || "").toLowerCase()}`,
   },
   {
+    path: "/embedded/editor",
+    name: "embedded-editor",
+    component: () => import("../surfaces/embedded/EmbeddedDocEditor.vue"),
+    meta: { title: "Document Editor", layout: "standalone" },
+  },
+  {
     path: "/:pathMatch(.*)*",
     name: "not-found",
     component: RecoverySurface,
