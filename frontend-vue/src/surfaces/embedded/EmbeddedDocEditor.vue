@@ -122,7 +122,7 @@ onBeforeUnmount(() => {
         :edit-mode="effectiveMode"
       />
       <section v-if="payload.prosePreview" class="embedded-doc-editor__preview" aria-label="Prose preview">
-        <h2>Prose preview</h2>
+        <h2 class="embedded-doc-editor__preview-label">Prose preview</h2>
         <article class="usx-prose" v-html="previewHtml" />
       </section>
       <DiffEditorPanel
@@ -140,14 +140,6 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .embedded-doc-editor {
-  /* Match the uEngineering workspace scale inside the embedded route. */
-  --usx-font-size-xs: 12px;
-  --usx-font-size-sm: 14px;
-  --usx-font-size-base: 14px;
-  --usx-font-size-lg: 16px;
-  --usx-font-size-xl: 18px;
-  --usx-font-size-2xl: 22px;
-  --usx-line-height-relaxed: 1.5;
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -156,6 +148,17 @@ onBeforeUnmount(() => {
   font-family: var(--usx-font-family-sans);
   font-size: var(--usx-font-size-base);
   line-height: var(--usx-line-height-normal);
+}
+.embedded-doc-editor__bar,
+.embedded-doc-editor__body > :not(.embedded-doc-editor__preview) {
+  /* Keep editing controls compact without changing the Prose scale. */
+  --usx-font-size-xs: 12px;
+  --usx-font-size-sm: 14px;
+  --usx-font-size-base: 14px;
+  --usx-font-size-lg: 16px;
+  --usx-font-size-xl: 18px;
+  --usx-font-size-2xl: 22px;
+  --usx-line-height-relaxed: 1.5;
 }
 .embedded-doc-editor :deep(.ProseMirror) { line-height: var(--usx-line-height-normal); }
 .embedded-doc-editor :deep(.ProseMirror),
@@ -226,14 +229,22 @@ onBeforeUnmount(() => {
 }
 .embedded-doc-editor__preview {
   overflow: auto;
-  overflow-wrap: anywhere;
-  border-inline-start: 1px solid var(--usx-color-border);
-  padding: var(--usx-spacing-sm);
+  border-inline-start: var(--usx-border-width) solid var(--usx-color-border);
+  background: var(--usx-color-surface);
+  padding: var(--usx-spacing-sm) var(--usx-spacing-md);
 }
-.embedded-doc-editor__preview > article { max-inline-size: none; margin: 0; padding: 0; }
-.embedded-doc-editor__preview h2 { margin: 0 0 var(--usx-spacing-md); font-size: var(--usx-font-size-sm); }
-.embedded-doc-editor__preview :deep(table),
-.embedded-doc-editor__preview :deep(pre) { display: block; overflow-x: auto; }
+.embedded-doc-editor__preview > article {
+  padding: 0;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+.embedded-doc-editor__preview-label {
+  margin: 0 0 var(--usx-spacing-sm);
+  font-size: var(--usx-font-size-sm);
+  font-weight: var(--usx-font-weight-semibold);
+  color: var(--usx-color-on-surface-muted);
+}
+.embedded-doc-editor__preview :deep(img) { max-inline-size: 100%; }
 @media (max-width: 42rem) {
   .embedded-doc-editor__body--split {
     grid-template-columns: minmax(0, 1fr);
