@@ -21,16 +21,20 @@ interface DocPayload {
   changed?: boolean;
   editable?: boolean;
   prosePreview?: boolean;
+  editTitle?: boolean;
   review?: boolean;
   version?: string;
 }
 
 const payload = ref<DocPayload>({});
 const body = ref("");
+const title = ref("");
 const loaded = ref(false);
 
 const editable = computed(() => payload.value.editable === true);
 const editMode = ref<"prose" | "code">("prose");
+const hasMarkdownTable = computed(() => /^\s*\|.*\|\s*\n\s*\|[ :|-]+\|\s*$/m.test(body.value));
+const canSave = computed(() => editable.value && (!payload.value.editTitle || !!title.value.trim()));
 const previewHtml = computed(() => payload.value.prosePreview ? renderProseFast(body.value) : "");
 
 function post(message: Record<string, unknown>): void {
@@ -38,7 +42,9 @@ function post(message: Record<string, unknown>): void {
 }
 
 function save(): void {
-  post({ type: "udoc:save", version: payload.value.version ?? "", body: body.value });
+  if (!canSave.value) return;
+  post({ type: "udoc:save", version: payload.value.version ?? "", body: body.value,
+         ...(payload.value.editTitle ? { title: title.value } : {}) });
 }
 
 function onMessage(event: MessageEvent): void {
@@ -47,6 +53,8 @@ function onMessage(event: MessageEvent): void {
   if (data.type !== "udoc:load") return;
   payload.value = data;
   body.value = data.content ?? "";
+  title.value = data.path ?? "";
+  editMode.value = data.editTitle && hasMarkdownTable.value ? "code" : "prose";
   loaded.value = true;
 }
 
@@ -72,16 +80,18 @@ onBeforeUnmount(() => {
 <template>
   <div class="embedded-doc-editor">
     <header class="embedded-doc-editor__bar">
-      <span class="embedded-doc-editor__path">{{ payload.path || "Document" }}</span>
+      <input v-if="editable && payload.editTitle" v-model="title" class="embedded-doc-editor__title"
+        aria-label="Card title" maxlength="240" required />
+      <span v-else class="embedded-doc-editor__path">{{ payload.path || "Document" }}</span>
       <span v-if="payload.changed" class="embedded-doc-editor__badge">diff tracked</span>
       <button
-        v-if="editable && payload.prosePreview"
+        v-if="editable && payload.prosePreview && !hasMarkdownTable"
         type="button"
         class="usx-btn"
         :aria-pressed="editMode === 'code'"
         @click="editMode = editMode === 'code' ? 'prose' : 'code'"
       >Markdown source</button>
-      <button v-if="editable" type="button" class="embedded-doc-editor__save" @click="save">Save</button>
+      <button v-if="editable" type="button" class="embedded-doc-editor__save" :disabled="!canSave" @click="save">Save</button>
     </header>
     <main
       v-if="loaded"
@@ -91,7 +101,7 @@ onBeforeUnmount(() => {
       <MarkdownEditor
         v-model="body"
         :read-only="!editable"
-        :edit-mode="editMode"
+        :edit-mode="payload.editTitle && hasMarkdownTable ? 'code' : editMode"
       />
       <section v-if="payload.prosePreview" class="embedded-doc-editor__preview" aria-label="Prose preview">
         <h2>Prose preview</h2>
@@ -141,6 +151,17 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 .embedded-doc-editor__bar > button { font-size: var(--usx-font-size-sm); }
+.embedded-doc-editor__title {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-weight: var(--usx-font-weight-semibold);
+  color: inherit;
+  background: var(--usx-color-surface);
+  border: 1px solid var(--usx-color-border);
+  border-radius: var(--usx-radius-sm);
+  padding: var(--usx-spacing-xs) var(--usx-spacing-sm);
+}
 .embedded-doc-editor__path {
   font-weight: var(--usx-font-weight-semibold);
   overflow: hidden;
