@@ -130,6 +130,8 @@ onBeforeUnmount(() => {
   line-height: var(--usx-line-height-normal);
 }
 .embedded-doc-editor :deep(.ProseMirror) { line-height: var(--usx-line-height-normal); }
+.embedded-doc-editor :deep(.ProseMirror),
+.embedded-doc-editor :deep(.markdown-editor__code) { font-size: 13px; }
 .embedded-doc-editor__bar {
   display: flex;
   align-items: center;
