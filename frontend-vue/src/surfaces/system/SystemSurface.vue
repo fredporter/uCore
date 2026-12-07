@@ -21,7 +21,7 @@
               <label class="settings-row settings-row--stacked">
                 <span>Show Advanced <code class="variable-code">$ADVANCED_VIEW</code></span>
                 <input type="checkbox" :checked="preferences.advancedView" @change="preferences.setAdvancedView(($event.target as HTMLInputElement).checked)" />
-                <small>Show engineering, diagnostics, configuration and administration tools.</small>
+                <small>Show advanced settings, diagnostics, configuration and administration options.</small>
               </label>
               <label class="settings-row settings-row--stacked">
                 <span>Appearance <code class="variable-code">$THEME_MODE</code></span>
