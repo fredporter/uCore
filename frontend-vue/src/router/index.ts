@@ -1,4 +1,3 @@
-import { recipeDestination } from "./recipeDestinations";
 import { normaliseSystemQuery } from "./workspaceRoutes";
 import { cardDestination, fetchUiHubCards, matchCard } from "../api/uiHubCards";
 /**
@@ -192,10 +191,6 @@ const routes: RouteRecordRaw[] = [
     component: () =>
       import("../surfaces/documentation/DocumentationSurface.vue"),
     meta: { title: "Documentation", icon: "help" },
-  },
-  {
-    path: "/recipes/:pathMatch(.*)*",
-    redirect: (to) => recipeDestination(String(to.query.recipe || to.params.pathMatch || "")),
   },
   {
     path: "/surfaces/:pathMatch(.*)*",
