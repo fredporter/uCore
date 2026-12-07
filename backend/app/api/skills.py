@@ -123,9 +123,7 @@ async def _run_skill_by_id(
             publish_event("skill_complete", {**payload, "rendered": render_markdown(payload)})
         except Exception:
             pass
-        payload = result if isinstance(result, dict) else {"result": str(result)}
-        payload.setdefault("runtime", settings.runtime_context(user_profile_uid=owner))
-        return web.json_response(payload)
+        return web.json_response(result)
 
     return web.json_response({"error": f"Skill '{skill_id}' not found"}, status=404)
 
@@ -136,11 +134,7 @@ async def handle_list_skills(request: web.Request) -> web.Response:
     skills = ls()
     # Sort by category priority, then by name
     skills.sort(key=lambda s: (s.get("category_priority", 7), s.get("name", "")))
-    return web.json_response({
-        "skills": skills,
-        "count": len(skills),
-        "runtime": settings.runtime_context(),
-    })
+    return web.json_response({"skills": skills, "count": len(skills)})
 
 
 async def handle_skill_source(request: web.Request) -> web.Response:

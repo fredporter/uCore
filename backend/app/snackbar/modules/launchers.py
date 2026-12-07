@@ -57,7 +57,7 @@ def get_active_launchers(include_absent: bool = False) -> List[Dict[str, Any]]:
             "type": "host_app",
             "app_names": ["Obsidian"],
             "launch_command": ["open", "-a", "Obsidian"],
-            "open_target": str(settings.vault_root),
+            "open_target": str(Path.home() / "Vault"),
         },
         {
             "id": "ucore",
@@ -224,7 +224,6 @@ async def handle_list_launchers(request: web.Request) -> web.Response:
         "launchers": items,
         "count": len(items),
         "absent_hidden": not include_absent,
-        "runtime": settings.runtime_context(),
     })
 
 

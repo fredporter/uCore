@@ -8,7 +8,6 @@ import logging
 import sys
 from pathlib import Path
 
-from app.core.settings import settings
 from app.skills.base import BaseSkill
 
 log = logging.getLogger("ucore.skills.registry")
@@ -95,7 +94,6 @@ def list_skills() -> list[dict]:
             "lane": catalogue.get("lane", "unknown"),
             "risk": catalogue.get("risk", "unknown"),
             "lifecycle": catalogue.get("lifecycle", "unknown"),
-            "runtime": settings.runtime_context(),
         }
         skill_list.append(skill_info)
     return skill_list
