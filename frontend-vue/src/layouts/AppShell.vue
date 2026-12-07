@@ -168,6 +168,9 @@ onBeforeUnmount(() => {
 });
 
 function handleGlobalSidebarToggle() {
+  if (route.name === "vault-records" && !globalSidebarOpen.value) {
+    shell.setSidebarMode("vault");
+  }
   shell.toggleSidebar();
 }
 

@@ -1,25 +1,73 @@
 <template>
-<section class="vault-records">
-<header><h2>Vault</h2></header>
-<section><p>Browse your personal files in the shared Vault sidebar. The list below is the local combined collection: each row keeps the account sources it came from, and choosing an account shows that account's read-only native snapshot.</p><button class="usx-btn" @click="openVault"><UIcon name="folder_open" />Browse Vault</button><button v-if="route.query.account" class="usx-btn" @click="clearAccount"><UIcon name="collections_bookmark" />All connected records</button><nav class="app-actions" aria-label="Connected records"><button v-for="kind in ['tasks','contacts','notes','calendar','mail']" :key="kind" class="usx-btn" :aria-pressed="collectionKind===kind" @click="chooseCollection(kind)">{{ kind }}</button></nav><ConnectionsPanel :key="JSON.stringify([collectionKind, route.query.account, route.query.record])" collection-only provider-mode="all" :initial-kind="collectionKind" /></section>
+<div class="surface" :class="{ 'surface--tab-nav-vertical': shell.tabOrientation === 'vertical' }">
+  <SurfaceTabNav
+    :model-value="collectionKind"
+    :tabs="collectionTabs"
+    :orientation="shell.tabOrientation"
+    aria-label="Vault collections"
+    @update:model-value="chooseCollection"
+  />
+  <section class="surface__content vault-records">
+    <header><h1>Vault</h1></header>
+    <section>
+      <div class="app-actions">
+        <button class="usx-btn" @click="openVault"><UIcon name="folder_open" aria-hidden="true" />Browse Vault</button>
+        <button v-if="route.query.account" class="usx-btn" @click="clearAccount"><UIcon name="collections_bookmark" aria-hidden="true" />All connected records</button>
+      </div>
+      <ConnectionsPanel
+        :key="JSON.stringify([collectionKind, route.query.account, route.query.record])"
+        collection-only
+        provider-mode="all"
+        :initial-kind="collectionKind"
+      />
+    </section>
 
 <section class="browser-exchange"><h3>Bookmarks and reading lists</h3><p>Import bookmark HTML from Safari, Chrome, Firefox or Edge. Safari exports can include Reading List. This is manual file exchange; your browser owns continuous cloud sync.</p><div class="app-actions"><label for="browser-source">Browser</label><select id="browser-source" v-model="browser"><option value="safari">Safari</option><option value="chrome">Chrome</option><option value="firefox">Firefox</option><option value="edge">Edge</option><option value="browser">Other</option></select><label class="usx-btn" for="browser-export-file"><UIcon name="upload_file" />Import HTML</label><input id="browser-export-file" type="file" accept=".html,.htm,text/html" :disabled="busy" @change="importFile" /><button class="usx-btn" :disabled="busy" @click="exportFile"><UIcon name="download" />Export HTML</button></div><p v-if="message" role="status">{{ message }}</p><p v-if="error" role="alert">{{ error }}</p><div class="app-actions"><button v-for="kind in ['bookmarks','reading_list']" :key="kind" class="usx-btn" :aria-pressed="activeKind===kind" @click="activeKind=kind">{{ kind==='bookmarks'?'Bookmarks / favourites':'Reading list' }} · {{ records.filter(r=>r.kind===kind).length }}</button></div><article v-for="record in records.filter(r=>r.kind===activeKind)" :key="record.id" class="browser-link"><a :href="record.data.url" target="_blank" rel="noopener noreferrer">{{ record.data.title }}</a><small>{{ record.data.folders?.join(' / ') }}</small><label v-if="record.kind==='reading_list'"><input type="checkbox" :checked="record.data.read" @change="markRead(record,($event.target as HTMLInputElement).checked)" />Read locally</label></article></section>
-</section>
+  </section>
+</div>
 </template>
 <script setup lang="ts">
-import { onMounted,ref } from 'vue';import { UCORE_BASE } from '../../api/base';import { computed } from 'vue';import { useShellStore } from '../../stores/shell';import { useRoute,useRouter } from 'vue-router';import ConnectionsPanel from './ConnectionsPanel.vue';import UIcon from '../../skills/atoms/UIcon.vue';
+import { computed, onMounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { UCORE_BASE } from '../../api/base';
+import UIcon from '../../skills/atoms/UIcon.vue';
+import SurfaceTabNav from '../../skills/molecules/SurfaceTabNav.vue';
+import { useShellStore } from '../../stores/shell';
+import ConnectionsPanel from './ConnectionsPanel.vue';
+
 const records=ref<any[]>([]),activeKind=ref('bookmarks'),browser=ref('safari'),busy=ref(false),error=ref(''),message=ref('');
-const route=useRoute(),router=useRouter();
-const collectionKind=computed(()=>['tasks','contacts','notes','calendar','mail'].includes(String(route.query.collection))?String(route.query.collection):'tasks');
-const shell=useShellStore();
-function openVault(){shell.setSidebarMode('vault');shell.setSidebarOpen(true);}
+const route = useRoute();
+const router = useRouter();
+const shell = useShellStore();
+const collectionTabs = [
+  { id: 'tasks', label: 'Tasks', icon: 'checklist' },
+  { id: 'contacts', label: 'Contacts', icon: 'contacts' },
+  { id: 'notes', label: 'Notes', icon: 'description' },
+  { id: 'calendar', label: 'Calendar', icon: 'calendar_month' },
+  { id: 'mail', label: 'Mail', icon: 'mail' },
+];
+const collectionKind = computed(() =>
+  collectionTabs.find(tab => tab.id === route.query.collection)?.id ?? 'tasks',
+);
+
+function openVault() {
+  shell.setSidebarMode('vault');
+  shell.setSidebarOpen(true);
+}
+
 function clearAccount(){
   const query = {...route.query};
   delete query.account;
   delete query.record;
   void router.replace({query});
 }
-function chooseCollection(collection:string){void router.replace({query:{...route.query,collection}});}
+function chooseCollection(collection: string) {
+  if (collection === collectionKind.value) return;
+  const query = { ...route.query };
+  query.collection = collection;
+  delete query.record;
+  void router.replace({ query });
+}
 async function request(path:string,body?:object){const response=await fetch(`${UCORE_BASE}${path}`,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});if(!response.ok)throw Error((await response.text()).slice(0,240));return response.json();}
 async function loadRecords(){const result=await request('/api/connections/records');records.value=result.records.filter((r:any)=>['bookmarks','reading_list'].includes(r.kind));}
 async function importFile(event:Event){const input=event.target as HTMLInputElement,file=input.files?.[0];if(!file)return;busy.value=true;error.value='';try{if(file.size>2_000_000)throw Error('Choose an HTML export under 2 MB.');const result=await request('/api/snackbar/sync/browser/import',{html:await file.text(),source:browser.value});await loadRecords();message.value=`${result.imported} added · ${result.updated} updated. No browser settings were changed.`;}catch(e){error.value=e instanceof Error?e.message:'Import unavailable';}finally{busy.value=false;input.value='';}}

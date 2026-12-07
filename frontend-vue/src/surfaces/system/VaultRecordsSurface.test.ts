@@ -29,6 +29,9 @@ it('browses the selected collection and opens the shared Vault sidebar on demand
 
   const shell = useShellStore();
   expect(wrapper.get('[data-test="records"]').text()).toBe('contacts');
+  expect(wrapper.get('a[aria-current="page"]').attributes('aria-label')).toBe('Contacts');
+  await wrapper.get('a[aria-label="Notes"]').trigger('click');
+  expect(routing.replace).toHaveBeenCalledWith({ query: { collection: 'notes', account: 'account-2' } });
   expect(shell.sidebarOpen).toBe(false);
   await wrapper.findAll('button').find(button => button.text() === 'Browse Vault')!.trigger('click');
   expect(shell.sidebarOpen).toBe(true);
