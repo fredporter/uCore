@@ -16,22 +16,47 @@
         <section v-if="!showLocalModels" class="system-panel settings-card" aria-labelledby="preferences-heading">
           <div class="settings-heading"><h2 id="preferences-heading" class="surface__panel-title">Settings</h2><button class="usx-btn" @click="router.push('/setup')">User Setup Story</button></div>
           <div class="system-settings-form">
-            <label class="settings-row"><span>Show Advanced</span><input type="checkbox" :checked="preferences.advancedView" @change="preferences.setAdvancedView(($event.target as HTMLInputElement).checked)" /></label>
-            <p class="system-muted-copy">Show engineering, diagnostics, configuration and administration tools.</p>
-            <RouterLink class="usx-btn" to="/system?tab=preferences&section=ollama-models">
-              <UIcon name="storage" aria-hidden="true" /> Ollama model library
-            </RouterLink>
-            <div class="preferences-fields">
-              <label class="settings-row settings-row--stacked"><span>Appearance</span><select :value="preferences.themeMode" @change="preferences.setThemeMode(($event.target as HTMLSelectElement).value as 'light' | 'dark' | 'auto')"><option value="dark">Dark</option><option value="light">Light</option><option value="auto">Automatic</option></select></label>
-              <label class="settings-row settings-row--stacked"><span>Reading font</span><select :value="preferences.readingFont" @change="preferences.setReadingFont(($event.target as HTMLSelectElement).value as ReadingFont)"><option value="serif">Serif</option><option value="sans">Sans</option><option value="mono">Mono</option></select></label>
+            <fieldset>
+              <legend>Appearance</legend>
               <label class="settings-row settings-row--stacked">
-                <span>Terminology pack</span>
+                <span>Show Advanced <code class="variable-code">$ADVANCED_VIEW</code></span>
+                <input type="checkbox" :checked="preferences.advancedView" @change="preferences.setAdvancedView(($event.target as HTMLInputElement).checked)" />
+                <small>Show engineering, diagnostics, configuration and administration tools.</small>
+              </label>
+              <label class="settings-row settings-row--stacked">
+                <span>Appearance <code class="variable-code">$THEME_MODE</code></span>
+                <select :value="preferences.themeMode" @change="preferences.setThemeMode(($event.target as HTMLSelectElement).value as 'light' | 'dark' | 'auto')">
+                  <option value="dark">Dark</option>
+                  <option value="light">Light</option>
+                  <option value="auto">Automatic</option>
+                </select>
+                <small>Choose color scheme or follow system preference.</small>
+              </label>
+              <label class="settings-row settings-row--stacked">
+                <span>Reading font <code class="variable-code">$READING_FONT</code></span>
+                <select :value="preferences.readingFont" @change="preferences.setReadingFont(($event.target as HTMLSelectElement).value as ReadingFont)">
+                  <option value="serif">Serif</option>
+                  <option value="sans">Sans</option>
+                  <option value="mono">Mono</option>
+                </select>
+                <small>Font family for reading content.</small>
+              </label>
+              <label class="settings-row settings-row--stacked">
+                <span>Terminology pack <code class="variable-code">$TERMINOLOGY</code></span>
                 <select v-model="preferences.terminologyPack">
                   <option v-for="(label, pack) in terminologyPacks" :key="pack" :value="pack">{{ label }}</option>
                 </select>
+                <small>Terminology set for UI labels.</small>
               </label>
-              <label class="settings-row settings-row--stacked"><span>Text size</span><input type="number" min="12" max="24" :value="preferences.fontSize" @change="preferences.setFontSize(Number(($event.target as HTMLInputElement).value))" /></label>
-            </div>
+              <label class="settings-row settings-row--stacked">
+                <span>Text size <code class="variable-code">$FONT_SIZE</code></span>
+                <input type="number" min="12" max="24" :value="preferences.fontSize" @change="preferences.setFontSize(Number(($event.target as HTMLInputElement).value))" />
+                <small>Base font size in pixels (12-24).</small>
+              </label>
+            </fieldset>
+            <RouterLink class="usx-btn" to="/system?tab=preferences&section=ollama-models">
+              <UIcon name="storage" aria-hidden="true" /> Ollama model library
+            </RouterLink>
           </div>
           <p v-if="preferences.syncError" role="status">{{ preferences.syncError }} · Settings are kept on this device.</p>
         </section>
@@ -1547,5 +1572,15 @@ watch(() => identityStore.authenticated, authenticated => {
 @media (max-width: 24rem) {
   .readiness-repair { grid-template-columns: minmax(0, 1fr) auto; }
   .readiness-repair label { grid-column: 1 / -1; }
+}
+
+.variable-code {
+  background: var(--usx-color-background);
+  color: var(--usx-color-on-surface-muted);
+  font-family: var(--usx-font-family-mono);
+  font-size: var(--usx-font-size-xs);
+  padding: 0 0.25em;
+  border-radius: var(--usx-radius-sm);
+  margin-left: var(--usx-spacing-xs);
 }
 </style>
