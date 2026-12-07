@@ -40,18 +40,29 @@ defineProps<{
         <div class="card-footer">
           <span v-if="card.metric" class="card-metric">{{ card.metric }}</span>
           <div class="card-actions" v-if="card.actions?.length">
-            <button
-              v-for="action in card.actions"
-              :key="action.label"
-              type="button"
-              class="usx-btn m3-button"
-              :disabled="!action.to"
-              :title="action.to ? action.label : 'Preview only'"
-              @click="action.to && router.push(action.to)"
-              :class="{ 'm3-button-primary': action.primary }"
-            >
-              {{ action.label }}
-            </button>
+            <template v-for="action in card.actions" :key="action.label">
+              <a
+                v-if="action.to && /^https?:\/\//i.test(action.to)"
+                class="usx-btn m3-button"
+                :class="{ 'm3-button-primary': action.primary }"
+                :href="action.to"
+                target="_blank"
+                rel="noopener"
+              >
+                {{ action.label }}
+              </a>
+              <button
+                v-else
+                type="button"
+                class="usx-btn m3-button"
+                :class="{ 'm3-button-primary': action.primary }"
+                :disabled="!action.to"
+                :title="action.to ? action.label : 'Preview only'"
+                @click="action.to && router.push(action.to)"
+              >
+                {{ action.label }}
+              </button>
+            </template>
           </div>
         </div>
       </div>
