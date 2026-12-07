@@ -398,7 +398,7 @@ const SURFACE_CARD_DATA: Record<
 };
 
 const displaySettings = useSettingsStore();
-const advancedSurfaceIds = new Set(["developer", "snackbar", "banana"]);
+const advancedSurfaceIds = new Set(["snackbar", "banana"]);
 const visibleSurfaces = computed(() => {
   const cards: Array<{
     id: string;
@@ -429,10 +429,6 @@ const visibleSurfaces = computed(() => {
     if (!seen.has(id) && SURFACE_CARD_DATA[id]) cards.push({ id, ...SURFACE_CARD_DATA[id] });
   }
   // Built-in first-class surfaces: guard against catalogue duplicates
-  if (!seen.has("developer")) {
-    cards.push({ id: "developer", ...SURFACE_CARD_DATA.developer });
-  }
-
   if (!seen.has("google")) {
     cards.push({ id: "google", ...SURFACE_CARD_DATA.google });
   }
