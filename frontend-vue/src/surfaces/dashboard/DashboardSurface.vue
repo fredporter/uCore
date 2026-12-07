@@ -106,26 +106,7 @@
         </section>
 
         <template v-if="showSurfaceCards">
-          <h2 class="dashboard-surface__section-title">Surfaces</h2>
-          <div class="dashboard-surface__grid-inner">
-            <SurfaceCard
-              v-for="surface in surfaceCards"
-              :key="surface.id"
-              :surface="surface"
-              @click="navigate(surface.route)"
-            />
-          </div>
-          <template v-if="activeExtensions.length > 0">
-            <h2 class="dashboard-surface__section-title">Active Extensions</h2>
-            <div class="dashboard-surface__grid-inner dashboard-surface__grid-inner--extensions">
-              <SurfaceCard
-                v-for="ext in activeExtensions"
-                :key="ext.id"
-                :surface="ext"
-                @click="navigate(ext.route)"
-              />
-            </div>
-          </template>
+          <CardMatrixRecipeView :recipe="cardMatrixRecipe" />
         </template>
       </div>
     </div>
@@ -155,6 +136,8 @@ import SurfaceTabNav from "../../skills/molecules/SurfaceTabNav.vue";
 import UIcon from "../../skills/atoms/UIcon.vue";
 import UBadge from "../../skills/atoms/UBadge.vue";
 import { listResearchGaps, listResearchJobs } from "../browserui/ApiBridge";
+import CardMatrixRecipeView from "../../recipes/components/CardMatrixRecipeView.vue";
+import type { CardMatrixRecipe } from "../../recipes/recipes";
 
 const router = useRouter();
 const shell = useShellStore();
@@ -457,6 +440,28 @@ const surfaceCards = computed(() => {
     }));
   return [...visibleSurfaces.value, ...extra];
 });
+
+// Card Matrix Recipe for Dashboard surfaces
+const cardMatrixRecipe = computed<CardMatrixRecipe>(() => ({
+  id: 'dashboard-surfaces-matrix',
+  recipe: 'card-matrix',
+  paradigm: 'usx',
+  version: 1,
+  title: 'Installed Surfaces',
+  description: 'Available uCore surfaces and extensions',
+  cards: surfaceCards.value.map(surface => {
+    const s = surface as { status?: string; color?: string };
+    return {
+      id: surface.id,
+      title: surface.title,
+      description: surface.description,
+      icon: surface.icon,
+      metric: s.status === 'running' ? 'Running' : 'Available',
+      tag: s.color?.includes('primary') ? 'Core' : s.color?.includes('success') ? 'Active' : s.color?.includes('warning') ? 'Extension' : 'Service',
+      actions: [{ label: 'Open', primary: true, to: surface.route }],
+    };
+  }),
+}));
 
 // Active extensions to show as cards below the main surfaces
 const activeExtensions = computed(() => {
