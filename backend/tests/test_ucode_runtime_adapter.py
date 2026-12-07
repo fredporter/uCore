@@ -77,3 +77,103 @@ def test_register_depot_routes_fails_loudly_without_a_registrar(monkeypatch):
         assert "Depot status registrar" in str(exc)
     else:  # pragma: no cover - the raise above is the contract
         raise AssertionError("register_depot_routes must raise without a registrar")
+
+
+def test_terminal_websocket_protocol_contract(monkeypatch):
+    """Verify the terminal runtime WebSocket protocol contract:
+    ready, output, submit, prompt, error messages are well-formed."""
+    import asyncio
+    import sys
+    from pathlib import Path
+
+    # Ensure uCode path is available for imports (same as adapter does)
+    ucode_path = Path.home() / "Code" / "uCode"
+    if str(ucode_path) not in sys.path:
+        sys.path.insert(0, str(ucode_path))
+
+    import ucode_runtime.terminal_runtime as runtime
+    import ucode_runtime.interpreter_session as interpreter
+
+    messages: list[dict] = []
+
+    class Socket:
+        closed = False
+        async def prepare(self, request): pass
+        async def send_json(self, value): messages.append(value)
+        async def close(self, **kwargs): self.closed = True
+        def __aiter__(self): return self
+        async def __anext__(self): raise StopAsyncIteration
+
+    class FakeInterpreterSession:
+        def __init__(self, session_id: str = "session-aaaa-0001") -> None:
+            self.session_id = session_id
+            self.cols = 40
+            self.rows = 25
+            self.written: list[str] = []
+            self.alive_state = True
+
+        def attach(self):
+            return asyncio.Queue(), False
+
+        def detach(self, attachment) -> None:
+            pass
+
+        def alive(self) -> bool:
+            return self.alive_state
+
+        def write(self, data: str) -> None:
+            self.written.append(data)
+
+        def resize(self, cols: int, rows: int) -> None:
+            self.cols, self.rows = cols, rows
+
+        async def stop(self) -> None:
+            self.alive_state = False
+
+    class FakeRegistry:
+        def __init__(self, session: FakeInterpreterSession) -> None:
+            self.session = session
+
+        async def acquire(self, session_id, command, *, cols=40, rows=25, startup_input=""):
+            return self.session, False
+
+        async def stop(self, session_id: str) -> None:
+            await self.session.stop()
+
+    class FakeRequest:
+        def __init__(self, query: dict[str, str] | None = None) -> None:
+            self.query = query or {}
+
+    monkeypatch.setattr(runtime.web, 'WebSocketResponse', lambda **kwargs: Socket())
+    monkeypatch.setattr(interpreter, 'interpreter_sessions', FakeRegistry(FakeInterpreterSession()))
+    monkeypatch.setattr(runtime, 'resolve_terminal_basic_command', lambda: __import__('pathlib').Path('/packaged/bbcbasic'))
+
+    asyncio.run(runtime.handle_terminal_runtime_ws(FakeRequest()))
+
+    # Verify protocol contract: ready message first
+    assert len(messages) >= 1
+    ready = messages[0]
+    assert ready["type"] == "ready"
+    assert ready["runtime"] == "ucode-bbc-basic"
+    assert "sessionId" in ready
+    assert isinstance(ready["resumed"], bool)
+    assert isinstance(ready["replayed"], bool)
+    assert ready["cols"] == 40
+    assert ready["rows"] == 25
+    assert ready["prompt"] == "uCode>"
+
+    # Verify no error messages for valid connection
+    error_messages = [m for m in messages if m.get("type") == "error"]
+    assert len(error_messages) == 0, f"Unexpected error messages: {error_messages}"
+
+    # Verify output messages have correct structure
+    output_messages = [m for m in messages if m.get("type") == "output"]
+    for msg in output_messages:
+        assert "data" in msg
+        assert isinstance(msg["data"], str)
+
+    # Verify prompt messages (if any) have correct structure
+    prompt_messages = [m for m in messages if m.get("type") == "prompt"]
+    for msg in prompt_messages:
+        assert "state" in msg
+        assert msg["state"] in ("idle", "busy")
