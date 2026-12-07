@@ -141,28 +141,7 @@
               <PublishPanel :source-title="editorTitle" :source-content="editorContent" embedded />
             </aside>
           </Transition>
-          <div v-if="!activeEditorItem" class="wf-state wf-state--empty wf-editor-empty">
-            <UIcon name="diamond" :size="48" aria-hidden="true" />
-            <p>
-              Open a task or binder draft to continue, or choose a file from the sidebar.
-            </p>
-            <div class="wf-editor-empty__actions">
-              <UButton
-                size="sm"
-                variant="primary"
-                @click="shell.setSidebarOpen(true)"
-              >
-                Open File Browser
-              </UButton>
-              <UButton
-                size="sm"
-                variant="secondary"
-                @click="wf.setTab('tasks')"
-              >
-                Go to Tasks
-              </UButton>
-            </div>
-          </div>
+          <AuthoringRecipeView v-if="!activeEditorItem" :recipe="authoringWorkbenchRecipe" />
               </template>
             </div>
             <TaskDelegatorPanel
@@ -225,9 +204,62 @@ const NotebookBinderPanel = defineAsyncComponent(
 import { EditorPanel } from "../../skills";
 import UIcon from "../../skills/atoms/UIcon.vue";
 import UButton from "../../skills/atoms/UButton.vue";
+import AuthoringRecipeView from "../../recipes/components/AuthoringRecipeView.vue";
+import type { AuthoringWorkbenchRecipe, CitationSourceItem } from "../../recipes/recipes";
 
 const shell = useShellStore();
 const wf = useWorkflowStore();
+
+// Build AuthoringWorkbenchRecipe from active binder document
+const authoringWorkbenchRecipe = computed<AuthoringWorkbenchRecipe>(() => {
+  const binderDoc = wf.binderDocument;
+  const activeBinder = wf.binders.find(b => b.id === wf.activeBinderId);
+  
+  // Extract citations from document content (simple link extraction)
+  const extractCitations = (content: string): CitationSourceItem[] => {
+    const citations: CitationSourceItem[] = [];
+    const linkRegex = /\[([^\]]+)\]\(([^)]+)\)/g;
+    let match;
+    let index = 0;
+    while ((match = linkRegex.exec(content)) !== null) {
+      citations.push({
+        id: `cit-${index++}`,
+        title: match[1],
+        url: match[2],
+        siteName: new URL(match[2]).hostname,
+        accessDate: new Date().toISOString().split('T')[0],
+        provenanceType: 'web',
+      });
+    }
+    return citations;
+  };
+
+  const docContent = binderDoc?.path 
+    ? `# ${binderDoc.path.split('/').pop()?.replace(/\.md$/, '') || 'Document'}\n\n${binderDoc.path}`
+    : `# Welcome to Authoring Workbench\n\nOpen a task or binder draft to continue, or choose a file from the sidebar.`;
+
+  return {
+    id: 'authoring-workbench-recipe',
+    recipe: 'authoring-workbench',
+    paradigm: 'usx',
+    version: 1,
+    title: 'Authoring Workbench',
+    description: 'Bangle formatting, YAML frontmatter, and uKnowledge citation provenance',
+    document: {
+      id: binderDoc?.id || 'welcome',
+      title: binderDoc?.filename?.replace(/\.md$/, '') || 'Welcome',
+      frontmatter: {
+        type: 'note',
+        status: 'draft',
+        binder: activeBinder?.title || wf.activeBinderId || 'none',
+      },
+      content: docContent,
+    },
+    citations: binderDoc ? extractCitations(binderDoc.path) : [],
+    activeCitationFormat: 'uKnowledge',
+    toolbarFeatures: ['bold', 'italic', 'headings', 'code', 'quote', 'citation', 'combine', 'export'],
+  };
+});
 const workspace = useWorkspaceStore();
 let restoringLocation = true;
 const publishOpen = ref(false);

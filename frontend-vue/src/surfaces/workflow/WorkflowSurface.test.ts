@@ -95,21 +95,20 @@ it('navigates between related tasks without clearing Editor state', async () => 
   wrapper.unmount();
 });
 
-it('opens the shared shell browser from the empty Editor without loading another tree', async () => {
+it('shows AuthoringRecipeView in the empty Editor state', async () => {
   const store = useWorkflowStore();
   store.selectedTask = null;
-  const wrapper = shallowMount(WorkflowSurface, { global: { stubs: { UButton: defineComponent({ name: 'UButton', template: '<button><slot /></button>' }) } } });
+  const wrapper = shallowMount(WorkflowSurface);
   await flushPromises();
-  const { useShellStore } = await import('../../stores/shell');
-  const shell = useShellStore();
-  shell.setSidebarOpen(false);
-  const openBrowser = wrapper.findAllComponents({ name: 'UButton' }).find(button => button.text() === 'Open File Browser');
-  expect(openBrowser).toBeDefined();
-  openBrowser!.vm.$emit('click');
-  await flushPromises();
-  expect(shell.sidebarOpen).toBe(true);
-  expect(useWorkspaceStore().loadTree).not.toHaveBeenCalled();
-  expect(wrapper.findComponent({ name: 'WorkspaceTree' }).exists()).toBe(false);
+  
+  // Verify AuthoringRecipeView is rendered in empty editor state
+  const authoringView = wrapper.findComponent({ name: 'AuthoringRecipeView' });
+  expect(authoringView.exists()).toBe(true);
+  
+  // Verify it receives a recipe prop
+  expect(authoringView.props('recipe')).toBeDefined();
+  expect(authoringView.props('recipe').recipe).toBe('authoring-workbench');
+  
   wrapper.unmount();
 });
 
