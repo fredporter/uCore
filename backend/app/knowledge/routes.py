@@ -7,7 +7,13 @@ from pathlib import Path
 
 from aiohttp import web
 
-from .config import workspace_permissions, workspace_registry_path
+from .config import (
+    public_root,
+    shared_root,
+    user_vault_root,
+    workspace_permissions,
+    workspace_registry_path,
+)
 from .library import (
     get_document,
     get_document_content,
@@ -269,17 +275,17 @@ async def handle_index_coverage(_request: web.Request) -> web.Response:
     by_source = stats.get("by_source", {})
     coverage = {
         "personal_vault": {
-            "path": str(Path.home() / "Vault"),
+            "path": str(user_vault_root()),
             "entries": by_source.get("user", 0),
             "accessible": True,
         },
         "shared_vault": {
-            "path": str(Path.home() / "Shared"),
+            "path": str(shared_root()),
             "entries": by_source.get("shared", 0),
             "accessible": True,
         },
         "public_canon": {
-            "path": str(Path.home() / "Public"),
+            "path": str(public_root()),
             "entries": by_source.get("public", 0),
             "accessible": True,
         },

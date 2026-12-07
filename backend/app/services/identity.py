@@ -244,6 +244,25 @@ def load_session() -> Session | None:
         return None
 
 
+def peek_identity_metadata() -> dict[str, str]:
+    """Read persisted identity metadata without minting an identity or session."""
+    path = _identity_file()
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {
+        "install_id": str(data.get("install_id") or ""),
+        "active_profile_id": (
+            str(data.get("active_profile_id") or "") if data.get("authenticated", True) else ""
+        ),
+    }
+
+
 def save_session(session: Session) -> bool:
     session_file = _session_file()
     session_file.parent.mkdir(parents=True, exist_ok=True)

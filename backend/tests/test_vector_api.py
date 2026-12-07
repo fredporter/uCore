@@ -20,6 +20,7 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
+from app.api import vector_api
 from app.api.vector_api import register_vector_routes
 
 
@@ -29,6 +30,7 @@ async def vector_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     vault = tmp_path / "Vault"
     vault.mkdir(parents=True, exist_ok=True)
     monkeypatch.setenv("UDOS_USER_VAULT_ROOT", str(vault))
+    monkeypatch.setattr(vector_api.settings, "vault_root", vault)
 
     app = web.Application()
     register_vector_routes(app)

@@ -24,13 +24,14 @@ from typing import Any
 
 from aiohttp import web
 
+from app.core.settings import settings
 from app.flow import binder_engine
 from app.flow.binder_engine import ConcurrencyConflictError
 from app.services import intake_service
 
 log = logging.getLogger("ucore.binder_api")
 
-VAULT_ROOT = Path.home() / "Vault"
+VAULT_ROOT = settings.vault_root
 
 
 def _legacy_binder_path(binder_name: str) -> Path:

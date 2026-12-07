@@ -26,6 +26,8 @@ from typing import Any, Dict, List, Optional
 
 from aiohttp import web
 
+from app.core.settings import settings
+
 log = logging.getLogger("ucore.vector")
 
 # The uCodePlus checkout owns the canonical palettes and the uvcore binaries.
@@ -643,7 +645,7 @@ async def handle_vector_save(request: web.Request) -> web.Response:
     aspect_ratio = str(body.get("aspect_ratio") or "16:9").strip()
     binder_id = body.get("binder_id")
 
-    vault_root = Path(os.environ.get("UDOS_USER_VAULT_ROOT") or (Path.home() / "Vault"))
+    vault_root = settings.vault_root
     asset_dir = vault_root / "illustrations" / asset_id
     asset_dir.mkdir(parents=True, exist_ok=True)
 

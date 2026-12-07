@@ -24,6 +24,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from xml.etree import ElementTree
 
+from app.core.settings import settings
 from app.services.episodic_store import summarize_entries as summarize_episodic
 from app.services.spool_reader import read_spool, summarize_spool
 from app.services.wisdom_paths import (
@@ -284,7 +285,7 @@ class BrainSync(BaseSkill):
         """Summarize recently modified files across the vault layers."""
         cutoff = datetime.now(UTC) - timedelta(hours=hours)
         cutoff_ts = cutoff.timestamp()
-        roots = [Path.home() / "Vault", Path.home() / "Shared", Path.home() / "Public"]
+        roots = list(settings.vault_paths().values())
         recent: list[str] = []
         for root in roots:
             if not root.exists():

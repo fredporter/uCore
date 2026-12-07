@@ -12,7 +12,7 @@ from typing import Any
 import aiohttp
 from aiohttp import ClientTimeout, web
 
-from app.core.settings import settings
+from app.core.settings import save_vault_paths, settings
 from app.services.settings_manager import get_settings_manager
 from app.utils.config_loader import (
     load_service_registry,
@@ -112,6 +112,33 @@ def register_system_api_routes(app: web.Application) -> None:  # noqa: C901
             return web.json_response({"error": "Could not save preferences"}, status=500)
         return web.json_response({"status": "ok", "preferences": prefs})
 
+    # ── Vault paths (process-start configuration) ──────────────────
+    async def handle_get_vault_paths(_request: web.Request) -> web.Response:
+        """GET /api/system/vault-paths — resolved and persisted vault roots."""
+        return web.json_response(settings.vault_path_configuration())
+
+    async def handle_update_vault_paths(request: web.Request) -> web.Response:
+        """POST /api/system/vault-paths — persist complete root topology.
+
+        Existing services keep their process-start settings until uCore restarts;
+        returning the saved values makes that distinction explicit to the UI.
+        """
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"error": "Invalid JSON body"}, status=400)
+        values = body.get("paths") if isinstance(body, dict) else None
+        try:
+            saved = save_vault_paths(values)
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        except OSError:
+            log.exception("Could not persist vault paths")
+            return web.json_response({"error": "Could not persist vault paths"}, status=500)
+        configuration = settings.vault_path_configuration()
+        configuration["persisted"] = {key: str(path) for key, path in saved.items()}
+        return web.json_response({"status": "ok", **configuration})
+
     # ── Services (dedicated system services endpoint) ──────────
     async def handle_system_services(request: web.Request) -> web.Response:  # noqa: C901
         """Probe known system services from shared registry."""
@@ -180,5 +207,7 @@ def register_system_api_routes(app: web.Application) -> None:  # noqa: C901
     app.router.add_get("/api/system/services", handle_system_services)
     app.router.add_get("/api/system/settings", handle_get_settings)
     app.router.add_post("/api/system/settings", handle_update_settings)
+    app.router.add_get("/api/system/vault-paths", handle_get_vault_paths)
+    app.router.add_post("/api/system/vault-paths", handle_update_vault_paths)
     app.router.add_get("/api/user/preferences", handle_get_user_preferences)
     app.router.add_post("/api/user/preferences", handle_update_user_preferences)

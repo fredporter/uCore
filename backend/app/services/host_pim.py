@@ -35,6 +35,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+from app.core.settings import settings
+
 log = logging.getLogger("ucore.services.host_pim")
 
 
@@ -849,7 +851,7 @@ class HostPIMService:
         host_native = caps.get("host_native", {})
 
         # Google Drive status
-        vault_path = Path.home() / "Vault"
+        vault_path = settings.vault_root
         gdrive_configured = vault_path.exists() and (
             (vault_path / ".sync").exists() or (vault_path / "GoogleDrive").exists()
         )
@@ -907,4 +909,3 @@ class HostPIMService:
                 "online_peers": peer_count,
             },
         }
-

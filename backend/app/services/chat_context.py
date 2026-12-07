@@ -10,12 +10,14 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from app.core.settings import settings
+
 log = logging.getLogger("ucore.chat_context")
 
 VAULT_ROOTS = [
-    Path.home() / "Vault",
-    Path.home() / "Shared",
-    Path.home() / "Public",
+    settings.vault_root,
+    settings.shared_vault_root,
+    settings.public_vault_root,
 ]
 
 REPO_ROOTS = [
@@ -186,5 +188,3 @@ def gather_chat_context(query: str, mode: str = "plan") -> dict[str, Any]:
         len(result["skills"]), len(context_str),
     )
     return result
-
-    return results[:MAX_REPO_SNIPPETS]

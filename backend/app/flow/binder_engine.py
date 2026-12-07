@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from app.core.settings import settings
+from app.knowledge.config import public_root
 
 log = logging.getLogger("ucore.binder_engine")
 
@@ -40,10 +41,7 @@ PUBLIC_ROOT: Optional[Path] = None
 def _public_root() -> Path:
     if PUBLIC_ROOT is not None:
         return Path(PUBLIC_ROOT).expanduser()
-    configured = str(os.environ.get("UDOS_PUBLIC_ROOT") or "").strip()
-    if configured:
-        return Path(configured).expanduser()
-    return Path.home() / "Public"
+    return public_root()
 
 
 def _publication_targets(binder_id: str, edition_num: int) -> Dict[str, Path]:

@@ -7,7 +7,9 @@ import json
 import logging
 import sys
 from pathlib import Path
+from typing import Any
 
+from app.core.settings import settings
 from app.skills.base import BaseSkill
 
 log = logging.getLogger("ucore.skills.registry")
@@ -79,6 +81,7 @@ def _ensure():
 def list_skills() -> list[dict]:
     _ensure()
     skill_list: list[dict] = []
+    runtime = settings.runtime_context()
     for s in _registry.values():
         # Some test‑only skills may not have a catalogue entry; fall back to defaults.
         catalogue = getattr(s, "_catalogue_entry", {}) or {}
@@ -94,6 +97,7 @@ def list_skills() -> list[dict]:
             "lane": catalogue.get("lane", "unknown"),
             "risk": catalogue.get("risk", "unknown"),
             "lifecycle": catalogue.get("lifecycle", "unknown"),
+            "runtime": runtime,
         }
         skill_list.append(skill_info)
     return skill_list
@@ -131,7 +135,6 @@ async def run_skill_by_id(
 
     catalogue_entry = getattr(skill, "_catalogue_entry", {})
     lane = catalogue_entry.get("lane")
-    allowed_roots = catalogue_entry.get("allowed_roots", [])
 
     if context is not None:
         if getattr(context, "scope", "") == "user" and lane == "developer":

@@ -250,10 +250,11 @@ async def test_research_gaps_exclude_runtime_and_unconfigured_folders(tmp_path, 
 
     from app.api.research_api import handle_vault_scan
 
-    monkeypatch.setattr(Path, "home", lambda: tmp_path)
     vault = tmp_path / "Vault"
     for name in (".obsidian", "attachments", "research"):
         (vault / name).mkdir(parents=True)
     (vault / "research" / "binder.json").write_text(json.dumps({"score": 1}))
+    from app.api import research_api
+    monkeypatch.setattr(research_api.settings, "vault_root", vault)
     response = await handle_vault_scan(make_mocked_request("GET", "/api/research/vault-scan"))
     assert [gap["topic"] for gap in json.loads(response.text)["gaps"]] == ["research"]

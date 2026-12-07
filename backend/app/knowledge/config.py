@@ -5,32 +5,41 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from app.core.settings import settings
+
 
 def udos_root() -> Path:
     """Return the detachable uDos source/runtime root."""
     explicit = os.environ.get("UDOS_ROOT")
-    return Path(explicit).expanduser() if explicit else Path.home() / "Code"
+    return Path(explicit).expanduser() if explicit else settings.udos_root
 
 
 def udos_home() -> Path:
     """Return the canonical mutable ecosystem-state directory."""
     explicit = os.environ.get("UDOS_HOME")
-    return Path(explicit).expanduser() if explicit else udos_root() / ".udos"
+    if explicit:
+        return Path(explicit).expanduser()
+    source_root = os.environ.get("UDOS_ROOT")
+    if source_root:
+        return Path(source_root).expanduser() / ".udos"
+    return settings.udos_home
 
 
 def public_root() -> Path:
     explicit = os.environ.get("UDOS_PUBLIC_ROOT")
-    return Path(explicit).expanduser() if explicit else Path.home() / "Public"
+    return Path(explicit).expanduser() if explicit else settings.public_vault_root
 
 
 def user_vault_root() -> Path:
-    explicit = os.environ.get("UDOS_USER_VAULT_ROOT")
-    return Path(explicit).expanduser() if explicit else Path.home() / "Vault"
+    explicit = os.environ.get("UDOS_VAULT_ROOT") or os.environ.get(
+        "UDOS_USER_VAULT_ROOT"
+    )
+    return Path(explicit).expanduser() if explicit else settings.vault_root
 
 
 def shared_root() -> Path:
     explicit = os.environ.get("UDOS_SHARED_ROOT")
-    return Path(explicit).expanduser() if explicit else Path.home() / "Shared"
+    return Path(explicit).expanduser() if explicit else settings.shared_vault_root
 
 
 def global_knowledge_root() -> Path:

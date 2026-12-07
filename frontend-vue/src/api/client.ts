@@ -12,6 +12,14 @@ export interface ApiResponse<T> {
   ok: boolean;
 }
 
+export interface VaultPathConfiguration {
+  effective: Record<"user" | "shared" | "public", string>;
+  persisted: Partial<Record<"user" | "shared" | "public", string>>;
+  defaults: Record<"user" | "shared" | "public", string>;
+  environment_overrides: Record<"user" | "shared" | "public", string | null>;
+  restart_required: boolean;
+}
+
 async function request<T>(
   url: string,
   options: RequestInit = {},
@@ -179,6 +187,12 @@ export const ucoreApi = {
     topology: () => request(`${UCORE_API}/api/vault/topology`),
     /** Get vault layer details */
     layers: () => request(`${UCORE_API}/api/vault/layers`),
+    paths: () => request<VaultPathConfiguration>(`${UCORE_API}/api/system/vault-paths`),
+    updatePaths: (paths: Record<"user" | "shared" | "public", string>) =>
+      request<VaultPathConfiguration & { status: string }>(`${UCORE_API}/api/system/vault-paths`, {
+        method: "POST",
+        body: JSON.stringify({ paths }),
+      }),
     /** Trigger a vault sync */
     sync: (source?: string) =>
       request(`${UCORE_API}/api/knowledge/sync`, {

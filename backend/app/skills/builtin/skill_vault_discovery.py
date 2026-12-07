@@ -34,11 +34,7 @@ from app.skills.base import BaseSkill, SkillMeta, SkillParam
 log = logging.getLogger("ucore.skills.vault_discovery")
 
 # Canonical vault topology — 3 vault types only
-VAULT_PATHS = {
-    "user": Path("~/Vault/").expanduser(),
-    "shared": Path("~/Shared/").expanduser(),
-    "public": Path("~/Public/").expanduser(),
-}
+VAULT_PATHS = settings.vault_paths()
 
 UCORE_PATHS = {
     "config": settings.config_dir,

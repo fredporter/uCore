@@ -132,6 +132,28 @@
             <button type="button" class="usx-btn" @click="activeTab = 'identity'"><UIcon name="person" />Profiles</button>
 
           </section>
+          <section class="system-panel settings-card" aria-labelledby="vault-paths-heading">
+            <div class="settings-heading">
+              <h2 id="vault-paths-heading" class="surface__panel-title">Vault Paths</h2>
+              <button type="button" class="usx-btn settings-icon-button" aria-label="Reload vault paths"
+                title="Reload vault paths" :disabled="loadingVaultPaths || savingVaultPaths" @click="fetchVaultPaths">
+                <UIcon name="refresh" aria-hidden="true" />
+              </button>
+            </div>
+            <p class="system-muted-copy">Configure the personal, shared, and public content roots. Changes are applied when uCore restarts.</p>
+            <p v-if="vaultPathsError" class="profile-error" role="alert">{{ vaultPathsError }}</p>
+            <div class="system-settings-form">
+              <label class="settings-row settings-row--stacked"><span>Personal vault</span><input v-model="vaultPaths.user" :disabled="loadingVaultPaths || savingVaultPaths" autocomplete="off" /></label>
+              <label class="settings-row settings-row--stacked"><span>Shared vault root</span><input v-model="vaultPaths.shared" :disabled="loadingVaultPaths || savingVaultPaths" autocomplete="off" /></label>
+              <label class="settings-row settings-row--stacked"><span>Public vault root</span><input v-model="vaultPaths.public" :disabled="loadingVaultPaths || savingVaultPaths" autocomplete="off" /></label>
+            </div>
+            <p v-if="vaultEnvironmentOverrides.length" class="system-muted-copy">Environment override{{ vaultEnvironmentOverrides.length === 1 ? '' : 's' }} active: {{ vaultEnvironmentOverrides.join(', ') }}. Those values take precedence after restart.</p>
+            <p v-if="vaultPathsSaved" class="system-muted-copy" role="status">{{ vaultPathsSaved }}</p>
+            <div class="profile-card-actions">
+              <button type="button" class="usx-btn" :disabled="loadingVaultPaths || savingVaultPaths" @click="resetVaultPaths"><UIcon name="restart_alt" /> Reset form</button>
+              <button type="button" class="usx-btn" :disabled="loadingVaultPaths || savingVaultPaths" @click="saveVaultPaths"><UIcon name="save" /> {{ savingVaultPaths ? 'Saving…' : 'Save vault paths' }}</button>
+            </div>
+          </section>
           <section class="system-panel settings-card" aria-labelledby="ollama-status-heading">
             <div class="settings-heading">
               <h2 id="ollama-status-heading" class="surface__panel-title">Ollama</h2>
@@ -603,6 +625,21 @@ const activeMemory = computed(() => {
 });
 const installVariablesError = ref("");
 const loadingInstallVariables = ref(false);
+type VaultPathKey = "user" | "shared" | "public";
+type VaultPathConfiguration = {
+  effective: Record<VaultPathKey, string>;
+  persisted: Partial<Record<VaultPathKey, string>>;
+  defaults: Record<VaultPathKey, string>;
+  environment_overrides: Record<VaultPathKey, string | null>;
+  restart_required: boolean;
+};
+const vaultPaths = reactive<Record<VaultPathKey, string>>({ user: "", shared: "", public: "" });
+const vaultPathDefaults = ref<Record<VaultPathKey, string> | null>(null);
+const vaultEnvironmentOverrides = ref<string[]>([]);
+const loadingVaultPaths = ref(false);
+const savingVaultPaths = ref(false);
+const vaultPathsError = ref("");
+const vaultPathsSaved = ref("");
 const ollama = ref<{ online: boolean; models: { name: string }[] } | null>(null);
 const checkingOllama = ref(false);
 
@@ -957,6 +994,67 @@ async function fetchVariables() {
   }
 }
 
+function applyVaultPathConfiguration(configuration: VaultPathConfiguration) {
+  const editable = configuration.persisted.user && configuration.persisted.shared && configuration.persisted.public
+    ? configuration.persisted
+    : configuration.effective;
+  vaultPaths.user = editable.user || "";
+  vaultPaths.shared = editable.shared || "";
+  vaultPaths.public = editable.public || "";
+  vaultPathDefaults.value = configuration.defaults;
+  vaultEnvironmentOverrides.value = Object.entries(configuration.environment_overrides)
+    .filter(([, variable]) => Boolean(variable))
+    .map(([root, variable]) => `${root}: ${variable}`);
+}
+
+async function fetchVaultPaths() {
+  if (loadingVaultPaths.value || savingVaultPaths.value) return;
+  loadingVaultPaths.value = true;
+  vaultPathsError.value = "";
+  try {
+    const response = await fetch(`${UCORE_BASE}/api/system/vault-paths`, {
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) throw new Error("Vault paths are unavailable.");
+    applyVaultPathConfiguration(await response.json() as VaultPathConfiguration);
+  } catch (error) {
+    vaultPathsError.value = error instanceof Error ? error.message : "Vault paths are unavailable.";
+  } finally {
+    loadingVaultPaths.value = false;
+  }
+}
+
+function resetVaultPaths() {
+  const defaults = vaultPathDefaults.value;
+  if (!defaults) return;
+  vaultPaths.user = defaults.user;
+  vaultPaths.shared = defaults.shared;
+  vaultPaths.public = defaults.public;
+  vaultPathsSaved.value = "Form reset to the documented defaults. Save to persist them.";
+}
+
+async function saveVaultPaths() {
+  if (savingVaultPaths.value || loadingVaultPaths.value) return;
+  savingVaultPaths.value = true;
+  vaultPathsError.value = "";
+  vaultPathsSaved.value = "";
+  try {
+    const response = await fetch(`${UCORE_BASE}/api/system/vault-paths`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paths: { ...vaultPaths } }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "Vault paths could not be saved.");
+    applyVaultPathConfiguration(data as VaultPathConfiguration);
+    vaultPathsSaved.value = "Vault paths saved. Restart uCore to apply them.";
+  } catch (error) {
+    vaultPathsError.value = error instanceof Error ? error.message : "Vault paths could not be saved.";
+  } finally {
+    savingVaultPaths.value = false;
+  }
+}
+
 async function fetchOllamaStatus() {
   checkingOllama.value = true;
   try {
@@ -998,6 +1096,7 @@ function loadAdvancedSettings() {
 watch(showAdvancedSettings, visible => {
   if (!visible) return;
   void fetchVariables();
+  void fetchVaultPaths();
 }, { immediate: true });
 
 watch(showSecretStore, visible => {

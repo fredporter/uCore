@@ -149,7 +149,7 @@ class ResearchQueue:
 
     async def enqueue(self, url, binder="research", tags=None, mode="summarise"):
         """Enqueue a new research job. Returns job ID."""
-        vault = (Path.home() / "Vault").resolve()
+        vault = settings.vault_root.resolve()
         destination = (vault / binder).resolve()
         if not destination.is_relative_to(vault) or destination == vault:
             raise ValueError("Choose a binder within your vault")
@@ -381,7 +381,7 @@ class ResearchQueue:
     @staticmethod
     def _save_document(job, title, description, summary, *, payload=None, captured_at=None, final_url=None):
         """Keep filesystem work off the event loop; preserve existing notes."""
-        vault_root = (Path.home() / "Vault").resolve()
+        vault_root = settings.vault_root.resolve()
         vault_dir = (vault_root / job.binder).resolve()
         if not vault_dir.is_relative_to(vault_root) or vault_dir == vault_root:
             raise ValueError("Binder must be within your vault")
