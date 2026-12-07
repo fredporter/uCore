@@ -4292,6 +4292,85 @@ async function runHostCommand(command: HostCommand): Promise<string[]> {
     return [`Teletext ${command.page} opened; the interpreter session stays live.`];
   }
 
+  if (command.kind === "help") {
+    try {
+      const response = await fetch(`${UCORE_API}/api/ucode/language`);
+      if (!response.ok) throw new Error(`Language reference API returned ${response.status}`);
+      const payload = await response.json() as {
+        language?: string;
+        authority?: string;
+        available?: boolean;
+        examples?: Array<{ name: string; source: string }>;
+        offline_terminal?: { available: boolean; mode: string; help: string };
+        capability_inventory?: {
+          owner: string;
+          format: string;
+          language_execution: string;
+          language_validation: string;
+          registered_bridges: string[];
+          unavailable_integrations: string[];
+          terminal_events: string[];
+          resize_limits: { minimum: number; maximum: number };
+        };
+        boundary?: string;
+      };
+      const lines: string[] = [
+        `uCode Language Reference`,
+        `  Language: ${payload.language ?? "uCode / BBC BASIC"}`,
+        `  Authority: ${payload.authority ?? "official-bbc-basic-console"}`,
+        `  Available: ${payload.available ? "yes" : "no"}`,
+        ``,
+        `Host Commands:`,
+        ...HOST_COMMAND_HELP.slice(1).map((line) => `  ${line.trim()}`),
+        ``,
+        `BBC BASIC Keywords (immediate & numbered):`,
+        `  LIST, RUN, NEW, LOAD, SAVE, DELETE, RENUMBER`,
+        `  PRINT, INPUT, LET, IF...THEN...ELSE, FOR...NEXT`,
+        `  GOTO, GOSUB, RETURN, ON...GOTO, ON...GOSUB`,
+        `  DATA, READ, RESTORE, REM, END, STOP`,
+        `  DEF, FN, PROC, LOCAL, GLOBAL`,
+        `  VDU, PLOT, DRAW, MOVE, GCOL, MODE`,
+        `  SOUND, ENVELOPE, ADVAL, INKEY, TIME`,
+        `  OPENIN, OPENOUT, OPENUP, CLOSE, EXT, PTR`,
+        `  BPUT, BGET, EOF, LOF, POS, VPOS`,
+        `  COLOUR, TINT, PALETTE, MOSAIC, TELETEXT`,
+        ``,
+        `Immediate Mode: Type expressions directly (e.g., PRINT 2+2)`,
+        `Numbered Programs: Prefix lines with numbers (e.g., 10 PRINT "HELLO")`,
+        `Run with RUN, list with LIST, edit by retyping the line number`,
+      ];
+      if (payload.examples && payload.examples.length > 0) {
+        lines.push(``);
+        lines.push(`Examples (abridged):`);
+        for (const ex of payload.examples.slice(0, 3)) {
+          lines.push(`  ${ex.name}:`);
+          const preview = ex.source.slice(0, 200).split("\n").map(l => `    ${l}`).join("\n");
+          lines.push(preview);
+          if (ex.source.length > 200) lines.push(`    ...`);
+        }
+      }
+      if (payload.capability_inventory) {
+        lines.push(``);
+        lines.push(`Runtime Capabilities:`);
+        lines.push(`  Language Execution: ${payload.capability_inventory.language_execution}`);
+        lines.push(`  Language Validation: ${payload.capability_inventory.language_validation}`);
+        lines.push(`  Terminal Events: ${payload.capability_inventory.terminal_events.join(", ")}`);
+        lines.push(`  Resize Limits: ${payload.capability_inventory.resize_limits.minimum}-${payload.capability_inventory.resize_limits.maximum}`);
+      }
+      if (payload.boundary) {
+        lines.push(``);
+        lines.push(`Boundary: ${payload.boundary}`);
+      }
+      return lines;
+    } catch (error) {
+      return [
+        `Language reference unavailable: ${String(error)}`,
+        ``,
+        ...HOST_COMMAND_HELP,
+      ];
+    }
+  }
+
   return HOST_COMMAND_HELP;
 }
 
