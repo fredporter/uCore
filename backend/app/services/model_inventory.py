@@ -1,7 +1,7 @@
 """Central model inventory: what models exist, what they cost, and what changed.
 
 uCore owns this record. It refreshes from public provider listings (OpenRouter,
-local Ollama) and keeps the declared Cline/Copilot entries alongside them, so
+local Ollama and Cline usage-billing) and keeps declared entries alongside them, so
 consumers such as uEngineering read one source instead of hard-coding model IDs.
 No API key is needed or sent: only public listing endpoints are called.
 """
@@ -24,6 +24,7 @@ from app.core.settings import settings
 log = logging.getLogger("model_inventory")
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/models"
+CLINE_URL = "https://api.cline.bot/api/v1/models"
 REFRESH_SECONDS = 24 * 3600
 MAX_CHANGES = 500
 _LOCK = threading.Lock()
@@ -82,8 +83,25 @@ def fetch_ollama() -> list[dict[str, Any]]:
             for item in payload.get("models", []) if isinstance(item.get("name"), str)]
 
 
+def fetch_cline() -> list[dict[str, Any]]:
+    payload = _fetch_json(CLINE_URL)
+    rows = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(rows, list):
+        raise RuntimeError("Cline returned an invalid model catalog")
+    models = [
+        {"id": item["id"], "provider": "cline", "name": item["id"],
+         "free": None, "prompt_per_million": None, "completion_per_million": None,
+         "context": None, "tools": None}
+        for item in rows
+        if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"]
+    ]
+    if not models:
+        raise RuntimeError("Cline returned an empty model catalog")
+    return models
+
+
 SOURCES: dict[str, Callable[[], list[dict[str, Any]]]] = {
-    "openrouter": fetch_openrouter, "ollama": fetch_ollama,
+    "openrouter": fetch_openrouter, "ollama": fetch_ollama, "cline": fetch_cline,
 }
 _TRACKED = ("free", "prompt_per_million", "completion_per_million", "context", "tools")
 
@@ -175,7 +193,7 @@ def query(data: dict[str, Any], *, provider: str = "", free: bool | None = None,
     rows = [{"key": key, **model} for key, model in data["models"].items()]
     rows = [m for m in rows
             if (not provider or m["provider"] == provider)
-            and (free is None or bool(m.get("free")) is free)
+            and (free is None or m.get("free") is free)
             and (tools is None or bool(m.get("tools")) is tools)
             and (available is None or bool(m.get("available", True)) is available)]
     rows.sort(key=lambda m: (-(m.get("context") or 0), m["id"]))

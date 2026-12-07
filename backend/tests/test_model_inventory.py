@@ -85,3 +85,17 @@ class InventoryApiTests(AioHTTPTestCase):
 def test_variable_router_prices_are_unknown_not_negative():
     assert inv._per_million("-1") is None
     assert inv._per_million("0.000002") == 2.0
+
+
+def test_cline_refresh_keeps_catalog_on_empty_response(monkeypatch):
+    model = "deepseek/deepseek-v4.1-flash-1017"
+    monkeypatch.setattr(inv, "_fetch_json", lambda url: {"data": [{"id": model}]})
+    data = inv.refresh({"cline": inv.fetch_cline})
+    assert data["sources"]["cline"]["count"] == 1
+    assert [row["id"] for row in inv.query(data, provider="cline")] == [model]
+    assert inv.query(data, provider="cline", free=False) == []
+
+    monkeypatch.setattr(inv, "_fetch_json", lambda url: {"data": []})
+    data = inv.refresh({"cline": inv.fetch_cline})
+    assert data["sources"]["cline"]["ok"] is False
+    assert [row["id"] for row in inv.query(data, provider="cline")] == [model]
