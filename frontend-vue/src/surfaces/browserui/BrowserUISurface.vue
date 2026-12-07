@@ -232,6 +232,7 @@ import { useWorkspaceStore } from "../../stores/workspace"
 import { useWorkflowStore } from "../../stores/workflow"
 import {
   fetchScrape,
+  listResearchGaps,
   listResearchJobs,
   searchResearch,
   searchGrounded,
@@ -920,12 +921,7 @@ async function hydrateResearchJobs() {
 
 async function detectKnowledgeGaps() {
   try {
-    const res = await fetch(`${API_BASE}/api/research/vault-scan`, {
-      signal: AbortSignal.timeout(5000),
-    })
-    if (!res.ok) return
-    const data = await res.json()
-    researchGaps.value = data.gaps || []
+    researchGaps.value = await listResearchGaps()
   } catch {
     // backend offline
   }

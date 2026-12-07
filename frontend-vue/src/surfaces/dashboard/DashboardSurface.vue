@@ -76,21 +76,21 @@
           </div>
         </section>
 
-        <section class="dashboard-surface__section">
+        <section class="dashboard-surface__section" aria-labelledby="dashboard-research-heading">
           <div class="dashboard-surface__section-header">
-            <h2 class="dashboard-surface__section-title">Research</h2>
-            <RouterLink class="usx-btn" to="/workflow?tab=research"><UIcon name="open_in_new" />Open</RouterLink>
+            <h2 id="dashboard-research-heading" class="dashboard-surface__section-title">Research</h2>
+            <RouterLink class="usx-btn usx-btn--sm" to="/workflow?tab=research"><UIcon name="open_in_new" />Open Research</RouterLink>
           </div>
-          <ResearchDashboard
-            :jobs="researchJobsForActiveBinder"
-            :gaps="researchGaps"
-            inline
-            @approve="approveResearchJob"
-            @cancel="cancelResearchJob"
-            @retry="retryResearchJob"
-            @startResearch="startResearchJob"
-            @fillGap="fillResearchGap"
-          />
+          <dl class="dashboard-surface__stats">
+            <div class="dashboard-surface__stat">
+              <dt>Research jobs</dt>
+              <dd>{{ researchJobCount ?? "—" }}</dd>
+            </div>
+            <div class="dashboard-surface__stat">
+              <dt>Research gaps</dt>
+              <dd>{{ researchGapCount ?? "—" }}</dd>
+            </div>
+          </dl>
         </section>
 
         <section class="dashboard-surface__section dashboard-surface__section--actions">
@@ -154,15 +154,7 @@ import SurfaceCard from "../../skills/molecules/SurfaceCard.vue";
 import SurfaceTabNav from "../../skills/molecules/SurfaceTabNav.vue";
 import UIcon from "../../skills/atoms/UIcon.vue";
 import UBadge from "../../skills/atoms/UBadge.vue";
-import ResearchDashboard from "../browserui/panels/ResearchDashboard.vue";
-import { listResearchJobs } from "../browserui/ApiBridge";
-import type { ResearchJob as DashboardResearchJob, ResearchGap as DashboardResearchGap } from "../browserui/panels/ResearchDashboard.vue";
-
-interface ResearchGap {
-  topic: string;
-  reason: string;
-  priority?: string;
-}
+import { listResearchGaps, listResearchJobs } from "../browserui/ApiBridge";
 
 const router = useRouter();
 const shell = useShellStore();
@@ -234,49 +226,16 @@ function selectBinder(binderId: string) {
   router.push({ path: "/workflow", query: { tab: "binder", binder: binderId } });
 }
 
-// Research jobs for active binder
-const researchJobs = ref<DashboardResearchJob[]>([]);
-const researchGaps = ref<DashboardResearchGap[]>([]);
+const researchJobCount = ref<number | null>(null);
+const researchGapCount = ref<number | null>(null);
 
-const researchJobsForActiveBinder = computed(() => {
-  const binderId = activeBinder.value?.id || wf.activeBinderId;
-  if (!binderId) return researchJobs.value;
-  return researchJobs.value.filter(job => job.binder === binderId);
-});
-
-async function refreshResearch() {
-  try {
-    const jobs = await listResearchJobs(undefined, activeBinder.value?.id || wf.activeBinderId);
-    researchJobs.value = jobs.map(job => ({
-      ...job,
-      error: job.error || undefined,
-      result: typeof job.result === "string" ? JSON.parse(job.result || "null") : job.result,
-    })) as DashboardResearchJob[];
-  } catch {
-    // backend offline
-  }
-}
-
-function approveResearchJob(job: DashboardResearchJob) {
-  // Delegate to BrowserUISurface logic
-  console.log('Approve research job:', job);
-}
-
-function cancelResearchJob(job: DashboardResearchJob) {
-  console.log('Cancel research job:', job);
-}
-
-function retryResearchJob(job: DashboardResearchJob) {
-  console.log('Retry research job:', job);
-}
-
-function startResearchJob(payload: { url: string; binder?: string; tags?: string[]; mode?: string }) {
-  console.log('Start research job:', payload);
-}
-
-function fillResearchGap(gap: DashboardResearchGap) {
-  console.log('Fill research gap:', gap);
-}
+watch(() => wf.activeBinderId, async (binderId, _previous, onCleanup) => {
+  let current = true;
+  onCleanup(() => { current = false; });
+  researchJobCount.value = null;
+  const jobs = await listResearchJobs(undefined, binderId || undefined).catch(() => null);
+  if (current) researchJobCount.value = jobs?.length ?? null;
+}, { immediate: true });
 
 // Surface cards — driven by extension store: required OR running
 const SURFACE_CARD_DATA: Record<
@@ -468,7 +427,11 @@ onMounted(() => {
   void fetchUiHubCards().then(({ cards }) => {
     declaredCards.value = cards;
   });
-  void refreshResearch();
+  void listResearchGaps().then((gaps) => {
+    researchGapCount.value = gaps.length;
+  }).catch(() => {
+    researchGapCount.value = null;
+  });
 });
 
 const surfaceCards = computed(() => {
@@ -611,6 +574,38 @@ function navigate(route: string) {
   margin: 0;
   padding-bottom: var(--usx-spacing-sm);
   border-bottom: var(--usx-border-width) solid var(--usx-color-border);
+}
+
+.dashboard-surface__stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: var(--usx-spacing-sm);
+  max-width: 28rem;
+  margin: 0;
+}
+
+.dashboard-surface__stat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--usx-spacing-xs);
+  padding: var(--usx-spacing-sm) var(--usx-spacing-md);
+  border: var(--usx-border-width) solid var(--usx-color-border);
+  border-radius: var(--usx-radius-md);
+  background: var(--usx-color-surface);
+}
+
+.dashboard-surface__stat dt {
+  color: var(--usx-color-on-surface-muted);
+  font-size: var(--usx-font-size-sm);
+}
+
+.dashboard-surface__stat dd {
+  margin: 0;
+  font-size: var(--usx-font-size-xl);
+  font-weight: var(--usx-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
 }
 
 .dashboard-surface__mission {

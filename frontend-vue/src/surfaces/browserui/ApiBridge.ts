@@ -23,6 +23,12 @@ export interface ResearchJob {
   completed: string | null
 }
 
+export interface ResearchGap {
+  topic: string
+  reason: string
+  priority?: string
+}
+
 export interface BinderMeta {
   name: string
   description: string
@@ -81,6 +87,15 @@ export async function listResearchJobs(state?: string, binder?: string): Promise
   if (!res.ok) throw new Error(`Could not refresh research (HTTP ${res.status})`)
   const data = await res.json()
   return data.jobs || []
+}
+
+export async function listResearchGaps(): Promise<ResearchGap[]> {
+  const res = await fetch(`${BASE}/api/research/vault-scan`, {
+    signal: AbortSignal.timeout(5000),
+  })
+  if (!res.ok) throw new Error(`Could not load research gaps (HTTP ${res.status})`)
+  const data = await res.json()
+  return data.gaps || []
 }
 
 export async function processNextJob(): Promise<{ processed: boolean; job?: ResearchJob }> {
