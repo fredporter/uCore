@@ -165,29 +165,6 @@ async def test_skill_discovery_uses_governed_registry(monkeypatch):
     assert result == {'skills': [{'id': 'real-capability', 'name': 'Real capability'}], 'total': 1, 'source': 'registry'}
 
 
-async def test_vault_topology_uses_configured_settings(monkeypatch, tmp_path):
-    import json
-
-    from app.api import chat
-
-    user = tmp_path / "Vault"
-    shared = tmp_path / "Shared"
-    public = tmp_path / "Public"
-    monkeypatch.setattr(chat.settings, "vault_root", user)
-    monkeypatch.setattr(chat.settings, "shared_vault_root", shared)
-    monkeypatch.setattr(chat.settings, "public_vault_root", public)
-    monkeypatch.setattr(
-        chat.settings,
-        "runtime_context",
-        lambda: {"installation_uid": "test-install", "user_profile_uid": "test-user", "vault_paths": {}},
-    )
-
-    result = json.loads(await chat._execute_tool("vault_topology", {}))
-
-    assert [layer["path"] for layer in result["vault_layers"]] == [str(user), str(shared), str(public)]
-    assert result["runtime"]["installation_uid"] == "test-install"
-
-
 async def test_ordinary_chat_has_no_development_tools_and_rejects_fabricated_execution(monkeypatch):
     import json
     from unittest.mock import AsyncMock

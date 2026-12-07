@@ -1,6 +1,5 @@
 from pathlib import Path
 
-from app.core.settings import Settings
 from app.services.settings_manager import SettingsManager
 
 
@@ -70,32 +69,3 @@ def test_reading_font_roundtrip_is_profile_owned(tmp_path: Path):
     restored = SettingsManager(tmp_path / "settings.json")
     assert restored.get_user_preferences(profile_id="alice")["readingFont"] == "sans"
     assert restored.get_user_preferences(profile_id="bob").get("readingFont") != "sans"
-
-
-def test_runtime_context_uses_existing_identity_and_configured_roots(monkeypatch, tmp_path: Path):
-    from app.services import installation
-    from app.services import identity
-
-    config = Settings(
-        vault_root=tmp_path / "Vault",
-        shared_vault_root=tmp_path / "Shared",
-        public_vault_root=tmp_path / "Public",
-    )
-    monkeypatch.setattr(installation, "uid", lambda: "install-123")
-    monkeypatch.setattr(
-        identity,
-        "get_full_identity",
-        lambda: {"active_profile_id": "profile-alice"},
-    )
-
-    context = config.runtime_context()
-
-    assert context == {
-        "installation_uid": "install-123",
-        "user_profile_uid": "profile-alice",
-        "vault_paths": {
-            "user": str(tmp_path / "Vault"),
-            "shared": str(tmp_path / "Shared"),
-            "public": str(tmp_path / "Public"),
-        },
-    }

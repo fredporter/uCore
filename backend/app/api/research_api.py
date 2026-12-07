@@ -16,7 +16,6 @@ from urllib.parse import parse_qs, quote_plus, unquote, urlparse
 
 from aiohttp import web
 
-from app.core.settings import settings
 from ..services.research_queue import ResearchQueue
 
 log = logging.getLogger("ucore.research_api")
@@ -239,7 +238,9 @@ async def handle_binder_search(request: web.Request) -> web.Response:
     query = request.query.get("q", "").strip().lower()
     if not query:
         return web.json_response({"results": [], "count": 0})
-    vault = settings.vault_root
+    from pathlib import Path
+
+    vault = Path.home() / "Vault"
     results = []
     if vault.exists():
         for md in vault.rglob("*.md"):
@@ -250,7 +251,7 @@ async def handle_binder_search(request: web.Request) -> web.Response:
                     binder = rel.split("/")[0] if "/" in rel else "root"
                     results.append(
                         {
-                            "path": str(vault / rel),
+                            "path": f"~/Vault/{rel}",
                             "binder": binder,
                             "title": md.stem.replace("-", " ").title(),
                             "snippet": text[
@@ -268,7 +269,9 @@ async def handle_vault_scan(request: web.Request) -> web.Response:
     """GET /api/research/vault-scan — scan binders for gaps and freshness."""
     import json
     from datetime import UTC, datetime, timedelta
-    vault = settings.vault_root
+    from pathlib import Path
+
+    vault = Path.home() / "Vault"
     gaps = []
     now = datetime.now(UTC)
     if vault.exists():
