@@ -27,7 +27,7 @@ dedupe_menu_processes() {
     local keep_pid
     keep_pid="$(launchctl print "gui/$(id -u)/${LABEL}" 2>/dev/null | awk '/pid = / {print $3; exit}')"
     local pids
-    pids="$(pgrep -f "app.menu.unified_menu|app.menu.unified_menu_simple" 2>/dev/null || true)"
+    pids="$(pgrep -f '[a]pp[.]menu[.]unified_menu(_simple)?' 2>/dev/null || true)"
     local count
     count="$(echo "$pids" | awk 'NF>0 {c++} END {print c+0}')"
 

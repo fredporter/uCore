@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import os
+import subprocess
 import time
 from pathlib import Path
 
@@ -56,6 +57,24 @@ def _get_boot_time() -> float:
     return time.time() - 3600
 
 
+def _get_process_command(pid: int) -> str | None:
+    """Return a process command, or None when it could not be inspected."""
+    try:
+        result = subprocess.run(
+            ["ps", "-p", str(pid), "-o", "command="],
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=1,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+    if result.returncode != 0:
+        return ""
+    return result.stdout.strip()
+
+
 def _is_pid_alive(pid: int) -> bool:
     """Check if a PID is still running.
 
@@ -64,8 +83,24 @@ def _is_pid_alive(pid: int) -> bool:
     try:
         os.kill(pid, 0)  # signal 0 = no-op, just checks existence
         return True
-    except (ProcessLookupError, PermissionError):
+    except ProcessLookupError:
         return False
+    except PermissionError:
+        return True
+
+
+def _is_menu_process_alive(pid: int) -> bool:
+    """Distinguish a live menu from an unrelated process that reused its PID."""
+    if not _is_pid_alive(pid):
+        return False
+
+    command = _get_process_command(pid)
+    if command is None:
+        return True
+    return (
+        "app.menu.unified_menu_simple" in command
+        or "app.menu.unified_menu" in command
+    )
 
 
 def _is_lock_stale() -> bool:
@@ -99,9 +134,9 @@ def _is_lock_stale() -> bool:
     except OSError:
         pass
 
-    # Check 2: PID alive check
-    if not _is_pid_alive(pid):
-        log.info("PID %d in lockfile is no longer alive — stale", pid)
+    # Check 2: ensure the PID still belongs to a menu process
+    if not _is_menu_process_alive(pid):
+        log.info("PID %d in lockfile is no longer a live menu process — stale", pid)
         return True
 
     # Check 3: Safety net — lockfile older than 24 hours
@@ -125,7 +160,9 @@ def acquire_lock() -> bool:
     Returns:
         True if lock acquired, False if another live instance holds it
     """
-    try:
+    LOCKFILE_PATH.parent.mkdir(parents=True, exist_ok=True)
+
+    for _ in range(2):
         if LOCKFILE_PATH.exists():
             if not _is_lock_stale():
                 try:
@@ -138,16 +175,40 @@ def acquire_lock() -> bool:
                 )
                 return False
 
-            # Stale lock — remove it
             log.info("Removing stale lock file")
-            LOCKFILE_PATH.unlink()
+            try:
+                LOCKFILE_PATH.unlink()
+            except FileNotFoundError:
+                continue
 
-        LOCKFILE_PATH.write_text(str(os.getpid()), encoding="utf-8")
+        try:
+            fd = os.open(
+                LOCKFILE_PATH,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                0o600,
+            )
+        except FileExistsError:
+            continue
+        except OSError as exc:
+            log.error("Failed to acquire lock: %s", exc)
+            return False
+
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as lock_file:
+                lock_file.write(str(os.getpid()))
+        except OSError as exc:
+            log.error("Failed to write lock file: %s", exc)
+            try:
+                LOCKFILE_PATH.unlink()
+            except OSError:
+                pass
+            return False
+
         log.info("Lock acquired (PID %d)", os.getpid())
         return True
-    except Exception as exc:
-        log.error("Failed to acquire lock: %s", exc)
-        return False
+
+    log.warning("Menu lock changed while it was being acquired")
+    return False
 
 
 def release_lock() -> None:

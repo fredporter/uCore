@@ -15,7 +15,7 @@ log = logging.getLogger("ucore.menu.api_helpers")
 
 async def post_notification(title: str, message: str, subtitle: Optional[str] = None) -> None:
     """Post a notification to the macOS notification center.
-    
+
     Args:
         title: Notification title
         message: Notification message
@@ -40,11 +40,11 @@ async def post_notification(title: str, message: str, subtitle: Optional[str] = 
 
 async def api_get(path: str, timeout: float = 3.0) -> Optional[dict]:
     """Make an HTTP GET request to the uCore backend.
-    
+
     Args:
         path: API endpoint path (e.g., "/api/health")
         timeout: Request timeout in seconds
-        
+
     Returns:
         JSON response dict or None if request fails
     """
@@ -56,7 +56,7 @@ async def api_get(path: str, timeout: float = 3.0) -> Optional[dict]:
                 log.warning("API request failed: %s %s", response.status, path)
                 return None
     except Exception as exc:
-        log.error("API request error: %s %s - %s", path, exc)
+        log.error("API request error: %s - %s", path, exc)
         return None
 
 
@@ -73,7 +73,7 @@ def api_get_sync(path: str, timeout: float = 3.0) -> Optional[dict]:
         finally:
             loop.close()
     except Exception as exc:
-        log.error("api_get_sync error: %s %s - %s", path, exc)
+        log.error("api_get_sync error: %s - %s", path, exc)
         return None
 
 
@@ -97,7 +97,7 @@ async def api_post(path: str, timeout: float = 3.0) -> Optional[dict]:
                 log.warning("API POST failed: %s %s", response.status, path)
                 return None
     except Exception as exc:
-        log.error("API POST error: %s %s - %s", path, exc)
+        log.error("API POST error: %s - %s", path, exc)
         return None
 
 
@@ -114,17 +114,17 @@ def api_post_sync(path: str, timeout: float = 3.0) -> Optional[dict]:
         finally:
             loop.close()
     except Exception as exc:
-        log.error("api_post_sync error: %s %s - %s", path, exc)
+        log.error("api_post_sync error: %s - %s", path, exc)
         return None
 
 
 def is_ucore_alive() -> bool:
     """Check if uCore backend is running.
-    
+
     Uses a raw TCP socket probe instead of HTTP to avoid triggering a
     known aiohttp bug where Python stdlib HTTP clients (urllib, http.client)
     cause the backend event loop to hang permanently.
-    
+
     Returns:
         True if backend is responding, False otherwise
     """
@@ -138,7 +138,7 @@ def is_ucore_alive() -> bool:
 
 def is_uihub_alive() -> bool:
     """Check if UI Hub is running.
-    
+
     Returns:
         True if UI Hub is responding, False otherwise
     """
