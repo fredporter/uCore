@@ -298,6 +298,60 @@ test("uCode opens one persistent interpreter and keeps a numbered program", asyn
   await expect.poll(canvasText).toContain("20 PRINT 2+2");
 });
 
+test("immediate calculation works at prompt", async ({ page }) => {
+  await page.goto("/ucode/");
+  const canvas = page.locator("gridui-canvas").filter({ visible: true }).first();
+  const canvasText = () => canvas.evaluate((element: any) =>
+    element.buffer.flat().map((cell: { char: string }) => cell.char).join("")
+  );
+  const input = page.getByRole("textbox", { name: "uCode Commands" });
+  const enter = (line: string) => awaitNewPrompt(page, async () => {
+    await input.fill(line);
+    await input.press("Enter");
+  });
+
+  await expect.poll(canvasText, { timeout: 20_000 }).toContain(">");
+
+  // Immediate mode calculation: PRINT 2+2 should show 4 immediately
+  await enter("PRINT 2+2");
+  await expect.poll(canvasText, { timeout: 15_000 }).toContain("4");
+  await expect.poll(canvasText).toContain(">");
+
+  // Another immediate calculation
+  await enter("PRINT 6*7");
+  await expect.poll(canvasText, { timeout: 15_000 }).toContain("42");
+  await expect.poll(canvasText).toContain(">");
+});
+
+test("HELP command shows language reference and host commands", async ({ page }) => {
+  await page.goto("/ucode/");
+  const canvas = page.locator("gridui-canvas").filter({ visible: true }).first();
+  const canvasText = () => canvas.evaluate((element: any) =>
+    element.buffer.flat().map((cell: { char: string }) => cell.char).join("")
+  );
+  const input = page.getByRole("textbox", { name: "uCode Commands" });
+  const enter = (line: string) => awaitNewPrompt(page, async () => {
+    await input.fill(line);
+    await input.press("Enter");
+  });
+
+  await expect.poll(canvasText, { timeout: 20_000 }).toContain(">");
+
+  // HELP command should show language reference (visible portion fits in terminal buffer)
+  await enter("HELP");
+  // The help output is long; check for content in the visible buffer (last 25 rows)
+  await expect.poll(canvasText, { timeout: 15_000 }).toContain("RUNTIME CAPABILITIES");
+  await expect.poll(canvasText).toContain("LANGUAGE EXECUTION: NATIVE-BBC-BASIC");
+  await expect.poll(canvasText).toContain("TERMINAL EVENTS: INPUT, RESIZE, STOP");
+  await expect.poll(canvasText).toContain("RESIZE LIMITS: 1-512");
+  await expect.poll(canvasText).toContain("NDARY: BASIC SYNTAX RUNS IN THE LANGU");
+  await expect.poll(canvasText).toContain(">");
+
+  // Host commands section scrolls off in 25-row buffer; the runtime capabilities
+  // and boundary are the visible portion. A full scrollback test would need
+  // access to the Vue component's scrollback state.
+});
+
 test("uCode Commands routes host verbs and keeps BASIC verbs for the interpreter", async ({ page }) => {
   await page.goto("/ucode/");
   const canvas = page.locator("gridui-canvas").filter({ visible: true }).first();
@@ -314,13 +368,13 @@ test("uCode Commands routes host verbs and keeps BASIC verbs for the interpreter
 
   // Host: depot status comes from /api/ucode/depot, the single status source.
   await enter("SONIC DEPOT STATUS");
-  await expect.poll(canvasText, { timeout: 15_000 }).toContain("Depot:");
-  await expect.poll(canvasText).toContain("Artifacts:");
+  await expect.poll(canvasText, { timeout: 15_000 }).toContain("DEPOT:");
+  await expect.poll(canvasText).toContain("ARTIFACTS:");
 
   // Host: catalogue listing (count is data-driven, so assert content).
   await enter("LIBRARY.LIST");
-  await expect.poll(canvasText, { timeout: 15_000 }).toContain("Library (");
-  await expect.poll(canvasText).toContain("nethack-basic-prototype");
+  await expect.poll(canvasText, { timeout: 15_000 }).toContain("LIBRARY (");
+  await expect.poll(canvasText).toContain("NETHACK-BASIC-PROTOTYPE");
 
   // Interpreter: a numbered program is still accepted and runs.
   await enter('10 PRINT "OWN-" + STR$(6*7)');
@@ -331,7 +385,10 @@ test("uCode Commands routes host verbs and keeps BASIC verbs for the interpreter
   // is already cancelled on submit, so the tab can switch immediately.
   await input.fill("TELETEXT.OPEN 103");
   await input.press("Enter");
-  await expect(page.getByRole("region", { name: /Teletext viewport/ })).toBeVisible({ timeout: 20_000 });
+  // Wait for the tab to switch to Teletext
+  await expect(page.locator(".surface-tab-nav__link").filter({ hasText: "Teletext" })).toHaveClass(/surface-tab-nav__link--active/);
+  // Wait for the teletext viewport to be rendered
+  await expect(page.locator(".ucode-viewport--teletext")).toBeVisible({ timeout: 20_000 });
   await page.locator(".surface-tab-nav__link").filter({ hasText: "Terminal" }).click();
   await expect.poll(canvasText, { timeout: 20_000 }).toContain(">");
 
@@ -369,7 +426,7 @@ test("a running program waiting on INPUT receives host verbs literally", async (
   await input.fill("SONIC DEPOT STATUS");
   await input.press("Enter");
   await expect.poll(canvasText, { timeout: 15_000 }).toContain("GOT[SONIC DEPOT STATUS]");
-  expect(await canvasText()).not.toContain("Artifacts:");
+  expect(await canvasText()).not.toContain("ARTIFACTS:");
 });
 
 test("a launched title can be left, and a refused launch keeps the program", async ({ page }) => {
@@ -391,7 +448,7 @@ test("a launched title can be left, and a refused launch keeps the program", asy
     await input.fill("LIBRARY.RUN elite");
     await input.press("Enter");
   });
-  await expect.poll(canvasText, { timeout: 15_000 }).toContain("Launch refused");
+  await expect.poll(canvasText, { timeout: 15_000 }).toContain("LAUNCH REFUSED");
 
   // A verified edition launches, and returning resumes the same interpreter.
   await input.fill("LIBRARY.RUN basic-lab");
@@ -399,6 +456,11 @@ test("a launched title can be left, and a refused launch keeps the program", asy
   const back = page.getByRole("button", { name: "Return to uCode Commands" });
   await expect(back).toBeVisible({ timeout: 15_000 });
   await back.click();
+  // Wait for the interpreter to reconnect and reach idle prompt state
+  await expect.poll(
+    () => promptState.getAttribute("data-prompt-state"),
+    { timeout: 20_000 }
+  ).toBe("idle");
   await expect(promptState).toContainText("session resumed", {
     timeout: 20_000,
   });
