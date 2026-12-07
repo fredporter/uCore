@@ -1,5 +1,24 @@
 <template>
   <section class="workflow-queue">
+    <!-- Curtain banner for critical alerts -->
+    <Transition name="curtain-slide">
+      <div v-if="curtainAlert" class="usx-curtain-banner" :class="`usx-curtain-banner--${curtainAlert.severity}`" role="region" aria-label="System alert">
+        <div class="curtain-content">
+          <UIcon :name="severityIcon(curtainAlert.severity)" class="curtain-icon" />
+          <div class="curtain-text">
+            <strong class="curtain-title">{{ curtainAlert.title }}</strong>
+            <span class="curtain-msg">{{ curtainAlert.message }}</span>
+          </div>
+          <button v-if="curtainAlert.actionLabel" class="curtain-action-btn" @click="onCurtainAction">
+            {{ curtainAlert.actionLabel }}
+          </button>
+        </div>
+        <button class="curtain-close-btn" aria-label="Dismiss alert" @click="dismissCurtain">
+          <UIcon name="close" />
+        </button>
+      </div>
+    </Transition>
+
     <header class="wf-surface-head">
       <div class="wf-surface-head__copy">
         <p class="wf-surface-head__kicker">User Workflow</p>
@@ -187,12 +206,66 @@ import { computed, onMounted, ref } from 'vue';
 import { useWorkflowStore } from '../../../stores/workflow';
 import BrowserUISurface from '../../browserui/BrowserUISurface.vue';
 import UIcon from '../../../skills/atoms/UIcon.vue';
+import { useToast } from '../../../composables/useToast';
+import { useOverlay } from '../../../composables/useOverlay';
 
 const wf = useWorkflowStore();
 const refreshing = ref(false);
 const busyRunId = ref('');
 const error = ref('');
 const RESUMABLE = ['interrupted', 'cancelled', 'timed_out'];
+
+const { toast } = useToast();
+const overlay = useOverlay();
+
+// Curtain banner for critical system alerts
+const curtainAlert = ref<{ severity: 'info' | 'warning' | 'critical' | 'success'; title: string; message: string; actionLabel?: string } | null>(null);
+
+// Check for system alerts on mount
+onMounted(() => {
+  checkSystemAlerts();
+});
+
+function checkSystemAlerts() {
+  // Check budget cap
+  // Check Ollama offline
+  // Check capability blocked
+  // For now, show a demo curtain if there are failed workflow runs
+  const failedRuns = wf.workflowRuns.filter(r => r.status === 'failed' || r.status === 'error');
+  if (failedRuns.length > 0) {
+    curtainAlert.value = {
+      severity: 'warning',
+      title: 'Workflow Runs Failed',
+      message: `${failedRuns.length} workflow run(s) have failed. Check the Logs tab for details.`,
+      actionLabel: 'View Logs',
+    };
+  }
+}
+
+function dismissCurtain() {
+  curtainAlert.value = null;
+}
+
+function onCurtainAction() {
+  // Navigate to logs tab
+  // This would require router access
+  toast('Navigate to Logs tab to view failed runs', 'info');
+  dismissCurtain();
+}
+
+function severityIcon(severity: string): string {
+  switch (severity) {
+    case 'success':
+      return 'check_circle';
+    case 'critical':
+    case 'error':
+      return 'error';
+    case 'warning':
+      return 'warning';
+    default:
+      return 'info';
+  }
+}
 
 const runColumns = computed(() => {
   const runs = wf.workflowRuns;
@@ -473,4 +546,95 @@ p {
 .run-board__column h4 { display: flex; justify-content: space-between; margin: 0; }
 .run-board__card { display: grid; align-items: start; overflow-wrap: anywhere; }
 .run-board__details { font-size: var(--usx-font-size-sm); }
+
+/* Curtain Banner Styles */
+.usx-curtain-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--usx-spacing-md) var(--usx-spacing-lg);
+  border-radius: var(--usx-radius-md);
+  border: var(--usx-border-width) solid var(--usx-color-border);
+  background: var(--usx-color-surface);
+  box-shadow: var(--usx-shadow-lg);
+  margin-bottom: var(--usx-spacing-md);
+}
+
+.usx-curtain-banner--info {
+  border-left: 4px solid var(--usx-color-info);
+}
+.usx-curtain-banner--warning {
+  border-left: 4px solid var(--usx-color-warning);
+}
+.usx-curtain-banner--critical {
+  border-left: 4px solid var(--usx-color-danger);
+}
+.usx-curtain-banner--success {
+  border-left: 4px solid var(--usx-color-success);
+}
+
+.curtain-content {
+  display: flex;
+  align-items: center;
+  gap: var(--usx-spacing-md);
+  flex: 1;
+}
+
+.curtain-icon {
+  font-size: var(--usx-icon-size-xl);
+  flex-shrink: 0;
+}
+
+.curtain-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.curtain-title {
+  font-size: var(--usx-font-size-base);
+  font-weight: 600;
+  color: var(--usx-color-on-surface);
+}
+
+.curtain-msg {
+  font-size: var(--usx-font-size-sm);
+  color: var(--usx-color-on-surface-muted);
+}
+
+.curtain-action-btn {
+  padding: var(--usx-spacing-xs) var(--usx-spacing-md);
+  background: var(--usx-color-primary);
+  color: var(--usx-color-on-primary);
+  border: none;
+  border-radius: var(--usx-radius-sm);
+  font-size: var(--usx-font-size-sm);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.curtain-close-btn {
+  background: transparent;
+  border: none;
+  color: var(--usx-color-on-surface-muted);
+  cursor: pointer;
+  padding: var(--usx-spacing-xs);
+  flex-shrink: 0;
+}
+
+.curtain-close-btn:hover {
+  color: var(--usx-color-on-surface);
+}
+
+.curtain-slide-enter-active,
+.curtain-slide-leave-active {
+  transition: all 250ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.curtain-slide-enter-from,
+.curtain-slide-leave-to {
+  opacity: 0;
+  transform: translateY(-12px);
+}
 </style>
