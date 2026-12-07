@@ -74,7 +74,7 @@ class LibraryAIBridge:
     async def suggest_for_task(
         self,
         task_summary: str,
-        agent_id: str = "dev",
+        agent_id: str | None = None,
         limit: int = 5,
     ) -> dict[str, Any]:
         """Get AI-suggested files relevant to a task."""
@@ -104,11 +104,6 @@ class LibraryAIBridge:
 
     def _get_agent_boost(self, agent_id: str) -> dict[str, Any] | None:
         agent_boosts = {
-            "dev": {
-                "preferred_extensions": ["py", "ts", "tsx", "js", "vue"],
-                "preferred_sources": ["code", "user"],
-                "boost_tags": ["implementation", "api", "frontend"],
-            },
             "reviewer": {
                 "preferred_extensions": ["py", "ts", "tsx", "js"],
                 "preferred_sources": ["code"],

@@ -26,32 +26,6 @@ agents:
     timeout: 120
     priority: 1
 
-  dev:
-    id: dev
-    name: Developer Agent
-    description: Feature implementation, frontend/backend integration, surface refactors, and code improvement
-    model: qwen2.5-coder:3b
-    provider: ollama
-    system_prompt: |
-      You are a full-stack developer specializing in:
-      - Feature implementation and API design
-      - Frontend surface restructuring and route cleanup
-      - Bug fixes and debugging
-      - Code quality improvement
-      - Test writing and coverage
-      - Performance optimization at module level
-      
-      Your approach:
-      1. Understand requirements and context
-      2. Implement changes following existing patterns
-      3. Keep UI ownership boundaries clear across surfaces
-      3. Write tests for new functionality
-      4. Optimize for readability and maintainability
-    capabilities: [implementation, debugging, testing, optimization, frontend, integration, surface-refactor, workflow-ui]
-    cost_per_task: 0.0
-    timeout: 60
-    priority: 2
-
   reviewer:
     id: reviewer
     name: Code Reviewer Agent
@@ -219,10 +193,6 @@ workflows:
         title: Define canonical ownership
         description: Lock the target taxonomy, migration order, and compatibility boundaries.
         capabilities: [information-architecture, surface-taxonomy]
-      - role: dev
-        title: Implement the refactor
-        description: Update routes, tabs, labels, and compatibility shims to match the approved taxonomy.
-        capabilities: [implementation, frontend, surface-refactor, workflow-ui]
       - role: reviewer
         title: Verify regressions and naming drift
         description: Audit the changed surfaces for regressions, overlap, and ownership drift.
@@ -233,17 +203,11 @@ routing:
   design:
     high: architect
     medium: architect
-    low: dev
   
-  implement:
-    high: dev
-    medium: dev
-    low: dev
   
   review:
     high: reviewer
     medium: reviewer
-    low: dev
   
   debug:
     high: debugger
@@ -283,7 +247,6 @@ routing:
   surface-restructure:
     high: architect
     medium: architect
-    low: dev
 
   surface-taxonomy:
     high: architect
@@ -293,9 +256,3 @@ routing:
   workflow-orchestration:
     high: architect
     medium: architect
-    low: dev
-
-  frontend-refactor:
-    high: dev
-    medium: dev
-    low: dev

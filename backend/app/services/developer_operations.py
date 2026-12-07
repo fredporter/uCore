@@ -22,7 +22,6 @@ from typing import Any
 
 from app.core.execution_context import ExecutionContext
 from app.core.settings import settings
-from app.services.dev_layer import DevMode, get_dev_layer
 from app.services.nanocoder_acp import AcpError, NanocoderAcpClient
 
 ACTION_CATALOG: tuple[dict[str, Any], ...] = (
@@ -264,65 +263,26 @@ class DeveloperOperationManager:
             audit.write(json.dumps(audit_record, separators=(",", ":")) + "\n")
 
     def capabilities(self) -> dict[str, Any]:
-        command = self._command()
         return {
             "engine": "nanocoder-acp",
             "model": settings.developer_model,
             "provider": "ollama",
-            "available": command is not None,
-            "devMode": get_dev_layer().mode.value,
+            "available": False,
+            "status": "retired",
+            "owner": "external-development",
             "approvalPolicy": "explicit-write",
-            "actions": list(ACTION_CATALOG),
+            "actions": [],
         }
 
     def create(
         self, *, action: str, repository: str, prompt: str, context: dict[str, Any]
     ) -> DeveloperOperation:
-        from app.api.developer_api import _repo_path
-        _repo_path(repository)
-        spec = _ACTIONS.get(action)
-        if spec is None:
-            raise ValueError("Unsupported Developer action")
-        if get_dev_layer().mode is not DevMode.ON:
-            raise PermissionError("Developer ACP operations require Dev Mode on")
-        clean_prompt = prompt.strip()
-        if not clean_prompt or len(clean_prompt) > 16_000:
-            raise ValueError("prompt must contain between 1 and 16000 characters")
-        operation = DeveloperOperation(
-            id=uuid.uuid4().hex,
-            action=action,
-            repository=repository,
-            prompt=clean_prompt,
-            context=self._bounded_context(context),
-            write_capable=bool(spec["write"]),
-            status="awaiting_approval" if spec["write"] else "queued",
-        )
-        operation.events.append(
-            {"type": "lifecycle", "status": operation.status, "at": operation.created_at}
-        )
-        self.operations[operation.id] = operation
-        operation.repository_fingerprint = _repository_fingerprint(
-            (settings.udos_root / repository).resolve(strict=True)
-        )
-        self._persist(operation, "created")
-        if not operation.write_capable:
-            operation.task = asyncio.create_task(self._run(operation, mode="plan"))
-        return operation
+        # Developer operations are retired — external developer tools should be used
+        raise PermissionError("Developer operations are retired; use external developer tools")
 
     def approve(self, operation_id: str) -> DeveloperOperation:
-        if get_dev_layer().mode is not DevMode.ON:
-            raise PermissionError("Developer operations require Dev Mode on")
-        operation = self.get(operation_id)
-        if operation.status != "awaiting_approval":
-            raise ValueError("Operation is not awaiting approval")
-        operation.status = "queued"
-        operation.updated_at = _now_ms()
-        operation.events.append(
-            {"type": "approval", "decision": "approved", "at": operation.updated_at}
-        )
-        self._persist(operation, "approved")
-        operation.task = asyncio.create_task(self._run(operation, mode="normal"))
-        return operation
+        # Developer operations are retired — external developer tools should be used
+        raise PermissionError("Developer operations are retired; use external developer tools")
 
     def deny(self, operation_id: str) -> DeveloperOperation:
         operation = self.get(operation_id)
@@ -353,54 +313,8 @@ class DeveloperOperationManager:
         return operation
 
     def apply_proposal(self, operation_id: str, path: str, fingerprint: str) -> DeveloperOperation:
-        if get_dev_layer().mode is not DevMode.ON:
-            raise PermissionError("Developer operations require Dev Mode on")
-        operation = self.get(operation_id)
-        if operation.status != "completed":
-            raise ValueError("Proposal construction is not completed")
-        proposal = operation.proposal or {}
-        files = proposal.get("files") if isinstance(proposal.get("files"), list) else []
-        permitted = operation.context.get("permittedPaths") or operation.context.get("permitted_paths") or []
-        if permitted:
-            ctx = ExecutionContext(
-                task_id=operation.id,
-                repository=operation.repository,
-                permitted_paths=permitted,
-            )
-            for entry in files:
-                if entry and entry.get("path"):
-                    ctx.validate_path(entry["path"])
-        if not path:
-            if proposal.get("fingerprint") != fingerprint:
-                raise ValueError("Proposal fingerprint is invalid")
-            pending = [entry for entry in files if not entry.get("applied")]
-            if not pending:
-                return operation
-            repository = (settings.udos_root / operation.repository).resolve(strict=True)
-            if _repository_fingerprint(repository) != operation.repository_fingerprint:
-                raise RuntimeError("Repository changed since this proposal was created; review again")
-            patch = "".join(entry["patch"] for entry in pending)
-            # git apply validates the complete patch before modifying any file.
-            result = _git(repository, "apply", "--whitespace=nowarn", "-", input_text=patch)
-            if result.returncode:
-                raise RuntimeError(result.stderr.strip() or "Proposal could not be applied")
-            for entry in pending:
-                entry["applied"] = True
-            operation.repository_fingerprint = _repository_fingerprint(repository)
-            operation.events.append({"type": "proposal", "status": "applied", "at": _now_ms()})
-            self._persist(operation, "proposal_applied")
-            return operation
-        item = next((entry for entry in files if entry.get("path") == path), None)
-        if item is None or item.get("fingerprint") != fingerprint:
-            raise ValueError("Proposal file or fingerprint is invalid")
-        if item.get("applied"):
-            raise ValueError("Proposal file was already applied")
-        repository = (settings.udos_root / operation.repository).resolve(strict=True)
-        candidate = (repository / path).resolve()
-        if repository not in candidate.parents or candidate == repository:
-            raise ValueError("Proposal path escapes repository root")
-        if _repository_fingerprint(repository) != operation.repository_fingerprint:
-            raise RuntimeError("Repository changed since this proposal was created; review again")
+        # Developer operations are retired — external developer tools should be used
+        raise PermissionError("Developer operations are retired; use external developer tools")
         result = _git(
             repository,
             "apply",

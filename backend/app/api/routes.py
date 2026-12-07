@@ -15,8 +15,7 @@ log = logging.getLogger("ucore")
 
 def register_routes(app: web.Application) -> None:
     """Register all non-core API routes and surface extensions."""
-    from .developer_chat_api import register as register_developer_chat
-    register_developer_chat(app)
+
     # ── Extension-driven route registration ─────────────────────────
     # Wave A hard-cut: workflow and knowledge routing are extension-owned.
     from app.extensions.registry import registry
@@ -32,6 +31,7 @@ def register_routes(app: web.Application) -> None:
     from .chat import handle_chat, handle_chat_modes, handle_chat_prompts, handle_models
     from .config_api import handle_get_config
     from .containers import register_container_routes
+    from .dev_layer_api import register_dev_layer_routes
     from .developer_api import (
         handle_cancel_developer_command,
         handle_cancel_developer_operation,
@@ -40,20 +40,20 @@ def register_routes(app: web.Application) -> None:
         handle_developer_status,
         handle_diagnose_repo_file,
         handle_get_developer_command_run,
+        handle_get_developer_conversation,
         handle_get_developer_operation,
         handle_get_repo_diffs,
         handle_get_repo_file_diff,
         handle_get_repo_file_preview,
         handle_list_developer_command_runs,
+        handle_list_developer_conversations,
         handle_list_developer_operations,
         handle_list_repo_files,
         handle_list_repo_review,
         handle_list_repos,
         handle_repo_github_status,
         handle_repo_status,
-        handle_retired_development,
         handle_search_repo,
-        handle_stop_developer,
     )
     from .docker import handle_docker_ps
     from .exec import handle_exec
@@ -220,13 +220,9 @@ def register_routes(app: web.Application) -> None:
     app.router.add_get("/api/budget/plugin/ping", handle_budget_plugin_ping)
     app.router.add_get("/api/developer/repos", handle_list_repos)
     app.router.add_get("/api/developer/repos/{repo_name}/files", handle_list_repo_files)
-    app.router.add_post("/api/developer/repos/{repo_name}/files", handle_retired_development)
     app.router.add_get(
         "/api/developer/repos/{repo_name}/file-preview", handle_get_repo_file_preview
     )
-    app.router.add_put("/api/developer/repos/{repo_name}/file-preview", handle_retired_development)
-    app.router.add_delete("/api/developer/repos/{repo_name}/file-preview", handle_retired_development)
-    app.router.add_post("/api/developer/repos/{repo_name}/file-move", handle_retired_development)
     app.router.add_get("/api/developer/repos/{repo_name}/diagnostics", handle_diagnose_repo_file)
     app.router.add_get("/api/developer/repos/{repo_name}/diff", handle_get_repo_file_diff)
     app.router.add_get("/api/developer/repos/{repo_name}/diffs", handle_get_repo_diffs)
@@ -234,43 +230,27 @@ def register_routes(app: web.Application) -> None:
     app.router.add_get("/api/developer/repos/{repo_name}/status", handle_repo_status)
     app.router.add_get("/api/developer/repos/{repo_name}/search", handle_search_repo)
     app.router.add_get("/api/developer/repos/{repo_name}/github", handle_repo_github_status)
-    app.router.add_post("/api/developer/repos/{repo_name}/stage", handle_retired_development)
-    app.router.add_post("/api/developer/repos/{repo_name}/stage-hunk", handle_retired_development)
-    app.router.add_post("/api/developer/repos/{repo_name}/unstage", handle_retired_development)
-    app.router.add_post("/api/developer/repos/{repo_name}/commit", handle_retired_development)
-    # DevMode (internal dev ops) endpoints
-    app.router.add_post("/api/developer/start", handle_retired_development)
-    app.router.add_post("/api/developer/stop", handle_stop_developer)
     app.router.add_get("/api/developer/status", handle_developer_status)
-    app.router.add_post("/api/developer/workspace", handle_retired_development)
+    app.router.add_get("/api/developer/conversations", handle_list_developer_conversations)
+    app.router.add_get(
+        "/api/developer/conversations/{conversation_id}",
+        handle_get_developer_conversation,
+    )
     app.router.add_get(
         "/api/developer/operations/capabilities", handle_developer_operation_capabilities
     )
     app.router.add_get("/api/developer/operations", handle_list_developer_operations)
-    app.router.add_post("/api/developer/operations", handle_retired_development)
     app.router.add_get("/api/developer/operations/{operation_id}", handle_get_developer_operation)
-    app.router.add_post(
-        "/api/developer/operations/{operation_id}/decision", handle_retired_development
-    )
     app.router.add_post(
         "/api/developer/operations/{operation_id}/cancel", handle_cancel_developer_operation
     )
-    app.router.add_post(
-        "/api/developer/operations/{operation_id}/proposal/apply",
-        handle_retired_development,
-    )
     app.router.add_get("/api/developer/repos/{repo_name}/actions", handle_developer_command_actions)
-    app.router.add_post(
-        "/api/developer/repos/{repo_name}/actions/run", handle_retired_development
-    )
     app.router.add_get("/api/developer/command-runs", handle_list_developer_command_runs)
     app.router.add_get("/api/developer/command-runs/{run_id}", handle_get_developer_command_run)
     app.router.add_post(
         "/api/developer/command-runs/{run_id}/cancel", handle_cancel_developer_command
     )
-    # Dev Chat endpoints
-    app.router.add_post("/api/developer/chat", handle_retired_development)
-    app.router.add_get("/api/developer/chat/stream", handle_retired_development)
+    register_dev_layer_routes(app)
 
     app.router.add_get("/api/skills", handle_list_skills)
     app.router.add_get("/api/tools", handle_list_tools)
@@ -350,7 +330,9 @@ def register_routes(app: web.Application) -> None:
     app.router.add_post("/api/chat/stream", handle_chat_stream)
     app.router.add_get("/api/models/cloud", handle_models_cloud)
     from .model_inventory_api import (
-        handle_inventory, handle_inventory_changes, handle_inventory_refresh,
+        handle_inventory,
+        handle_inventory_changes,
+        handle_inventory_refresh,
     )
     app.router.add_get("/api/models/inventory", handle_inventory)
     app.router.add_get("/api/models/inventory/changes", handle_inventory_changes)
@@ -618,15 +600,6 @@ def register_routes(app: web.Application) -> None:
         log.debug("Catalog API routes registered")
     except ImportError as e:
         log.debug("Catalog routes not available: %s", e)
-
-    # ── Dev Layer API (Dev Mode toggle) ─────────────────────────────
-    try:
-        from .dev_layer_api import register_dev_layer_routes
-
-        register_dev_layer_routes(app)
-        log.debug("Dev Layer API routes registered")
-    except ImportError as e:
-        log.debug("Dev Layer routes not available: %s", e)
 
     # ── Tasker API (backend data for Kanban) ─────────────────────────
     try:

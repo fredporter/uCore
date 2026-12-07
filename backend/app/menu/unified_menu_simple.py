@@ -46,8 +46,6 @@ from app.core.settings import settings
 # Import modular components
 from app.menu.api_helpers import (
     api_get_sync,
-    api_post_sync,
-    is_dev_alive,
     is_ucore_alive,
     is_uihub_alive,
     open_url,
@@ -213,7 +211,6 @@ class UnifiedMenuDelegate(NSObject):
 
         self._connected = False
         self._uihub_connected = False
-        self._dev_connected = False
         self._start_at_login = False
         self._services = []
         self._status_item = None
@@ -600,7 +597,6 @@ class UnifiedMenuDelegate(NSObject):
         try:
             self._connected = is_ucore_alive()
             self._uihub_connected = is_uihub_alive()
-            self._dev_connected = is_dev_alive()
             self._start_at_login = is_launchd_installed()
 
             self._refresh_clipboard_items()
@@ -791,52 +787,6 @@ class UnifiedMenuDelegate(NSObject):
 
         result = perform_action("restart-menu")
         log.info("Restart menu: %s", result.get("message", result))
-
-    def startDevMode_(self, _sender):
-        """Enable uCore's built-in Developer surface."""
-        log.info("Enabling built-in Developer surface")
-        try:
-            if is_ucore_alive():
-                result = api_post_sync(
-                    "/api/developer/start", timeout=8.0
-                ) or {}
-                if not result.get("success"):
-                    log.warning(
-                        "Backend dev start returned failure: %s", result
-                    )
-            else:
-                log.warning("Backend unavailable; Developer surface cannot be enabled")
-            time.sleep(1.5)
-        except Exception as exc:
-            log.error("Failed to start dev server: %s", exc)
-        self._dev_connected = is_dev_alive()
-        self.performSelectorOnMainThread_withObject_waitUntilDone_(
-            "updateUI:", None, False,
-        )
-
-    def stopDevMode_(self, _sender):
-        """Disable uCore's built-in Developer mode."""
-        log.info("Disabling built-in Developer mode")
-        try:
-            if is_ucore_alive():
-                api_post_sync("/api/developer/stop", timeout=5.0)
-        except Exception as exc:
-            log.error("Failed to stop dev server: %s", exc)
-        self._dev_connected = is_dev_alive()
-        self.performSelectorOnMainThread_withObject_waitUntilDone_(
-            "updateUI:", None, False,
-        )
-
-    def toggleDevMode_(self, _sender):
-        """Toggle uCore's built-in Developer mode.
-
-        Single menu item shows the live status; clicking starts the
-        server when stopped and stops it when running.
-        """
-        if is_dev_alive():
-            self.stopDevMode_(None)
-        else:
-            self.startDevMode_(None)
 
     def quitApp_(self, _sender):
         """Quit cleanly; launchd restarts crashes, not successful exits."""

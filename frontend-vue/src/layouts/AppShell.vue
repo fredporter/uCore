@@ -168,10 +168,6 @@ onBeforeUnmount(() => {
 });
 
 function handleGlobalSidebarToggle() {
-  if (route.path === "/developer") {
-    shell.toggleDeveloperSidebar();
-    return;
-  }
   shell.toggleSidebar();
 }
 

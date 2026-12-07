@@ -126,16 +126,6 @@ const BUILTIN_MANIFESTS: ExtensionManifest[] = [
     description: "Built-in documentation viewer",
   },
   {
-    id: "developer",
-    name: "Developer",
-    kind: "surface",
-    required: true,
-    icon: "code",
-    route: "/developer",
-    activation_required: false,
-    description: "Built-in repository browser and code editor",
-  },
-  {
     id: "snack-shack",
     name: "Snack Shack",
     kind: "plugin",

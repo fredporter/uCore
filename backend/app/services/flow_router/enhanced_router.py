@@ -82,7 +82,13 @@ class EnhancedFlowRouter:
         final_output = ""
 
         for stage in stages:
-            stage_role = stage.get("role", "dev")
+            stage_role = stage.get("role")
+            if not isinstance(stage_role, str) or not stage_role:
+                return {
+                    "status": "error",
+                    "stage": stage.get("title", "unknown"),
+                    "error": "Workflow stage has no explicit role",
+                }
             stage_title = stage.get("title", stage_role)
             agent_info = stage.get("agent", {})
             agent_id = agent_info.get("id", stage_role)

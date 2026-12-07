@@ -1,4 +1,8 @@
-"""Bounded repository-defined commands for the Developer Workbench."""
+"""Bounded repository-defined commands for the Developer Workbench (read-only discovery).
+
+Command execution has been retired — only discovery is available.
+External developer tools should be used for actual command execution.
+"""
 
 from __future__ import annotations
 
@@ -14,7 +18,6 @@ from pathlib import Path
 from typing import Any
 
 from app.core.settings import settings
-from app.services.dev_layer import DevMode, get_dev_layer
 
 MAX_OUTPUT = 100_000
 MAX_HISTORY = 100
@@ -92,22 +95,8 @@ class DeveloperCommandManager:
     def start(
         self, repository: str, repo_path: Path, action: str, timeout: int = 300
     ) -> CommandRun:
-        if get_dev_layer().mode is not DevMode.ON:
-            raise PermissionError("Developer commands require Dev Mode on")
-        actions = {item["id"]: item for item in self.discover(repository, repo_path)}
-        if action not in actions:
-            raise ValueError("Action is not defined and allowed by this repository")
-        if timeout < 1 or timeout > 900:
-            raise ValueError("timeout must be between 1 and 900 seconds")
-        run = CommandRun(
-            id=uuid.uuid4().hex,
-            repository=repository,
-            action=action,
-            command=tuple(actions[action]["command"]),
-        )
-        self.runs[run.id] = run
-        run.task = asyncio.create_task(self._execute(run, repo_path, timeout))
-        return run
+        # Command execution is retired — external developer tools should be used
+        raise PermissionError("Command execution is retired; use external developer tools")
 
     async def cancel(self, run_id: str) -> CommandRun:
         run = self.get(run_id)

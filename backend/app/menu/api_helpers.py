@@ -81,7 +81,7 @@ async def api_post(path: str, timeout: float = 3.0) -> Optional[dict]:
     """Make an HTTP POST request to the uCore backend.
 
     Args:
-        path: API endpoint path (e.g., "/api/developer/start")
+        path: API endpoint path (e.g., "/api/health")
         timeout: Request timeout in seconds
 
     Returns:

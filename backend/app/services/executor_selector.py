@@ -12,7 +12,6 @@ from typing import Any
 
 from app.core.execution_context import ExecutionContext, ProviderAccessViolation
 from app.core.settings import settings
-from app.services.dev_layer import DevMode, get_dev_layer
 
 log = logging.getLogger("ucore.executor_selector")
 
@@ -100,62 +99,8 @@ class ExecutorSelector:
                 metadata={"taskId": context.task_id, "lane": context.lane},
             )
 
-        # Invariant 2: Developer scope requires Dev Mode ON
+        # Developer scope is retired — internal IDE chat and agent execution removed
         if context.scope == "developer":
-            if get_dev_layer().mode is not DevMode.ON:
-                raise PermissionError("Developer execution requires full Dev Mode to be enabled")
-
-            # Check local Ollama first as the default local-first engine
-            ollama_eligible = "ollama" in context.provider_eligibility
-            ollama_healthy = await self.check_ollama_health() if ollama_eligible else False
-
-            # If task is normal complexity or only Ollama is eligible, use Ollama
-            cloud_eligible = any(p in context.provider_eligibility for p in ("openrouter", "gemini", "anthropic"))
-
-            if complexity != "high" or not cloud_eligible:
-                if ollama_eligible and ollama_healthy:
-                    return ExecutorSelection(
-                        executor_id="dev-ollama",
-                        provider="ollama",
-                        model=f"ollama/{settings.developer_model}",
-                        cost_tier="free",
-                        rationale="Local Ollama is healthy and meets task complexity requirements",
-                        metadata={"taskId": context.task_id, "lane": context.lane},
-                    )
-                if not cloud_eligible:
-                    raise NoEligibleExecutorError(
-                        "Local Ollama is unavailable and cloud providers are not authorized in this task context."
-                    )
-
-            # High complexity and cloud eligible: check budget
-            if cloud_eligible:
-                from app.services.budget_manager import BudgetManager
-
-                budget = BudgetManager.get()
-                estimated = 0.05
-                if not budget.can_spend("dev", estimated_cost=estimated, lane=context.lane):
-                    if ollama_healthy and ollama_eligible:
-                        return ExecutorSelection(
-                            executor_id="dev-ollama-fallback",
-                            provider="ollama",
-                            model=f"ollama/{settings.developer_model}",
-                            cost_tier="free",
-                            rationale="Cloud budget exhausted; dropping to eligible local Ollama",
-                            metadata={"taskId": context.task_id, "budgetExhausted": True},
-                        )
-                    raise NoEligibleExecutorError(
-                        "Cloud execution authorized for high-complexity task, but developer budget is exhausted and Ollama is unavailable."
-                    )
-
-                # Return authorized cloud provider
-                provider = next(p for p in context.provider_eligibility if p in ("openrouter", "gemini", "anthropic"))
-                return ExecutorSelection(
-                    executor_id=f"dev-{provider}",
-                    provider=provider,
-                    model=f"{provider}/default",
-                    cost_tier="budget",
-                    rationale="Explicitly authorized cloud execution for high complexity developer task",
-                    metadata={"taskId": context.task_id, "lane": context.lane, "estimatedCost": estimated},
-                )
+            raise PermissionError("Developer execution scope is retired; use external developer tools")
 
         raise NoEligibleExecutorError(f"No eligible executor found for scope '{context.scope}'")

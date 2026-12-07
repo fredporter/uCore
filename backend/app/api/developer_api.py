@@ -1,5 +1,8 @@
-"""Developer API — local repo discovery and workspace file listing."""
+"""Developer API — local repo discovery and workspace file listing (read-only).
 
+Mutating endpoints (file writes, staging, commits, operations, commands, chat)
+have been retired. Read-only endpoints remain for external inspection.
+"""
 from __future__ import annotations
 
 import ast
@@ -15,16 +18,6 @@ from app.core.settings import settings
 from app.services.developer_commands import get_developer_command_manager
 from app.services.developer_operations import get_developer_operation_manager
 from app.utils.config_loader import load_developer_repo_policy
-
-
-async def handle_retired_development(request: web.Request) -> web.Response:
-    """Preserve the compatibility URL without starting internal development work."""
-    return web.json_response({
-        "error": "internal_development_retired",
-        "message": "Repository changes, development agents and command execution belong in external developer tools.",
-        "owner": "external-development",
-    }, status=410)
-
 
 # ─── File discovery constants (stable, not policy-driven) ────────
 
@@ -230,22 +223,22 @@ def _github_json(repo_path: Path, *args: str) -> tuple[Any, str | None]:
         diagnostic = result.stderr.lower()
         if result.returncode == 4 or any(
             marker in diagnostic for marker in (
-                "http 401", "bad credentials", "authentication required",
-                "gh auth login", "not logged in", "no auth",
+                    "http 401", "bad credentials", "authentication required",
+                    "gh auth login", "not logged in", "no auth",
             )
         ):
             return None, "auth"
         if any(
             marker in diagnostic for marker in (
-                "i/o timeout", "connection timed out", "context deadline exceeded",
+                    "i/o timeout", "connection timed out", "context deadline exceeded",
             )
         ):
             return None, "timeout"
         if any(
             marker in diagnostic for marker in (
-                "could not resolve host", "no such host", "error connecting to",
-                "network is unreachable", "connection refused", "connection reset",
-                "temporary failure in name resolution",
+                    "could not resolve host", "no such host", "error connecting to",
+                    "network is unreachable", "connection refused", "connection reset",
+                    "temporary failure in name resolution",
             )
         ):
             return None, "network"
@@ -648,76 +641,6 @@ def _get_repo_file_preview(repo_name: str, relative_path: str) -> dict[str, Any]
     }
 
 
-def _create_repo_file(repo_name: str, relative_path: str, content: str = "") -> dict[str, Any]:
-    file_path = _safe_new_file_path(repo_name, relative_path)
-    if file_path.exists():
-        raise FileExistsError(relative_path)
-    file_path.parent.mkdir(parents=True, exist_ok=True)
-    file_path.write_text(content, encoding="utf-8")
-    return _get_repo_file_preview(repo_name, relative_path)
-
-
-def _move_repo_file(repo_name: str, source: str, destination: str) -> dict[str, Any]:
-    source_path = _safe_file_path(repo_name, source)
-    destination_path = _safe_new_file_path(repo_name, destination)
-    if destination_path.exists():
-        raise FileExistsError(destination)
-    destination_path.parent.mkdir(parents=True, exist_ok=True)
-    source_path.replace(destination_path)
-    return _get_repo_file_preview(repo_name, destination)
-
-
-def _delete_repo_file(repo_name: str, relative_path: str, revision: str) -> dict[str, Any]:
-    file_path = _safe_file_path(repo_name, relative_path)
-    if not revision or revision != _file_revision(file_path):
-        raise FileConflictError("File changed since it was loaded")
-    file_path.unlink()
-    return {"repo": repo_name, "path": relative_path, "deleted": True}
-
-
-def _diagnose_repo_file(repo_name: str, relative_path: str) -> dict[str, Any]:
-    file_path = _safe_file_path(repo_name, relative_path)
-    text = file_path.read_text(encoding="utf-8", errors="replace")
-    suffix = file_path.suffix.lower()
-    adapter = {".py": "python-ast", ".json": "json", ".yaml": "yaml", ".yml": "yaml"}.get(suffix)
-    if adapter is None:
-        return {
-            "repo": repo_name,
-            "path": relative_path,
-            "supported": False,
-            "adapter": None,
-            "diagnostics": [],
-        }
-    diagnostics: list[dict[str, Any]] = []
-    try:
-        if suffix == ".py":
-            ast.parse(text, filename=relative_path)
-        elif suffix == ".json":
-            json.loads(text)
-        else:
-            import yaml
-
-            yaml.safe_load(text)
-    except (SyntaxError, json.JSONDecodeError) as exc:
-        diagnostics.append(
-            {
-                "severity": "error",
-                "line": getattr(exc, "lineno", 1) or 1,
-                "column": getattr(exc, "offset", 1) or 1,
-                "message": str(exc)[:500],
-            }
-        )
-    except Exception as exc:
-        diagnostics.append({"severity": "error", "line": 1, "column": 1, "message": str(exc)[:500]})
-    return {
-        "repo": repo_name,
-        "path": relative_path,
-        "supported": True,
-        "adapter": adapter,
-        "diagnostics": diagnostics,
-    }
-
-
 def _build_untracked_diff(repo_name: str, relative_path: str) -> str:
     preview = _get_repo_file_preview(repo_name, relative_path)
     header = [
@@ -833,95 +756,46 @@ def _get_repo_diffs(repo_name: str, staged: bool = False) -> dict[str, Any]:
     return {"repo": repo_name, "staged": staged, "files": _parse_repo_diff(diff_text, staged)}
 
 
-def _stage_repo_hunk(
-    repo_name: str, relative_path: str, hunk_index: int, expected_fingerprint: str
-) -> dict[str, Any]:
-    repo_path = _repo_path(repo_name)
-    _safe_file_path(repo_name, relative_path)
-    current = _get_repo_diffs(repo_name, staged=False)
-    file_diff = next((item for item in current["files"] if item["path"] == relative_path), None)
-    if not file_diff or file_diff["fingerprint"] != expected_fingerprint:
-        raise DiffConflictError("Diff changed since it was reviewed; reload before staging")
-    hunks = file_diff["hunks"]
-    if hunk_index < 0 or hunk_index >= len(hunks):
-        raise ValueError("Hunk index is out of range")
-    result = subprocess.run(
-        ["git", "-C", str(repo_path), "apply", "--cached", "--whitespace=nowarn", "-"],
-        input=hunks[hunk_index]["patch"],
-        capture_output=True,
-        text=True,
-        timeout=5,
-        check=False,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(f"git apply failed: {result.stderr.strip()}")
+def _diagnose_repo_file(repo_name: str, relative_path: str) -> dict[str, Any]:
+    file_path = _safe_file_path(repo_name, relative_path)
+    text = file_path.read_text(encoding="utf-8", errors="replace")
+    suffix = file_path.suffix.lower()
+    adapter = {".py": "python-ast", ".json": "json", ".yaml": "yaml", ".yml": "yaml"}.get(suffix)
+    if adapter is None:
+        return {
+            "repo": repo_name,
+            "path": relative_path,
+            "supported": False,
+            "adapter": None,
+            "diagnostics": [],
+        }
+    diagnostics: list[dict[str, Any]] = []
+    try:
+        if suffix == ".py":
+            ast.parse(text, filename=relative_path)
+        elif suffix == ".json":
+            json.loads(text)
+        else:
+            import yaml
+
+            yaml.safe_load(text)
+    except (SyntaxError, json.JSONDecodeError) as exc:
+        diagnostics.append(
+            {
+                "severity": "error",
+                "line": getattr(exc, "lineno", 1) or 1,
+                "column": getattr(exc, "offset", 1) or 1,
+                "message": str(exc)[:500],
+            }
+        )
+    except Exception as exc:
+        diagnostics.append({"severity": "error", "line": 1, "column": 1, "message": str(exc)[:500]})
     return {
         "repo": repo_name,
         "path": relative_path,
-        "hunkIndex": hunk_index,
-        "action": "staged",
-        "success": True,
-    }
-
-
-def _save_repo_file(
-    repo_name: str, relative_path: str, content: str, revision: str = ""
-) -> dict[str, Any]:
-    file_path = _safe_file_path(repo_name, relative_path)
-    if revision and revision != _file_revision(file_path):
-        raise FileConflictError("File changed since it was loaded")
-    file_path.write_text(content, encoding="utf-8")
-    return _get_repo_file_preview(repo_name, relative_path)
-
-
-def _stage_repo_file(repo_name: str, relative_path: str) -> dict[str, Any]:
-    repo_path = _repo_path(repo_name)
-    _safe_file_path(repo_name, relative_path)
-    result = subprocess.run(
-        ["git", "-C", str(repo_path), "add", relative_path],
-        capture_output=True,
-        text=True,
-        timeout=5,
-        check=False,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(f"git add failed: {result.stderr}")
-    return {"repo": repo_name, "path": relative_path, "action": "staged", "success": True}
-
-
-def _unstage_repo_file(repo_name: str, relative_path: str) -> dict[str, Any]:
-    repo_path = _repo_path(repo_name)
-    _safe_file_path(repo_name, relative_path)
-    result = subprocess.run(
-        ["git", "-C", str(repo_path), "reset", "HEAD", relative_path],
-        capture_output=True,
-        text=True,
-        timeout=5,
-        check=False,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(f"git reset failed: {result.stderr}")
-    return {"repo": repo_name, "path": relative_path, "action": "unstaged", "success": True}
-
-
-def _commit_repo_files(repo_name: str, message: str) -> dict[str, Any]:
-    repo_path = _repo_path(repo_name)
-    result = subprocess.run(
-        ["git", "-C", str(repo_path), "commit", "-m", message],
-        capture_output=True,
-        text=True,
-        timeout=5,
-        check=False,
-    )
-    if result.returncode not in {0, 1}:
-        raise RuntimeError(f"git commit failed: {result.stderr}")
-    success = result.returncode == 0
-    return {
-        "repo": repo_name,
-        "action": "commit",
-        "success": success,
-        "message": message,
-        "output": result.stdout or result.stderr,
+        "supported": True,
+        "adapter": adapter,
+        "diagnostics": diagnostics,
     }
 
 
@@ -1011,47 +885,6 @@ def _announce_dev(status: str) -> None:
     except Exception:
         # Best-effort; the frontend polls /api/developer/status as a fallback.
         pass
-
-
-async def handle_start_developer(request: web.Request) -> web.Response:
-    """Start the developer server (DevMode).
-
-    The Developer Surface is now self-hosted within uCore — the Vite dev
-    server on port 5175 serves it directly.  The uDev repo has been retired.
-    This endpoint returns the current status; no separate process is spawned.
-    """
-    from app.core.logging import log
-
-    log.info("[DEVMODE] Developer surface is self-hosted within uCore (uDev retired)")
-
-    _announce_dev("online")
-    return web.json_response(
-        {
-            "success": True,
-            "message": "Developer surface is integrated into uCore — served by Vite on port 5175",
-            "dev_mode": {"active": True, "self_hosted": True},
-        }
-    )
-
-
-async def handle_stop_developer(request: web.Request) -> web.Response:
-    """Stop the developer server (DevMode).
-
-    The Developer Surface is self-hosted — this simply announces offline
-    state.  No external process to kill since uDev was retired.
-    """
-    from app.core.logging import log
-
-    log.info("[DEVMODE] Developer surface stop requested (self-hosted, no external process)")
-
-    _announce_dev("offline")
-    return web.json_response(
-        {
-            "success": True,
-            "message": "Developer surface status set to offline",
-            "dev_mode": {"active": False},
-        }
-    )
 
 
 async def handle_developer_status(request: web.Request) -> web.Response:
@@ -1150,114 +983,6 @@ async def handle_get_repo_file_preview(request: web.Request) -> web.Response:
     return web.json_response(payload)
 
 
-async def handle_workspace_switch(request: web.Request) -> web.Response:
-    """POST /api/developer/workspace — persist active workspace context.
-
-    Called by the frontend when the user switches between System
-    and Project lanes and/or changes the selected project repository.
-    The workspace path is stored in-memory so
-    that subsequent governed developer operations can use the correct codebase.
-    """
-    try:
-        body = await request.json()
-    except Exception:
-        return web.json_response(
-            {"error": "Invalid JSON body"},
-            status=400,
-        )
-    workspace = body.get("workspace", "")
-    lane = body.get("lane", "ecosystem")
-    if not workspace:
-        return web.json_response(
-            {"error": "workspace is required"},
-            status=400,
-        )
-
-    # Store as app-level config for this session
-    request.app["_dev_workspace"] = workspace
-    request.app["_dev_lane"] = lane
-    return web.json_response(
-        {
-            "success": True,
-            "workspace": workspace,
-            "lane": lane,
-        }
-    )
-
-
-async def handle_update_repo_file(request: web.Request) -> web.Response:
-    repo_name = request.match_info["repo_name"]
-    relative_path = request.query.get("path", "").strip()
-    if not relative_path:
-        return web.json_response({"error": "Missing required query param: path"}, status=400)
-    try:
-        data = await request.json()
-    except Exception:
-        return web.json_response({"error": "Invalid JSON body"}, status=400)
-
-    if not isinstance(data.get("content"), str):
-        return web.json_response({"error": "Missing string field: content"}, status=400)
-
-    try:
-        payload = _save_repo_file(
-            repo_name, relative_path, data["content"], str(data.get("revision", ""))
-        )
-    except FileNotFoundError:
-        return web.json_response({"error": f"File not found: {relative_path}"}, status=404)
-    except ValueError as exc:
-        return web.json_response({"error": str(exc)}, status=400)
-    except FileConflictError as exc:
-        return web.json_response({"error": str(exc), "conflict": True}, status=409)
-    return web.json_response(payload)
-
-
-async def handle_create_repo_file(request: web.Request) -> web.Response:
-    repo_name = request.match_info["repo_name"]
-    try:
-        data = await request.json()
-        payload = _create_repo_file(
-            repo_name, str(data.get("path", "")).strip(), str(data.get("content", ""))
-        )
-    except FileNotFoundError:
-        return web.json_response({"error": f"Repository not found: {repo_name}"}, status=404)
-    except FileExistsError as exc:
-        return web.json_response({"error": f"File already exists: {exc}"}, status=409)
-    except (TypeError, ValueError) as exc:
-        return web.json_response({"error": str(exc)}, status=400)
-    return web.json_response(payload, status=201)
-
-
-async def handle_move_repo_file(request: web.Request) -> web.Response:
-    repo_name = request.match_info["repo_name"]
-    try:
-        data = await request.json()
-        payload = _move_repo_file(
-            repo_name, str(data.get("source", "")).strip(), str(data.get("destination", "")).strip()
-        )
-    except FileNotFoundError as exc:
-        return web.json_response({"error": f"File not found: {exc}"}, status=404)
-    except FileExistsError as exc:
-        return web.json_response({"error": f"File already exists: {exc}"}, status=409)
-    except (TypeError, ValueError) as exc:
-        return web.json_response({"error": str(exc)}, status=400)
-    return web.json_response(payload)
-
-
-async def handle_delete_repo_file(request: web.Request) -> web.Response:
-    repo_name = request.match_info["repo_name"]
-    relative_path = request.query.get("path", "").strip()
-    revision = request.headers.get("If-Match", "").strip()
-    try:
-        payload = _delete_repo_file(repo_name, relative_path, revision)
-    except FileNotFoundError:
-        return web.json_response({"error": f"File not found: {relative_path}"}, status=404)
-    except FileConflictError as exc:
-        return web.json_response({"error": str(exc), "conflict": True}, status=409)
-    except ValueError as exc:
-        return web.json_response({"error": str(exc)}, status=400)
-    return web.json_response(payload)
-
-
 async def handle_diagnose_repo_file(request: web.Request) -> web.Response:
     repo_name = request.match_info["repo_name"]
     relative_path = request.query.get("path", "").strip()
@@ -1293,25 +1018,6 @@ async def handle_get_repo_diffs(request: web.Request) -> web.Response:
     return web.json_response(payload)
 
 
-async def handle_stage_repo_hunk(request: web.Request) -> web.Response:
-    repo_name = request.match_info["repo_name"]
-    try:
-        data = await request.json()
-        relative_path = str(data.get("path", "")).strip()
-        fingerprint = str(data.get("fingerprint", "")).strip()
-        hunk_index = int(data.get("hunkIndex", -1))
-        if not relative_path or not fingerprint:
-            raise ValueError("Path and diff fingerprint are required")
-        payload = _stage_repo_hunk(repo_name, relative_path, hunk_index, fingerprint)
-    except DiffConflictError as exc:
-        return web.json_response({"error": str(exc), "conflict": True}, status=409)
-    except FileNotFoundError:
-        return web.json_response({"error": "Repository or file not found"}, status=404)
-    except (TypeError, ValueError, RuntimeError) as exc:
-        return web.json_response({"error": str(exc)}, status=400)
-    return web.json_response(payload)
-
-
 async def handle_list_repo_review(request: web.Request) -> web.Response:
     repo_name = request.match_info["repo_name"]
     try:
@@ -1333,53 +1039,63 @@ async def handle_repo_status(request: web.Request) -> web.Response:
     return web.json_response({"repo": repo_name, **status})
 
 
-async def handle_stage_repo_file(request: web.Request) -> web.Response:
-    repo_name = request.match_info["repo_name"]
-    relative_path = request.query.get("path", "").strip()
-    if not relative_path:
-        return web.json_response({"error": "Missing required query param: path"}, status=400)
+# ─── Governed ACP Developer operations (read-only) ────────────────
+
+
+def _load_developer_conversation_archive() -> list[dict[str, Any]]:
+    """Load historical Developer Chat records without restoring an executor."""
+    path = settings.data_dir / "developer-conversations.json"
     try:
-        payload = _stage_repo_file(repo_name, relative_path)
+        payload = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return web.json_response({"error": f"File not found: {relative_path}"}, status=404)
-    except (ValueError, RuntimeError) as exc:
-        return web.json_response({"error": str(exc)}, status=400)
-    return web.json_response(payload)
+        return []
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        return []
+    if not isinstance(payload, list):
+        return []
+    records = []
+    for record in payload:
+        if not isinstance(record, dict) or not record.get("id"):
+            continue
+        archived = dict(record)
+        if archived.get("status") in {"queued", "running"}:
+            archived["status"] = "interrupted"
+        records.append(archived)
+    return records
 
 
-async def handle_unstage_repo_file(request: web.Request) -> web.Response:
-    repo_name = request.match_info["repo_name"]
-    relative_path = request.query.get("path", "").strip()
-    if not relative_path:
-        return web.json_response({"error": "Missing required query param: path"}, status=400)
-    try:
-        payload = _unstage_repo_file(repo_name, relative_path)
-    except FileNotFoundError:
-        return web.json_response({"error": f"File not found: {relative_path}"}, status=404)
-    except (ValueError, RuntimeError) as exc:
-        return web.json_response({"error": str(exc)}, status=400)
-    return web.json_response(payload)
+async def handle_list_developer_conversations(request: web.Request) -> web.Response:
+    conversations = [
+        {
+            "id": record.get("id"),
+            "title": record.get("title", ""),
+            "repository": record.get("repository", ""),
+            "status": record.get("status", "archived"),
+        }
+        for record in reversed(_load_developer_conversation_archive())
+    ]
+    return web.json_response(
+        {
+            "conversations": conversations,
+            "count": len(conversations),
+            "read_only": True,
+        }
+    )
 
 
-async def handle_commit_repo_files(request: web.Request) -> web.Response:
-    repo_name = request.match_info["repo_name"]
-    try:
-        data = await request.json()
-    except Exception:
-        return web.json_response({"error": "Invalid JSON body"}, status=400)
-    message = data.get("message", "Update files").strip()
-    if not message:
-        message = "Update files"
-    try:
-        payload = _commit_repo_files(repo_name, message)
-    except FileNotFoundError:
-        return web.json_response({"error": f"Repository not found: {repo_name}"}, status=404)
-    except RuntimeError as exc:
-        return web.json_response({"error": str(exc)}, status=400)
-    return web.json_response(payload)
-
-
-# ─── Governed ACP Developer operations ───────────────────────────
+async def handle_get_developer_conversation(request: web.Request) -> web.Response:
+    conversation_id = request.match_info["conversation_id"]
+    record = next(
+        (
+            item
+            for item in _load_developer_conversation_archive()
+            if str(item.get("id")) == conversation_id
+        ),
+        None,
+    )
+    if record is None:
+        return web.json_response({"error": "Conversation not found"}, status=404)
+    return web.json_response({**record, "readOnly": True})
 
 
 async def handle_developer_operation_capabilities(request: web.Request) -> web.Response:
@@ -1392,53 +1108,11 @@ async def handle_list_developer_operations(request: web.Request) -> web.Response
     return web.json_response({"operations": operations, "count": len(operations)})
 
 
-async def handle_create_developer_operation(request: web.Request) -> web.Response:
-    try:
-        body = await request.json()
-        repository = str(body.get("repository", "")).strip()
-        if not repository:
-            raise ValueError("repository is required")
-        _repo_path(repository)  # apply canonical repository policy before launch
-        operation = get_developer_operation_manager().create(
-            action=str(body.get("action", "")).strip(),
-            repository=repository,
-            prompt=str(body.get("prompt", "")),
-            context=body.get("context") or {},
-        )
-    except FileNotFoundError:
-        return web.json_response({"error": "Repository not found"}, status=404)
-    except PermissionError as exc:
-        return web.json_response({"error": str(exc)}, status=403)
-    except (TypeError, ValueError) as exc:
-        return web.json_response({"error": str(exc)}, status=400)
-    return web.json_response(operation.public(), status=202)
-
-
 async def handle_get_developer_operation(request: web.Request) -> web.Response:
     try:
         operation = get_developer_operation_manager().get(request.match_info["operation_id"])
     except KeyError as exc:
         return web.json_response({"error": str(exc)}, status=404)
-    return web.json_response(operation.public())
-
-
-async def handle_decide_developer_operation(request: web.Request) -> web.Response:
-    try:
-        body = await request.json()
-        decision = str(body.get("decision", "")).strip().lower()
-        manager = get_developer_operation_manager()
-        if decision == "approve":
-            operation = manager.approve(request.match_info["operation_id"])
-        elif decision == "deny":
-            operation = manager.deny(request.match_info["operation_id"])
-        else:
-            raise ValueError("decision must be approve or deny")
-    except PermissionError as exc:
-        return web.json_response({"error": str(exc)}, status=403)
-    except KeyError as exc:
-        return web.json_response({"error": str(exc)}, status=404)
-    except (TypeError, ValueError) as exc:
-        return web.json_response({"error": str(exc)}, status=400)
     return web.json_response(operation.public())
 
 
@@ -1452,26 +1126,7 @@ async def handle_cancel_developer_operation(request: web.Request) -> web.Respons
     return web.json_response(operation.public())
 
 
-async def handle_apply_developer_proposal(request: web.Request) -> web.Response:
-    try:
-        body = await request.json()
-        operation = get_developer_operation_manager().apply_proposal(
-            request.match_info["operation_id"],
-            str(body.get("path", "")),
-            str(body.get("fingerprint", "")),
-        )
-    except PermissionError as exc:
-        return web.json_response({"error": str(exc)}, status=403)
-    except KeyError as exc:
-        return web.json_response({"error": str(exc)}, status=404)
-    except (TypeError, ValueError) as exc:
-        return web.json_response({"error": str(exc)}, status=400)
-    except RuntimeError as exc:
-        return web.json_response({"error": str(exc)}, status=409)
-    return web.json_response(operation.public())
-
-
-# ─── Bounded repository commands ─────────────────────────────────
+# ─── Bounded repository commands (read-only) ──────────────────────
 
 
 async def handle_developer_command_actions(request: web.Request) -> web.Response:
@@ -1489,25 +1144,6 @@ async def handle_list_developer_command_runs(request: web.Request) -> web.Respon
     return web.json_response({"runs": runs, "count": len(runs), "audit": "developer-actions.jsonl"})
 
 
-async def handle_start_developer_command(request: web.Request) -> web.Response:
-    repo_name = request.match_info["repo_name"]
-    try:
-        body = await request.json()
-        run = get_developer_command_manager().start(
-            repo_name,
-            _repo_path(repo_name),
-            str(body.get("action", "")).strip(),
-            int(body.get("timeout", 300)),
-        )
-    except FileNotFoundError:
-        return web.json_response({"error": f"Repository not found: {repo_name}"}, status=404)
-    except PermissionError as exc:
-        return web.json_response({"error": str(exc)}, status=403)
-    except (TypeError, ValueError) as exc:
-        return web.json_response({"error": str(exc)}, status=400)
-    return web.json_response(run.public(), status=202)
-
-
 async def handle_get_developer_command_run(request: web.Request) -> web.Response:
     try:
         run = get_developer_command_manager().get(request.match_info["run_id"])
@@ -1522,45 +1158,3 @@ async def handle_cancel_developer_command(request: web.Request) -> web.Response:
     except KeyError as exc:
         return web.json_response({"error": str(exc)}, status=404)
     return web.json_response(run.public())
-
-
-# ─── Dev Chat ───────────────────────────────────────────────────────
-
-
-def _execute_developer_read_intent(message: str, workspace: str = "") -> str | None:
-    """Execute bounded read-only Dev-lane requests before consulting the model."""
-    normalized = " ".join(message.lower().split())
-    if any(
-        phrase in normalized
-        for phrase in ("list repos", "list repositories", "show repos", "show repositories")
-    ):
-        repos = _list_repos(scope="code")
-        if not repos:
-            return "No repositories were found in the configured code workspace."
-        lines = [f"Found {len(repos)} repositories:"]
-        for repo in repos:
-            branch = repo.get("branch") or "detached"
-            state = "dirty" if repo.get("dirty") else "clean"
-            lines.append(f"- **{repo['name']}** — `{branch}` ({state})")
-        return "\n".join(lines)
-    if workspace and any(
-        phrase in normalized for phrase in ("repo status", "repository status", "git status")
-    ):
-        status = _list_repo_status(workspace)
-        counts = {key: len(value) for key, value in status.items()}
-        return (
-            f"Executed status for **{workspace}**: "
-            f"{counts.get('staged', 0)} staged, "
-            f"{counts.get('unstaged', 0)} unstaged, and "
-            f"{counts.get('untracked', 0)} untracked files."
-        )
-    return None
-
-
-async def handle_developer_chat(request: web.Request) -> web.Response:
-    from .developer_chat_api import submit
-    return await submit(request)
-
-
-async def handle_developer_chat_stream(request: web.Request) -> web.Response:
-    return web.json_response({"error": "Submit a conversation turn, then subscribe to its events"}, status=410)

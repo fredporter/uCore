@@ -4,7 +4,7 @@ from __future__ import annotations
 from app.services.agent_specialization import SpecializedAgentRegistry
 
 
-def test_surface_ownership_workflow_uses_architect_dev_reviewer():
+def test_surface_ownership_workflow_uses_non_execution_review_agents():
     registry = SpecializedAgentRegistry()
 
     workflow = registry.plan_workflow(
@@ -19,7 +19,6 @@ def test_surface_ownership_workflow_uses_architect_dev_reviewer():
     assert workflow["workflow_id"] == "surface-ownership-refactor"
     assert [stage["agent"]["id"] for stage in workflow["stages"]] == [
         "architect",
-        "dev",
         "reviewer",
     ]
     assert workflow["active_stage"]["agent"]["id"] == "architect"
@@ -30,29 +29,33 @@ def test_surface_ownership_workflow_uses_architect_dev_reviewer():
     }
 
 
-def test_surface_ownership_workflow_can_select_dev_stage():
+def test_surface_ownership_workflow_does_not_initialize_dev_stage():
     registry = SpecializedAgentRegistry()
 
     workflow = registry.plan_workflow(
         task_type="surface-taxonomy",
         complexity="medium",
         task_summary="Implement the approved taxonomy",
-        requested_stage="dev",
+        requested_stage="external-development",
     )
 
-    assert workflow["active_stage_index"] == 1
-    assert workflow["active_stage"]["agent"]["id"] == "dev"
+    assert workflow["active_stage_index"] == 0
+    assert workflow["active_stage"]["agent"]["id"] == "architect"
 
 
-def test_non_taxonomy_task_falls_back_to_single_agent_route():
+def test_implementation_task_has_no_implicit_development_agent():
     registry = SpecializedAgentRegistry()
 
-    workflow = registry.plan_workflow(
-        task_type="implement",
-        complexity="medium",
-        task_summary="Build a small endpoint",
-    )
+    assert "dev" not in registry.agents
+    assert not any(agent_id == "dev" for agent_id in registry.routing_map.values())
 
-    assert workflow["workflow_id"] == "single-agent"
-    assert len(workflow["stages"]) == 1
-    assert workflow["active_stage"]["agent"]["id"] == "dev"
+    try:
+        registry.plan_workflow(
+            task_type="implement",
+            complexity="medium",
+            task_summary="Build a small endpoint",
+        )
+    except RuntimeError as exc:
+        assert "explicitly configured" in str(exc)
+    else:
+        raise AssertionError("Implementation unexpectedly initialized an agent")

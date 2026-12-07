@@ -4,7 +4,6 @@ import { createPinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import DocumentationSurface from './DocumentationSurface.vue';
-import EngineeringSurface from '../engineering/EngineeringSurface.vue';
 vi.mock('../../utils/diagramHydrator', () => ({hydrateDiagrams: vi.fn()}));
 vi.mock('./LocalWikiReader.vue', () => ({default: {template:'<div>Knowledge library</div>'}}));
 vi.mock('../recipes/RecipeGallerySurface.vue', () => ({default: {props:['lane'],template:'<h1>Recipe Gallery {{ lane }}</h1>'}}));
@@ -81,27 +80,6 @@ describe('documentation navigation',()=>{
     await flushPromises();
     expect(wrapper.text()).toContain('Guide');
     expect(wrapper.get('.docs-nav__link--active').text()).toContain('GUIDE.md');
-    wrapper.unmount();
-  });
-
-  it('keeps recipe access in uEngineering and renders the embedded gallery without uCore chrome',async()=>{
-    const router=createRouter({history:createMemoryHistory(), routes:[{path:'/engineering',component:EngineeringSurface}]});
-    await router.push('/engineering');
-    const wrapper=mount(EngineeringSurface,{global:{plugins:[createPinia(),router]}});
-    await flushPromises();
-    expect(wrapper.text()).toContain('Developer tools');
-    const engineeringCard = wrapper.get('.doc-tool-card.usx-prose');
-    expect(engineeringCard.findAll('a.usx-btn')).toHaveLength(1);
-    expect(engineeringCard.get('a.usx-btn').text()).toContain('uEngineering');
-    expect(wrapper.get('nav[aria-label="Engineering"]').findAll('a')).toHaveLength(1);
-    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('/api/engineering/kanban'))).toBe(false);
-
-    await router.push('/engineering?section=grid-recipes&embed=uengineering');
-    await flushPromises();
-    await vi.dynamicImportSettled();
-    await flushPromises();
-    expect(wrapper.find('nav[aria-label="Engineering"]').exists()).toBe(false);
-    expect(wrapper.text()).toContain('Recipe Gallery gridcore');
     wrapper.unmount();
   });
 });

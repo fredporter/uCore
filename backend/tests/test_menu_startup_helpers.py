@@ -84,9 +84,9 @@ def test_api_post_error_is_logged_without_format_failure(monkeypatch, caplog) ->
     monkeypatch.setattr(api_helpers, "ClientSession", _FailingSession)
 
     with caplog.at_level(logging.ERROR, logger="ucore.menu.api_helpers"):
-        assert asyncio.run(api_helpers.api_post("/api/developer/start")) is None
+        assert asyncio.run(api_helpers.api_post("/api/maintenance/start")) is None
 
     assert (
-        "API POST error: /api/developer/start - backend unavailable"
+        "API POST error: /api/maintenance/start - backend unavailable"
         in caplog.messages
     )

@@ -40,11 +40,11 @@ class AgentsSpecAPITest(AioHTTPTestCase):
                 "task_type": "surface-taxonomy",
                 "complexity": "medium",
                 "task": "Apply the approved taxonomy",
-                "workflow_stage": "dev",
+                "workflow_stage": "reviewer",
                 "plan_only": True,
             },
         )
         assert resp.status == 200
         data = await resp.json()
         assert data["success"] is True
-        assert data["workflow"]["active_stage"]["agent"]["id"] == "dev"
+        assert data["workflow"]["active_stage"]["agent"]["id"] == "reviewer"

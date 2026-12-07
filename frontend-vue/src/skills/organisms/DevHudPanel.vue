@@ -107,11 +107,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onBeforeUnmount, watch } from "vue";
-import { useDevModeStore } from "../../stores/devMode";
+import { ref, computed, onBeforeUnmount, onMounted } from "vue";
 import { SNACKBAR_BASE } from "../../api/base";
-
-const devMode = useDevModeStore();
 
 const minimized = ref(false);
 const loading = ref(true);
@@ -187,24 +184,9 @@ async function triggerAction(action: {
   }
 }
 
-// Auto-refresh when Dev Mode is ON
-let interval: ReturnType<typeof setInterval> | null = null;
-
-watch(
-  () => devMode.mode,
-  (mode) => {
-    if (mode === "on") {
-      loadHud();
-      interval = setInterval(loadHud, 30000);
-    } else {
-      if (interval) clearInterval(interval);
-      interval = null;
-    }
-  },
-  { immediate: true },
-);
-
-onBeforeUnmount(() => { if (interval) clearInterval(interval); });
+// Load HUD once on mount (Dev Mode retired — no auto-refresh)
+onMounted(loadHud);
+onBeforeUnmount(() => {});
 </script>
 
 <style scoped>

@@ -12,9 +12,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from app.core.settings import settings
+
 log = logging.getLogger("ucore.activity_markdown")
 
-VAULT_ROOT = Path.home() / "Vault"
+VAULT_ROOT = settings.vault_root
 ACTIVITY_DIR = VAULT_ROOT / "Memory" / "Activity" / "Activity"
 EVENTS_FILE = ACTIVITY_DIR / "events.jsonl"
 DAILY_ACTIVITY_FILE = ACTIVITY_DIR / "Daily_Activity.md"

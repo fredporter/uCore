@@ -88,10 +88,7 @@ class SpecializedAgentRegistry:
         if os.path.exists(config_path):
             self.load_config(config_path)
         else:
-            log.warning(
-                "Agent config not found at %s, using defaults",
-                config_path,
-            )
+            log.warning("Agent config not found at %s; external development is required", config_path)
             self._load_defaults()
 
     def load_config(self, config_path: str) -> None:
@@ -139,18 +136,6 @@ class SpecializedAgentRegistry:
     def _load_defaults(self) -> None:
         """Load default agent configuration (fallback)."""
         self.agents = {
-            "dev": AgentSpecialization(
-                id="dev",
-                name="Developer Agent",
-                description="General-purpose development",
-                model="qwen2.5-coder:3b",
-                provider="ollama",
-                system_prompt="You are a helpful AI developer assistant.",
-                capabilities=["implementation", "debugging"],
-                cost_per_task=0.0,
-                timeout=60,
-                priority=2,
-            ),
             "reviewer": AgentSpecialization(
                 id="reviewer",
                 name="Code Reviewer Agent",
@@ -166,12 +151,8 @@ class SpecializedAgentRegistry:
         }
 
         self.routing_map = {
-            ("implement", "high"): "dev",
-            ("implement", "medium"): "dev",
-            ("implement", "low"): "dev",
             ("review", "high"): "reviewer",
             ("review", "medium"): "reviewer",
-            ("debug", "high"): "dev",
         }
         self.surface_taxonomy = {}
         self.workflow_templates = {}
@@ -261,15 +242,7 @@ class SpecializedAgentRegistry:
         if agent_id and agent_id in self.agents:
             return self.agents[agent_id]
 
-        # Fall back to 'dev' agent (always available)
-        if "dev" in self.agents:
-            return self.agents["dev"]
-
-        # Last resort: return first available agent
-        if self.agents:
-            return list(self.agents.values())[0]
-
-        raise RuntimeError("No agents configured")
+        raise RuntimeError(f"No agent is explicitly configured for task type '{task_type}'")
 
     def get_agents_for_capability(
         self,

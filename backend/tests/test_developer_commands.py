@@ -68,8 +68,6 @@ async def test_timeout_is_recorded_and_process_group_stopped(monkeypatch, tmp_pa
     assert killed and killed[0][0] == 456
 
 
-def test_start_requires_dev_mode_and_known_action(monkeypatch, tmp_path):
-    layer = type("Layer", (), {"mode": developer_commands.DevMode.OFF})()
-    monkeypatch.setattr(developer_commands, "get_dev_layer", lambda: layer)
-    with pytest.raises(PermissionError, match="Dev Mode"):
+def test_start_is_retired(tmp_path):
+    with pytest.raises(PermissionError, match="retired"):
         DeveloperCommandManager().start("repo", tmp_path, "test")

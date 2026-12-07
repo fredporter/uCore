@@ -61,13 +61,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: "/developer/:pathMatch(.*)*",
-    redirect: to => ({ path: "/engineering", query: to.query, hash: to.hash }),
-  },
-  {
-    path: "/engineering",
-    name: "engineering",
-    component: () => import("../surfaces/engineering/EngineeringSurface.vue"),
-    meta: { title: "Engineering", icon: "terminal" },
+    redirect: to => ({ path: "/", query: to.query, hash: to.hash }),
   },
   {
     path: "/library",
@@ -111,7 +105,7 @@ const routes: RouteRecordRaw[] = [
       const tab = String(to.query.tab || "snacks");
       if (tab === "workflows") return "/workflow?tab=publish";
       if (tab === "vault") return "/workflow?tab=binder";
-      if (tab === "mcp") return "/engineering";
+      if (tab === "mcp") return "/snackbar?tab=automation";
       if (tab === "variables") return "/system?tab=preferences";
       if (tab === "scheduler") return "/snackbar?tab=dashboard";
       return "/snackbar?tab=automation";
@@ -299,7 +293,7 @@ router.beforeEach((to) => {
   if (to.name === "documentation" && ["developer", "advanced"].includes(String(to.query.tab))) {
     const query = { ...to.query };
     delete query.tab;
-    return { name: "engineering", query, hash: to.hash, replace: true };
+    return { name: "documentation", query: { ...query, tab: "udos" }, hash: to.hash, replace: true };
   }
 
   if (to.name === "workflow" && to.query.tab === "research" && to.query.research) {

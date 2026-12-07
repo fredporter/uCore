@@ -340,7 +340,7 @@ const fallbackModel = computed<FallbackModel>(() => {
       ],
       suggestions: [
         { label: "System Surface", to: "/system" },
-        { label: "Developer Surface", to: "/developer" },
+        { label: "Documentation", to: "/documentation?tab=udos" },
         { label: "Snackbar Surface", to: "/snackbar" },
       ],
       footnote:
@@ -431,7 +431,7 @@ const fallbackModel = computed<FallbackModel>(() => {
       ],
       suggestions: [
         { label: "System Settings", to: "/system?tab=global-settings" },
-        { label: "Developer Surface", to: "/developer" },
+        { label: "Documentation", to: "/documentation?tab=udos" },
       ],
       footnote:
         "Using local settings.",

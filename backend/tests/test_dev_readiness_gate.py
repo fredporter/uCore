@@ -23,7 +23,6 @@ from app.core.execution_context import (
     ProviderAccessViolation,
 )
 from app.services.budget_manager import BudgetManager
-from app.services.dev_layer import DevMode, get_dev_layer
 from app.services.executor_selector import ExecutorSelector, NoEligibleExecutorError
 from app.skills import registry
 from app.skills.base import BaseSkill, SkillMeta
@@ -51,11 +50,10 @@ async def test_user_scope_fails_closed_when_ollama_offline(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_dev_scope_fails_closed_when_ollama_offline_and_no_cloud_authorized(monkeypatch):
-    """Dev scope fails closed when Ollama is offline and cloud providers are not authorized."""
+async def test_developer_scope_is_retired(monkeypatch):
+    """Developer execution is external even when local providers are available."""
     selector = ExecutorSelector()
-    monkeypatch.setattr(selector, "check_ollama_health", lambda: asyncio.sleep(0, result=False))
-    monkeypatch.setattr(get_dev_layer(), "mode", DevMode.ON)
+    monkeypatch.setattr(selector, "check_ollama_health", lambda: asyncio.sleep(0, result=True))
 
     ctx = ExecutionContext(
         task_id="task-d1",
@@ -64,10 +62,10 @@ async def test_dev_scope_fails_closed_when_ollama_offline_and_no_cloud_authorize
         provider_eligibility=["ollama"],
     )
 
-    with pytest.raises(NoEligibleExecutorError) as exc_info:
+    with pytest.raises(PermissionError, match="retired") as exc_info:
         await selector.select(ctx, task_type="developer-chat")
 
-    assert "cloud providers are not authorized" in str(exc_info.value)
+    assert "external developer tools" in str(exc_info.value)
 
 
 # --- Scenario 2: Normal / User Scope Cloud Denial ---

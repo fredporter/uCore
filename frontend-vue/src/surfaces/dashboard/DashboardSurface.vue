@@ -346,13 +346,6 @@ const SURFACE_CARD_DATA: Record<
     route: "/sonic",
     color: "var(--usx-color-success)",
   },
-  developer: {
-    title: "Engineering",
-    description: "Developer tools and interface examples",
-    icon: "terminal",
-    route: "/engineering",
-    color: "var(--usx-color-primary)",
-  },
   markdown: {
     title: "Editor",
     description: "Write and edit files",

@@ -275,7 +275,11 @@ async def handle_budget_can_spend(request):
     except Exception:
         return web.json_response(
             {"error": "Invalid JSON", "status": "error"}, status=400)
-    agent_id = body.get("agent_id", "dev")
+    agent_id = body.get("agent_id")
+    if not isinstance(agent_id, str) or not agent_id.strip():
+        return web.json_response(
+            {"error": "agent_id is required", "status": "error"}, status=400
+        )
     estimated_cost = body.get("estimated_cost", 0.0)
     task_type = body.get("task_type")
     try:
@@ -336,7 +340,11 @@ async def handle_library_ai_suggest(request):
         return web.json_response(
             {"error": "Invalid JSON", "status": "error"}, status=400)
     task_summary = body.get("task_summary", "")
-    agent_id = body.get("agent_id", "dev")
+    agent_id = body.get("agent_id")
+    if agent_id is not None and not isinstance(agent_id, str):
+        return web.json_response(
+            {"error": "agent_id must be a string", "status": "error"}, status=400
+        )
     limit = body.get("limit", 5)
     if not task_summary:
         return web.json_response(

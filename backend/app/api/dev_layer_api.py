@@ -1,39 +1,18 @@
-"""Compatibility reads and explicit shutdown for the retired Dev Layer.
+"""Compatibility reads for the retired Dev Layer.
 
-State/HUD reads do not initialise development services. Enable/toggle requests
-return 410; an explicit mode=off retains cancellation of leftover work.
+All mutating endpoints (enable, toggle) are removed. Read-only endpoints return
+static retired responses without initialising any development services.
 """
-
 from __future__ import annotations
 
-import json
 import logging
-from pathlib import Path
 
 from aiohttp import web
 
 from app.core.settings import settings
-from app.services.dev_layer import DevMode, get_dev_layer
 
 log = logging.getLogger("ucore.api.dev_layer")
 
-
-
-async def stop_developer_work():
-    from app.services.developer_chat import get_developer_chat
-    from app.services.developer_commands import get_developer_command_manager
-    from app.services.developer_operations import get_developer_operation_manager
-    chat = get_developer_chat()
-    for ident in list(chat.tasks):
-        if not chat.tasks[ident].done():
-            await chat.cancel(ident)
-    manager = get_developer_operation_manager()
-    for ident in list(manager.operations):
-        if manager.get(ident).status in {"queued", "running", "awaiting_approval"}:
-            await manager.cancel(ident)
-    commands = get_developer_command_manager()
-    for ident in list(commands.runs):
-        await commands.cancel(ident)
 
 def _retired_state() -> dict:
     return {"mode": "off", "status": "retired", "available": False, "owner": "external-development"}
@@ -44,135 +23,19 @@ async def handle_get_dev_state(request: web.Request) -> web.Response:
     return web.json_response(_retired_state())
 
 
-async def handle_set_dev_state(request: web.Request) -> web.Response:
-    """Only explicit shutdown remains supported for leftover development work."""
-    try:
-        body = await request.json()
-    except Exception:
-        return web.json_response({"error": "Invalid JSON body"}, status=400)
-    if not isinstance(body, dict):
-        return web.json_response({"error": "Expected an object"}, status=400)
-    if str(body.get("mode", "")).strip().lower() != "off":
-        return await handle_toggle_dev_state(request)
-    layer = get_dev_layer()
-    layer.mode = DevMode.OFF
-    layer._save()
-    await stop_developer_work()
-    return web.json_response(_retired_state())
-
-
-async def handle_toggle_dev_state(request: web.Request) -> web.Response:
-    return web.json_response({**_retired_state(), "error": "internal_development_retired"}, status=410)
-
-
 async def handle_get_dev_hud(request: web.Request) -> web.Response:
     """Retain the read URL without scanning tasks or initialising dev managers."""
     return web.json_response({
-        "dev_mode": _retired_state(), "tasks": {}, "variables": {},
-        "capabilities": {}, "quick_actions": [],
+        "dev_mode": _retired_state(),
+        "tasks": {},
+        "variables": {},
+        "capabilities": {},
+        "quick_actions": [],
     })
 
 
-# ── HUD sub-collectors ─────────────────────────────────────────────
-
-
-def _get_tasker_hud() -> dict:
-    """Collect tasker summary from the .tasker markdown boards."""
-    try:
-        from app.services.workflow_status import default_tasker_dir
-
-        base = default_tasker_dir()
-    except Exception:
-        return {"error": "tasker not available"}
-
-    status_counts: dict[str, int] = {}
-    board_counts: dict[str, int] = {}
-    total = 0
-
-    try:
-        if base.exists():
-            for board_dir in sorted(p for p in base.iterdir() if p.is_dir()):
-                count = 0
-                for md_file in board_dir.glob("*.md"):
-                    if md_file.name == "README.md":
-                        continue
-                    task = _parse_markdown_task_inline(md_file)
-                    status = task.get("status", "todo") or "todo"
-                    status_counts[status] = status_counts.get(status, 0) + 1
-                    total += 1
-                    count += 1
-                if count > 0:
-                    board_counts[board_dir.name] = count
-    except Exception as exc:
-        return {"error": str(exc)}
-
-    return {
-        "total": total,
-        "by_status": status_counts,
-        "by_board": board_counts,
-    }
-
-
-def _parse_markdown_task_inline(path: Path) -> dict:
-    """Minimal inline markdown task parser (avoids heavy imports)."""
-    try:
-        text = path.read_text(encoding="utf-8")
-    except Exception:
-        return {"status": "todo"}
-
-    task: dict = {"title": path.stem, "status": "todo", "lane": "ecosystem"}
-    for line in text.splitlines():
-        line = line.strip()
-        if line.startswith("status:"):
-            task["status"] = line.split(":", 1)[1].strip().lower()
-        elif line.startswith("lane:"):
-            task["lane"] = line.split(":", 1)[1].strip().lower()
-        elif line.startswith("# "):
-            task["title"] = line[2:].strip()
-    return task
-
-
-def _get_variables_hud() -> dict:
-    """Collect user variables for the Dev HUD."""
-    try:
-        var_file = settings.data_dir / "variables.json"
-        if var_file.exists():
-            return {"user": json.loads(var_file.read_text(encoding="utf-8"))}
-    except Exception:
-        pass
-    return {"user": {}}
-
-
-def _get_capabilities_hud() -> dict:
-    """Check key dev capabilities readiness."""
-    caps: dict = {}
-    try:
-        from app.extensions.registry import registry
-
-        ext = registry.get_extensions()
-        running = {
-            e.get("id", "") for e in ext if isinstance(e, dict) and e.get("status") == "online"
-        }
-    except Exception:
-        running = set()
-
-    caps["developer"] = "online" if "ucore-developer" in running else "offline"
-    caps["ollama"] = "online" if "ollama" in running else "offline"
-    return caps
-
-
-_QUICK_ACTIONS: list[dict] = [
-    {
-        "id": "system-health", "label": "System Health Check",
-        "icon": "favorite", "method": "GET", "path": "/api/health/full",
-    },
-]
-
-
 def register_dev_layer_routes(app: web.Application) -> None:
-    """Register Dev Layer API routes."""
+    """Register Dev Layer API routes (read-only retired endpoints)."""
     app.router.add_get("/api/dev-layer/state", handle_get_dev_state)
-    app.router.add_put("/api/dev-layer/state", handle_set_dev_state)
-    app.router.add_post("/api/dev-layer/toggle", handle_toggle_dev_state)
     app.router.add_get("/api/dev-layer/hud", handle_get_dev_hud)
-    log.debug("Dev Layer API routes registered")
+    log.debug("Dev Layer API routes registered (read-only retired)")

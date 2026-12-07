@@ -12,7 +12,10 @@ log = logging.getLogger("ucore.vault_api")
 
 # Canonical vault topology — 3 vault types only.
 # ~/Code/ is NOT a vault layer — it is the Developer Lane codebase.
-VAULT_LAYERS = [
+def get_vault_layers() -> list[dict]:
+    """Build vault metadata from the central settings contract."""
+    roots = settings.vault_paths()
+    return [
     {
         "id": "user",
         "label": "User Vault",
@@ -20,7 +23,7 @@ VAULT_LAYERS = [
         "description": (
             "Personal workspace — binders, documents, notes, missions, tasks"
         ),
-        "path": str(settings.vault_root),
+        "path": str(roots["user"]),
         "permissions": "read_write",
     },
     {
@@ -28,7 +31,7 @@ VAULT_LAYERS = [
         "label": "Shared Vaults",
         "icon": "mdi:account-group",
         "description": "Collaborative vaults for team projects",
-        "path": str(settings.shared_vault_root),
+        "path": str(roots["shared"]),
         "permissions": "read_write",
     },
     {
@@ -38,10 +41,15 @@ VAULT_LAYERS = [
         "description": (
             "Published, system-provided, community-contributed vaults"
         ),
-        "path": str(settings.public_vault_root),
+        "path": str(roots["public"]),
         "permissions": "read_only",
     },
-]
+    ]
+
+
+# Compatibility export for callers that import the historical constant. Route
+# handlers build fresh values through ``get_vault_layers``.
+VAULT_LAYERS = get_vault_layers()
 
 # Public vault sub-paths (for granular access within ~/Public/)
 PUBLIC_SUB_LAYERS = [
@@ -76,7 +84,7 @@ async def handle_vault_topology(
 ) -> web.Response:
     """GET /api/vault/topology — vault layer topology with existence status."""
     layers = []
-    for layer in VAULT_LAYERS:
+    for layer in get_vault_layers():
         p = Path(layer["path"])
         layers.append({
             **layer,
@@ -90,7 +98,7 @@ async def handle_vault_layers(
     request: web.Request,
 ) -> web.Response:
     """GET /api/vault/layers — vault layer definitions (simpler form)."""
-    return web.json_response({"layers": VAULT_LAYERS})
+    return web.json_response({"layers": get_vault_layers()})
 
 
 def register_vault_routes(app: web.Application) -> None:

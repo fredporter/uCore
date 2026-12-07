@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import os
 import socket
-from dataclasses import dataclass
+import json
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 
 def _udos_code_root() -> Path:
@@ -31,6 +33,44 @@ def _udos_home(code_root: Path) -> Path:
 _UDOS_ROOT = _udos_code_root()
 _UDOS_HOME = _udos_home(_UDOS_ROOT)
 _SECRETS_HOME = _UDOS_HOME / "secrets"
+
+
+_DEFAULT_VAULT_ROOTS = {
+    "user": Path.home() / "Documents" / "Vault",
+    "shared": Path.home() / "Documents" / "Shared",
+    "public": Path.home() / "Public",
+}
+
+
+def _persisted_vault_paths() -> dict[str, str]:
+    """Read the optional operator-owned vault-root override file.
+
+    Environment variables always win. Invalid or unavailable persisted data is
+    intentionally ignored so a broken preference file cannot stop uCore from
+    starting with its documented topology.
+    """
+    path = _UDOS_HOME / "data" / "vault_paths.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {
+        key: value.strip()
+        for key, value in data.items()
+        if key in _DEFAULT_VAULT_ROOTS and isinstance(value, str) and value.strip()
+    }
+
+
+def _vault_path(key: str, *environment_names: str) -> Path:
+    """Resolve one vault root: environment, persisted setting, then default."""
+    for name in environment_names:
+        value = os.environ.get(name, "").strip()
+        if value:
+            return Path(value).expanduser()
+    value = _persisted_vault_paths().get(key)
+    return Path(value).expanduser() if value else _DEFAULT_VAULT_ROOTS[key]
 
 
 def _distribution_version() -> str:
@@ -110,14 +150,14 @@ class Settings:
     secrets_dir: Path = Path(
         os.environ.get("UCORE_SECRETS_DIR", str(_SECRETS_HOME)),
     )
-    vault_root: Path = Path(
-        os.environ.get("UDOS_VAULT_ROOT", os.path.expanduser("~/Vault")),
+    vault_root: Path = field(
+        default_factory=lambda: _vault_path("user", "UDOS_VAULT_ROOT", "UDOS_USER_VAULT_ROOT"),
     )
-    shared_vault_root: Path = Path(
-        os.environ.get("UDOS_SHARED_ROOT", os.path.expanduser("~/Shared")),
+    shared_vault_root: Path = field(
+        default_factory=lambda: _vault_path("shared", "UDOS_SHARED_ROOT"),
     )
-    public_vault_root: Path = Path(
-        os.environ.get("UDOS_PUBLIC_ROOT", os.path.expanduser("~/Public")),
+    public_vault_root: Path = field(
+        default_factory=lambda: _vault_path("public", "UDOS_PUBLIC_ROOT"),
     )
 
     # ── Snackbar ─────────────────────────────────────────────
@@ -207,6 +247,36 @@ class Settings:
     @property
     def secret_key_file(self) -> Path:
         return self.secrets_dir / ".store_key"
+
+    def vault_paths(self) -> dict[str, Path]:
+        """Canonical roots for user, shared, and public content lanes."""
+        return {
+            "user": self.vault_root.expanduser(),
+            "shared": self.shared_vault_root.expanduser(),
+            "public": self.public_vault_root.expanduser(),
+        }
+
+    def runtime_context(self, user_profile_uid: str | None = None) -> dict[str, Any]:
+        """Return the identity-and-storage contract shared by Skills and Snacks.
+
+        Identity remains owned by ``app.services.identity``. Settings only resolves
+        the active profile and installation identifiers alongside the configured
+        roots so every capability reports the same execution context.
+        """
+        from app.services.identity import get_full_identity
+        from app.services.installation import uid as installation_uid
+
+        identity = get_full_identity()
+        profile_uid = str(
+            user_profile_uid
+            or identity.get("active_profile_id")
+            or "default"
+        )
+        return {
+            "installation_uid": installation_uid(),
+            "user_profile_uid": profile_uid,
+            "vault_paths": {name: str(path) for name, path in self.vault_paths().items()},
+        }
 
 
 # Singleton

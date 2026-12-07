@@ -168,50 +168,6 @@ test("Teletext renders an error when the catalogue response is malformed", async
   await expect.poll(() => visibleCanvasText(page)).toContain("Vault unavailable");
 });
 
-test("Developer editor loads the authoritative repository diff baseline", async ({ page }) => {
-  await page.route("**/api/developer/repos", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        repos: [{ name: "uCore", branch: "main", status: "modified", path: "/workspace/uCore", kind: "core" }],
-      }),
-    }),
-  );
-  await page.route("**/api/developer/repos/uCore/github", (route) =>
-    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ configured: false }) }),
-  );
-  await page.route("**/api/developer/repos/uCore/files", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ files: [{ name: "README.md", type: "md" }] }),
-    }),
-  );
-  await page.route("**/api/developer/repos/uCore/file-preview?path=README.md", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ content: "Working copy\n" }),
-    }),
-  );
-  await page.route("**/api/developer/repos/uCore/diff?path=README.md", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ status: "modified", hasDiff: true, baseline: "Git baseline\n" }),
-    }),
-  );
-
-  await page.goto("/developer");
-  await page.locator(".dev-repo-card").filter({ hasText: "uCore" }).click();
-  await page.locator(".surface-tab-nav__link").filter({ hasText: "Editor" }).click();
-  await page.getByRole("button", { name: "Diff" }).click();
-
-  await expect(page.locator(".diff-editor-panel__label--original")).toHaveText("Git baseline");
-  await expect(page.locator(".diff-editor-panel__label--modified")).toHaveText("Working copy");
-});
-
 test("Workflow workspace loads, filters, and opens persistent files", async ({ page }) => {
   await page.setViewportSize({ width: 430, height: 760 });
   const node = { id: "notes/Today.md", name: "Today.md", type: "file", path: "/Notes/Today.md", extension: "md" };
