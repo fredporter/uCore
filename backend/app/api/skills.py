@@ -9,6 +9,7 @@ import logging
 
 from aiohttp import web
 
+from app.core.settings import settings
 from app.services.execution_authority import (
     GUEST_ROLES,
     active_identity,

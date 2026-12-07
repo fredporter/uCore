@@ -21,6 +21,7 @@ class SkillsAPITest(AioHTTPTestCase):
         data = await resp.json()
         assert "skills" in data
         assert "count" in data
+        assert set(data["runtime"]) == {"installation_uid", "user_profile_uid", "vault_paths"}
         assert data["count"] >= 14  # 15 builtin skills at least
 
     async def test_run_skill_hello_world(self):
@@ -30,6 +31,7 @@ class SkillsAPITest(AioHTTPTestCase):
         data = await resp.json()
         assert data.get("success") is True
         assert "Hello" in data.get("message", "")
+        assert "runtime" in data
 
     async def test_run_skill_nonexistent(self):
         resp = await self.client.post("/api/skills/nonexistent_skill_xyz/run", json={})

@@ -12,6 +12,7 @@ import logging
 
 from aiohttp import web
 
+from app.core.settings import settings
 from ..services.budget_manager import BudgetManager
 from ..services.provider_router import ProviderRouter
 
@@ -199,7 +200,7 @@ _CHAT_TOOLS: list[dict] = [
         "type": "function",
         "function": {
             "name": "save_to_vault",
-            "description": "Save content to the user's personal vault (~/Vault/). Use when the user asks to save research, notes, summaries, or any content to their vault.",
+            "description": "Save content to the configured personal vault. Use when the user asks to save research, notes, summaries, or any content to their vault.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -213,7 +214,7 @@ _CHAT_TOOLS: list[dict] = [
                     },
                     "folder": {
                         "type": "string",
-                        "description": "Optional subfolder within ~/Vault/ (e.g. 'research', 'notes')",
+                        "description": "Optional subfolder within the configured personal vault (e.g. 'research', 'notes')",
                     },
                 },
                 "required": ["title", "content"],
@@ -244,18 +245,21 @@ async def _execute_tool(tool_name: str, arguments: dict) -> str:
             })
 
     if tool_name == "vault_topology":
-        from pathlib import Path
-        home = Path.home()
+        roots = settings.vault_paths()
         layers = [
-            {"id": "user", "label": "User Vault", "path": str(home / "Vault"),
-             "exists": (home / "Vault").exists()},
-            {"id": "shared", "label": "Shared Vaults", "path": str(home / "Shared"),
-             "exists": (home / "Shared").exists()},
+            {"id": "user", "label": "User Vault", "path": str(roots["user"]),
+             "exists": roots["user"].exists()},
+            {"id": "shared", "label": "Shared Vaults", "path": str(roots["shared"]),
+             "exists": roots["shared"].exists()},
             {"id": "public", "label": "Public Vaults",
-             "path": str(home / "Public"),
-             "exists": (home / "Public").exists()},
+             "path": str(roots["public"]),
+             "exists": roots["public"].exists()},
         ]
-        return json.dumps({"vault_layers": layers, "count": len(layers)})
+        return json.dumps({
+            "vault_layers": layers,
+            "count": len(layers),
+            "runtime": settings.runtime_context(),
+        })
 
     if tool_name == "workflow_tasks":
         try:
@@ -350,13 +354,12 @@ async def _execute_tool(tool_name: str, arguments: dict) -> str:
         })
 
     if tool_name == "binder_create":
-        from pathlib import Path
         name = arguments.get("name", "").strip()
         if not name:
             return json.dumps({"error": "name is required"})
         description = arguments.get("description", "").strip()
         slug = name.lower().replace(" ", "-")
-        binder_dir = Path.home() / "Vault" / "binders" / "active" / name
+        binder_dir = settings.vault_root / "binders" / "active" / name
         binder_dir.mkdir(parents=True, exist_ok=True)
         binder_yaml = binder_dir / "_binder.yaml"
         binder_yaml.write_text(
@@ -424,7 +427,6 @@ async def _execute_tool(tool_name: str, arguments: dict) -> str:
 
 
     if tool_name == "save_to_vault":
-        from app.core.settings import settings
         title = arguments.get("title", "").strip()
         content = arguments.get("content", "").strip()
         folder = arguments.get("folder", "").strip()
