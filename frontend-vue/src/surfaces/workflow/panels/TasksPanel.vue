@@ -104,100 +104,11 @@
         </StoryWizard>
       </section>
 
-      <div v-if="viewMode === 'list'" class="task-list">
-        <section v-for="group in taskGroups" :key="group.name" class="task-group" @dragover.prevent @drop.prevent="dropInto($event, { group: group.name === 'Ungrouped' ? '' : group.name })">
-          <h3>{{ group.name }} <small>{{ group.tasks.length }}</small></h3>
-          <p v-if="!group.tasks.length">Drop tasks here to group them.</p>
-          <div v-for="task in group.tasks" :key="task.id" class="task-list__row" :class="{ 'task-list__row--selected': wf.selectedTask?.id === task.id }"
-            draggable="true" @dragstart="wf.startTaskDrag($event, task)">
-            <input type="checkbox" :checked="task.status === 'completed'" :aria-label="`Complete ${task.title}`" @change="changeTask(task, { status: task.status === 'completed' ? 'todo' : 'completed' })" />
-            <button class="task-list__main usx-btn" @click="openTaskEditor(task)"><span class="task-list__copy"><strong>{{ task.title }}</strong><small>{{ wf.binders.find(binder => binder.id === task.binder)?.title || task.binder || "No Binder" }} · {{ formatStatus(task.status) }}</small></span></button>
-            <div class="task-list__controls">
-              <select :value="task.status" :aria-label="`Status for ${task.title}`" @change="changeTask(task, { status: ($event.target as HTMLSelectElement).value })"><option v-if="!statuses.includes(task.status)" :value="task.status">{{ formatStatus(task.status) }}</option><option v-for="status in statuses" :key="status" :value="status">{{ formatStatus(status) }}</option></select>
-              <select :value="task.binder || ''" :aria-label="`Binder for ${task.title}`" @change="changeTask(task, { binder: ($event.target as HTMLSelectElement).value })"><option value="">No binder</option><option v-for="binder in wf.binderChoices" :key="binder.id" :value="binder.id">{{ binder.title || binder.id }}</option></select>
-              <button class="usx-btn" :aria-label="`Group ${task.title}`" @click="groupTask(task)"><UIcon name="workspaces" /></button>
-              <button class="usx-btn" :aria-label="`Move ${task.title}`" @click="moveTask(task)"><UIcon name="drive_file_move" /></button>
-              <button class="usx-btn" :aria-label="`Copy ${task.title}`" @click="copyTask(task)"><UIcon name="content_copy" /></button>
-            </div>
-          </div>
-        </section>
-        <p v-if="!visibleTasks.length" class="wf-state wf-state--empty">No tasks match this view.</p>
-      </div>
-
-      <div v-else-if="viewMode === 'kanban'" class="kanban-board">
-        <div
-          v-for="status in statuses"
-          :key="status"
-          class="kanban-column"
-          @dragover.prevent
-          @drop.prevent="dropInto($event, { status })"
-        >
-          <div
-            class="kanban-column-header"
-            :class="`kanban-column-header--${status}`"
-          >
-            <span class="kanban-column-header__label">
-              <UIcon :name="columnIcon(status)" />
-              {{ formatStatus(status as string) }}
-            </span>
-            <UBadge type="info" size="sm" circle>{{
-              visibleByStatus[status]?.length || 0
-            }}</UBadge>
-          </div>
-          <div class="kanban-cards">
-            <div
-              v-if="(visibleByStatus[status] || []).length === 0"
-              class="kanban-empty"
-            >
-              No tasks
-            </div>
-            <div
-              v-for="task in visibleByStatus[status] || []"
-              :key="task.id"
-              class="kanban-card"
-              :class="{
-                'kanban-card--selected': wf.selectedTask?.id === task.id,
-              }"
-              draggable="true"
-              @dragstart="wf.startTaskDrag($event, task)"
-              @click="openTaskEditor(task)"
-            >
-              <div class="kanban-card-top">
-                <button type="button" class="usx-btn kanban-card-title" @click.stop="openTaskEditor(task)">
-                  {{ task.title }}
-                </button>
-                <UBadge v-if="task.priority === 'high'" :type="priorityBadgeType(task.priority)">
-                  High priority
-                </UBadge>
-              </div>
-              <p v-if="nextKanbanStep(task)" class="kanban-card-next">
-                {{ nextKanbanStep(task) }}
-              </p>
-              <div v-if="task.binder || task.tags.length" class="kanban-card-pills">
-                <span v-if="task.binder" class="task-pill task-pill--board">{{ wf.binders.find(binder => binder.id === task.binder)?.title || task.binder }}</span>
-                <span
-                  v-for="tag in task.tags"
-                  :key="tag"
-                  class="task-pill task-pill--tag"
-                >
-                  {{ tag }}
-                </span>
-              </div>
-              <select
-                class="kanban-card-status"
-                :aria-label="`Status for ${task.title}`"
-                :value="task.status"
-                @click.stop
-                @change="changeKanbanStatus(task, $event)"
-              >
-                <option v-for="option in statuses" :key="option" :value="option">
-                  {{ formatStatus(option) }}
-                </option>
-              </select>
-            </div>
-          </div>
-        </div>
-      </div>
+      <TaskListRecipeView
+        :recipe="taskListRecipe"
+        :view="viewMode === 'kanban' ? 'board' : 'rows'"
+        @task-click="openTaskEditorFromRecipe"
+      />
 
       <div v-if="pendingApprovals.length" class="wf-approvals">
         <section class="wf-approval-section surface__panel">
@@ -257,6 +168,8 @@ import {
   syncAppleRemindersOutbound,
   syncTaskReminders,
 } from "../../browserui/ApiBridge";
+import TaskListRecipeView from "../../../recipes/components/TaskListRecipeView.vue";
+import type { TaskListRecipe } from "../../../recipes/recipes";
 
 const wf = useWorkflowStore();
 const preferences = useSettingsStore();
@@ -267,6 +180,55 @@ const storyError = ref("");
 const viewMode = ref<"list" | "kanban">("list");
 const statuses = ["todo", "in-progress", "review", "blocked", "completed"];
 const dragError = ref<string | null>(null);
+
+// Map workflow task status to recipe task status
+function mapTaskStatus(status: string): 'pending' | 'in_progress' | 'completed' | 'failed' {
+  switch (status) {
+    case 'todo':
+      return 'pending';
+    case 'in-progress':
+    case 'review':
+      return 'in_progress';
+    case 'completed':
+    case 'archived':
+    case 'cancelled':
+    case 'superseded':
+      return 'completed';
+    case 'blocked':
+    default:
+      return 'failed';
+  }
+}
+
+// Build TaskListRecipe from visible workflow tasks
+const taskListRecipe = computed<TaskListRecipe>(() => ({
+  id: 'workflow-tasks-recipe',
+  recipe: 'task-list',
+  paradigm: 'usx',
+  version: 2,
+  title: 'Workflow tasks',
+  description: `Tasks for ${wf.activeBinderId ? wf.binders.find(b => b.id === wf.activeBinderId)?.title || wf.activeBinderId : 'all binders'}`,
+  columns: 1,
+  collapsibleHistory: true,
+  variableExamples: [
+    { name: '$TASKID', label: 'Task ID' },
+    { name: '$TASKTTL', label: 'Task title' },
+    { name: '$TASKPRI', label: 'Task priority' },
+    { name: '$TASKDONE', label: 'Completion flag' },
+    { name: '$ROLE', label: 'Profile role' },
+    { name: '$USERID', label: 'User UID' },
+    { name: '$INSTALLD', label: 'Installation date' },
+  ],
+  items: visibleTasks.value.map(task => ({
+    id: task.id,
+    title: task.title,
+    subtitle: task.binder ? wf.binders.find(b => b.id === task.binder)?.title || task.binder : 'No Binder',
+    status: mapTaskStatus(task.status),
+    badge: task.priority === 'high' ? 'High priority' : undefined,
+    tags: task.tags,
+    timestamp: task.due,
+  })),
+}));
 
 // ── Reminders & Autonomy state ────────────────────────────────────
 const syncingReminders = ref(false);
@@ -420,6 +382,12 @@ function openTaskEditor(task: WorkflowTask) {
   if (storyTitle(task)) void openTaskStory(task);
   else wf.openTask(task);
 }
+
+function openTaskEditorFromRecipe(item: { id: string; title: string }) {
+  const task = wf.tasks.find(t => t.id === item.id);
+  if (task) openTaskEditor(task);
+}
+
 function openInEditorTab(task: WorkflowTask) { wf.openTask(task); }
 
 async function triggerRemindersSync() {

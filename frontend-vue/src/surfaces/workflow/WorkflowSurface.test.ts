@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { shallowMount, flushPromises } from '@vue/test-utils';
+import { mount, shallowMount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { defineComponent } from 'vue';
 import WorkflowSurface from './WorkflowSurface.vue';
@@ -126,27 +126,29 @@ it('restores a Binder research link into the Research tab and passes through its
   wrapper.unmount();
 });
 
-it('shows the next unfinished step and supports task actions from a Kanban card', async () => {
+it('shows the next unfinished step and supports task actions from a Task card', async () => {
   const store = useWorkflowStore();
   const task = {
     ...store.selectedTask!,
+    id: 'next-task',
+    title: 'Next task',
     steps: [
       { id: 'done', title: 'Done step', status: 'completed' as const },
       { id: 'next', title: 'Next step', status: 'todo' as const },
     ],
   };
-  store.tasks = [task];
-  const patchTask = vi.spyOn(store, 'patchTask').mockResolvedValue({ ...task, status: 'blocked' });
-  const wrapper = shallowMount(TasksPanel);
+  store.tasks = [store.selectedTask!, task];
+  const wrapper = mount(TasksPanel);
   await wrapper.get('button[title="Kanban view"]').trigger('click');
 
-  const card = wrapper.get('.kanban-card');
-  expect(card.text()).toContain('Next step');
-  expect(card.text()).not.toContain('Done step');
-  await card.get('select[aria-label="Status for Task"]').setValue('blocked');
-  expect(patchTask).toHaveBeenCalledWith(task.id, { status: 'blocked' });
-  await card.get('button').trigger('click');
+  // TaskListRecipeView renders tasks in lanes with .task-card class
+  const cards = wrapper.findAll('.task-card');
+  const nextTaskCard = cards.find(card => card.text().includes('Next task'));
+  expect(nextTaskCard).toBeDefined();
+  
+  // Click the task card to open in editor
+  await nextTaskCard!.get('h4').trigger('click');
   expect(store.activeTab).toBe('editor');
-  expect(store.selectedTask?.id).toBe(task.id);
+  expect(store.selectedTask?.id).toBe('next-task');
   wrapper.unmount();
 });

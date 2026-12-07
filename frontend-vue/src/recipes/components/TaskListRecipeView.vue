@@ -3,8 +3,14 @@ import { computed, ref } from 'vue'
 import UIcon from '../../skills/atoms/UIcon.vue'
 import type { TaskListItem, TaskListRecipe } from '../recipes'
 
-const props = defineProps<{ recipe: TaskListRecipe }>()
-const view = ref<'board' | 'rows'>('board')
+const props = defineProps<{ 
+  recipe: TaskListRecipe
+  view?: 'board' | 'rows'
+}>()
+const emit = defineEmits<{
+  'task-click': [item: TaskListItem]
+}>()
+const view = ref<'board' | 'rows'>(props.view || 'board')
 const statuses = {
   pending: { label: 'To do', icon: 'radio_button_unchecked' },
   in_progress: { label: 'In progress', icon: 'pending' },
@@ -17,6 +23,10 @@ const lanes = computed(() => Object.entries(statuses).map(([status, details]) =>
   ...details,
   items: props.recipe.items.filter(item => item.status === status),
 })))
+
+function onTaskClick(item: TaskListItem) {
+  emit('task-click', item)
+}
 </script>
 
 <template>
@@ -44,7 +54,7 @@ const lanes = computed(() => Object.entries(statuses).map(([status, details]) =>
           <span>{{ lane.items.length }}</span>
         </h3>
         <p v-if="!lane.items.length" class="empty-lane">No tasks</p>
-        <article v-for="item in lane.items" :key="item.id" class="task-card">
+        <article v-for="item in lane.items" :key="item.id" class="task-card" @click="onTaskClick(item)">
           <h4>{{ item.title }}</h4>
           <p v-if="item.subtitle">{{ item.subtitle }}</p>
           <span v-if="item.badge" class="priority">{{ item.badge }}</span>
