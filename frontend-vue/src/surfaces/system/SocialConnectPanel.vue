@@ -5,26 +5,26 @@
       <p>Manage the Cloudflare deployments you use to schedule and publish posts.</p>
     </header>
 
-    <div class="social-actions">
-      <label class="social-field">
-        Workspace
-        <select v-model="selectedName" :disabled="busy || loading">
+    <div class="social-field">
+      <label for="social-workspace">Workspace</label>
+      <div class="social-actions">
+        <select id="social-workspace" v-model="selectedName" :disabled="busy || loading">
           <option v-if="!legacyUrl && !workspaces.length" value="">No workspaces yet</option>
           <option v-if="legacyUrl" value="">Original Socials</option>
           <option v-for="workspace in workspaces" :key="workspace.name" :value="workspace.name">
             {{ workspace.name }}
           </option>
         </select>
-      </label>
-      <a v-if="openUrl" class="usx-btn usx-btn--primary" :href="openUrl" target="_blank" rel="noopener noreferrer">
-        <UIcon name="open_in_new" /> Open workspace
-      </a>
-      <button class="usx-btn" type="button" :disabled="busy || loading" @click="showCreate = !showCreate">
-        <UIcon :name="showCreate ? 'close' : 'add'" /> {{ showCreate ? "Close setup" : "Add workspace" }}
-      </button>
-      <button class="usx-btn" type="button" :disabled="busy || loading" @click="refresh()">
-        <UIcon name="refresh" /> Refresh
-      </button>
+        <a v-if="openUrl" class="usx-btn usx-btn--primary" :href="openUrl" target="_blank" rel="noopener noreferrer">
+          <UIcon name="open_in_new" /> Open workspace
+        </a>
+        <button class="usx-btn" type="button" :disabled="busy || loading" @click="showCreate = !showCreate">
+          <UIcon :name="showCreate ? 'close' : 'add'" /> {{ showCreate ? "Close setup" : "Add workspace" }}
+        </button>
+        <button class="usx-btn" type="button" :disabled="busy || loading" @click="refresh()">
+          <UIcon name="refresh" /> Refresh
+        </button>
+      </div>
     </div>
 
     <p v-if="loading" role="status">Loading workspaces…</p>
@@ -280,8 +280,23 @@ onMounted(refresh);
   border: 1px solid var(--usx-color-border);
   border-radius: var(--usx-radius-md, 0.5rem);
 }
-.social-actions { display: flex; flex-wrap: wrap; align-items: end; gap: var(--usx-space-2, 0.5rem); }
-.social-actions :is(button, a) { min-height: 2.25rem; }
+.social-actions { display: flex; flex-wrap: wrap; gap: var(--usx-space-2, 0.5rem); }
+.social-actions > :is(select, .usx-btn) {
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  max-width: 100%;
+  margin: 0;
+}
+@media (max-width: 600px) {
+  .social-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .social-actions > :is(select, .usx-btn--primary) { grid-column: 1 / -1; }
+}
+@media (max-width: 480px) {
+  .social-actions { grid-template-columns: minmax(0, 1fr); }
+}
 .social-field { gap: var(--usx-space-1, 0.25rem); }
 .social-field :is(input, select) {
   min-width: 0;
