@@ -213,6 +213,14 @@ const routes: RouteRecordRaw[] = [
     path: "/userver/:pathMatch(.*)*",
     redirect: (to) => `/server${to.path.replace("/userver", "")}`,
   },
+  {
+    path: "/social",
+    redirect: (to) => ({
+      name: "system",
+      query: { ...to.query, tab: "social-connect" },
+      hash: to.hash,
+    }),
+  },
   // Legacy direct shortcuts
   {
     path: "/:pathMatch(s\\d{3}|p\\d{3})",
@@ -241,9 +249,8 @@ export const router = createRouter({
 /**
  * A card installed in `$UDOS_HOME/ui-hub/cards` owns its path.
  *
- * uCore has no static route per product, so a card's path arrives here as the
- * unmatched catch-all. Socials opens its System panel at the card root. Deep
- * links and other external cards send the browser to the card's own
+ * The Social workspace picker has a local entry point above. Card deep links
+ * and other external cards reach this catch-all and send the browser to the card's own
  * origin with the rest of the path, query and hash intact — `/social/posts?x=1`
  * becomes `https://<instance>/posts?x=1`. Anything unclaimed still reaches the
  * recovery surface, which is the honest answer for a path nothing owns.
