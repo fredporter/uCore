@@ -507,7 +507,7 @@ export const SYSTEM_TABS: TabDef[] = [
   { id: "skills", label: "Skills", icon: "extension" },
   { id: "pages", label: "Pages", icon: "dashboard" },
   { id: "identity", label: "Profiles", icon: "person" },
-  { id: "social-connect", label: "Social Connect", icon: "share" },
+  { id: "social-connect", label: "Socials", icon: "share" },
 ];
 </script>
 
@@ -539,7 +539,7 @@ const router = useRouter();
 const shell = useShellStore();
 const identityStore = useIdentityStore();
 const preferences = useSettingsStore();
-const visibleSystemTabs = computed(() => SYSTEM_TABS.filter(tab => preferences.advancedView || ['preferences', 'connections', 'skills', 'identity'].includes(tab.id)));
+const visibleSystemTabs = computed(() => SYSTEM_TABS.filter(tab => preferences.advancedView || ['preferences', 'connections', 'skills', 'identity', 'social-connect'].includes(tab.id)));
 
 const LEGACY_SYSTEM_TABS: Record<string, string> = {
   "user-settings": "identity",

@@ -242,7 +242,8 @@ export const router = createRouter({
  * A card installed in `$UDOS_HOME/ui-hub/cards` owns its path.
  *
  * uCore has no static route per product, so a card's path arrives here as the
- * unmatched catch-all. If a card claims it, the browser goes to the card's own
+ * unmatched catch-all. Socials opens its System panel at the card root. Deep
+ * links and other external cards send the browser to the card's own
  * origin with the rest of the path, query and hash intact — `/social/posts?x=1`
  * becomes `https://<instance>/posts?x=1`. Anything unclaimed still reaches the
  * recovery surface, which is the honest answer for a path nothing owns.
@@ -255,6 +256,10 @@ router.beforeEach(async (to) => {
   if (!match || match.card.kind !== "external" || !match.card.target) return;
 
   const suffix = to.fullPath.slice(to.path.length);
+  if (match.card.id === "udos-social" && !match.rest && !suffix) {
+    return { name: "system", query: { tab: "social-connect" }, replace: true };
+  }
+
   window.location.assign(cardDestination(match.card, match.rest, suffix));
   return false;
 });

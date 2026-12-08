@@ -190,6 +190,7 @@ async def setup(request):
         "knowledge",
         "ucode",
         "research",
+        "social",
     }:
         raise web.HTTPBadRequest(text="Choose a starting surface")
     try:

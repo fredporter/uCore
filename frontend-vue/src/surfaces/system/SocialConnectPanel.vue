@@ -1,450 +1,298 @@
 <template>
-  <section class="social-connect" aria-label="Social connection">
-    <header class="social-heading">
-      <h2>Social Connection — uSocialFeed</h2>
-      <p class="social-subtitle">
-        Connect uCore to your CogSend instance. This provisions a Cloudflare D1
-        database and R2 bucket, then pushes your uCore secret-store values to
-        the Worker so posts, accounts and media work.
-      </p>
+  <section class="social-connect" aria-labelledby="social-title">
+    <header>
+      <h2 id="social-title">Socials workspaces</h2>
+      <p>Manage the Cloudflare deployments you use to schedule and publish posts.</p>
     </header>
 
-    <div class="social-grid">
-      <article class="social-card social-card--instance">
-        <div class="social-card-head">
-          <UIcon name="cloud" aria-hidden="true" />
-          <span class="social-card-title">Cloudflare instance</span>
-        </div>
-        <dl class="social-status-list">
-          <div class="social-status-row">
-            <dt>Worker</dt>
-            <dd class="system-mono">{{ workerName }}</dd>
-          </div>
-          <div class="social-status-row">
-            <dt>D1 database</dt>
-            <dd class="system-mono">{{ d1Database }}</dd>
-          </div>
-          <div class="social-status-row">
-            <dt>R2 bucket (media)</dt>
-            <dd class="system-mono">{{ r2Bucket }}</dd>
-          </div>
-          <div class="social-status-row">
-            <dt>Status</dt>
-            <dd>
-              <UBadge :type="provisioned ? 'success' : 'warning'" size="sm"
-                >{{ provisioned ? 'Provisioned' : 'Not provisioned' }}</UBadge
-              >
-            </dd>
-          </div>
-        </dl>
-        <div class="social-actions">
-          <button class="usx-btn usx-btn--primary" :disabled="busy || provisioned" @click="provisionInstance">
-            <UIcon name="build" aria-hidden="true" /> Provision Cloudflare resources
-          </button>
-          <button class="usx-btn" :disabled="busy || !provisioned" @click="checkStatus">
-            <UIcon name="refresh" aria-hidden="true" /> Check status
-          </button>
-        </div>
-        <p v-if="provisionError" role="alert">{{ provisionError }}</p>
-      </article>
-
-      <article class="social-card social-card--secrets">
-        <div class="social-card-head">
-          <UIcon name="key" aria-hidden="true" />
-          <span class="social-card-title">Worker secrets</span>
-        </div>
-        <p class="social-subtitle">
-          Secrets are read from the uCore secret store and pushed to the Worker.
-          Values are never returned to this form.
-        </p>
-        <table class="social-secret-table">
-          <thead>
-            <tr>
-              <th>Secret</th>
-              <th>Status</th>
-              <th>Scope</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="secret in secrets" :key="secret.key">
-              <td class="social-secret-key">{{ secret.key }}</td>
-              <td>
-                <UBadge :type="secret.source === 'store' ? 'success' : 'warning'" size="sm"
-                  >{{ secret.source === 'store' ? 'Stored' : 'Missing' }}</UBadge
-                >
-              </td>
-              <td><UBadge type="info" size="sm">{{ secret.scope }}</UBadge></td>
-              <td class="social-secret-actions">
-                <button v-if="secret.source === 'store'" class="system-edit-btn" @click="pushSecret(secret.key)" :disabled="busy">
-                  Push to Worker
-                </button>
-                <button v-else class="system-edit-btn" @click="addSecret(secret.key)" :disabled="busy">
-                  Add in Secret Store
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <div class="social-actions">
-          <button class="usx-btn usx-btn--primary" :disabled="busy" @click="pushAllRequired">
-            <UIcon name="save" aria-hidden="true" /> Push required secrets
-          </button>
-          <button class="usx-btn" :disabled="busy" @click="loadSecrets">
-            <UIcon name="refresh" aria-hidden="true" /> Refresh
-          </button>
-        </div>
-        <p v-if="secretError" role="alert">{{ secretError }}</p>
-        <p v-if="secretSaved" role="status">{{ secretSaved }}</p>
-      </article>
-
-      <article class="social-card social-card--add">
-        <div class="social-card-head">
-          <UIcon name="add" aria-hidden="true" />
-          <span class="social-card-title">Add a secret</span>
-        </div>
-        <p class="social-subtitle">
-          Add a new secret to the uCore secret store. After saving, push it to
-          the Worker from the secrets card above.
-        </p>
-        <form @submit.prevent="saveNewSecret" class="social-add-form">
-          <label>
-            Secret name
-            <input v-model="newSecretKey" type="text" placeholder="APP_ENCRYPTION_KEY" class="system-var-input" />
-          </label>
-          <label>
-            Secret value
-            <input v-model="newSecretValue" type="password" placeholder="••••••••" class="system-var-input" />
-          </label>
-          <div class="social-actions">
-            <button class="usx-btn usx-btn--primary" type="submit" :disabled="busy || savingNewSecret || !newSecretKey.trim() || !newSecretValue.trim()">
-              <UIcon name="save" aria-hidden="true" />
-              {{ savingNewSecret ? 'Saving…' : 'Save to store' }}
-            </button>
-            <button type="button" class="system-edit-btn" @click="newSecretKey = ''; newSecretValue = ''">
-              Cancel
-            </button>
-          </div>
-        </form>
-      </article>
+    <div class="social-actions">
+      <label class="social-field">
+        Workspace
+        <select v-model="selectedName" :disabled="busy || loading">
+          <option v-if="!legacyUrl && !workspaces.length" value="">No workspaces yet</option>
+          <option v-if="legacyUrl" value="">Original Socials</option>
+          <option v-for="workspace in workspaces" :key="workspace.name" :value="workspace.name">
+            {{ workspace.name }}
+          </option>
+        </select>
+      </label>
+      <a v-if="openUrl" class="usx-btn usx-btn--primary" :href="openUrl" target="_blank" rel="noopener noreferrer">
+        <UIcon name="open_in_new" /> Open workspace
+      </a>
+      <button class="usx-btn" type="button" :disabled="busy || loading" @click="showCreate = !showCreate">
+        <UIcon :name="showCreate ? 'close' : 'add'" /> {{ showCreate ? "Close setup" : "Add workspace" }}
+      </button>
+      <button class="usx-btn" type="button" :disabled="busy || loading" @click="refresh()">
+        <UIcon name="refresh" /> Refresh
+      </button>
     </div>
 
-    <p v-if="generalNotice" role="status">{{ generalNotice }}</p>
+    <p v-if="loading" role="status">Loading workspaces…</p>
+    <p v-if="error" role="alert" class="social-error">{{ error }}</p>
+    <p v-if="notice" role="status">{{ notice }}</p>
+
+    <form v-if="showCreate" class="social-panel" @submit.prevent="create">
+      <h3>Add a workspace</h3>
+      <label class="social-field">
+        Workspace name
+        <input v-model.trim="newName" autocomplete="off" maxlength="32"
+          pattern="[a-z][a-z0-9]*(?:-[a-z0-9]+)*" placeholder="studio" required :disabled="busy" />
+        <small>Start with a lowercase letter. Use lowercase letters, digits and single hyphens.</small>
+      </label>
+      <label class="social-field">
+        Cloudflare Account ID
+        <input v-model.trim="accountId" autocomplete="off" maxlength="32"
+          pattern="[0-9a-f]{32}" required :disabled="busy" />
+      </label>
+      <div class="social-actions">
+        <button class="usx-btn usx-btn--primary" :disabled="busy">
+          <UIcon name="add" /> Create configuration
+        </button>
+      </div>
+    </form>
+
+    <template v-if="selected">
+      <form class="social-panel" @submit.prevent="run('settings', { url, profile })">
+        <h3>Cloudflare connection</h3>
+        <dl class="social-details">
+          <dt>Worker</dt><dd>{{ selected.worker }}</dd>
+          <dt>Account ID</dt><dd>{{ selected.account_id }}</dd>
+        </dl>
+        <label class="social-field">
+          Wrangler profile (optional)
+          <input v-model.trim="profile" autocomplete="off" maxlength="64"
+            pattern="[A-Za-z0-9][A-Za-z0-9_\\-]{0,63}" :disabled="busy" />
+        </label>
+        <label class="social-field">
+          Workspace URL
+          <input v-model.trim="url" type="url" placeholder="https://usocialfeed-studio.example.workers.dev" :disabled="busy" />
+        </label>
+        <div class="social-actions">
+          <button class="usx-btn" :disabled="busy || (url === selected.url && profile === selected.profile)">
+            <UIcon name="save" /> Save connection
+          </button>
+        </div>
+      </form>
+
+      <section class="social-panel" aria-labelledby="social-deploy">
+        <h3 id="social-deploy">Deployment</h3>
+        <p>Sign in to Wrangler and enable R2 in the target account. Deploy the Worker, apply the database migrations, then push the workspace secrets.</p>
+        <div class="social-actions">
+          <button class="usx-btn" type="button" :disabled="busy" @click="run('validate')">
+            <UIcon name="check_circle" /> Validate configuration
+          </button>
+          <button class="usx-btn usx-btn--primary" type="button" :disabled="busy" @click="deploy">
+            <UIcon name="cloud_upload" /> Deploy to Cloudflare
+          </button>
+          <button class="usx-btn" type="button" :disabled="busy" @click="run('migrate')">
+            <UIcon name="database" /> Apply database migrations
+          </button>
+        </div>
+      </section>
+
+      <section class="social-panel" aria-labelledby="social-secrets">
+        <h3 id="social-secrets">Workspace secrets</h3>
+        <p v-if="selected.has_key">The workspace encryption key is saved in uCore. Push it before opening a new instance to claim it.</p>
+        <form v-else class="social-key-form" @submit.prevent="saveKey">
+          <label class="social-field">
+            Encryption key
+            <input v-model.trim="key" :type="showKey ? 'text' : 'password'" autocomplete="off"
+              pattern="[0-9a-fA-F]{64}" maxlength="64" required :disabled="busy" />
+            <small>Keep a copy of the 64-character key. You’ll need it to claim this instance.</small>
+          </label>
+          <div class="social-actions">
+            <button class="usx-btn" type="button" :disabled="busy" @click="generateKey">
+              <UIcon name="key" /> Generate key
+            </button>
+            <button class="usx-btn" type="button" :disabled="busy || !key" @click="showKey = !showKey">
+              <UIcon :name="showKey ? 'visibility_off' : 'visibility'" /> {{ showKey ? "Hide key" : "Show key" }}
+            </button>
+            <button class="usx-btn" :disabled="busy || !key"><UIcon name="save" /> Save key</button>
+          </div>
+        </form>
+        <div class="social-actions" v-if="selected.has_key">
+          <button class="usx-btn" type="button" :disabled="busy" @click="run('push-secrets')">
+            <UIcon name="key" /> Push workspace secrets
+          </button>
+        </div>
+      </section>
+    </template>
   </section>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { UCORE_BASE } from "../../api/base";
+import { fetchUiHubCards } from "../../api/uiHubCards";
 import UIcon from "../../skills/atoms/UIcon.vue";
-import UBadge from "../../skills/atoms/UBadge.vue";
 
-const WORKER_NAME = "usocialfeed";
-const D1_DATABASE = "usocialfeed-db";
-const R2_BUCKET = "usocialfeed-media";
+interface SocialWorkspace {
+  name: string;
+  account_id: string;
+  worker: string;
+  url: string;
+  profile: string;
+  has_key: boolean;
+}
 
-const secrets = ref<Array<{
-  key: string;
-  source: "store" | "env" | "missing";
-  scope: string;
-  masked: string;
-}>>([]);
-const newSecretKey = ref("");
-const newSecretValue = ref("");
+const selectionKey = "ucore.socials.selected-workspace";
+const workspaceApi = `${UCORE_BASE}/api/system/social/workspaces`;
+const workspaces = ref<SocialWorkspace[]>([]);
+const legacyUrl = ref("");
+const selectedName = ref(localStorage.getItem(selectionKey) ?? "");
+const selected = computed(() => workspaces.value.find((workspace) => workspace.name === selectedName.value));
+const openUrl = computed(() => selected.value ? selected.value.url : legacyUrl.value);
+const loading = ref(true);
 const busy = ref(false);
-const savingNewSecret = ref(false);
-const provisioned = ref(false);
-const provisionError = ref("");
-const secretError = ref("");
-const secretSaved = ref("");
-const generalNotice = ref("");
+const error = ref("");
+const notice = ref("");
+const showCreate = ref(false);
+const newName = ref("");
+const accountId = ref("");
+const url = ref("");
+const profile = ref("");
+const key = ref("");
+const showKey = ref(false);
 
-const workerName = WORKER_NAME;
-const d1Database = D1_DATABASE;
-const r2Bucket = R2_BUCKET;
+watch(selectedName, (name) => {
+  localStorage.setItem(selectionKey, name);
+  error.value = "";
+  notice.value = "";
+  key.value = "";
+  showKey.value = false;
+});
+watch([selectedName, () => selected.value?.url, () => selected.value?.profile], ([, currentUrl, currentProfile]) => {
+  url.value = currentUrl ?? "";
+  profile.value = currentProfile ?? "";
+});
+watch(() => selected.value?.has_key, (hasKey) => {
+  if (hasKey) {
+    key.value = "";
+    showKey.value = false;
+  }
+});
 
-const REQUIRED_SECRETS = ["APP_ENCRYPTION_KEY"];
-
-async function apiRequest(path: string, init: RequestInit = {}) {
-  const res = await fetch(`${UCORE_BASE}${path}`, {
-    headers: { "Content-Type": "application/json", ...init.headers },
-    ...init,
+async function request<T>(path = "", body?: Record<string, string>): Promise<T> {
+  const response = await fetch(workspaceApi + path, body === undefined ? undefined : {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error((await res.text()).slice(0, 300));
-  return res.json();
+  if (!response.ok) throw new Error((await response.text()).slice(0, 400));
+  return response.json();
 }
 
-async function loadSecrets() {
+async function refresh() {
+  loading.value = true;
+  error.value = "";
   try {
-    const data = await apiRequest("/api/secrets");
-    const list: Array<{ key?: string; name?: string; scope?: string; masked?: string; source?: string }> =
-      data.secrets || [];
-    secrets.value = list.map((s) => ({
-      key: s.key || s.name || "unknown",
-      source: s.source === "store" ? ("store" as const) : ("env" as const),
-      scope: s.scope || "user",
-      masked: s.masked || "••••••••",
-    }));
-  } catch (e) {
-    secretError.value = e instanceof Error ? e.message : "Could not load secrets";
-  }
-}
-
-async function provisionInstance() {
-  busy.value = true;
-  provisionError.value = "";
-  try {
-    await apiRequest("/api/system/wrangler/d1/create", {
-      method: "POST",
-      body: JSON.stringify({ name: D1_DATABASE }),
-    });
-    await apiRequest("/api/system/wrangler/r2/create", {
-      method: "POST",
-      body: JSON.stringify({ name: R2_BUCKET }),
-    });
-    provisioned.value = true;
-    generalNotice.value =
-      "Cloudflare resources provisioned. Push APP_ENCRYPTION_KEY and any platform credentials to the Worker.";
-  } catch (e: any) {
-    provisionError.value =
-      e?.message ||
-      "Provisioning failed. Check that wrangler is authenticated and try again.";
-  } finally {
-    busy.value = false;
-  }
-}
-
-async function checkStatus() {
-  try {
-    const data = await apiRequest("/api/system/wrangler/status");
-    provisioned.value = data.provisioned === true;
-  } catch {
-    provisioned.value = false;
-  }
-}
-
-async function pushSecret(key: string) {
-  const res = await apiRequest(`/api/secrets/${encodeURIComponent(key)}`);
-  const value = res.value;
-  if (!value) {
-    secretError.value = `Secret ${key} has no value in the store`;
-    return;
-  }
-  busy.value = true;
-  secretError.value = "";
-  try {
-    await apiRequest("/api/system/wrangler/secrets/push", {
-      method: "POST",
-      body: JSON.stringify({ key, value }),
-    });
-    secretSaved.value = `${key} pushed to Worker`;
-  } catch (e: any) {
-    secretError.value = e?.message || `Could not push ${key}`;
-  } finally {
-    busy.value = false;
-  }
-}
-
-async function pushAllRequired() {
-  busy.value = true;
-  secretError.value = "";
-  try {
-    for (const key of REQUIRED_SECRETS) {
-      const res = await apiRequest(`/api/secrets/${encodeURIComponent(key)}`);
-      if (!res.value) {
-        secretError.value = `Required secret ${key} is missing from the store. Add it first.`;
-        return;
-      }
-      await apiRequest("/api/system/wrangler/secrets/push", {
-        method: "POST",
-        body: JSON.stringify({ key, value: res.value }),
-      });
+    const [report, result] = await Promise.allSettled([
+      fetchUiHubCards(true),
+      request<{ workspaces: SocialWorkspace[] }>(),
+    ]);
+    if (report.status === "fulfilled") {
+      legacyUrl.value = report.value.cards.find((card) => card.id === "udos-social")?.target ?? "";
     }
-    secretSaved.value = "Required secrets pushed to Worker";
-  } catch (e: any) {
-    secretError.value = e?.message || "Could not push secrets";
+    if (result.status === "rejected") throw result.reason;
+    workspaces.value = result.value.workspaces;
+    if (!selected.value) selectedName.value = legacyUrl.value ? "" : workspaces.value[0]?.name ?? "";
+    if (!legacyUrl.value && !workspaces.value.length) showCreate.value = true;
+  } catch (failure) {
+    error.value = failure instanceof Error ? failure.message : "Could not load Socials workspaces.";
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function execute(message: string, work: () => Promise<void>, success: string) {
+  if (busy.value) return;
+  busy.value = true;
+  error.value = "";
+  notice.value = message;
+  try {
+    await work();
+    notice.value = success;
+  } catch (failure) {
+    notice.value = "";
+    error.value = failure instanceof Error ? failure.message : "The workspace operation failed.";
   } finally {
     busy.value = false;
   }
 }
 
-async function addSecret(key: string) {
-  newSecretKey.value = key;
-  document.getElementById("add-secret-name")?.focus();
+async function create() {
+  await execute("Creating workspace…", async () => {
+    const workspace = await request<SocialWorkspace>("", { name: newName.value, account_id: accountId.value });
+    workspaces.value = [...workspaces.value, workspace].sort((a, b) => a.name.localeCompare(b.name));
+    selectedName.value = workspace.name;
+    showCreate.value = false;
+    newName.value = "";
+    accountId.value = "";
+  }, "Workspace created.");
 }
 
-async function saveNewSecret() {
-  if (!newSecretKey.value.trim() || !newSecretValue.value.trim() || savingNewSecret.value)
-    return;
-  savingNewSecret.value = true;
-  secretError.value = "";
-  try {
-    await apiRequest(`/api/secrets/${encodeURIComponent(newSecretKey.value)}`, {
-      method: "POST",
-      body: JSON.stringify({ value: newSecretValue.value }),
-    });
-    secretSaved.value = `${newSecretKey.value} saved to uCore secret store`;
-    newSecretKey.value = "";
-    newSecretValue.value = "";
-    await loadSecrets();
-  } catch (e: any) {
-    secretError.value = e?.message || "Could not save secret";
-  } finally {
-    savingNewSecret.value = false;
+const messages = {
+  settings: ["Saving connection…", "Connection saved."],
+  validate: ["Validating configuration…", "Configuration validated."],
+  deploy: ["Deploying to Cloudflare…", "Deployment completed. Apply database migrations and push secrets for a new instance."],
+  migrate: ["Applying database migrations…", "Database migrations completed."],
+  "save-key": ["Saving encryption key…", "Encryption key saved."],
+  "push-secrets": ["Pushing workspace secrets…", "Workspace secrets pushed."],
+} as const;
+
+async function run(action: keyof typeof messages, body: Record<string, string> = {}) {
+  const name = selected.value?.name;
+  if (!name) return;
+  const [pending, success] = messages[action];
+  await execute(pending, async () => {
+    const workspace = await request<SocialWorkspace>(`/${name}/${action}`, body);
+    workspaces.value = workspaces.value.map((row) => row.name === name ? workspace : row);
+  }, success);
+}
+
+function deploy() {
+  if (selected.value && window.confirm(`Deploy ${selected.value.worker} to Cloudflare account ${selected.value.account_id}?`)) {
+    void run("deploy");
   }
 }
 
-watch([() => busy.value, () => savingNewSecret.value], () => {
-  if (!busy.value && !savingNewSecret.value) {
-    void loadSecrets();
-  }
-});
+function generateKey() {
+  key.value = Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  showKey.value = true;
+}
 
-onMounted(() => {
-  void loadSecrets();
-  void checkStatus();
-});
+function saveKey() {
+  return run("save-key", { key: key.value });
+}
+
+onMounted(refresh);
 </script>
 
 <style scoped>
-.social-connect {
+.social-connect, .social-panel, .social-key-form, .social-field {
   display: grid;
-  gap: var(--usx-spacing-lg);
-  max-width: 78rem;
-  margin-inline: auto;
-  padding: 0;
+  gap: var(--usx-space-3, 0.75rem);
 }
-.social-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--usx-spacing-sm);
-}
-.social-heading h2 {
-  margin: 0;
-  font-size: var(--usx-font-size-lg);
-  font-weight: var(--usx-font-weight-semibold);
-}
-.social-subtitle {
-  margin: 0 0 var(--usx-spacing-xs);
-  font-size: var(--usx-font-size-sm);
-  color: var(--usx-color-on-surface-muted);
-}
-.social-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
-  gap: var(--usx-spacing-md);
-  min-width: 0;
-}
-.social-card {
-  min-width: 0;
-  margin: 0;
-  padding: var(--usx-spacing-md);
-  border: var(--usx-border-width) solid var(--usx-color-border);
-  border-radius: var(--usx-radius-lg);
-  background: var(--usx-color-surface);
-  overflow-wrap: anywhere;
-  display: flex;
-  flex-direction: column;
-  gap: var(--usx-spacing-md);
-}
-.social-card-head {
-  display: flex;
-  align-items: center;
-  gap: var(--usx-spacing-xs);
-  border: 0;
-  padding: 0;
-  margin: 0;
-  background: transparent;
-}
-.social-card-title {
-  margin: 0;
-  font-size: var(--usx-font-size-base);
-  font-weight: var(--usx-font-weight-semibold);
-  color: var(--usx-color-on-surface);
-}
-.social-status-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--usx-spacing-xs);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.social-status-row {
-  display: grid;
-  grid-template-columns: minmax(0, 8rem) minmax(0, 1fr);
-  gap: var(--usx-spacing-sm);
-  font-size: var(--usx-font-size-sm);
-}
-.social-status-row dt {
-  color: var(--usx-color-on-surface-muted);
-  margin: 0;
-}
-.social-status-row dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-family: var(--usx-font-family-mono);
-  font-size: var(--usx-font-size-sm);
-  color: var(--usx-color-on-surface);
-}
-.social-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--usx-spacing-sm);
-}
-.social-actions .usx-btn {
-  margin: 0;
-}
-.social-secret-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--usx-font-size-sm);
-}
-.social-secret-table th {
-  text-align: left;
-  font-weight: var(--usx-font-weight-semibold);
-  color: var(--usx-color-on-surface-muted);
-  padding: var(--usx-spacing-sm);
-  border-bottom: var(--usx-border-width) solid var(--usx-color-border);
-  white-space: nowrap;
-}
-.social-secret-table td {
-  padding: var(--usx-spacing-sm);
-  border-bottom: var(--usx-border-width) solid var(--usx-color-border);
-  vertical-align: middle;
-}
-.social-secret-key {
-  font-family: var(--usx-font-family-mono);
-  font-size: var(--usx-font-size-sm);
-  color: var(--usx-color-primary);
-  min-width: 14ch;
-}
-.social-add-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--usx-spacing-sm);
-}
-.social-add-form label {
-  display: flex;
-  flex-direction: column;
-  gap: var(--usx-spacing-xs);
-  font-size: var(--usx-font-size-sm);
-}
-.social-add-form .system-var-input {
-  padding: var(--usx-spacing-xs) var(--usx-spacing-sm);
-  background: var(--usx-color-background);
+.social-connect { max-width: 54rem; }
+.social-connect h2, .social-connect h3, .social-connect p { margin: 0; }
+.social-panel {
+  padding: var(--usx-space-4, 1rem);
   border: 1px solid var(--usx-color-border);
-  border-radius: var(--usx-radius-sm);
-  color: var(--usx-color-on-surface);
-  font-size: var(--usx-font-size-sm);
-  width: 100%;
-  box-sizing: border-box;
+  border-radius: var(--usx-radius-md, 0.5rem);
 }
-.system-mono {
-  font-family: var(--usx-font-family-mono);
-  font-size: var(--usx-font-size-sm);
-  overflow-wrap: anywhere;
+.social-actions { display: flex; flex-wrap: wrap; align-items: end; gap: var(--usx-space-2, 0.5rem); }
+.social-actions :is(button, a) { min-height: 2.25rem; }
+.social-field { gap: var(--usx-space-1, 0.25rem); }
+.social-field :is(input, select) {
+  min-width: 0;
+  min-height: 2.25rem;
+  color: var(--usx-color-text);
+  background: var(--usx-color-surface);
+  border: 1px solid var(--usx-color-border);
+  border-radius: var(--usx-radius-sm, 0.25rem);
+  padding-inline: var(--usx-space-2, 0.5rem);
 }
+.social-details { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 1rem; margin: 0; }
+.social-details dd { margin: 0; overflow-wrap: anywhere; }
+.social-error { color: var(--usx-color-danger); }
 </style>

@@ -143,12 +143,7 @@ def register_routes(app: web.Application) -> None:
         handle_get_variables,
         handle_update_user_variables,
     )
-    from .wrangler_api import (
-        handle_wrangler_d1_create,
-        handle_wrangler_r2_create,
-        handle_wrangler_secrets_push,
-        handle_wrangler_status,
-    )
+    from .wrangler_api import register_social_workspace_routes
 
     discovered = registry.discover()
     if discovered:
@@ -184,13 +179,7 @@ def register_routes(app: web.Application) -> None:
     app.router.add_post("/api/secrets/{name}", handle_set_secret)
     app.router.add_delete("/api/secrets/{name}", handle_delete_secret)
 
-    # Wrangler / Cloudflare provisioning (for uSocialFeed)
-    app.router.add_post("/api/system/wrangler/d1/create", handle_wrangler_d1_create)
-    app.router.add_post("/api/system/wrangler/r2/create", handle_wrangler_r2_create)
-    app.router.add_get("/api/system/wrangler/status", handle_wrangler_status)
-    app.router.add_post(
-        "/api/system/wrangler/secrets/push", handle_wrangler_secrets_push
-    )
+    register_social_workspace_routes(app)
 
     # UI Hub cards — declared outside uCore, in the card's own repository
     from .ui_hub_cards_api import register_ui_hub_card_routes
