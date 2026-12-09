@@ -16,7 +16,7 @@
         <section v-if="!showLocalModels" class="system-panel settings-card" aria-labelledby="preferences-heading">
           <div class="settings-heading"><h2 id="preferences-heading" class="surface__panel-title">Settings</h2><button class="usx-btn" @click="router.push('/setup')">User Setup Story</button></div>
           <div class="system-settings-form">
-            <fieldset>
+            <fieldset class="preferences-fields">
               <legend>Appearance</legend>
               <label class="settings-row settings-row--stacked">
                 <span>Show Advanced <code class="variable-code">$ADVANCED_VIEW</code></span>
@@ -24,36 +24,44 @@
                 <small>Show advanced settings, diagnostics, configuration and administration options.</small>
               </label>
               <label class="settings-row settings-row--stacked">
-                <span>Appearance <code class="variable-code">$THEME_MODE</code></span>
-                <select :value="preferences.themeMode" @change="preferences.setThemeMode(($event.target as HTMLSelectElement).value as 'light' | 'dark' | 'auto')">
-                  <option value="dark">Dark</option>
-                  <option value="light">Light</option>
-                  <option value="auto">Automatic</option>
-                </select>
+                <span>Color scheme <code class="variable-code">$THEME_MODE</code></span>
+                <USelectChevron>
+                  <select :value="preferences.themeMode" @change="preferences.setThemeMode(($event.target as HTMLSelectElement).value as 'light' | 'dark' | 'auto')">
+                    <option value="dark">Dark</option>
+                    <option value="light">Light</option>
+                    <option value="auto">Automatic</option>
+                  </select>
+                </USelectChevron>
                 <small>Choose color scheme or follow system preference.</small>
               </label>
               <label class="settings-row settings-row--stacked">
-                <span>UI format</span>
-                <select :value="preferences.fontStyle" @change="preferences.setFontStyle(($event.target as HTMLSelectElement).value as FontStyle)">
-                  <option value="inter">Sans Serif</option>
-                  <option value="system">Sans</option>
-                  <option value="mono">Monocode</option>
-                </select>
+                <span>Interface font</span>
+                <USelectChevron>
+                  <select :value="preferences.fontStyle" @change="preferences.setFontStyle(($event.target as HTMLSelectElement).value as FontStyle)">
+                    <option value="inter">Inter</option>
+                    <option value="system">System sans</option>
+                    <option value="mono">Monospace</option>
+                  </select>
+                </USelectChevron>
               </label>
               <label class="settings-row settings-row--stacked">
                 <span>Reading font <code class="variable-code">$READING_FONT</code></span>
-                <select :value="preferences.readingFont" @change="preferences.setReadingFont(($event.target as HTMLSelectElement).value as ReadingFont)">
-                  <option value="serif">Serif</option>
-                  <option value="sans">Sans</option>
-                  <option value="mono">Mono</option>
-                </select>
+                <USelectChevron>
+                  <select :value="preferences.readingFont" @change="preferences.setReadingFont(($event.target as HTMLSelectElement).value as ReadingFont)">
+                    <option value="serif">Serif</option>
+                    <option value="sans">Sans</option>
+                    <option value="mono">Mono</option>
+                  </select>
+                </USelectChevron>
                 <small>Font family for standalone readers.</small>
               </label>
               <label class="settings-row settings-row--stacked">
                 <span>Terminology pack <code class="variable-code">$TERMINOLOGY</code></span>
-                <select v-model="preferences.terminologyPack">
-                  <option v-for="(label, pack) in terminologyPacks" :key="pack" :value="pack">{{ label }}</option>
-                </select>
+                <USelectChevron>
+                  <select v-model="preferences.terminologyPack">
+                    <option v-for="(label, pack) in terminologyPacks" :key="pack" :value="pack">{{ label }}</option>
+                  </select>
+                </USelectChevron>
                 <small>Terminology set for UI labels.</small>
               </label>
               <label class="settings-row settings-row--stacked">
@@ -133,15 +141,17 @@
           <p class="system-muted-copy">Provider checks report host availability and configuration. They do not verify uCode+ inference.</p>
           <form class="readiness-repair" @submit.prevent="saveOpenRouterModel">
             <label for="openrouter-model">OpenRouter model</label>
-            <select id="openrouter-model" v-model="openRouterModel" :disabled="loadingOpenRouterModel || repairingOpenRouter">
-              <option :value="FREE_OPENROUTER_MODEL">Auto select · openrouter/free</option>
-              <option v-if="savedOpenRouterModel && savedOpenRouterModel !== FREE_OPENROUTER_MODEL && !openRouterModels.some(model => model.id === savedOpenRouterModel)" :value="savedOpenRouterModel">
-                {{ savedOpenRouterModel }} (saved)
-              </option>
-              <optgroup v-if="openRouterModels.length" label="Manual selection">
-                <option v-for="model in openRouterModels" :key="model.id" :value="model.id">{{ model.id }}{{ model.cost ? ` · ${model.cost}` : '' }}</option>
-              </optgroup>
-            </select>
+            <USelectChevron>
+              <select id="openrouter-model" v-model="openRouterModel" :disabled="loadingOpenRouterModel || repairingOpenRouter">
+                <option :value="FREE_OPENROUTER_MODEL">Auto select · openrouter/free</option>
+                <option v-if="savedOpenRouterModel && savedOpenRouterModel !== FREE_OPENROUTER_MODEL && !openRouterModels.some(model => model.id === savedOpenRouterModel)" :value="savedOpenRouterModel">
+                  {{ savedOpenRouterModel }} (saved)
+                </option>
+                <optgroup v-if="openRouterModels.length" label="Manual selection">
+                  <option v-for="model in openRouterModels" :key="model.id" :value="model.id">{{ model.id }}{{ model.cost ? ` · ${model.cost}` : '' }}</option>
+                </optgroup>
+              </select>
+            </USelectChevron>
             <button class="usx-btn settings-icon-button" type="submit" aria-label="Save model and re-check readiness"
               title="Save model and re-check readiness" :disabled="loadingOpenRouterModel || repairingOpenRouter">
               <UIcon name="save" aria-hidden="true" />
@@ -200,12 +210,14 @@
             <div class="ollama-model-field">
               <label class="settings-row settings-row--stacked">
                 <span id="ollama-model-picker-label">Browse installed model</span>
-                <select aria-labelledby="ollama-model-picker-label"
-                  :disabled="checkingOllama || !ollama?.online || !ollama.models.length"
-                  @change="openOllamaModel(($event.target as HTMLSelectElement).value)">
-                  <option value="" selected disabled>Choose a model</option>
-                  <option v-for="model in ollama?.models" :key="model.name" :value="model.name">{{ model.name }}</option>
-                </select>
+                <USelectChevron>
+                  <select aria-labelledby="ollama-model-picker-label"
+                    :disabled="checkingOllama || !ollama?.online || !ollama.models.length"
+                    @change="openOllamaModel(($event.target as HTMLSelectElement).value)">
+                    <option value="" selected disabled>Choose a model</option>
+                    <option v-for="model in ollama?.models" :key="model.name" :value="model.name">{{ model.name }}</option>
+                  </select>
+                </USelectChevron>
               </label>
             </div>
           </section>
@@ -542,6 +554,7 @@ import {
 import ConnectionSettingsPanel from "./ConnectionSettingsPanel.vue";
 import SocialConnectPanel from "./SocialConnectPanel.vue";
 import UIcon from "../../skills/atoms/UIcon.vue";
+import USelectChevron from "../../skills/atoms/USelectChevron.vue";
 import UBadge from "../../skills/atoms/UBadge.vue";
 import SurfaceTabNav from "../../skills/molecules/SurfaceTabNav.vue";
 
@@ -1494,8 +1507,12 @@ watch(() => identityStore.authenticated, authenticated => {
 @media(max-width:30rem){.system-settings-form > .settings-row {grid-template-columns:8rem minmax(0,1fr);gap:8px;}}
 .preferences-fields {
   display: grid;
+  min-inline-size: 0;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--usx-spacing-sm);
+}
+@media (max-width: 40rem) {
+  .preferences-fields { grid-template-columns: minmax(0, 1fr); }
 }
 :is(.preferences-fields, .ollama-model-field) > .settings-row--stacked {
   display: grid;
@@ -1559,23 +1576,6 @@ watch(() => identityStore.authenticated, authenticated => {
   margin: 0;
   font-size: var(--usx-font-size-sm);
   line-height: 1.25;
-}
-.readiness-repair select {
-  width: 100%;
-  min-width: 0;
-  height: 36px;
-  min-height: 36px;
-  margin: 0;
-  padding-block: 0;
-  padding-inline-start: var(--usx-spacing-sm);
-  font-size: var(--usx-font-size-sm);
-  box-shadow: none;
-}
-.readiness-repair select:focus-visible {
-  outline: 2px solid var(--usx-color-primary);
-  outline-offset: -2px;
-  border-color: transparent;
-  box-shadow: none;
 }
 .readiness-repair p { grid-column: 1 / -1; }
 @media (max-width: 24rem) {

@@ -19,21 +19,25 @@
     <p v-if="message" role="status">{{ message }}</p>
     <form v-if="settingsOnly && !modelsOnly && capabilities.edit_preferences" @submit.prevent="saveSettings">
       <label class="assistant-settings-field">Chat mode
-        <select v-model="preferences.chat_mode" :disabled="saving">
-          <option value="offline">Offline input</option>
-          <option v-if="capabilities.local_models" value="ollama">Local model</option>
-        </select>
+        <USelectChevron>
+          <select v-model="preferences.chat_mode" :disabled="saving">
+            <option value="offline">Offline input</option>
+            <option v-if="capabilities.local_models" value="ollama">Local model</option>
+          </select>
+        </USelectChevron>
       </label>
       <label class="assistant-checkbox">
         <input v-model="preferences.verbose" type="checkbox" :disabled="saving" />
         Explain offline replies in chat and Terminal
       </label>
       <label v-if="capabilities.local_models" class="assistant-settings-field">Preferred local model
-        <select v-model="preferences.model" :disabled="saving || checking">
-          <option value="">Automatically match the task</option>
-          <option v-if="preferences.model && !chatModels.some(item => item.name === preferences.model)" :value="preferences.model">{{ preferences.model }} (unavailable)</option>
-          <option v-for="item in chatModels" :key="item.name" :value="item.name">{{ item.name }}</option>
-        </select>
+        <USelectChevron>
+          <select v-model="preferences.model" :disabled="saving || checking">
+            <option value="">Automatically match the task</option>
+            <option v-if="preferences.model && !chatModels.some(item => item.name === preferences.model)" :value="preferences.model">{{ preferences.model }} (unavailable)</option>
+            <option v-for="item in chatModels" :key="item.name" :value="item.name">{{ item.name }}</option>
+          </select>
+        </USelectChevron>
       </label>
       <button type="submit" class="usx-btn" :disabled="saving">
         <UIcon name="save" aria-hidden="true" /> Save profile settings
@@ -134,6 +138,7 @@ import { useRoute } from 'vue-router';
 import {UCORE_BASE} from '../../../api/base';
 import { useIdentityStore } from '../../../stores/identity';
 import UIcon from '../../../skills/atoms/UIcon.vue';
+import USelectChevron from '../../../skills/atoms/USelectChevron.vue';
 const props = defineProps<{ settingsOnly?: boolean; modelsOnly?: boolean }>();
 
 interface LocalModel {
@@ -435,17 +440,6 @@ header h2 { font-size: var(--usx-font-size-xl); }
 .model-card .model-action { justify-content: center; min-width: 36px; padding-inline: 6px; }
 .local-assistant form label { display: grid; gap: 4px; min-width: 0; font-size: var(--usx-font-size-sm); }
 .local-assistant form :is(input, select, textarea) { margin: 0; min-width: 0; }
-.local-assistant .assistant-settings-field select {
-  min-height: var(--usx-touch-min);
-  line-height: 1.2;
-  outline: 0;
-}
-.local-assistant .assistant-settings-field select:focus-visible {
-  border-color: transparent;
-  outline: 2px solid var(--usx-color-primary);
-  outline-offset: -2px;
-  box-shadow: none;
-}
 .model-card[tabindex="-1"] { scroll-margin-block-start: var(--usx-spacing-lg); }
 .local-assistant form textarea { resize: vertical; }
 @media (max-width: 420px) {
