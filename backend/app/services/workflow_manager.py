@@ -86,6 +86,7 @@ class WorkflowManager:
                     status TEXT NOT NULL,
                     steps TEXT NOT NULL,
                     owner TEXT NOT NULL DEFAULT 'default',
+                    mission_id TEXT,
                     FOREIGN KEY (workflow_id)
                         REFERENCES workflows(id)
                 )
@@ -99,6 +100,11 @@ class WorkflowManager:
                     conn.execute(
                         f"ALTER TABLE {table} ADD COLUMN owner TEXT NOT NULL DEFAULT 'default'"
                     )
+            run_columns = {
+                row["name"] for row in conn.execute("PRAGMA table_info(workflow_runs)").fetchall()
+            }
+            if "mission_id" not in run_columns:
+                conn.execute("ALTER TABLE workflow_runs ADD COLUMN mission_id TEXT")
             conn.execute("""CREATE TABLE IF NOT EXISTS missions (
                 id TEXT PRIMARY KEY, profile TEXT NOT NULL, title TEXT NOT NULL,
                 status TEXT NOT NULL DEFAULT 'active', binder TEXT NOT NULL DEFAULT '',
@@ -110,6 +116,12 @@ class WorkflowManager:
         with self._connect() as conn:
             rows = conn.execute("SELECT * FROM missions WHERE profile = ? ORDER BY created_at DESC, id", (profile,)).fetchall()
         return [dict(row) for row in rows]
+
+    def get_mission(self, ident: str) -> dict[str, Any] | None:
+        """Fetch one mission by ID across profiles."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM missions WHERE id = ?", (ident,)).fetchone()
+        return dict(row) if row else None
 
     def create_mission(self, profile: str, title: str, binder: str = "", *, intake_id: str | None = None) -> dict[str, Any]:
         if not isinstance(title, str) or not title.strip() or len(title.strip()) > 500:
@@ -367,6 +379,7 @@ class WorkflowManager:
             "finished_at": row["finished_at"],
             "status": row["status"],
             "steps": json.loads(row["steps"] or "[]"),
+            "mission_id": row["mission_id"],
         }
 
     def start_run(
@@ -377,6 +390,7 @@ class WorkflowManager:
         workflow_name: str,
         started_at: str,
         owner: str = "default",
+        mission_id: str | None = None,
     ) -> dict[str, Any]:
         """Persist admission before the first step so an interruption leaves a record."""
         with self._connect() as conn:
@@ -384,10 +398,10 @@ class WorkflowManager:
                 """
                 INSERT OR IGNORE INTO workflow_runs
                 (run_id, workflow_id, workflow_name, started_at,
-                 finished_at, status, steps, owner)
-                VALUES (?, ?, ?, ?, '', 'running', '[]', ?)
+                 finished_at, status, steps, owner, mission_id)
+                VALUES (?, ?, ?, ?, '', 'running', '[]', ?, ?)
                 """,
-                (run_id, workflow_id, workflow_name, started_at, owner),
+                (run_id, workflow_id, workflow_name, started_at, owner, mission_id),
             )
             conn.commit()
             row = conn.execute(
@@ -401,6 +415,7 @@ class WorkflowManager:
             "finished_at": row["finished_at"],
             "status": row["status"],
             "steps": json.loads(row["steps"] or "[]"),
+            "mission_id": row["mission_id"],
         }
 
     def recover_interrupted_runs(self, now: str | None = None) -> int:
@@ -428,6 +443,7 @@ class WorkflowManager:
         status: str,
         steps: list[dict[str, Any]],
         owner: str = "default",
+        mission_id: str | None = None,
     ) -> dict[str, Any]:
         """Save a completed workflow run."""
         steps_json = json.dumps(steps)
@@ -452,6 +468,7 @@ class WorkflowManager:
                     "finished_at": row["finished_at"],
                     "status": row["status"],
                     "steps": json.loads(row["steps"] or "[]"),
+                    "mission_id": row["mission_id"],
                 }
 
             if existing:
@@ -476,8 +493,8 @@ class WorkflowManager:
                 """
                 INSERT INTO workflow_runs
                 (run_id, workflow_id, workflow_name, started_at,
-                 finished_at, status, steps, owner)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                 finished_at, status, steps, owner, mission_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     run_id,
@@ -488,6 +505,7 @@ class WorkflowManager:
                     status,
                     steps_json,
                     owner,
+                    mission_id,
                 ),
             )
             conn.commit()
@@ -500,6 +518,7 @@ class WorkflowManager:
             "finished_at": finished_at,
             "status": status,
             "steps": steps,
+            "mission_id": mission_id,
         }
 
     def has_binder_summary(
@@ -539,7 +558,7 @@ class WorkflowManager:
         safe_limit = max(1, min(limit, 500))
         query = """
                 SELECT run_id, workflow_id, workflow_name, started_at,
-                       finished_at, status, steps
+                       finished_at, status, steps, mission_id
                 FROM workflow_runs
                 WHERE workflow_id = ?
         """
@@ -564,6 +583,7 @@ class WorkflowManager:
                     "finished_at": row["finished_at"],
                     "status": row["status"],
                     "steps": steps,
+                    "mission_id": row["mission_id"],
                 },
             )
         return runs
@@ -577,7 +597,7 @@ class WorkflowManager:
         safe_limit = max(1, min(limit, 500))
         query = """
                 SELECT run_id, workflow_id, workflow_name, started_at,
-                       finished_at, status, steps
+                       finished_at, status, steps, mission_id
                 FROM workflow_runs
         """
         params: list[Any] = []
@@ -601,6 +621,7 @@ class WorkflowManager:
                     "finished_at": row["finished_at"],
                     "status": row["status"],
                     "steps": steps,
+                    "mission_id": row["mission_id"],
                 },
             )
         return runs

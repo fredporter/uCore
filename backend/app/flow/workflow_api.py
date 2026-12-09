@@ -640,6 +640,7 @@ async def _start_run(
     start_index: int = 0,
     resumed_from: str | None = None,
     run_id: str | None = None,
+    mission_id: str | None = None,
 ) -> dict[str, Any]:
     """Admit a run, execute it with checkpoints, persist the outcome."""
     from app.services import run_control
@@ -653,6 +654,7 @@ async def _start_run(
         workflow_name=workflow.get("name", ""),
         started_at=run_started,
         owner=owner,
+        mission_id=mission_id,
     )
     detail = f", resumed from {resumed_from} at step {start_index}" if resumed_from else ""
     _append_workflow_log(
@@ -685,6 +687,7 @@ async def _start_run(
         status=status,
         steps=rows,
         owner=owner,
+        mission_id=mission_id,
     )
     run_control.clear(run_id)
     _append_workflow_log(
@@ -709,6 +712,7 @@ async def start_workflow_run(
     run_id: str | None = None,
     start_index: int = 0,
     resumed_from: str | None = None,
+    mission_id: str | None = None,
 ) -> dict[str, Any]:
     """Trusted-service entry point for starting one run (Gate B admission)."""
     return await _start_run(
@@ -719,6 +723,7 @@ async def start_workflow_run(
         start_index=start_index,
         resumed_from=resumed_from,
         run_id=run_id,
+        mission_id=mission_id,
     )
 
 
@@ -730,7 +735,19 @@ async def handle_run_workflow(request: web.Request) -> web.Response:
     workflow = manager.get_workflow(workflow_id, owner=owner)
     if not workflow:
         return web.json_response({"error": "Workflow not found"}, status=404)
-    return web.json_response(await _start_run(manager, workflow, workflow_id, owner))
+    mission_id = ""
+    try:
+        body = await request.json() if callable(getattr(request, "json", None)) else None
+    except Exception:
+        body = None
+    if isinstance(body, dict):
+        mission_id = str(body.get("mission_id") or "").strip()
+    if not mission_id:
+        try:
+            mission_id = str(request.query.get("mission_id") or "").strip()
+        except Exception:
+            mission_id = ""
+    return web.json_response(await _start_run(manager, workflow, workflow_id, owner, mission_id=mission_id))
 
 
 async def handle_resume_run(request: web.Request) -> web.Response:
@@ -762,6 +779,7 @@ async def handle_resume_run(request: web.Request) -> web.Response:
         owner,
         start_index=completed,
         resumed_from=run_id,
+        mission_id=previous.get("mission_id"),
     )
     return web.json_response(result)
 

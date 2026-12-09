@@ -93,6 +93,39 @@ async def test_development_tasks_stay_out_of_user_reads_and_writes(tmp_path, mon
         api._create_workflow_task(tmp_path, {"title": "Build feature", "board": "engineering"})
 
 
+def test_workflow_run_carries_mission_id(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    manager = WorkflowManager()
+    mission = manager.create_mission("alice", "Garden plan")
+    manager.create_workflow("wf-1", "Workflow", [], owner="alice")
+    manager.start_run(
+        run_id="run-1",
+        workflow_id="wf-1",
+        workflow_name="Workflow",
+        started_at="t0",
+        owner="alice",
+        mission_id=mission["id"],
+    )
+    assert manager.get_run("run-1", owner="alice")["mission_id"] == mission["id"]
+
+    manager.save_run(
+        "run-1", "wf-1", "Workflow", "t0", "t1", "completed", [],
+        owner="alice", mission_id=mission["id"],
+    )
+    assert manager.get_run("run-1", owner="alice")["mission_id"] == mission["id"]
+    assert manager.get_all_runs(owner="alice")[0]["mission_id"] == mission["id"]
+    assert manager.get_run_history("wf-1", owner="alice")[0]["mission_id"] == mission["id"]
+
+    manager.start_run(
+        run_id="run-2",
+        workflow_id="wf-1",
+        workflow_name="Workflow",
+        started_at="t0",
+        owner="alice",
+    )
+    assert manager.get_run("run-2", owner="alice")["mission_id"] is None
+
+
 def test_user_skill_usage_aggregates_runs_without_development_rows(tmp_path, monkeypatch):
     from app.skills import usage
 
