@@ -21,6 +21,7 @@ export interface ResearchJob {
   attempts?: number
   retry_at?: string | null
   completed: string | null
+  mission_id?: string | null
 }
 
 export interface ResearchGap {
@@ -49,11 +50,11 @@ export interface ScrapedContent {
 
 // ── Research ─────────────────────────────────────────────────────
 
-export async function startResearch(url: string, binder: string, tags: string[] = [], mode = "summarise"): Promise<{ job_id: string }> {
+export async function startResearch(url: string, binder: string, tags: string[] = [], mode = "summarise", missionId?: string): Promise<{ job_id: string }> {
   const res = await fetch(`${BASE}/api/research/start`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ url, binder, tags, mode }),
+    body: JSON.stringify({ url, binder, tags, mode, ...(missionId ? { mission_id: missionId } : {}) }),
     signal: AbortSignal.timeout(5000),
   })
   const data = await res.json()
@@ -77,10 +78,11 @@ export async function getResearchStatus(jobId: string): Promise<ResearchJob> {
   return res.json()
 }
 
-export async function listResearchJobs(state?: string, binder?: string): Promise<ResearchJob[]> {
+export async function listResearchJobs(state?: string, binder?: string, missionId?: string): Promise<ResearchJob[]> {
   const params = new URLSearchParams()
   if (state) params.set("state", state)
   if (binder) params.set("binder", binder)
+  if (missionId) params.set("mission_id", missionId)
   const res = await fetch(`${BASE}/api/research/list?${params}`, {
     signal: AbortSignal.timeout(3000),
   })

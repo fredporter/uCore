@@ -292,7 +292,7 @@ const wf = useWorkflowStore()
 const workspace = useWorkspaceStore()
 const chat = useChatStore()
 
-const props = defineProps<{ embedded?: boolean; queueOnly?: boolean; binderId?: string }>()
+const props = defineProps<{ embedded?: boolean; queueOnly?: boolean; binderId?: string; missionId?: string }>()
 const researchBinder = computed(() => props.binderId || "research")
 const sessionKey = computed(() => props.binderId ? `${SESSION_KEY}:binder:${props.binderId}` : SESSION_KEY)
 const activeTab = ref<"cards" | "dashboard" | "studio">(props.queueOnly ? "dashboard" : "cards")
@@ -780,7 +780,7 @@ async function exportSynthesisToNotes() {
 async function handleResearchCard(card: DisplayCard | StackItem) {
   try {
     const tags = card.tags?.length ? card.tags : ["#research"]
-    const response = await startResearch(card.url ?? "", researchBinder.value, tags, "full")
+    const response = await startResearch(card.url ?? "", researchBinder.value, tags, "full", props.missionId)
     researchJobs.value.unshift({
       id: response.job_id || "0",
       url: card.url ?? "",
@@ -912,7 +912,7 @@ onBeforeUnmount(() => {
 
 async function hydrateResearchJobs() {
   try {
-    const jobs = await listResearchJobs(undefined, props.binderId)
+    const jobs = await listResearchJobs(undefined, props.binderId, props.missionId)
     researchJobs.value = jobs.map(job => ({ ...job, result: typeof job.result === "string" ? JSON.parse(job.result || "null") : job.result }))
   } catch {
     // backend offline
@@ -970,7 +970,7 @@ async function approveJob(job: any) {
 
 async function startResearchJob(payload: { url: string; binder?: string; tags?: string[]; mode?: string }) {
   try {
-    await startResearch(payload.url, props.binderId || payload.binder || "research", payload.tags || [], payload.mode || "full");
+    await startResearch(payload.url, props.binderId || payload.binder || "research", payload.tags || [], payload.mode || "full", props.missionId);
     await hydrateResearchJobs();
     researchNotice.value = "Research queued";
   } catch (error) {

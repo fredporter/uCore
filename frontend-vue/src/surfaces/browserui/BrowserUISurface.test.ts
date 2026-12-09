@@ -30,17 +30,17 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 it('loads only the selected Binder jobs and keeps new jobs in that context', async () => {
   const wrapper = shallowMount(BrowserUISurface, { props: { embedded: true, queueOnly: true, binderId: 'garden' } });
   await flushPromises();
-  expect(listResearchJobs).toHaveBeenCalledWith(undefined, 'garden');
+  expect(listResearchJobs).toHaveBeenCalledWith(undefined, 'garden', undefined);
   wrapper.findComponent({ name: 'ResearchDashboard' }).vm.$emit('startResearch', { url: 'https://example.com', binder: 'other' });
   await flushPromises();
-  expect(startResearch).toHaveBeenCalledWith('https://example.com', 'garden', [], 'full');
+  expect(startResearch).toHaveBeenCalledWith('https://example.com', 'garden', [], 'full', undefined);
   wrapper.unmount();
 });
 
 it('keeps the cross-workspace Queue unfiltered', async () => {
   const wrapper = shallowMount(BrowserUISurface, { props: { embedded: true, queueOnly: true } });
   await flushPromises();
-  expect(listResearchJobs).toHaveBeenCalledWith(undefined, undefined);
+  expect(listResearchJobs).toHaveBeenCalledWith(undefined, undefined, undefined);
   wrapper.unmount();
 });
 

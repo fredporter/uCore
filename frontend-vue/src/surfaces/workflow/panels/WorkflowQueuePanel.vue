@@ -197,7 +197,7 @@
         </div>
       </article>
     </section>
-    <BrowserUISurface ref="researchQueue" embedded queue-only :binder-id="wf.activeBinderId || undefined" :key="wf.activeBinderId" />
+    <BrowserUISurface ref="researchQueue" embedded queue-only :binder-id="wf.activeBinderId || undefined" :mission-id="wf.activeMissionId || undefined" :key="wf.activeBinderId" />
   </section>
 </template>
 
