@@ -7,11 +7,19 @@
   >
     <SurfaceTabNav
       :model-value="navigationTab"
-      @update:model-value="wf.setTab($event as WorkflowTab)"
+      @update:model-value="selectNavigation($event as WorkflowTab)"
       :tabs="navigationTabs"
       :orientation="shell.tabOrientation"
       @toggle-orientation="shell.toggleTabOrientation()"
-    />
+    >
+      <template #actions>
+        <div v-if="!activeEditorItem" class="workflow-create-actions">
+          <button class="usx-btn" aria-label="New Task" title="New Task" @click="beginCreation('task')"><UIcon name="add_task" /><span>New Task</span></button>
+          <button class="usx-btn" aria-label="New File" title="New File" @click="beginCreation('file')"><UIcon name="note_add" /><span>New File</span></button>
+          <button class="usx-btn" aria-label="New Mission" title="New Mission" @click="beginCreation('mission')"><UIcon name="add" /><span>New Mission</span></button>
+        </div>
+      </template>
+    </SurfaceTabNav>
     <div class="surface__content workflow-content">
       <Teleport v-if="wf.activeTab === 'editor' && activeEditorItem" defer
         to="#workflow-editor-sidebar-context" :key="String(shell.sidebarOpen)" :disabled="!shell.sidebarOpen">
@@ -29,29 +37,21 @@
             :aria-label="activeEditorTask.status === 'completed' ? 'Reopen' : 'Mark done'" @click="completeTask()">
             <UIcon :name="activeEditorTask.status === 'completed' ? 'undo' : 'check'" aria-hidden="true" />
           </button>
-          <button class="usx-btn" :disabled="saving" title="Done and next" aria-label="Done and next" @click="completeTask(true)"><UIcon name="playlist_add_check" aria-hidden="true" /></button>
+          <button class="usx-btn" :disabled="saving" title="Done and next" aria-label="Done and next" @click="completeTask(true)"><UIcon name="double_arrow" aria-hidden="true" /></button>
         </span>
       </div>
       </Teleport>
-      <BrowserUISurface
-        v-if="wf.activeTab === 'research'"
-        :key="wf.activeBinderId"
-        :binder-id="wf.activeBinderId || undefined"
-        embedded
-        class="workflow-research"
-      >
-        <CapabilityRepairPanel
-          v-if="blockedRepairs.length > 0"
-          :items="blockedRepairs"
-          :busy="wf.recheckingCapabilities"
-          @retry="onRetryPreflight"
-        />
-      </BrowserUISurface>
       <div
-        v-else
         class="workflow-layout"
         :class="{ 'workflow-layout--editor-tab': wf.activeTab === 'editor' }"
       >
+        <form v-if="creation" class="workflow-create-form" @submit.prevent="createItem">
+          <label>{{ creation === "task" ? "Task name" : "File name" }}
+            <input ref="creationInput" v-model.trim="creationName" required :disabled="saving" />
+          </label>
+          <button class="usx-btn usx-btn--primary" type="submit" :disabled="saving || !creationName">Create</button>
+          <button class="usx-btn" type="button" :disabled="saving" @click="creation = ''">Cancel</button>
+        </form>
         <form v-if="saveAsOpen" class="surface__panel" @submit.prevent="saveDraftAsFile">
           <label>File name <input v-model="saveAsName" required aria-label="File name" /></label>
           <UButton type="submit" :disabled="saving">Save to files</UButton>
@@ -66,22 +66,18 @@
         />
 
         <!-- Left/Main panel: the active tab content -->
-        <nav v-if="sectionViews.length" class="workflow-section-nav" :aria-label="navigationTab === 'tasks' ? 'List views' : 'Mission views'">
-          <button v-for="view in sectionViews" :key="view.id" type="button" class="usx-btn"
-            :aria-current="wf.activeTab === view.id ? 'page' : undefined" @click="wf.setTab(view.id)">
-            <UIcon :name="view.icon" aria-hidden="true" />{{ view.label }}
-          </button>
-        </nav>
         <div v-if="wf.activeTab !== 'editor'" class="workflow-panel">
-          <WorkflowDashboardPanel v-if="wf.activeTab === 'mission-control'" />
-          <TasksPanel v-else-if="wf.activeTab === 'tasks'" />
+          <WorkflowDashboardPanel v-if="wf.activeTab === 'mission-control'" :key="missionIntakeRevision" :quick-intake="quickIntake && missionIntakeRevision === 0" :initial-question="missionIntakeRevision === 0 ? intakeQuestion : ''" />
+          <template v-else-if="wf.activeTab === 'tasks'">
+            <WorkflowTaskList v-if="wf.activeList || wf.activeBinderId || wf.activeMissionId" />
+            <WorkflowListsPanel v-else />
+          </template>
           <ConnectionsPanel v-else-if="wf.activeTab === 'contacts'" collection-only initial-kind="contacts" />
           <ConnectionsPanel v-else-if="wf.activeTab === 'notes'" collection-only initial-kind="notes" />
+          <SkillsSettingsPanel v-else-if="wf.activeTab === 'skills'" workflow-only />
           <FeedsPanel v-else-if="wf.activeTab === 'feeds'" />
           <WorkflowQueuePanel v-else-if="wf.activeTab === 'queue'" class="workflow-panel__queue" />
           <NotebookBinderPanel v-else-if="wf.activeTab === 'binder'" />
-          <LocalAssistantPanel v-else-if="wf.activeTab === 'ai'" />
-          <WorkflowSkillsPanel v-else-if="wf.activeTab === 'skills'" />
         </div>
 
         <!-- Editor tab: task desk (rail | draft/evidence | delegator) -->
@@ -170,15 +166,15 @@
  * @category surfaces
  * @usage Routed at '/workflow?tab=mission-control'
  */
-import { computed, defineAsyncComponent, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useShellStore } from "../../stores/shell";
 import OfficeFileActions from "../../skills/molecules/editor/OfficeFileActions.vue";
 import { officeEditor } from "../../utils/officeFiles";
 import ConnectionsPanel from "../system/ConnectionsPanel.vue";
+import SkillsSettingsPanel from "../system/SkillsSettingsPanel.vue";
 import FeedsPanel from "./panels/FeedsPanel.vue";
 import WorkflowQueuePanel from "./panels/WorkflowQueuePanel.vue";
-import BrowserUISurface from "../browserui/BrowserUISurface.vue";
 import { useWorkflowStore, WORKFLOW_TABS } from "../../stores/workflow";
 import { UCORE_BASE } from "../../api/base";
 import { useWorkspaceStore } from "../../stores/workspace";
@@ -190,14 +186,11 @@ import WorkflowDashboardPanel from "./panels/WorkflowDashboardPanel.vue";
 import TaskRail from "./panels/TaskRail.vue";
 import TaskEvidencePanel from "./panels/TaskEvidencePanel.vue";
 import TaskDelegatorPanel from "./panels/TaskDelegatorPanel.vue";
-const TasksPanel = defineAsyncComponent(
-  () => import("./panels/TasksPanel.vue"),
-);
+import WorkflowTaskList from "./panels/WorkflowTaskList.vue";
 const PublishPanel = defineAsyncComponent(
   () => import("./panels/PublishPanel.vue"),
 );
-const LocalAssistantPanel = defineAsyncComponent(() => import("../snackbar/panels/LocalAssistantPanel.vue"));
-const WorkflowSkillsPanel = defineAsyncComponent(() => import("./panels/WorkflowSkillsPanel.vue"));
+import WorkflowListsPanel from "./panels/WorkflowListsPanel.vue";
 const NotebookBinderPanel = defineAsyncComponent(
   () => import("./panels/NotebookBinderPanel.vue"),
 );
@@ -274,25 +267,23 @@ watch(() => route.query.tab, tab => {
   }
 }, { immediate: true });
 
-const missionViews = [
-  { id: "mission-control", label: "Dashboard", icon: "schedule" },
-  { id: "binder", label: "Binders", icon: "book" },
-] as const;
-const listViews = [
-  { id: "tasks", label: "Tasks", icon: "check" },
-  { id: "feeds", label: "Feeds", icon: "rss_feed" },
-  { id: "queue", label: "Queue", icon: "pending_actions" },
-] as const;
-const navigationTabs = WORKFLOW_TABS
-  .filter(tab => tab.id !== "binder" && tab.id !== "queue")
-  .map(tab => tab.id === "tasks" ? { ...tab, label: "Lists", icon: "list_alt" } : tab);
+const navigationTabs = computed(() => WORKFLOW_TABS.filter(tab =>
+  tab.id === "tasks" || tab.id === "mission-control" || tab.id === "skills" || (tab.id === "editor" && activeEditorItem.value),
+));
 const navigationTab = computed(() => {
   if (wf.activeTab === "binder") return "mission-control";
   if (wf.activeTab === "feeds" || wf.activeTab === "queue") return "tasks";
   return wf.activeTab;
 });
-const sectionViews = computed(() => navigationTab.value === "mission-control" ? missionViews
-  : navigationTab.value === "tasks" ? listViews : []);
+
+function selectNavigation(tab: WorkflowTab) {
+  if (tab === "tasks") {
+    wf.selectMission("");
+    wf.showList();
+  } else {
+    wf.setTab(tab);
+  }
+}
 
 const VALID_WORKFLOW_TABS = new Set<WorkflowTab>([...WORKFLOW_TABS.map(tab => tab.id), "feeds"]);
 
@@ -302,9 +293,13 @@ function asWorkflowTab(tab: string): WorkflowTab | null {
     : null;
 }
 
+const legacyResearch = computed(() => route.query.tab === "research" || (route.query.tab === "binder" && route.query.view === "research"));
+const quickIntake = computed(() => legacyResearch.value || route.query.intake === "quick");
+const intakeQuestion = computed(() => typeof route.query.q === "string" ? route.query.q.slice(0, 500) : "");
+
 function tabFromLocation() {
-  const tab = String(route.query.tab || "").trim();
-  return asWorkflowTab(tab === "binder" && route.query.view === "research" ? "research" : tab);
+  if (legacyResearch.value) return "mission-control";
+  return asWorkflowTab(String(route.query.tab || "").trim());
 }
 
 onMounted(async () => {
@@ -315,7 +310,7 @@ onMounted(async () => {
   } else {
     router.replace({
       path: "/workflow",
-      query: { ...route.query, tab: wf.activeTab },
+      query: { ...route.query, tab: "tasks" },
     });
   }
 
@@ -369,8 +364,8 @@ onMounted(async () => {
 
 function syncLocation() {
   if (restoringLocation) return;
-  const query = { ...route.query, view: undefined, mission: wf.activeMissionId || undefined, tab: wf.activeTab, list: wf.activeList || undefined, binder: wf.activeBinderId || undefined, task: wf.activeTab === "editor" ? wf.selectedTask?.id : undefined, document: wf.activeTab === "editor" && wf.binderDocument ? (wf.binderDocument.readOnly ? "brief" : "draft") : undefined, file: wf.activeTab === "editor" && !wf.selectedTask && !wf.binderDocument ? editorSurface.currentFile.value?.path : undefined };
-  if (["tab", "list", "binder", "mission", "task", "document", "file", "view"].some(key => String(route.query[key] || "") !== String(query[key as keyof typeof query] || ""))) void router.replace({ path: "/workflow", query });
+  const query = { ...route.query, view: undefined, intake: legacyResearch.value ? "quick" : route.query.intake, mission: wf.activeMissionId || undefined, tab: wf.activeTab, list: wf.activeList || undefined, binder: wf.activeBinderId || undefined, task: wf.activeTab === "editor" ? wf.selectedTask?.id : undefined, document: wf.activeTab === "editor" && wf.binderDocument ? (wf.binderDocument.readOnly ? "brief" : "draft") : undefined, file: wf.activeTab === "editor" && !wf.selectedTask && !wf.binderDocument ? editorSurface.currentFile.value?.path : undefined };
+  if (["tab", "list", "binder", "mission", "task", "document", "file", "view", "intake"].some(key => String(route.query[key] || "") !== String(query[key as keyof typeof query] || ""))) void router.replace({ path: "/workflow", query });
 }
 watch(() => [wf.activeTab, wf.activeMissionId, wf.activeList, wf.activeBinderId, wf.selectedTask?.id, wf.binderDocument?.path, editorSurface.currentFile.value?.path], syncLocation);
 watch(() => route.query.task, value => {
@@ -379,14 +374,15 @@ watch(() => route.query.task, value => {
 });
 
 watch(
-  () => [route.query.tab, route.query.binder, route.query.view, route.query.mission],
+  () => [route.query.tab, route.query.binder, route.query.view, route.query.mission, route.query.list],
   () => {
     const tab = tabFromLocation();
     if (!tab) return;
     const binder = String(route.query.binder || "");
-    if (wf.activeBinderId !== binder) wf.setTaskContext(String(route.query.list || ""), binder);
+    const list = String(route.query.list || "");
+    if (wf.activeBinderId !== binder || wf.activeList !== list) wf.setTaskContext(list, binder);
     const mission = String(route.query.mission || "");
-    if (mission && wf.missions.some(item => item.id === mission)) wf.activeMissionId = mission;
+    wf.activeMissionId = wf.missions.some(item => item.id === mission) ? mission : "";
     if (wf.activeTab !== tab) wf.setTab(tab);
     if (route.query.tab === "binder" && route.query.view === "research") syncLocation();
   },
@@ -508,6 +504,51 @@ const activeEditorTask = computed(() =>
 const activeEditorItem = computed(
   () => activeEditorTask.value || activeWorkflowFile.value,
 );
+const creation = ref<"" | "task" | "file">("");
+const creationName = ref("");
+const creationInput = ref<HTMLInputElement | null>(null);
+const missionIntakeRevision = ref(0);
+
+async function beginCreation(kind: "task" | "file" | "mission") {
+  saveMessage.value = "";
+  if (kind === "mission") {
+    creation.value = "";
+    missionIntakeRevision.value++;
+    wf.setTab("mission-control");
+    return;
+  }
+  if (wf.activeTab === "editor") wf.showList(wf.activeList, wf.activeBinderId);
+  creation.value = kind;
+  creationName.value = kind === "file" ? "Untitled.md" : "";
+  await nextTick();
+  creationInput.value?.focus();
+}
+
+async function createItem() {
+  if (!creation.value || !creationName.value || saving.value) return;
+  saving.value = true;
+  saveMessage.value = "";
+  saveFailed.value = false;
+  try {
+    if (creation.value === "task") {
+      await wf.createTask(creationName.value);
+    } else {
+      const file = await workspace.createFile("/Sandbox", creationName.value);
+      if (editorSurface.currentFile.value?.path !== file.path) {
+        throw new Error(workspace.error || "The file was created, but could not be opened.");
+      }
+      wf.binderDocument = null;
+      wf.setTab("editor");
+    }
+    creation.value = "";
+  } catch (failure) {
+    saveFailed.value = true;
+    saveMessage.value = failure instanceof Error ? failure.message : "Could not create item.";
+  } finally {
+    saving.value = false;
+  }
+}
+
 const editorTitle = computed(
   () =>
     activeEditorTask.value?.title ||
@@ -526,8 +567,12 @@ function openPublishing() {
   else publishOpen.value = true;
 }
 function returnToContext() {
-  if (wf.binderDocument) wf.showBinder(wf.activeBinderId);
-  else wf.showList(wf.activeList, wf.activeBinderId);
+  const binder = wf.activeBinderId;
+  const binderDocument = Boolean(wf.binderDocument);
+  wf.closeEditor();
+  wf.binderDocument = null;
+  if (binderDocument) wf.showBinder(binder);
+  else wf.showList(wf.activeList, binder);
 }
 async function completeTask(advance = false) {
   if (!activeEditorTask.value || saving.value) return;
@@ -573,6 +618,26 @@ function onRetryPreflight() {
 </script>
 
 <style scoped>
+.workflow-create-actions, .workflow-create-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--usx-spacing-xs);
+}
+.workflow-create-actions .usx-btn, .workflow-create-form .usx-btn { margin: 0; }
+.workflow-create-form label { display: grid; gap: var(--usx-spacing-xs); min-width: 0; }
+.workflow-create-form input { max-width: 100%; }
+.workflow-create-form input:focus { box-shadow: none; }
+.workflow-create-form input:focus-visible {
+  border-color: transparent;
+  outline: var(--usx-border-width-thick) solid var(--usx-color-primary);
+  outline-offset: calc(-1 * var(--usx-border-width-thick));
+}
+@media (max-width: 680px) {
+  .workflow-create-actions .usx-btn > span:not(.u-icon) { display: none; }
+  .workflow-create-actions .usx-btn { padding-inline: var(--usx-spacing-sm); }
+}
+
 .workflow-panel :deep(input), .workflow-panel :deep(select), .workflow-panel :deep(textarea) { max-width: 100%; box-sizing: border-box; }
 
 .workflow-content {
@@ -591,13 +656,6 @@ function onRetryPreflight() {
 .workflow-context__actions { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--usx-spacing-xs); }
 .workflow-context small { color: var(--usx-color-warning); }
 
-.workflow-research {
-  --wf-zen-pad: clamp(12px, 2vw, 20px);
-  flex: 1;
-  min-width: 0;
-  height: auto;
-}
-
 /* ─── Layout ──────────────────────────────────────────────────────── */
 .workflow-layout {
   display: flex;
@@ -615,26 +673,6 @@ function onRetryPreflight() {
 }
 
 /* ─── Main Panel — fill full height ──────────────────────────── */
-.workflow-section-nav {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  gap: var(--usx-spacing-xs);
-  padding: var(--usx-spacing-xs) var(--usx-spacing-sm);
-  border-bottom: var(--usx-border-width) solid var(--usx-color-border);
-}
-.workflow-section-nav .usx-btn {
-  margin: 0;
-  min-height: 32px;
-  padding: 4px 8px;
-  border: 0;
-  box-shadow: none;
-  background: transparent;
-  color: var(--usx-color-on-surface);
-  font-size: var(--usx-font-size-sm);
-}
-.workflow-section-nav [aria-current="page"] { background: var(--usx-color-surface-hover); }
-.workflow-section-nav [aria-current="page"] { color: var(--usx-color-primary); }
 
 .workflow-panel {
   flex: 1;
@@ -700,7 +738,7 @@ function onRetryPreflight() {
 .workflow-publish-enter-active, .workflow-publish-leave-active { transition: transform 160ms ease; }
 .workflow-publish-enter-from, .workflow-publish-leave-to { transform: translateX(100%); }
 
-.workflow-panel > .workflow-panel__queue { flex: 0 0 auto; }
+.workflow-panel > :is(.workflow-panel__queue, .mission-dashboard) { flex: 0 0 auto; }
 
 .workflow-panel > * {
   flex: 1;

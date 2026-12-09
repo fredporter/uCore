@@ -267,7 +267,7 @@ def create_binder(
     document_type: str = "Proposal",
     requirements: Optional[List[Dict[str, Any]]] = None,
     non_goals: Optional[List[str]] = None,
-    *, legacy: bool = False,
+    *, legacy: bool = False, plan_from_requirements: bool = False,
 ) -> Dict[str, Any]:
     """Create a new durable project binder with its 7 canonical records."""
     if not re.fullmatch(r"[\w-]+", binder_id):
@@ -334,6 +334,11 @@ def create_binder(
         {"task_id": "T-2", "title": "Draft technical architecture", "req_id": "REQ-002", "status": "todo"},
         {"task_id": "T-3", "title": "Synthesize verification & review", "req_id": "REQ-003", "status": "todo"},
     ]
+    if plan_from_requirements:
+        plan = [
+            {"task_id": f"T-{index}", "title": req["title"], "req_id": req["id"], "status": "todo"}
+            for index, req in enumerate(reqs, start=1)
+        ]
     (bdir / "plan.json").write_text(json.dumps(plan, indent=2), encoding="utf-8")
 
     # 5. draft.md

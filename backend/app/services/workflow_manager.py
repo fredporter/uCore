@@ -111,13 +111,18 @@ class WorkflowManager:
             rows = conn.execute("SELECT * FROM missions WHERE profile = ? ORDER BY created_at DESC, id", (profile,)).fetchall()
         return [dict(row) for row in rows]
 
-    def create_mission(self, profile: str, title: str, binder: str = "") -> dict[str, Any]:
+    def create_mission(self, profile: str, title: str, binder: str = "", *, intake_id: str | None = None) -> dict[str, Any]:
         if not isinstance(title, str) or not title.strip() or len(title.strip()) > 500:
             raise ValueError("Describe the objective in 1–500 characters")
-        ident, now = str(uuid.uuid4()), datetime.now(UTC).isoformat()
+        ident = str(uuid.UUID(intake_id)) if intake_id else str(uuid.uuid4())
+        now = datetime.now(UTC).isoformat()
         with self._connect() as conn:
-            conn.execute("INSERT INTO missions VALUES (?, ?, ?, 'active', ?, ?, ?)", (ident, profile, title.strip(), binder, now, now))
-        return next(item for item in self.list_missions(profile) if item['id'] == ident)
+            conn.execute("INSERT INTO missions VALUES (?, ?, ?, 'active', ?, ?, ?) ON CONFLICT(id) DO NOTHING",
+                         (ident, profile, title.strip(), binder, now, now))
+            row = conn.execute("SELECT * FROM missions WHERE id = ? AND profile = ?", (ident, profile)).fetchone()
+            if row is None or row["binder"] != binder or row["title"] != title.strip():
+                raise ValueError("Mission intake ID already belongs to another mission")
+            return dict(row)
 
     def update_mission(self, profile: str, ident: str, patch: dict[str, Any]) -> dict[str, Any]:
         current = next((item for item in self.list_missions(profile) if item['id'] == ident), None)

@@ -272,6 +272,21 @@ router.beforeEach(async (to) => {
 });
 
 router.beforeEach((to) => {
+  if (to.name === "workflow") {
+    if (typeof to.query.list === "string" && ["dev", "developer", "engineering", "uengineering"].includes(to.query.list.toLowerCase())) {
+      return { name: "workflow", query: { tab: "tasks" }, replace: true };
+    }
+    if (to.query.tab === "lists") {
+      return { name: "workflow", query: { tab: "tasks" }, replace: true };
+    }
+    if (to.query.tab === "research" || (to.query.tab === "binder" && to.query.view === "research")) {
+      return { name: "workflow", query: { ...to.query, tab: "mission-control", view: undefined, intake: "quick" }, replace: true };
+    }
+    if (to.query.tab === "ai") {
+      return { name: "system", query: { ...to.query, tab: "assistant" }, replace: true };
+    }
+  }
+
   if (to.name === "system" && ["configuration", "variables", "secrets", "global-settings"].includes(String(to.query.tab))) {
     return { name: "system", query: { ...to.query, tab: "preferences" }, hash: to.hash, replace: true };
   }

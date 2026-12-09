@@ -16,6 +16,7 @@ from aiohttp import web
 
 from .task_store import (
     default_tasker_dir,
+    is_development_task_file,
     normalize_priority,
     normalize_status,
     normalize_tags,
@@ -179,6 +180,8 @@ def _find_task_file(task_id: str) -> Path | None:
         if not board_dir.is_dir():
             continue
         for md_file in board_dir.glob("*.md"):
+            if is_development_task_file(md_file):
+                continue
             content = md_file.read_text(encoding="utf-8", errors="replace")
             # Check for source_id metadata line
             if f"source_id: {task_id}" in content:
@@ -408,6 +411,8 @@ async def handle_board_health(request: web.Request) -> web.Response:
 
     # Scan board files for issues
     for item_file in sorted(board_path.glob("*.md")):
+        if is_development_task_file(item_file):
+            continue
         try:
             content = item_file.read_text(encoding="utf-8", errors="replace")
             # Check for blocked tasks
@@ -846,7 +851,10 @@ async def handle_user_missions(request):
         if body.get("binder"):
             binder_engine.get_binder_documents_dir(body['binder'])
         if request.method == "POST":
-            mission = manager.create_mission(owner, body.get('title'), body.get('binder') or '')
+            intake_id = body.get("intake_id")
+            if intake_id is not None and not isinstance(intake_id, str):
+                raise ValueError("Mission intake ID must be text")
+            mission = manager.create_mission(owner, body.get('title'), body.get('binder') or '', intake_id=intake_id)
         else:
             mission = manager.update_mission(owner, request.match_info['mission_id'], body)
         return web.json_response({"mission": mission}, status=201 if request.method == 'POST' else 200)

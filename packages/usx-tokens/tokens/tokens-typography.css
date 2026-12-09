@@ -7,6 +7,8 @@
   --usx-font-family-sans: 'Inter', system-ui, -apple-system, sans-serif;
   --usx-font-family-mono: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
   --usx-font-family-serif: 'Merriweather', 'Georgia', serif;
+  --usx-font-family-system: system-ui, -apple-system, sans-serif;
+  --usx-font-family-ui: var(--usx-font-family-sans);
 
   /* Reading stack: bundled families only (Inter / Merriweather / JetBrains Mono).
      settings.ts may override this at runtime for the reading-font preference. */
@@ -39,3 +41,6 @@
   --usx-letter-spacing-normal: 0;
   --usx-letter-spacing-wide: 0.05em;
 }
+
+:root[data-font="system"] { --usx-font-family-ui: var(--usx-font-family-system); }
+:root[data-font="mono"] { --usx-font-family-ui: var(--usx-font-family-mono); }

@@ -572,7 +572,7 @@ function handleNewFile() {
 /** Open the same canonical binder creation form used by Workflow. */
 async function handleNewBinder() {
   wf.requestBinderCreation();
-  await router.push({ path: "/workflow", query: { tab: "binder", ...(wf.activeBinderId ? { binder: wf.activeBinderId } : {}) } });
+  await router.push({ path: "/workflow", query: { tab: "mission-control" } });
 }
 
 /** Create a markdown file inside an added workspace. */

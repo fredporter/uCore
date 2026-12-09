@@ -3,18 +3,19 @@ import { expect, it } from 'vitest';
 import { shallowMount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import WorkflowDashboardPanel from './WorkflowDashboardPanel.vue';
+import MissionIntake from './MissionIntake.vue';
 import { useWorkflowStore } from '../../../stores/workflow';
 
-it('opens the dedicated resource tabs without clearing the selected Binder', async () => {
+it('continues the quick research intake in Mission Control and preserves Binder context', async () => {
   setActivePinia(createPinia());
   const wf = useWorkflowStore();
   wf.activeBinderId = 'garden';
-  const wrapper = shallowMount(WorkflowDashboardPanel);
-  const [binders, research] = wrapper.findAll('button.workflow-dashboard__card');
-  await binders.trigger('click');
-  expect(wf.activeTab).toBe('binder');
-  await research.trigger('click');
-  expect(wf.activeTab).toBe('research');
+  const wrapper = shallowMount(WorkflowDashboardPanel, { props: { quickIntake: true } });
+  const intake = wrapper.getComponent(MissionIntake);
+  expect(intake.props('quick')).toBe(true);
+  intake.vm.$emit('continue');
+  await wrapper.vm.$nextTick();
+  expect(intake.props('quick')).toBe(false);
   expect(wf.activeBinderId).toBe('garden');
   wrapper.unmount();
 });

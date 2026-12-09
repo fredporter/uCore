@@ -511,6 +511,8 @@ function toggleEditMode() {
 }
 
 .editor-panel {
+  --usx-font-family-reading: var(--usx-font-family-ui);
+  font-family: var(--usx-font-family-ui);
   display: flex;
   flex-direction: column;
   height: 100%;

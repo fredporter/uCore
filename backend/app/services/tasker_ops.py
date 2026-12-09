@@ -5,6 +5,8 @@ from typing import Any
 
 from app.flow.task_store import (
     default_tasker_dir,
+    is_development_task,
+    is_development_task_file,
     render_task_markdown,
     scan_tasker_boards,
     slugify,
@@ -41,6 +43,8 @@ def read_task_markdown(
 ) -> dict[str, Any]:
     base = resolve_tasker_dir(tasker_dir)
     board_name = _validate_segment(board, "board")
+    if is_development_task({**(metadata or {}), "source": source, "board": board_name, "title": title}):
+        raise ValueError("Development work belongs in uEngineering")
     task_name = _validate_segment(task, "task")
     if not task_name.endswith(".md"):
         task_name = f"{task_name}.md"

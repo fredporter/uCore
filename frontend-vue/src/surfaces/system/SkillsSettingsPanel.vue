@@ -19,6 +19,17 @@
         <dt>Skill confirmation</dt><dd>{{ selectedSkill.requires_confirmation ? "Required" : "Uses category rules" }}</dd>
       </dl>
     </section>
+    <details v-if="!workflowOnly" @toggle="loadUsage">
+      <summary>Skill usage · Last 30 days</summary>
+      <p v-if="usageError" role="alert">{{ usageError }}</p>
+      <p v-else-if="usage && !usage.length">No recorded uCore skill runs.</p>
+      <ul v-else-if="usage">
+        <li v-for="row in usage" :key="row.skill + row.lane">
+          {{ skills.find(skill => skill.id === row.skill)?.name || row.skill }} · {{ row.runs }} runs ·
+          {{ row.failures }} failed · {{ Math.round(row.duration_ms / 1000) }} s total
+        </li>
+      </ul>
+    </details>
   </section>
 </template>
 
@@ -26,6 +37,13 @@
 import { computed, nextTick, onMounted, ref } from "vue";
 import { UCORE_BASE } from "../../api/base";
 import SystemCatalogue from "./SystemCatalogue.vue";
+
+const props = defineProps<{ workflowOnly?: boolean }>();
+
+const workflowSkillIds = new Set([
+  "ask_vault", "vault_discovery", "vault_sync", "prose_edit",
+  "prose_summarise", "summarise_excerpt", "nugget_discover", "nugget_list",
+]);
 
 interface Skill {
   id: string;
@@ -79,11 +97,27 @@ async function load() {
     if (!response.ok) throw new Error("Skill catalogue unavailable");
     const data = await response.json();
     if (!Array.isArray(data.skills)) throw new Error("Invalid skill catalogue");
-    skills.value = data.skills;
+    skills.value = data.skills.filter((skill: Skill) =>
+      skill.lane !== "developer" && (!props.workflowOnly || workflowSkillIds.has(skill.id)),
+    );
   } catch {
     error.value = "Could not load the skill catalogue. Reload the page to try again.";
   } finally {
     loading.value = false;
+  }
+}
+
+const usage = ref<{ skill: string; lane: string; runs: number; failures: number; duration_ms: number }[]>();
+const usageError = ref("");
+async function loadUsage(event: Event) {
+  if (!(event.target as HTMLDetailsElement).open) return;
+  usageError.value = "";
+  try {
+    const response = await fetch(`${UCORE_BASE}/api/skills/usage`, { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) throw new Error();
+    usage.value = (await response.json()).skills;
+  } catch {
+    usageError.value = "Skill usage is unavailable.";
   }
 }
 

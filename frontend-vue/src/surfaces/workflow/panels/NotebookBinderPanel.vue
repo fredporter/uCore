@@ -33,7 +33,7 @@
             <UIcon name="book" aria-hidden="true" /> Reference Library
           </RouterLink>
           <BinderActions icon-only />
-          <button class="usx-btn" type="button" @click="showCreateModal = true">
+          <button class="usx-btn" type="button" @click="wf.requestBinderCreation()">
             <UIcon name="add" aria-hidden="true" /> New Binder
           </button>
         </template>

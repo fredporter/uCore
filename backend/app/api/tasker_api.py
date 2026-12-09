@@ -25,6 +25,7 @@ from app.services.tasker_bridge import (
     render_task_markdown,
     slugify,
 )
+from app.flow.task_store import DEVELOPMENT_BOARDS, is_development_task
 from app.services.workflow_status import default_tasker_dir, scan_tasker_boards
 
 log = logging.getLogger("ucore.api.tasker")
@@ -51,6 +52,8 @@ USER_SOURCE_HINTS = (
 
 def _is_user_workflow_task(task: dict[str, Any]) -> bool:
     """Keep user-workflow tasks and hide obvious dev planning lanes."""
+    if is_development_task(task):
+        return False
     board = str(task.get("board") or "").strip().lower()
     source = str(task.get("source") or "").strip().lower()
     tags = [str(t).strip().lower() for t in task.get("tags") or []]
@@ -263,7 +266,7 @@ async def handle_list_board_tasks(request: web.Request) -> web.Response:
 
     base = default_tasker_dir()
     board_path = base / board_name
-    if not board_path.exists() or not board_path.is_dir():
+    if board_name.casefold() in DEVELOPMENT_BOARDS or not board_path.is_dir():
         return web.json_response(
             {"error": f"Board '{board_name}' not found"},
             status=404,
@@ -271,7 +274,9 @@ async def handle_list_board_tasks(request: web.Request) -> web.Response:
 
     tasks: list[dict[str, Any]] = []
     for md_file in sorted(board_path.glob("*.md")):
-        tasks.append(_parse_markdown_task(md_file))
+        task = _parse_markdown_task(md_file)
+        if not is_development_task(task):
+            tasks.append(task)
 
     return web.json_response({
         "board": board_name,
@@ -294,7 +299,9 @@ async def handle_all_tasks(request: web.Request) -> web.Response:
             for md_file in sorted(board_dir.glob("*.md")):
                 if md_file.name == "README.md":
                     continue
-                tasks.append(_parse_markdown_task(md_file))
+                task = _parse_markdown_task(md_file)
+                if board_dir.name.casefold() not in DEVELOPMENT_BOARDS and not is_development_task(task):
+                    tasks.append(task)
 
     return web.json_response({
         "tasker_dir": str(base),
@@ -329,7 +336,7 @@ async def handle_workflow_tasks(request: web.Request) -> web.Response:
                 if md_file.name == "README.md":
                     continue
                 task = _parse_markdown_task(md_file)
-                if task.get("merged_into"):
+                if is_development_task(task) or board_dir.name.casefold() in DEVELOPMENT_BOARDS or task.get("merged_into"):
                     continue
                 if task.get("profile") and task["profile"] != active_profile:
                     continue
@@ -364,6 +371,8 @@ async def handle_tasker_summary(request: web.Request) -> web.Response:
                 if md_file.name == "README.md":
                     continue
                 task = _parse_markdown_task(md_file)
+                if board_dir.name.casefold() in DEVELOPMENT_BOARDS or is_development_task(task):
+                    continue
                 status = task.get("status", "todo") or "todo"
                 status_counts[status] = status_counts.get(status, 0) + 1
                 total += 1
@@ -385,13 +394,14 @@ def _find_task_file(base: Path, task_id: str) -> Path | None:
     if not task_id or task_id in {".", ".."} or any(char in task_id for char in "/\\"):
         raise ValueError("Invalid task ID")
     matches = []
-    for board_dir in sorted(p for p in base.iterdir() if p.is_dir()):
+    for board_dir in sorted(p for p in base.iterdir() if p.is_dir() and p.name.casefold() not in DEVELOPMENT_BOARDS):
         for candidate in board_dir.glob("*.md"):
             if not candidate.resolve().is_relative_to(base.resolve()):
                 continue
             # API records may expose a frontmatter ID rather than the filename.
             # Resolve that stable identity after title/status filename changes.
-            if candidate.stem == task_id or str(_parse_markdown_task(candidate).get("id")) == task_id:
+            task = _parse_markdown_task(candidate)
+            if not is_development_task(task) and (candidate.stem == task_id or str(task.get("id")) == task_id):
                 matches.append(candidate)
     if len(matches) > 1:
         raise ValueError("Task ID is ambiguous across boards")
@@ -471,6 +481,8 @@ def _update_task_file(
     new_tags = normalize_tags(
         patch.get("tags") if "tags" in patch else current.get("tags") or [],
     )
+    if is_development_task({"board": new_board, "title": new_title, "tags": new_tags}):
+        raise ValueError("Development work belongs in uEngineering")
     new_body = str(
         patch["body"] if "body" in patch else (
             current.get("body") or current.get("description") or ""
@@ -596,9 +608,19 @@ def _create_workflow_task(base: Path, body: dict[str, Any], *, github_run: str |
     if not title:
         raise ValueError("Task title is required")
     board = str(body.get("board") or "inbox").strip()
+    if is_development_task({**body, "board": board, "title": title}):
+        raise ValueError("Development work belongs in uEngineering")
+    due = date.fromisoformat(body["due"]).isoformat() if body.get("due") else ""
     task_id = str(uuid.uuid4())
+    if "intake_position" in body:
+        position = body["intake_position"]
+        mission_id = str(uuid.UUID(body.get("mission") or ""))
+        if type(position) is not int or position < 0:
+            raise ValueError("Invalid mission task position")
+        task_id = str(uuid.uuid5(uuid.NAMESPACE_URL, json.dumps(["mission-intake", profile, mission_id, position])))
     if github_run:
         task_id = str(uuid.uuid5(uuid.NAMESPACE_URL, json.dumps([profile, github_run.lower()])))
+    if github_run or "intake_position" in body:
         existing_path = _find_task_file(base, task_id)
         if existing_path:
             existing = _parse_markdown_task(existing_path)
@@ -611,6 +633,7 @@ def _create_workflow_task(base: Path, body: dict[str, Any], *, github_run: str |
         metadata={"id": task_id, "board": board, "profile": profile,
                   "binder": str(body.get("binder") or "").strip(),
                   "mission": str(body.get("mission") or "").strip(),
+                  **({"due": due} if due else {}),
                   "group": str(body.get("group") or "").strip(),
                   "priority": normalize_priority(str(body.get("priority") or "medium")),
                   "tags": normalize_tags(body.get("tags") or [])},
@@ -649,6 +672,8 @@ async def handle_create_workflow_list(request: web.Request) -> web.Response:
         name = str(body.get("name") or "").strip()
         if not name or name in {".", ".."} or any(char in name for char in "/\\"):
             raise ValueError("Choose a list name without path separators")
+        if name.casefold() in DEVELOPMENT_BOARDS:
+            raise ValueError("Development lists belong in uEngineering")
         base = default_tasker_dir().resolve()
         destination = (base / name).resolve()
         if not destination.is_relative_to(base):

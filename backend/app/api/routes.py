@@ -120,7 +120,7 @@ def register_routes(app: web.Application) -> None:
         handle_set_secret,
         handle_sync_github,
     )
-    from .skills import handle_list_skills, handle_run_named_skill, handle_run_skill
+    from .skills import handle_list_skills, handle_run_named_skill, handle_run_skill, handle_skill_usage
     from .snacks import register_snack_routes
     from .surfaces import register_surface_routes
     from .tools import handle_list_tools, handle_tool_status
@@ -326,6 +326,7 @@ def register_routes(app: web.Application) -> None:
     app.router.add_get("/api/models/inventory", handle_inventory)
     app.router.add_get("/api/models/inventory/changes", handle_inventory_changes)
     app.router.add_post("/api/models/inventory/refresh", handle_inventory_refresh)
+    app.router.add_get("/api/skills/usage", handle_skill_usage)
     app.router.add_post("/api/skills/{skill_id}/run", handle_run_skill)
     app.router.add_post("/api/skills/run", handle_run_named_skill)
     # Health and skill state endpoints

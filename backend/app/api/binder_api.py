@@ -110,6 +110,14 @@ async def handle_binder_create(request: web.Request) -> web.Response:
     doc_type = body.get("document_type", "Document")
     reqs = body.get("requirements")
     non_goals = body.get("non_goals")
+    use_requirements = body.get("plan_from_requirements") is True
+    if use_requirements and (
+        not isinstance(reqs, list) or not reqs or not all(
+            isinstance(req, dict) and isinstance(req.get("id"), str)
+            and isinstance(req.get("title"), str) for req in reqs
+        )
+    ):
+        return web.json_response({"error": "A mission plan requires titled requirements with IDs"}, status=400)
 
     try:
         created = binder_engine.create_binder(
@@ -120,6 +128,7 @@ async def handle_binder_create(request: web.Request) -> web.Response:
             document_type=doc_type,
             requirements=reqs,
             non_goals=non_goals,
+            plan_from_requirements=use_requirements,
         )
         return web.json_response({"created": True, "binder": created})
     except FileExistsError as error:

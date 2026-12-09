@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+from time import monotonic
 import importlib.util
 import inspect
 import json
@@ -171,11 +173,23 @@ async def run_skill_by_id(
     timeout = getattr(skill.meta, "timeout", 60) or 60
     if skill.uses_execution_context:
         kwargs["context"] = context
+    from app.skills import usage
+
+    started = monotonic()
+    failed = True
     try:
-        return await asyncio.wait_for(skill.run(**kwargs), timeout=timeout)
+        result = await asyncio.wait_for(skill.run(**kwargs), timeout=timeout)
+        failed = isinstance(result, dict) and (result.get("success") is False or result.get("ok") is False)
+        return result
     except asyncio.TimeoutError:
         return {
             "success": False,
             "error": f"Skill '{skill_id}' execution timed out after {timeout}s",
             "timeout": timeout,
         }
+    finally:
+        try:
+            usage.record(skill_id, str(lane or "general"), failed=failed,
+                         duration_ms=round((monotonic() - started) * 1000))
+        except Exception:
+            logging.getLogger(__name__).debug("Skill usage could not be recorded", exc_info=True)

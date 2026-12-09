@@ -47,3 +47,57 @@ async def test_mission_api_uses_active_profile_and_reports_invalid_link(tmp_path
     assert (await handle_user_missions(request)).status == 404
     request.json = AsyncMock(return_value={'title': 'A mission', 'binder': True})
     assert (await handle_user_missions(request)).status == 400
+
+
+def test_mission_story_retries_and_task_due_date(tmp_path, monkeypatch):
+    from app.api.tasker_api import _create_workflow_task
+    from app.services import identity
+
+    monkeypatch.setattr(settings, 'data_dir', tmp_path)
+    monkeypatch.setattr(identity, 'get_full_identity', lambda: {'active_profile_id': 'alice'})
+    manager = WorkflowManager()
+    intake_id = 'b03bbc72-3588-413c-a398-4d2da1efaa2c'
+    mission = manager.create_mission('alice', 'Garden plan', 'garden', intake_id=intake_id)
+    assert manager.create_mission('alice', 'Garden plan', 'garden', intake_id=intake_id) == mission
+    with pytest.raises(ValueError):
+        manager.create_mission('bob', 'Garden plan', 'garden', intake_id=intake_id)
+
+    body = {
+        'title': 'Review planting notes', 'mission': mission['id'], 'binder': 'garden',
+        'intake_position': 0, 'due': '2026-12-18',
+    }
+    first = _create_workflow_task(tmp_path, body)['updated']
+    retry = _create_workflow_task(tmp_path, body)
+    assert first['due'] == '2026-12-18'
+    assert retry['existing'] and retry['updated']['id'] == first['id']
+
+
+@pytest.mark.asyncio
+async def test_development_tasks_stay_out_of_user_reads_and_writes(tmp_path, monkeypatch):
+    from app.api import tasker_api as api
+    from app.flow.task_store import scan_tasker_boards
+
+    monkeypatch.setattr(api, "default_tasker_dir", lambda: tmp_path)
+    board = tmp_path / "engineering"
+    board.mkdir()
+    (board / "round.md").write_text(
+        "---\nid: leaked\nsource: user\ntags: uengineering, round\n---\n# uEngineering round · ucore/1\n",
+        encoding="utf-8",
+    )
+    assert api._find_task_file(tmp_path, "leaked") is None
+    assert scan_tasker_boards(tmp_path)["boards"] == []
+    for scope in ("user", "all"):
+        response = await api.handle_workflow_tasks(make_mocked_request("GET", f"/api/workflow/tasks?scope={scope}"))
+        assert json.loads(response.text)["tasks"] == []
+    with pytest.raises(ValueError, match="uEngineering"):
+        api._create_workflow_task(tmp_path, {"title": "Build feature", "board": "engineering"})
+
+
+def test_user_skill_usage_aggregates_runs_without_development_rows(tmp_path, monkeypatch):
+    from app.skills import usage
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    usage.record("vault", "user", failed=False, duration_ms=14)
+    usage.record("vault", "user", failed=True, duration_ms=21)
+    usage.record("round", "developer", failed=False, duration_ms=10)
+    assert usage.report() == [{"skill": "vault", "lane": "user", "runs": 2, "failures": 1, "duration_ms": 35}]

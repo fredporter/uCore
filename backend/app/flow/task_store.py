@@ -117,12 +117,42 @@ def render_task_markdown(
     return "\n".join(lines)
 
 
+DEVELOPMENT_BOARDS = frozenset({"dev", "developer", "engineering", "uengineering"})
+
+
+def is_development_task(task: dict[str, Any]) -> bool:
+    source = str(task.get("source") or "").strip().casefold()
+    board = str(task.get("board") or "").strip().casefold()
+    title = str(task.get("title") or "").strip().casefold()
+    if board in DEVELOPMENT_BOARDS or source in DEVELOPMENT_BOARDS or title.startswith("uengineering round"):
+        return True
+    return any(tag.casefold() == "uengineering" for tag in normalize_tags(task.get("tags") or []))
+
+
+def is_development_task_file(path: Path) -> bool:
+    if path.parent.name.casefold() in DEVELOPMENT_BOARDS:
+        return True
+    content = path.read_text(encoding="utf-8", errors="replace")
+    metadata: dict[str, Any] = {}
+    if content.startswith("---\n"):
+        try:
+            parsed = yaml.safe_load(content.split("---\n", 2)[1])
+            if isinstance(parsed, dict):
+                metadata = parsed
+        except yaml.YAMLError:
+            pass
+    heading = next((line[2:] for line in content.splitlines() if line.startswith("# ")), "")
+    return is_development_task({**metadata, "title": metadata.get("title") or heading})
+
+
 def scan_tasker_boards(tasker_dir: Path | None = None) -> dict[str, Any]:
     base = tasker_dir or default_tasker_dir()
     boards = []
     if base.exists():
         for directory in sorted(path for path in base.iterdir() if path.is_dir()):
-            files = sorted(directory.glob("*.md"))
+            if directory.name.casefold() in DEVELOPMENT_BOARDS:
+                continue
+            files = sorted(path for path in directory.glob("*.md") if not is_development_task_file(path))
             boards.append({"name": directory.name, "path": str(directory), "count": len(files),
                            "items": [path.name for path in files[:10]]})
     return {"tasker_dir": str(base), "exists": base.exists(), "boards": boards,
@@ -151,7 +181,7 @@ def read_task_markdown(*, board: str, task: str, tasker_dir: str | None = None) 
     path = (base / _segment(board, "board") / name).resolve()
     if not path.is_relative_to(base):
         raise ValueError("Task path escapes tasker directory")
-    if not path.is_file():
+    if not path.is_file() or is_development_task_file(path):
         raise FileNotFoundError(name)
     return {"tasker_dir": str(base), "board": path.parent.name, "task": path.name,
             "path": str(path), "content": path.read_text(encoding="utf-8")}
@@ -166,6 +196,8 @@ def write_task_markdown(*, title: str, board: str = "inbox", status: str = "todo
     if not title:
         raise ValueError("title is required")
     board = _segment(board, "board")
+    if is_development_task({**(metadata or {}), "source": source, "board": board, "title": title}):
+        raise ValueError("Development work belongs in uEngineering")
     source_id = (source_id or slugify(title)).strip() or slugify(title)
     name = _segment(task, "task") if task else f"{normalize_status(status)}-{slugify(title)}-{slugify(source_id)}.md"
     name = name if name.endswith(".md") else f"{name}.md"

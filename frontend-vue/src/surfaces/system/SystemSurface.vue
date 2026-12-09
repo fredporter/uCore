@@ -33,13 +33,21 @@
                 <small>Choose color scheme or follow system preference.</small>
               </label>
               <label class="settings-row settings-row--stacked">
+                <span>UI format</span>
+                <select :value="preferences.fontStyle" @change="preferences.setFontStyle(($event.target as HTMLSelectElement).value as FontStyle)">
+                  <option value="inter">Sans Serif</option>
+                  <option value="system">Sans</option>
+                  <option value="mono">Monocode</option>
+                </select>
+              </label>
+              <label class="settings-row settings-row--stacked">
                 <span>Reading font <code class="variable-code">$READING_FONT</code></span>
                 <select :value="preferences.readingFont" @change="preferences.setReadingFont(($event.target as HTMLSelectElement).value as ReadingFont)">
                   <option value="serif">Serif</option>
                   <option value="sans">Sans</option>
                   <option value="mono">Mono</option>
                 </select>
-                <small>Font family for reading content.</small>
+                <small>Font family for standalone readers.</small>
               </label>
               <label class="settings-row settings-row--stacked">
                 <span>Terminology pack <code class="variable-code">$TERMINOLOGY</code></span>
@@ -303,7 +311,9 @@
       </div>
       <div v-if="currentTab === 'skills'" class="system-panel system-tab-shell">
         <SkillsSettingsPanel />
+        <details class="system-skill-tools"><summary>Skill tools</summary><WorkflowSkillsPanel /></details>
       </div>
+      <LocalAssistantPanel v-if="currentTab === 'assistant'" />
       <ConnectionSettingsPanel v-if="currentTab === 'connections'" feeds />
       <SocialConnectPanel v-if="currentTab === 'social-connect'" />
       <!-- Pages Browser -->
@@ -505,6 +515,7 @@ export const SYSTEM_TABS: TabDef[] = [
   { id: "preferences", label: "Settings", icon: "tune" },
   { id: "connections", label: "Feeds", icon: "rss_feed" },
   { id: "skills", label: "Skills", icon: "extension" },
+  { id: "assistant", label: "Assistant", icon: "chat" },
   { id: "pages", label: "Pages", icon: "dashboard" },
   { id: "identity", label: "Profiles", icon: "person" },
   { id: "social-connect", label: "Socials", icon: "share" },
@@ -515,10 +526,11 @@ export const SYSTEM_TABS: TabDef[] = [
 import { computed, ref, reactive, watch, onMounted } from "vue";
 import SkillsSettingsPanel from "./SkillsSettingsPanel.vue";
 import LocalAssistantPanel from "../snackbar/panels/LocalAssistantPanel.vue";
+import WorkflowSkillsPanel from "../workflow/panels/WorkflowSkillsPanel.vue";
 import GitHubCIPanel from "./GitHubCIPanel.vue";
 import OAuthSettingsPanel from "./OAuthSettingsPanel.vue";
 import { useRouter, useRoute } from "vue-router";
-import { terminologyPacks, useSettingsStore, type ReadingFont } from "../../stores/settings";
+import { terminologyPacks, useSettingsStore, type FontStyle, type ReadingFont } from "../../stores/settings";
 import { useShellStore } from "../../stores/shell";
 import { useIdentityStore, ROLE_OPTIONS } from "../../stores/identity";
 import { SNACKBAR_BASE, UCORE_BASE } from "../../api/base";
@@ -539,7 +551,7 @@ const router = useRouter();
 const shell = useShellStore();
 const identityStore = useIdentityStore();
 const preferences = useSettingsStore();
-const visibleSystemTabs = computed(() => SYSTEM_TABS.filter(tab => preferences.advancedView || ['preferences', 'connections', 'skills', 'identity', 'social-connect'].includes(tab.id)));
+const visibleSystemTabs = computed(() => SYSTEM_TABS.filter(tab => preferences.advancedView || ['preferences', 'connections', 'skills', 'assistant', 'identity', 'social-connect'].includes(tab.id)));
 
 const LEGACY_SYSTEM_TABS: Record<string, string> = {
   "user-settings": "identity",

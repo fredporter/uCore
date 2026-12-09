@@ -181,3 +181,10 @@ async def handle_health(request: web.Request) -> web.Response:
         return web.json_response({"health": summary})
     except Exception as e:
         return web.json_response({"error": str(e)}, status=500)
+
+
+async def handle_skill_usage(_request: web.Request) -> web.Response:
+    """Report observed local runs, keeping developer-lane usage separate."""
+    from app.skills.usage import report
+
+    return web.json_response({"days": 30, "skills": report()})

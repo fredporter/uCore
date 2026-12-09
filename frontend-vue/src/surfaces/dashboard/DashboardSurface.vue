@@ -15,95 +15,103 @@
     <div class="surface__content">
       <div class="dashboard-surface">
         <h1 class="dashboard-surface__title">Dashboard</h1>
-        <p class="dashboard-surface__subtitle">Mission-led overview</p>
+        <div class="dashboard-surface__widgets">
 
-        <section v-if="wf.missions.length" class="dashboard-surface__section">
-          <div class="dashboard-surface__section-header">
-            <h2 class="dashboard-surface__section-title">Mission</h2>
-            <RouterLink class="usx-btn" to="/workflow?tab=mission-control"><UIcon name="open_in_new" />Open</RouterLink>
-          </div>
-          <div v-if="activeMission" class="dashboard-surface__mission">
-            <h3>{{ activeMission.title }}</h3>
-            <p class="dashboard-surface__mission-meta">
-              <span class="mission-status-badge" :class="`mission-status-badge--${activeMission.status}`">{{ activeMission.status }}</span>
-              <span>{{ activeMissionProgress.completed }} of {{ activeMissionProgress.total }} tasks done</span>
-            </p>
-            <p v-if="activeMission.description" class="dashboard-surface__mission-desc">{{ activeMission.description }}</p>
-            <div class="dashboard-surface__mission-actions">
-              <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'tasks', mission: activeMission.id } }"><UIcon name="checklist" />Tasks</RouterLink>
-              <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'queue', mission: activeMission.id } }"><UIcon name="queue" />Queue</RouterLink>
-              <RouterLink v-if="activeMission.binder" class="usx-btn" :to="{ path: '/workflow', query: { tab: 'binder', binder: activeMission.binder } }"><UIcon name="book" />Binder</RouterLink>
-              <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'research', binder: activeMission.binder } }"><UIcon name="search" />Research</RouterLink>
-            </div>
-            <div v-if="nextMissionTask" class="dashboard-surface__next-task">
-              <strong>Next:</strong>
-              <RouterLink class="dashboard-surface__task-link" :to="{ path: '/workflow', query: { tab: 'editor', task: nextMissionTask.id } }">
-                <UIcon name="play_circle" />{{ nextMissionTask.title }}
+          <section v-if="wf.missions.length" class="dashboard-surface__section">
+            <div class="dashboard-surface__section-header">
+              <h2 class="dashboard-surface__section-title">Mission</h2>
+              <RouterLink class="usx-btn dashboard-surface__header-action" to="/workflow?tab=mission-control"
+                aria-label="Open Mission Control" title="Open Mission Control">
+                <UIcon name="open_in_new" aria-hidden="true" />
               </RouterLink>
             </div>
-          </div>
-          <p v-else class="dashboard-surface__empty">Select a mission from Workflow to see progress here.</p>
-        </section>
+            <div v-if="activeMission" class="dashboard-surface__mission">
+              <h3>{{ activeMission.title }}</h3>
+              <p class="dashboard-surface__mission-meta">
+                <span class="mission-status-badge" :class="`mission-status-badge--${activeMission.status}`">{{ activeMission.status }}</span>
+                <span>{{ activeMissionProgress.completed }} of {{ activeMissionProgress.total }} tasks done</span>
+              </p>
+              <p v-if="activeMission.description" class="dashboard-surface__mission-desc">{{ activeMission.description }}</p>
+              <div class="dashboard-surface__mission-actions">
+                <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'tasks', mission: activeMission.id } }"><UIcon name="checklist" />Tasks</RouterLink>
+                <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'queue', mission: activeMission.id } }"><UIcon name="queue" />Queue</RouterLink>
+                <RouterLink v-if="activeMission.binder" class="usx-btn" :to="{ path: '/workflow', query: { tab: 'binder', binder: activeMission.binder } }"><UIcon name="book" />Binder</RouterLink>
 
-        <section v-if="wf.binders.length" class="dashboard-surface__section">
-          <div class="dashboard-surface__section-header">
-            <h2 class="dashboard-surface__section-title">Binder</h2>
-            <RouterLink class="usx-btn" to="/workflow?tab=binder"><UIcon name="open_in_new" />Open</RouterLink>
-          </div>
-          <div v-if="activeBinder" class="dashboard-surface__binder">
-            <h3>{{ activeBinder.title || activeBinder.id }}</h3>
-            <p class="dashboard-surface__binder-meta">
-              <span class="binder-status-badge" :class="`binder-status-badge--${activeBinder.state || 'draft_brief'}`">{{ (activeBinder.state || 'draft_brief').replaceAll('_', ' ') }}</span>
-              <span>{{ activeBinderTaskCount }} tasks · {{ activeBinder.documents?.length || 0 }} docs</span>
-            </p>
-            <div class="dashboard-surface__binder-actions">
-              <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'binder', binder: activeBinder.id } }"><UIcon name="book" />Open Binder</RouterLink>
-              <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'editor', binder: activeBinder.id, document: 'draft' } }"><UIcon name="edit" />Draft</RouterLink>
-              <RouterLink v-if="true" class="usx-btn" :to="{ path: '/workflow', query: { tab: 'editor', binder: activeBinder.id, document: 'brief' } }"><UIcon name="description" />Brief</RouterLink>
+              </div>
+              <div v-if="nextMissionTask" class="dashboard-surface__next-task">
+                <strong>Next:</strong>
+                <RouterLink class="dashboard-surface__task-link" :to="{ path: '/workflow', query: { tab: 'editor', task: nextMissionTask.id } }">
+                  <UIcon name="play_circle" />{{ nextMissionTask.title }}
+                </RouterLink>
+              </div>
             </div>
-          </div>
-          <div v-else class="dashboard-surface__binder-list">
-            <button
-              v-for="binder in recentBinders"
-              :key="binder.id"
-              class="usx-btn dashboard-surface__binder-item"
-              @click="selectBinder(binder.id)"
-            >
-              <UIcon name="book" />
-              <span>{{ binder.title || binder.id }}</span>
-              <span class="dashboard-surface__binder-count">{{ binderTaskCount(binder.id) }} tasks</span>
-            </button>
-          </div>
-        </section>
+            <p v-else class="dashboard-surface__empty">Select a mission from Workflow to see progress here.</p>
+          </section>
 
-        <section class="dashboard-surface__section" aria-labelledby="dashboard-research-heading">
-          <div class="dashboard-surface__section-header">
-            <h2 id="dashboard-research-heading" class="dashboard-surface__section-title">Research</h2>
-            <RouterLink class="usx-btn usx-btn--sm" to="/workflow?tab=research"><UIcon name="open_in_new" />Open Research</RouterLink>
-          </div>
-          <dl class="dashboard-surface__stats">
-            <div class="dashboard-surface__stat">
-              <dt>Research jobs</dt>
-              <dd>{{ researchJobCount ?? "—" }}</dd>
+          <section v-if="wf.binders.length" class="dashboard-surface__section">
+            <div class="dashboard-surface__section-header">
+              <h2 class="dashboard-surface__section-title">Binder</h2>
+              <RouterLink class="usx-btn dashboard-surface__header-action" to="/workflow?tab=binder"
+                aria-label="Open Binders" title="Open Binders">
+                <UIcon name="open_in_new" aria-hidden="true" />
+              </RouterLink>
             </div>
-            <div class="dashboard-surface__stat">
-              <dt>Research gaps</dt>
-              <dd>{{ researchGapCount ?? "—" }}</dd>
+            <div v-if="activeBinder" class="dashboard-surface__binder">
+              <h3>{{ activeBinder.title || activeBinder.id }}</h3>
+              <p class="dashboard-surface__binder-meta">
+                <span class="binder-status-badge" :class="`binder-status-badge--${activeBinder.state || 'draft_brief'}`">{{ (activeBinder.state || 'draft_brief').replaceAll('_', ' ') }}</span>
+                <span>{{ activeBinderTaskCount }} tasks · {{ activeBinder.documents?.length || 0 }} docs</span>
+              </p>
+              <div class="dashboard-surface__binder-actions">
+                <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'binder', binder: activeBinder.id } }"><UIcon name="book" />Open Binder</RouterLink>
+                <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'editor', binder: activeBinder.id, document: 'draft' } }"><UIcon name="edit" />Draft</RouterLink>
+                <RouterLink v-if="true" class="usx-btn" :to="{ path: '/workflow', query: { tab: 'editor', binder: activeBinder.id, document: 'brief' } }"><UIcon name="description" />Brief</RouterLink>
+              </div>
             </div>
-          </dl>
-        </section>
+            <div v-else class="dashboard-surface__binder-list">
+              <button
+                v-for="binder in recentBinders"
+                :key="binder.id"
+                class="usx-btn dashboard-surface__binder-item"
+                @click="selectBinder(binder.id)"
+              >
+                <UIcon name="book" />
+                <span>{{ binder.title || binder.id }}</span>
+                <span class="dashboard-surface__binder-count">{{ binderTaskCount(binder.id) }} tasks</span>
+              </button>
+            </div>
+          </section>
 
-        <section class="dashboard-surface__section dashboard-surface__section--actions">
-          <h2 class="dashboard-surface__section-title">Quick actions</h2>
-          <div class="dashboard-surface__action-grid">
-            <RouterLink class="usx-btn" to="/workflow?tab=mission-control"><UIcon name="flag" />New Mission</RouterLink>
-            <RouterLink class="usx-btn" to="/workflow?tab=binder"><UIcon name="create_new_folder" />New Binder</RouterLink>
-            <RouterLink class="usx-btn" to="/workflow?tab=tasks"><UIcon name="checklist" />Tasks</RouterLink>
-            <RouterLink class="usx-btn" to="/workflow?tab=research"><UIcon name="search" />Research</RouterLink>
-            <RouterLink class="usx-btn" to="/workflow?tab=editor"><UIcon name="diamond" />Editor</RouterLink>
-            <RouterLink class="usx-btn" to="/ucode"><UIcon name="grid" />uCode</RouterLink>
-          </div>
-        </section>
+          <section class="dashboard-surface__section" aria-labelledby="dashboard-research-heading">
+            <div class="dashboard-surface__section-header">
+              <h2 id="dashboard-research-heading" class="dashboard-surface__section-title">Research</h2>
+              <RouterLink class="usx-btn dashboard-surface__header-action" to="/workflow?tab=mission-control&amp;intake=quick"
+                aria-label="Start research" title="Start research">
+                <UIcon name="search" aria-hidden="true" />
+              </RouterLink>
+            </div>
+            <dl class="dashboard-surface__stats">
+              <div class="dashboard-surface__stat">
+                <dt>Research jobs</dt>
+                <dd>{{ researchJobCount ?? "—" }}</dd>
+              </div>
+              <div class="dashboard-surface__stat">
+                <dt>Research gaps</dt>
+                <dd>{{ researchGapCount ?? "—" }}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section class="dashboard-surface__section dashboard-surface__section--actions">
+            <h2 class="dashboard-surface__section-title">Quick actions</h2>
+            <div class="dashboard-surface__action-grid">
+              <RouterLink class="usx-btn usx-btn--primary" to="/workflow?tab=mission-control"><UIcon name="flag" aria-hidden="true" />New Mission</RouterLink>
+              <RouterLink class="usx-btn" to="/workflow?tab=tasks"><UIcon name="checklist" aria-hidden="true" />Task List</RouterLink>
+              <RouterLink class="usx-btn" to="/workflow?tab=editor"><UIcon name="diamond" aria-hidden="true" />Editor</RouterLink>
+              <RouterLink class="usx-btn" to="/ucode"><UIcon name="grid" aria-hidden="true" />uCode</RouterLink>
+            </div>
+          </section>
+        </div>
 
         <template v-if="showSurfaceCards">
           <CardMatrixRecipeView :recipe="cardMatrixRecipe" />
@@ -162,7 +170,7 @@ const visibleHubTabs = computed(() => HUB_TABS);
 watch(activeHubTab, (tabId) => {
   if (!tabId || tabId === "dashboard") return;
   const routes: Record<string, string> = {
-    workflow: "/workflow?tab=mission-control",
+    workflow: "/workflow?tab=tasks",
     snackbar: "/snackbar",
     server: "/server",
     system: "/system",
@@ -276,9 +284,9 @@ const SURFACE_CARD_DATA: Record<
   },
   browserui: {
     title: "Research",
-    description: "Research and bookmarks",
+    description: "Start with a research question",
     icon: "language",
-    route: "/workflow?tab=research",
+    route: "/workflow?tab=mission-control&intake=quick",
     color: "var(--usx-color-info)",
   },
   groovebox: {
@@ -547,6 +555,8 @@ function navigate(route: string) {
 
 <style scoped>
 .dashboard-surface {
+  display: grid;
+  gap: var(--usx-spacing-md);
   max-width: var(--usx-max-width);
   margin: 0 auto;
   width: 100%;
@@ -556,26 +566,30 @@ function navigate(route: string) {
 .dashboard-surface__title {
   font-size: var(--usx-font-size-3xl);
   font-weight: var(--usx-font-weight-bold);
-  margin-bottom: var(--usx-spacing-sm);
+  margin: 0;
   color: var(--usx-color-on-surface);
 }
 
-.dashboard-surface__subtitle {
-  color: var(--usx-color-on-surface-muted);
-  margin-bottom: var(--usx-spacing-md);
-  font-size: var(--usx-font-size-base);
+.dashboard-surface__widgets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: var(--usx-spacing-sm);
+  align-items: start;
 }
-
 .dashboard-surface__section {
-  margin-bottom: var(--usx-spacing-xl);
+  min-width: 0;
+  margin: 0;
+  padding: var(--usx-spacing-md);
+  border: var(--usx-border-width) solid var(--usx-color-border);
+  border-radius: var(--usx-radius-md);
+  background: var(--usx-color-surface);
 }
-
 .dashboard-surface__section-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--usx-spacing-sm);
-  margin-bottom: var(--usx-spacing-md);
+  margin-bottom: var(--usx-spacing-sm);
   flex-wrap: wrap;
 }
 
@@ -584,15 +598,13 @@ function navigate(route: string) {
   font-weight: var(--usx-font-weight-semibold);
   color: var(--usx-color-on-surface-muted);
   margin: 0;
-  padding-bottom: var(--usx-spacing-sm);
-  border-bottom: var(--usx-border-width) solid var(--usx-color-border);
+
 }
 
 .dashboard-surface__stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   gap: var(--usx-spacing-sm);
-  max-width: 28rem;
   margin: 0;
 }
 
@@ -618,13 +630,6 @@ function navigate(route: string) {
   font-size: var(--usx-font-size-xl);
   font-weight: var(--usx-font-weight-semibold);
   font-variant-numeric: tabular-nums;
-}
-
-.dashboard-surface__mission {
-  padding: var(--usx-spacing-md);
-  border: 1px solid var(--usx-color-border);
-  border-radius: var(--usx-radius-md);
-  background: var(--usx-color-surface);
 }
 
 .dashboard-surface__mission h3 {
@@ -679,13 +684,6 @@ function navigate(route: string) {
   margin-left: var(--usx-spacing-sm);
   color: var(--usx-color-primary);
   text-decoration: none;
-}
-
-.dashboard-surface__binder {
-  padding: var(--usx-spacing-md);
-  border: 1px solid var(--usx-color-border);
-  border-radius: var(--usx-radius-md);
-  background: var(--usx-color-surface);
 }
 
 .dashboard-surface__binder h3 {
@@ -754,10 +752,39 @@ function navigate(route: string) {
   color: var(--usx-color-on-surface-muted);
 }
 
+.dashboard-surface__section--actions > h2 { margin-block-end: var(--usx-spacing-sm); }
+
 .dashboard-surface__action-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   gap: var(--usx-spacing-sm);
+}
+.dashboard-surface__action-grid > .usx-btn {
+  display: flex;
+  justify-content: flex-start;
+  gap: var(--usx-spacing-sm);
+  margin: 0;
+  padding-inline: var(--usx-spacing-sm);
+  text-decoration: none;
+  text-align: start;
+  white-space: normal;
+}
+.dashboard-surface__header-action.usx-btn {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  padding: 0;
+  margin: 0;
+}
+
+.dashboard-surface__widgets a.usx-btn { text-decoration: none; }
+.dashboard-surface__widgets .usx-btn:focus { box-shadow: none; }
+.dashboard-surface__widgets .usx-btn:focus-visible {
+  border-color: transparent;
+  outline: var(--usx-border-width-thick) solid var(--usx-color-primary);
+  outline-offset: calc(-1 * var(--usx-border-width-thick));
 }
 
 .dashboard-surface__empty {

@@ -36,18 +36,19 @@ import { ref } from "vue";
 import { RouterLink, type RouteLocationRaw } from "vue-router";
 import UIcon from "../../skills/atoms/UIcon.vue";
 
-defineProps<{
+const props = defineProps<{
   items: { id: string; title: string; description: string; icon: string; to?: RouteLocationRaw }[];
   filterLabel: string;
   viewLabel: string;
   emptyMessage: string;
   selectedId?: string;
   unavailable?: boolean;
+  defaultView?: "cards" | "list";
 }>();
 defineEmits<{ select: [id: string] }>();
 
 const query = defineModel<string>("query", { required: true });
-const view = ref<"cards" | "list">("cards");
+const view = ref<"cards" | "list">(props.defaultView ?? "cards");
 </script>
 
 <style scoped>

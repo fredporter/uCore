@@ -133,7 +133,7 @@ async function fetchBinders() {
 
 async function createBinder() {
   wf.requestBinderCreation();
-  await router.push({ path: "/workflow", query: { tab: "binder", ...(wf.activeBinderId ? { binder: wf.activeBinderId } : {}) } });
+  await router.push({ path: "/workflow", query: { tab: "mission-control" } });
 }
 
 function openBinder(binderId: string) {

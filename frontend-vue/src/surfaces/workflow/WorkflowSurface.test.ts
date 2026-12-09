@@ -112,15 +112,16 @@ it('shows AuthoringRecipeView in the empty Editor state', async () => {
   wrapper.unmount();
 });
 
-it('restores a Binder research link into the Research tab and passes through its Binder', async () => {
+it('restores a Binder research link into the quick Mission Control story', async () => {
   Object.assign(routeQuery, { tab: 'binder', binder: 'garden', view: 'research' });
   const wrapper = shallowMount(WorkflowSurface);
   await flushPromises();
-  expect(useWorkflowStore().activeTab).toBe('research');
-  expect(wrapper.getComponent({ name: 'BrowserUISurface' }).props('binderId')).toBe('garden');
+  expect(useWorkflowStore().activeTab).toBe('mission-control');
+  expect(useWorkflowStore().activeBinderId).toBe('garden');
+  expect(wrapper.getComponent({ name: 'WorkflowDashboardPanel' }).props('quickIntake')).toBe(true);
   expect(replaceRoute).toHaveBeenCalledWith({
     path: '/workflow',
-    query: expect.objectContaining({ tab: 'research', binder: 'garden', view: undefined }),
+    query: expect.objectContaining({ tab: 'mission-control', binder: 'garden', view: undefined, intake: 'quick' }),
   });
   wrapper.unmount();
 });

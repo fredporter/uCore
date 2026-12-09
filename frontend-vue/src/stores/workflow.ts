@@ -207,7 +207,7 @@ export interface WorkflowStatus {
 export const WORKFLOW_TABS: { id: WorkflowTab; label: string; icon: string }[] =
   [
     { id: "mission-control", label: "Mission Control", icon: "schedule" },
-    { id: "tasks", label: "Tasks", icon: "check" },
+    { id: "tasks", label: "Task List", icon: "list_alt" },
     { id: "binder", label: "Binders", icon: "book" },
     { id: "research", label: "Research", icon: "search" },
     { id: "queue", label: "Queue", icon: "pending_actions" },
@@ -292,7 +292,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
     }
   }
 
-  const activeTab = ref<WorkflowTab>("mission-control");
+  const activeTab = ref<WorkflowTab>("tasks");
   const activeList = ref("");
   const listNames = ref<string[]>([]);
   const activeBinderId = ref("");
@@ -395,8 +395,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
     setTab("binder");
   }
   function requestBinderCreation() {
-    binderCreateRequested.value = true;
-    setTab("binder");
+    setTab("mission-control");
   }
   function openTask(task: WorkflowTask) {
     activeMissionId.value = task.mission || "";
@@ -749,6 +748,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
               ? t.tags.map((tag: unknown) => String(tag))
               : [],
             description: t.description || t.summary || "",
+            due: t.due,
             binder: t.binder,
             mission: t.mission,
             group: t.group || "",
@@ -828,6 +828,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
         ? updated.tags.map((tag: unknown) => String(tag))
         : [],
       description: String(updated.description || updated.body || ""),
+      due: updated.due ?? existing?.due,
       binder: String(updated.binder ?? patch.binder ?? existing?.binder ?? ""),
       mission: String(updated.mission ?? patch.mission ?? existing?.mission ?? ""),
       group: String(updated.group ?? patch.group ?? existing?.group ?? ""),
