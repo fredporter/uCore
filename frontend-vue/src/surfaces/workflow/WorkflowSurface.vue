@@ -14,9 +14,9 @@
     >
       <template #actions>
         <div v-if="!activeEditorItem" class="workflow-create-actions">
-          <button class="usx-btn" aria-label="New Task" title="New Task" @click="beginCreation('task')"><UIcon name="add_task" /><span>New Task</span></button>
-          <button class="usx-btn" aria-label="New File" title="New File" @click="beginCreation('file')"><UIcon name="note_add" /><span>New File</span></button>
-          <button class="usx-btn" aria-label="New Mission" title="New Mission" @click="beginCreation('mission')"><UIcon name="add" /><span>New Mission</span></button>
+          <button type="button" class="usx-btn" aria-label="New Task" title="New Task" @click="beginCreation('task')"><UIcon name="add_task" aria-hidden="true" /><span>New Task</span></button>
+          <button type="button" class="usx-btn" aria-label="New File" title="New File" @click="beginCreation('file')"><UIcon name="note_add" aria-hidden="true" /><span>New File</span></button>
+          <button type="button" class="usx-btn" aria-label="New Mission" title="New Mission" @click="beginCreation('mission')"><UIcon name="add" aria-hidden="true" /><span>New Mission</span></button>
         </div>
       </template>
     </SurfaceTabNav>
@@ -624,7 +624,28 @@ function onRetryPreflight() {
   flex-wrap: wrap;
   gap: var(--usx-spacing-xs);
 }
-.workflow-create-actions .usx-btn, .workflow-create-form .usx-btn { margin: 0; }
+.workflow-create-form .usx-btn { margin: 0; }
+.workflow-create-actions .usx-btn {
+  gap: var(--usx-spacing-xs);
+  margin: 0;
+  padding: var(--usx-tab-padding);
+  border: 0;
+  border-radius: var(--usx-radius-sm);
+  background: transparent;
+  box-shadow: none;
+  color: var(--usx-color-on-surface-muted);
+  line-height: var(--usx-line-height-tight);
+  white-space: nowrap;
+}
+.workflow-create-actions .usx-btn:is(:hover, :active, :focus) {
+  background: transparent;
+  box-shadow: none;
+}
+.workflow-create-actions .usx-btn:hover { color: var(--usx-color-primary); }
+.workflow-create-actions .usx-btn:focus-visible {
+  outline: var(--usx-border-width-thick) solid var(--usx-color-primary);
+  outline-offset: calc(-1 * var(--usx-border-width-thick));
+}
 .workflow-create-form label { display: grid; gap: var(--usx-spacing-xs); min-width: 0; }
 .workflow-create-form input { max-width: 100%; }
 .workflow-create-form input:focus { box-shadow: none; }
