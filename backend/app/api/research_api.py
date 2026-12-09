@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import uuid
 from html import unescape
 from urllib.parse import parse_qs, quote_plus, unquote, urlparse
 
@@ -54,16 +55,28 @@ async def handle_research_start(request: web.Request) -> web.Response:
     if not url or not url.startswith(("http://", "https://")):
         return web.json_response({"error": "Valid URL required"}, status=400)
 
-    binder = body.get("binder", "research").strip() or "research"
+    binder = (body.get("binder") or "").strip() or None
     tags = body.get("tags", [])
     mode = body.get("mode", "summarise")
 
+    mission_id = body.get("mission_id")
+    if mission_id is not None:
+        if not isinstance(mission_id, str) or not mission_id.strip():
+            return web.json_response({"error": "Invalid mission ID"}, status=400)
+        mission_id = mission_id.strip()
+        try:
+            uuid.UUID(mission_id)
+        except ValueError:
+            return web.json_response({"error": "Invalid mission ID"}, status=400)
+
     q = get_queue()
     try:
-        job_id = await q.enqueue(url=url, binder=binder, tags=tags, mode=mode)
+        job_id = await q.enqueue(url=url, binder=binder, tags=tags, mode=mode, mission_id=mission_id)
     except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=400)
-    return web.json_response({"job_id": job_id, "state": "pending", "binder": binder})
+    return web.json_response(
+        {"job_id": job_id, "state": "pending", "binder": binder or "", "mission_id": mission_id}
+    )
 
 
 async def handle_research_search(request: web.Request) -> web.Response:
@@ -120,11 +133,12 @@ async def handle_research_status(request: web.Request) -> web.Response:
 
 
 async def handle_research_list(request: web.Request) -> web.Response:
-    """GET /api/research/list?state=...&binder=... — list jobs."""
+    """GET /api/research/list?state=...&binder=...&mission_id=... — list jobs."""
     state = request.query.get("state")
     binder = request.query.get("binder")
+    mission_id = request.query.get("mission_id")
     q = get_queue()
-    jobs = await q.list_jobs(state=state, binder=binder)
+    jobs = await q.list_jobs(state=state, binder=binder, mission_id=mission_id)
     return web.json_response({"jobs": jobs, "count": len(jobs), "worker": q.summary()})
 
 

@@ -4,10 +4,12 @@ from __future__ import annotations
 import json
 import shutil
 import tempfile
+import uuid
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
+from aiohttp.test_utils import make_mocked_request
 
 from app.services.research_queue import ResearchQueue
 
@@ -55,3 +57,73 @@ class TestResearchQueue:
         q = ResearchQueue()
         result = await q.process_next()
         assert result is None
+
+    async def test_enqueue_with_mission_id_and_no_binder(self):
+        q = ResearchQueue()
+        mission_id = "b03bbc72-3588-413c-a398-4d2da1efaa2c"
+        jid = await q.enqueue(url="https://example.com", mission_id=mission_id)
+        status = await q.status(jid)
+        assert status["mission_id"] == mission_id
+        assert status["binder"] == ""
+
+    async def test_list_jobs_filters_by_mission(self):
+        q = ResearchQueue()
+        m1 = "b03bbc72-3588-413c-a398-4d2da1efaa2c"
+        m2 = "c14ccd83-4699-524d-b5a9-5e3ecb2fbb3d"
+        await q.enqueue(url="https://a.com", binder="b1", mission_id=m1)
+        await q.enqueue(url="https://b.com", binder="b2", mission_id=m2)
+        jobs = await q.list_jobs(mission_id=m1)
+        assert len(jobs) == 1
+        assert jobs[0]["mission_id"] == m1
+
+    async def test_retry_preserves_mission_id(self):
+        q = ResearchQueue()
+        mission_id = "b03bbc72-3588-413c-a398-4d2da1efaa2c"
+        jid = await q.enqueue(url="https://example.com", binder="test", mission_id=mission_id)
+        await q.update_state(jid, "failed", error="boom")
+        retried = await q.retry(jid)
+        assert retried["state"] == "pending"
+        assert retried["mission_id"] == mission_id
+
+    def test_save_document_resolves_mission_binder(self, tmp_path, monkeypatch):
+        from types import SimpleNamespace
+
+        from app.core.settings import settings
+        from app.flow import binder_engine
+        from app.services.workflow_manager import WorkflowManager
+
+        vault = tmp_path / "Vault"
+        vault.mkdir(parents=True, exist_ok=True)
+        monkeypatch.setattr(settings, "data_dir", tmp_path)
+        monkeypatch.setattr(settings, "vault_root", vault)
+        monkeypatch.setattr(binder_engine, "VAULT_ROOT", vault)
+        monkeypatch.setattr(binder_engine, "BINDERS_ROOT", vault / "Binders")
+
+        manager = WorkflowManager()
+        binder_name = "mission-" + uuid.uuid4().hex[:8]
+        mission = manager.create_mission("alice", "Garden plan", binder_name)
+        job = SimpleNamespace(
+            id="job-1",
+            url="https://example.com",
+            binder=None,
+            tags=[],
+            mission_id=mission["id"],
+        )
+        result = ResearchQueue._save_document(job, "Garden note", "Desc", "Summary")
+        assert result["binder"] == binder_name
+        assert (vault / binder_name / "Garden-note-job-1.md").exists()
+
+    async def test_start_api_rejects_invalid_mission_uuid(self, monkeypatch):
+        from app.api import research_api
+
+        monkeypatch.setattr(research_api, "_queue", None)
+        request = make_mocked_request("POST", "/api/research/start")
+        request.json = AsyncMock(
+            return_value={
+                "url": "https://example.com",
+                "binder": "test",
+                "mission_id": "not-a-uuid",
+            }
+        )
+        response = await research_api.handle_research_start(request)
+        assert response.status == 400

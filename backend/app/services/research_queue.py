@@ -63,6 +63,7 @@ class ResearchJob:
         self.completed = row["completed"]
         self.attempts = row["attempts"]
         self.retry_at = row["retry_at"]
+        self.mission_id = row["mission_id"]
 
     def to_dict(self) -> dict:
         return {
@@ -80,6 +81,7 @@ class ResearchJob:
             "completed": self.completed,
             "attempts": self.attempts,
             "retry_at": self.retry_at,
+            "mission_id": self.mission_id,
         }
 
 
@@ -93,7 +95,7 @@ class ResearchQueue:
         self._conn.row_factory = sqlite3.Row
         self._conn.executescript(SCHEMA)
         columns = {row[1] for row in self._conn.execute("PRAGMA table_info(jobs)")}
-        for name, definition in (("attempts", "INTEGER DEFAULT 0"), ("retry_at", "TEXT")):
+        for name, definition in (("attempts", "INTEGER DEFAULT 0"), ("retry_at", "TEXT"), ("mission_id", "TEXT")):
             if name not in columns:
                 self._conn.execute(f"ALTER TABLE jobs ADD COLUMN {name} {definition}")
         self._conn.commit()
@@ -147,12 +149,18 @@ class ResearchQueue:
             "states": counts,
         }
 
-    async def enqueue(self, url, binder="research", tags=None, mode="summarise"):
-        """Enqueue a new research job. Returns job ID."""
-        vault = settings.vault_root.resolve()
-        destination = (vault / binder).resolve()
-        if not destination.is_relative_to(vault) or destination == vault:
-            raise ValueError("Choose a binder within your vault")
+    async def enqueue(self, url, binder=None, tags=None, mode="summarise", mission_id=None):
+        """Enqueue a new research job. Returns job ID.
+
+        ``binder`` is optional at enqueue time: research discovery can begin before
+        a result Binder is chosen. The destination is resolved when the result is
+        saved, never inferred from a shared Binder.
+        """
+        if binder:
+            vault = settings.vault_root.resolve()
+            destination = (vault / binder).resolve()
+            if not destination.is_relative_to(vault) or destination == vault:
+                raise ValueError("Choose a binder within your vault")
         count = self._conn.execute(
             "SELECT count(*) FROM jobs WHERE state NOT IN ('completed','failed','cancelled')"
         ).fetchone()[0]
@@ -161,13 +169,16 @@ class ResearchQueue:
         job_id = str(uuid.uuid4())
         now = datetime.now(UTC).isoformat()
         self._conn.execute(
-            "INSERT INTO jobs (id,url,binder,tags,mode,state,progress,created) "
-            "VALUES (?,?,?,?,?,'pending',0,?)",
-            (job_id, url, binder, json.dumps(tags or []), mode, now),
+            "INSERT INTO jobs (id,url,binder,tags,mode,state,progress,created,mission_id) "
+            "VALUES (?,?,?,?,?,'pending',0,?,?)",
+            (job_id, url, binder or "", json.dumps(tags or []), mode, now, mission_id),
         )
         self._conn.commit()
         self._wake.set()
-        log.info("Enqueued job %s: %s → %s", job_id, url, binder)
+        log.info(
+            "Enqueued job %s: %s → %s (mission=%s)",
+            job_id, url, binder or "", mission_id or "",
+        )
         return job_id
 
     async def status(self, job_id):
@@ -193,7 +204,7 @@ class ResearchQueue:
         self._conn.execute(f"UPDATE jobs SET {', '.join(updates)} WHERE id = ?", params)
         self._conn.commit()
 
-    async def list_jobs(self, state=None, binder=None, limit=50):
+    async def list_jobs(self, state=None, binder=None, mission_id=None, limit=50):
         """List jobs, optionally filtered."""
         query = "SELECT * FROM jobs WHERE 1=1"
         params: list = []
@@ -203,6 +214,9 @@ class ResearchQueue:
         if binder:
             query += " AND binder = ?"
             params.append(binder)
+        if mission_id:
+            query += " AND mission_id = ?"
+            params.append(mission_id)
         query += " ORDER BY created DESC LIMIT ?"
         params.append(limit)
         return [ResearchJob(r).to_dict() for r in self._conn.execute(query, params).fetchall()]
@@ -379,15 +393,31 @@ class ResearchQueue:
         return self._refetch(job.id)
 
     @staticmethod
+    def _resolve_binder(job) -> str:
+        """Resolve the result Binder at save time, never from a shared Binder."""
+        binder = getattr(job, "binder", None)
+        if binder:
+            return binder
+        mission_id = getattr(job, "mission_id", None)
+        if mission_id:
+            from app.services.workflow_manager import WorkflowManager
+
+            mission = WorkflowManager().get_mission(mission_id)
+            if mission and mission.get("binder"):
+                return mission["binder"]
+        return "research"
+
+    @staticmethod
     def _save_document(job, title, description, summary, *, payload=None, captured_at=None, final_url=None):
         """Keep filesystem work off the event loop; preserve existing notes."""
+        binder = ResearchQueue._resolve_binder(job)
         vault_root = settings.vault_root.resolve()
-        vault_dir = (vault_root / job.binder).resolve()
+        vault_dir = (vault_root / binder).resolve()
         if not vault_dir.is_relative_to(vault_root) or vault_dir == vault_root:
             raise ValueError("Binder must be within your vault")
-        if "/" not in job.binder and "\\" not in job.binder:
+        if "/" not in binder and "\\" not in binder:
             try:
-                vault_dir = binder_engine.get_binder_documents_dir(job.binder)
+                vault_dir = binder_engine.get_binder_documents_dir(binder)
             except FileNotFoundError:
                 pass
         vault_dir.mkdir(parents=True, exist_ok=True)
@@ -399,7 +429,7 @@ class ResearchQueue:
             render_intake_markdown(
                 f"# {title}\n\n> Source: [{job.url}]({job.url})\n\n{summary}",
                 {
-                    "title": title, "uid": job.id, "tags": job.tags, "binder": job.binder,
+                    "title": title, "uid": job.id, "tags": job.tags, "binder": binder,
                     "requested_url": job.url,
                 },
                 source=final_url or job.url,
@@ -421,7 +451,7 @@ class ResearchQueue:
         if cit not in existing:
             with cp.open("a", encoding="utf-8") as stream:
                 stream.write(("# Citations\n\n" if not existing else "") + cit)
-        return {"file": str(fp), "title": title, "binder": job.binder}
+        return {"file": str(fp), "title": title, "binder": binder}
 
     def _refetch(self, job_id):
         row = self._conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
