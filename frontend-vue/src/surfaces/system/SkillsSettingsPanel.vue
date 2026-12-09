@@ -29,9 +29,11 @@
         <li v-for="skill in filteredSkills" :key="skill.id">
           <button type="button" class="catalogue-card usx-btn"
             :aria-pressed="selectedSkill?.id === skill.id" @click="showSkill(skill.id)">
-            <UIcon name="school" aria-hidden="true" />
-            <strong>{{ skill.name }}</strong>
-            <span>{{ skill.description }}</span>
+            <UIcon class="catalogue-card-icon" name="school" aria-hidden="true" />
+            <span class="catalogue-card-copy">
+              <strong>{{ skill.name }}</strong>
+              <span class="catalogue-card-description">{{ skill.description }}</span>
+            </span>
           </button>
         </li>
       </ul>
@@ -137,8 +139,9 @@ label { display: grid; gap: var(--usx-spacing-xs); }
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--usx-spacing-xs);
-  justify-content: stretch;
   align-content: start;
+  align-items: start;
+  justify-items: stretch;
   width: 100%;
   height: 100%;
   margin: 0;
@@ -159,7 +162,15 @@ label { display: grid; gap: var(--usx-spacing-xs); }
   outline: var(--usx-border-width-thick) solid var(--usx-color-primary);
   outline-offset: calc(-1 * var(--usx-border-width-thick));
 }
-.catalogue-card span { grid-column: 2; color: var(--usx-color-on-surface-muted); }
+.catalogue-card-icon { grid-column: 1; grid-row: 1; }
+.catalogue-card-copy {
+  grid-column: 2;
+  grid-row: 1;
+  display: grid;
+  gap: var(--usx-spacing-xs);
+  min-width: 0;
+}
+.catalogue-card-description { color: var(--usx-color-on-surface-muted); }
 .catalogue--list .catalogue-card { padding-block: var(--usx-spacing-sm); }
 .skill-detail { padding: var(--usx-spacing-md); border: 1px solid var(--usx-color-border); border-radius: var(--usx-radius-md); }
 dl {
