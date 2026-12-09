@@ -1,50 +1,52 @@
 <template>
-  <section class="drone-grants" aria-label="Drone task access">
-    <h3>Drone task access</h3>
-    <p>Preview a Google Tasks list shared with your profile.</p>
-    <form v-if="canManage" @submit.prevent="enroll">
-      <label>Recipient
-        <select v-model="recipient" required>
-          <option value="">Choose a profile</option>
-          <option v-for="profile in recipients" :key="profile.id" :value="profile.id">{{ profile.name }}</option>
-        </select>
-      </label>
-      <label>Google account
-        <select v-model="connectionId" required>
-          <option value="">Choose an account</option>
-          <option v-for="connection in eligibleConnections" :key="connection.id" :value="connection.id">{{ connection.health.account || connection.id.slice(0, 6) }}</option>
-        </select>
-      </label>
-      <label>Task list
-        <select v-model="listId" required>
-          <option value="">Choose a task list</option>
-          <option v-for="list in lists" :key="list" :value="list">{{ taskScope?.list_titles?.[list] || list }}</option>
-        </select>
-      </label>
-      <label>Duration
-        <select v-model.number="duration">
-          <option :value="900">15 minutes</option><option :value="3600">1 hour</option><option :value="86400">24 hours</option>
-        </select>
-      </label>
-      <button class="usx-btn" :disabled="busy || !recipient || !connectionId || !listId"><UIcon name="key" />Grant preview access</button>
-    </form>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <ul v-if="grants.length">
-      <li v-for="grant in grants" :key="grant.id">
-        {{ grant.recipient === identity.activeProfileId ? 'Shared with you' : 'Shared with ' + profileName(grant.recipient) }}
-        <span v-if="grant.revoked"> · Revoked</span>
-        <span v-else> · Expires {{ new Date(grant.expires * 1000).toLocaleString() }}</span>
-        <button v-if="grant.recipient === identity.activeProfileId && !grant.revoked" class="usx-btn" :disabled="busy" @click="preview(grant.id)"><UIcon name="visibility" />Preview tasks</button>
-        <button v-if="canManage && grant.owner === identity.activeProfileId && !grant.revoked" class="usx-btn" :disabled="busy" @click="revoke(grant.id)"><UIcon name="block" />Revoke</button>
-      </li>
-    </ul>
-    <section v-if="result" aria-label="Shared Google Tasks preview">
-      <h4>Shared Google Tasks</h4>
-      <p v-if="!result.records.length">No tasks in this list.</p>
-      <ul><li v-for="task in result.records" :key="task.id"><strong>{{ task.data.title }}</strong><p v-if="task.data.body">{{ task.data.body }}</p></li></ul>
-      <p v-if="result.truncated">Showing the first 100 tasks.</p>
-    </section>
-  </section>
+  <details class="drone-grants">
+    <summary>Drone task access</summary>
+    <div class="drone-grants-body">
+      <p>Preview a Google Tasks list shared with your profile.</p>
+      <form v-if="canManage" @submit.prevent="enroll">
+        <label>Recipient
+          <select v-model="recipient" required>
+            <option value="">Choose a profile</option>
+            <option v-for="profile in recipients" :key="profile.id" :value="profile.id">{{ profile.name }}</option>
+          </select>
+        </label>
+        <label>Google account
+          <select v-model="connectionId" required>
+            <option value="">Choose an account</option>
+            <option v-for="connection in eligibleConnections" :key="connection.id" :value="connection.id">{{ connection.health.account || connection.id.slice(0, 6) }}</option>
+          </select>
+        </label>
+        <label>Task list
+          <select v-model="listId" required>
+            <option value="">Choose a task list</option>
+            <option v-for="list in lists" :key="list" :value="list">{{ taskScope?.list_titles?.[list] || list }}</option>
+          </select>
+        </label>
+        <label>Duration
+          <select v-model.number="duration">
+            <option :value="900">15 minutes</option><option :value="3600">1 hour</option><option :value="86400">24 hours</option>
+          </select>
+        </label>
+        <button class="usx-btn" :disabled="busy || !recipient || !connectionId || !listId"><UIcon name="key" />Grant preview access</button>
+      </form>
+      <p v-if="error" role="alert">{{ error }}</p>
+      <ul v-if="grants.length">
+        <li v-for="grant in grants" :key="grant.id">
+          {{ grant.recipient === identity.activeProfileId ? 'Shared with you' : 'Shared with ' + profileName(grant.recipient) }}
+          <span v-if="grant.revoked"> · Revoked</span>
+          <span v-else> · Expires {{ new Date(grant.expires * 1000).toLocaleString() }}</span>
+          <button v-if="grant.recipient === identity.activeProfileId && !grant.revoked" class="usx-btn" :disabled="busy" @click="preview(grant.id)"><UIcon name="visibility" />Preview tasks</button>
+          <button v-if="canManage && grant.owner === identity.activeProfileId && !grant.revoked" class="usx-btn" :disabled="busy" @click="revoke(grant.id)"><UIcon name="block" />Revoke</button>
+        </li>
+      </ul>
+      <section v-if="result" aria-label="Shared Google Tasks preview">
+        <h4>Shared Google Tasks</h4>
+        <p v-if="!result.records.length">No tasks in this list.</p>
+        <ul><li v-for="task in result.records" :key="task.id"><strong>{{ task.data.title }}</strong><p v-if="task.data.body">{{ task.data.body }}</p></li></ul>
+        <p v-if="result.truncated">Showing the first 100 tasks.</p>
+      </section>
+    </div>
+  </details>
 </template>
 
 <script setup lang="ts">
@@ -127,7 +129,11 @@ watch(() => identity.activeProfileId, profile => {
 </script>
 
 <style scoped>
-.drone-grants { display: grid; gap: var(--usx-spacing-sm); min-width: 0; overflow-wrap: anywhere; }
+.drone-grants { min-width: 0; overflow-wrap: anywhere; }
+.drone-grants > summary { cursor: pointer; }
+.drone-grants-body { display: grid; gap: var(--usx-spacing-sm); margin-block-start: var(--usx-spacing-sm); }
+.drone-grants-body > p { margin: 0; }
+.drone-grants-body select { width: 100%; min-width: 0; }
 form, label { display: grid; gap: var(--usx-spacing-sm); min-width: 0; }
 form button { justify-self: start; }
 li { margin-block: var(--usx-spacing-sm); }

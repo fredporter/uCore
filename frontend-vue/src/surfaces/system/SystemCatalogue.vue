@@ -16,14 +16,15 @@
       <p v-if="!items.length">{{ emptyMessage }}</p>
       <ul v-else role="list" class="catalogue" :class="`catalogue--${view}`">
         <li v-for="item in items" :key="item.id">
-          <button type="button" class="catalogue-card usx-btn"
-            :aria-pressed="selectedId === item.id" @click="$emit('select', item.id)">
+          <component :is="item.to ? RouterLink : 'button'" class="catalogue-card usx-btn"
+            v-bind="item.to ? { to: item.to } : { type: 'button', 'aria-pressed': selectedId === item.id }"
+            @click="!item.to && $emit('select', item.id)">
             <UIcon class="catalogue-card-icon" :name="item.icon" size="1.25em" aria-hidden="true" />
             <span class="catalogue-card-copy">
               <strong>{{ item.title }}</strong>
               <span class="catalogue-card-description">{{ item.description }}</span>
             </span>
-          </button>
+          </component>
         </li>
       </ul>
     </template>
@@ -32,10 +33,11 @@
 
 <script setup lang="ts">
 import { ref } from "vue";
+import { RouterLink, type RouteLocationRaw } from "vue-router";
 import UIcon from "../../skills/atoms/UIcon.vue";
 
 defineProps<{
-  items: { id: string; title: string; description: string; icon: string }[];
+  items: { id: string; title: string; description: string; icon: string; to?: RouteLocationRaw }[];
   filterLabel: string;
   viewLabel: string;
   emptyMessage: string;
@@ -96,6 +98,7 @@ const view = ref<"cards" | "list">("cards");
   border: 1px solid var(--usx-color-border);
   border-radius: var(--usx-radius-md);
   text-align: start;
+  text-decoration: none;
   white-space: normal;
   overflow-wrap: anywhere;
 }

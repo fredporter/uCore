@@ -8,8 +8,7 @@
     <section v-if="!state.setup?.completed && !connectionsOnly" class="connection-box"><h3>Set up your workspace</h3><p>A short story will guide your profile, local settings and account choices.</p><button class="usx-btn usx-btn--primary" @click="router.push('/setup')">Start User Setup</button></section>
     <SystemCatalogue v-if="feedCatalogue" v-model:query="feedQuery" :items="feedItems" :selected-id="selectedFeedId"
       filter-label="Filter feeds" view-label="Feeds view"
-      :empty-message="visibleConnections.length ? 'No feeds match your filter.' : 'No feeds connected yet.'"
-      :unavailable="busy && !visibleConnections.length" @select="selectFeed" />
+      empty-message="No feeds match your filter." @select="selectFeed" />
     <component :is="feedCatalogue ? 'details' : 'div'" v-if="setupProviders.length"
       :class="{ 'feed-setup': feedCatalogue }">
       <summary v-if="feedCatalogue">Add a feed</summary>
@@ -110,7 +109,7 @@
   </section>
 </template>
 <script setup lang="ts">
-import { useRoute, useRouter } from 'vue-router';
+import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { UCORE_BASE } from '../../api/base';
 import { useIdentityStore } from '../../stores/identity';
@@ -119,7 +118,7 @@ import { useWorkflowStore } from '../../stores/workflow';
 import { getEditorSurface } from '../../composables/useEditorSurface';
 import UIcon from '../../skills/atoms/UIcon.vue';
 import SystemCatalogue from './SystemCatalogue.vue';
-const props=withDefaults(defineProps<{collectionOnly?:boolean;connectionsOnly?:boolean;feedCatalogue?:boolean;initialKind?:string;providerMode?:'all'|'local'|'cloud'|'linux';browsePath?:string}>(),{collectionOnly:false,connectionsOnly:false,initialKind:'tasks',providerMode:'all',browsePath:'/vault'});
+const props=withDefaults(defineProps<{collectionOnly?:boolean;connectionsOnly?:boolean;feedCatalogue?:boolean;vaultFeedTo?:RouteLocationRaw;initialKind?:string;providerMode?:'all'|'local'|'cloud'|'linux';browsePath?:string}>(),{collectionOnly:false,connectionsOnly:false,initialKind:'tasks',providerMode:'all',browsePath:'/vault'});
 const identity=useIdentityStore();
 const router=useRouter();
 const route=useRoute();
@@ -200,7 +199,7 @@ const feedItems = computed(() => {
     const title = accountTitle(connection);
     labels.set(title, (labels.get(title) ?? 0) + 1);
   }
-  return visibleConnections.value.map((connection: any) => {
+  const accounts = visibleConnections.value.map((connection: any) => {
     const title = accountTitle(connection);
     const status = healthLabel(connection.health.state);
     return {
@@ -209,7 +208,15 @@ const feedItems = computed(() => {
       description: (labels.get(title) ?? 0) > 1 ? `${status} · ${connection.id.slice(0, 8)}` : status,
       icon: connection.provider === 'apple' ? 'computer' : isGmailConnection(connection) ? 'mail' : 'cloud',
     };
-  }).filter((item: { title: string; description: string }) =>
+  });
+  const vault = props.vaultFeedTo ? [{
+    id: 'vault-feed',
+    title: 'Vault Feed',
+    description: 'Browse your combined local records',
+    icon: 'folder_open',
+    to: props.vaultFeedTo,
+  }] : [];
+  return [...vault, ...accounts].filter((item: { title: string; description: string }) =>
     `${item.title} ${item.description}`.toLowerCase().includes(query),
   );
 });
