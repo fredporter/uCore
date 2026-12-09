@@ -4,10 +4,10 @@
       <h3 id="skills-settings">Skills</h3>
       <div class="catalogue-actions">
         <div class="catalogue-actions" role="group" aria-label="Skills view">
-          <button type="button" class="usx-btn" :aria-pressed="view === 'cards'" @click="view = 'cards'">
+          <button type="button" class="usx-btn" :class="{ 'usx-btn--primary': view === 'cards' }" :aria-pressed="view === 'cards'" @click="view = 'cards'">
             <UIcon name="grid_view" aria-hidden="true" /> Cards
           </button>
-          <button type="button" class="usx-btn" :aria-pressed="view === 'list'" @click="view = 'list'">
+          <button type="button" class="usx-btn" :class="{ 'usx-btn--primary': view === 'list' }" :aria-pressed="view === 'list'" @click="view = 'list'">
             <UIcon name="view_list" aria-hidden="true" /> List
           </button>
         </div>
@@ -122,7 +122,6 @@ onMounted(load);
   gap: var(--usx-spacing-sm);
 }
 .catalogue-heading { justify-content: space-between; }
-.catalogue-actions [aria-pressed="true"] { text-decoration: underline; }
 h3, h4, .catalogue-actions .usx-btn, dd { margin: 0; }
 label { display: grid; gap: var(--usx-spacing-xs); }
 .catalogue {
@@ -151,7 +150,15 @@ label { display: grid; gap: var(--usx-spacing-xs); }
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.catalogue-card:is(:hover, :focus-visible, [aria-pressed="true"]) { border-color: var(--usx-color-primary); }
+.catalogue-card:is(:hover, [aria-pressed="true"]) { border-color: var(--usx-color-primary); }
+.skills-settings :is(.usx-input, .usx-btn):focus {
+  box-shadow: none;
+}
+.skills-settings :is(.usx-input, .usx-btn):focus-visible {
+  border-color: transparent;
+  outline: var(--usx-border-width-thick) solid var(--usx-color-primary);
+  outline-offset: calc(-1 * var(--usx-border-width-thick));
+}
 .catalogue-card span { grid-column: 2; color: var(--usx-color-on-surface-muted); }
 .catalogue--list .catalogue-card { padding-block: var(--usx-spacing-sm); }
 .skill-detail { padding: var(--usx-spacing-md); border: 1px solid var(--usx-color-border); border-radius: var(--usx-radius-md); }
