@@ -6,7 +6,14 @@
     <p v-if="authUrl"><a :href="authUrl" target="_blank" rel="noopener noreferrer">Open Google sign-in in your system browser</a></p>
     <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
     <section v-if="!state.setup?.completed && !connectionsOnly" class="connection-box"><h3>Set up your workspace</h3><p>A short story will guide your profile, local settings and account choices.</p><button class="usx-btn usx-btn--primary" @click="router.push('/setup')">Start User Setup</button></section>
-    <div class="connection-grid">
+    <SystemCatalogue v-if="feedCatalogue" v-model:query="feedQuery" :items="feedItems" :selected-id="selectedFeedId"
+      filter-label="Filter feeds" view-label="Feeds view"
+      :empty-message="visibleConnections.length ? 'No feeds match your filter.' : 'No feeds connected yet.'"
+      :unavailable="busy && !visibleConnections.length" @select="selectFeed" />
+    <component :is="feedCatalogue ? 'details' : 'div'" v-if="setupProviders.length"
+      :class="{ 'feed-setup': feedCatalogue }">
+      <summary v-if="feedCatalogue">Add a feed</summary>
+      <div class="connection-grid">
       <section v-for="id in setupProviders" :key="id" class="connection-card">
         <header>
           <h3><UIcon :name="id === 'apple' ? 'computer' : 'cloud'" aria-hidden="true" />{{ id === 'apple' ? 'Local Mac apps' : 'Google' }}</h3>
@@ -27,10 +34,13 @@
           <dl><template v-for="(capability,kind) in visibleProviders[id].capabilities.collections" :key="kind"><dt>{{ names[String(kind)] }}</dt><dd>{{ capability.state === 'unsupported' ? 'Not supported' : capability.read ? 'Read' : 'Read unavailable' }} · {{ capability.create ? 'Create' : 'Create unavailable' }} · {{ capability.update ? 'Update' : 'Update unavailable' }} · {{ capability.delete ? 'Delete' : 'Delete unavailable' }}<p>Native identity: {{ capability.native_identity }}</p><p v-if="capability.preconditions?.length">Requires: {{ capability.preconditions.join(' ') }}</p><p>{{ capability.limitations }}</p></dd></template></dl>
         </details>
       </section>
-    </div>
-    <div v-if="visibleConnections.length" class="connection-grid">
-    <article v-for="connection in visibleConnections" :key="connection.id" :id="'connection-'+connection.id" class="connection-feed__entry connection-card">
-      <header><h3>{{ connection.provider === 'apple' ? 'Apple on this Mac' : (connection.health.account || (isGmailConnection(connection) ? 'Gmail account' : 'Google account')) }} </h3><span>{{ healthLabel(connection.health.state) }}</span></header>
+      </div>
+    </component>
+    <div v-if="visibleConnections.length" v-show="!feedCatalogue || hasSelectedFeed" class="connection-grid">
+    <article v-for="connection in visibleConnections" v-show="!feedCatalogue || selectedFeedId === connection.id"
+      :key="connection.id" :id="'connection-'+connection.id" class="connection-feed__entry connection-card">
+
+      <header><h3 tabindex="-1">{{ connection.provider === 'apple' ? 'Apple on this Mac' : (connection.health.account || (isGmailConnection(connection) ? 'Gmail account' : 'Google account')) }} </h3><span>{{ healthLabel(connection.health.state) }}</span></header>
       <p v-if="connection.health.error" role="status">{{ connection.health.error }}</p>
       <small v-if="connection.health.last_success">Last successful sync: {{ new Date(connection.health.last_success).toLocaleString() }} · {{ connection.health.pulled || 0 }} new · {{ connection.health.updated || 0 }} updated · {{ connection.health.pushed || 0 }} pushed</small>
       <div class="connection-actions">
@@ -108,7 +118,8 @@ import { useWorkspaceStore } from '../../stores/workspace';
 import { useWorkflowStore } from '../../stores/workflow';
 import { getEditorSurface } from '../../composables/useEditorSurface';
 import UIcon from '../../skills/atoms/UIcon.vue';
-const props=withDefaults(defineProps<{collectionOnly?:boolean;connectionsOnly?:boolean;initialKind?:string;providerMode?:'all'|'local'|'cloud'|'linux';browsePath?:string}>(),{collectionOnly:false,connectionsOnly:false,initialKind:'tasks',providerMode:'all',browsePath:'/vault'});
+import SystemCatalogue from './SystemCatalogue.vue';
+const props=withDefaults(defineProps<{collectionOnly?:boolean;connectionsOnly?:boolean;feedCatalogue?:boolean;initialKind?:string;providerMode?:'all'|'local'|'cloud'|'linux';browsePath?:string}>(),{collectionOnly:false,connectionsOnly:false,initialKind:'tasks',providerMode:'all',browsePath:'/vault'});
 const identity=useIdentityStore();
 const router=useRouter();
 const route=useRoute();
@@ -177,6 +188,38 @@ const setupProviders = computed(() => (['apple', 'google'] as const).filter(id =
     : props.providerMode !== 'local' && props.providerMode !== 'linux',
 ));
 const visibleConnections=computed(()=>state.value.connections.filter((c:any)=>props.providerMode==='all'||c.provider===modeProvider.value));
+const feedQuery = ref('');
+const selectedFeedId = ref('');
+const hasSelectedFeed = computed(() => visibleConnections.value.some((connection: any) =>
+  connection.id === selectedFeedId.value,
+));
+const feedItems = computed(() => {
+  const query = feedQuery.value.trim().toLowerCase();
+  const labels = new Map<string, number>();
+  for (const connection of visibleConnections.value) {
+    const title = accountTitle(connection);
+    labels.set(title, (labels.get(title) ?? 0) + 1);
+  }
+  return visibleConnections.value.map((connection: any) => {
+    const title = accountTitle(connection);
+    const status = healthLabel(connection.health.state);
+    return {
+      id: connection.id,
+      title,
+      description: (labels.get(title) ?? 0) > 1 ? `${status} · ${connection.id.slice(0, 8)}` : status,
+      icon: connection.provider === 'apple' ? 'computer' : isGmailConnection(connection) ? 'mail' : 'cloud',
+    };
+  }).filter((item: { title: string; description: string }) =>
+    `${item.title} ${item.description}`.toLowerCase().includes(query),
+  );
+});
+
+async function selectFeed(id: string) {
+  selectedFeedId.value = id;
+  await nextTick();
+  document.getElementById(`connection-${id}`)?.querySelector('h3')?.focus();
+}
+
 function adapterAvailable(connection:any):boolean {
   const provider = state.value.providers?.[connection.provider];
   return provider?.capabilities?.adapter_available === true && provider.direct_access_allowed !== false;
@@ -328,6 +371,9 @@ onMounted(load);
   border: 0;
   background: transparent;
 }
+.feed-setup { margin: 0; }
+.feed-setup > summary { cursor: pointer; }
+.feed-setup > .connection-grid { margin-block-start: var(--usx-spacing-sm); }
 .connection-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));

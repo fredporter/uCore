@@ -304,7 +304,7 @@
       <div v-if="currentTab === 'skills'" class="system-panel system-tab-shell">
         <SkillsSettingsPanel />
       </div>
-      <ConnectionSettingsPanel v-if="currentTab === 'connections'" />
+      <ConnectionSettingsPanel v-if="currentTab === 'connections'" feeds />
       <SocialConnectPanel v-if="currentTab === 'social-connect'" />
       <!-- Pages Browser -->
       <div v-if="currentTab === 'pages'" class="system-panel system-tab-shell">
@@ -503,7 +503,7 @@ import type { TabDef } from "../../skills/molecules/SurfaceTabNav.vue";
 
 export const SYSTEM_TABS: TabDef[] = [
   { id: "preferences", label: "Settings", icon: "tune" },
-  { id: "connections", label: "Connections", icon: "link" },
+  { id: "connections", label: "Feeds", icon: "rss_feed" },
   { id: "skills", label: "Skills", icon: "extension" },
   { id: "pages", label: "Pages", icon: "dashboard" },
   { id: "identity", label: "Profiles", icon: "person" },

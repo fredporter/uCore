@@ -1,13 +1,13 @@
 <template>
   <section class="connections-settings">
     <header class="connections-heading">
-      <h2>Connections</h2>
+      <h2>{{ feeds ? "Feeds" : "Connections" }}</h2>
       <RouterLink class="usx-btn" aria-label="Open Vault records" :to="{ name: 'vault-records', query: vaultQuery }"><UIcon name="folder_open" aria-hidden="true" /> Vault records</RouterLink>
     </header>
     <div v-if="providerMode === 'local' || providerMode === 'cloud'">
       <RouterLink class="usx-btn" to="/system?tab=connections">Show all connections</RouterLink>
     </div>
-    <ConnectionsPanel connections-only :provider-mode="providerMode" />
+    <ConnectionsPanel connections-only :feed-catalogue="feeds" :provider-mode="providerMode" />
     <div v-if="providerMode !== 'local' || apps.length" class="connection-extras">
     <DroneGrantsPanel v-if="providerMode === 'all' || providerMode === 'cloud'" class="connection-extra-card" />
     <details v-if="apps.length" class="connection-extra-card">
@@ -34,7 +34,7 @@ import ConnectionsPanel from './ConnectionsPanel.vue';
 import DroneGrantsPanel from './DroneGrantsPanel.vue';
 
 const route = useRoute();
-const props = defineProps<{ providerMode?: 'all' | 'local' | 'cloud' | 'linux' }>();
+const props = defineProps<{ feeds?: boolean; providerMode?: 'all' | 'local' | 'cloud' | 'linux' }>();
 const apps = ref<{ id: string; name: string; description: string; url: string; points: string[]; mode: string }[]>([]);
 const vaultQuery = computed(() => ({
   collection: route.query.collection,
