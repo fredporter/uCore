@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import signal
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -113,8 +114,19 @@ async def _body(request: web.Request) -> dict:
 
 
 async def _run(name: str, task: tuple[str, ...], profile: str = "") -> str:
+    # The macOS menu launcher inherits launchd's system-only PATH.
+    tool_path = os.pathsep.join(
+        (os.environ.get("PATH", os.defpath), "/opt/homebrew/bin", "/usr/local/bin")
+    )
+    npm = shutil.which("npm", path=tool_path)
+    if npm is None or shutil.which("node", path=tool_path) is None:
+        raise web.HTTPServiceUnavailable(text="Install Node and npm on this Mac first.")
+    checkout = settings.udos_root / "uSocialFeed"
+    if not (checkout / "package.json").is_file():
+        raise web.HTTPServiceUnavailable(text="Install uSocialFeed in the uDOS workspace first.")
     env = {
         **os.environ,
+        "PATH": tool_path,
         "UDOS_HOME": str(settings.udos_home),
         "USOCIAL_WORKSPACE": name,
         "CI": "true",
@@ -124,8 +136,8 @@ async def _run(name: str, task: tuple[str, ...], profile: str = "") -> str:
         env["WRANGLER_PROFILE"] = profile
     try:
         process = await asyncio.create_subprocess_exec(
-            "npm", "run", *task,
-            cwd=settings.udos_root / "uSocialFeed",
+            npm, "run", *task,
+            cwd=checkout,
             env=env,
             start_new_session=True,
             stdin=asyncio.subprocess.DEVNULL,
@@ -133,7 +145,7 @@ async def _run(name: str, task: tuple[str, ...], profile: str = "") -> str:
             stderr=asyncio.subprocess.STDOUT,
         )
     except OSError:
-        raise web.HTTPServiceUnavailable(text="Install uSocialFeed and Node on this Mac first.") from None
+        raise web.HTTPServiceUnavailable(text="Could not start npm for uSocialFeed.") from None
     try:
         output, _ = await asyncio.wait_for(process.communicate(), timeout=300)
     except (TimeoutError, asyncio.CancelledError):
