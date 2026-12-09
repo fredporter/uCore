@@ -114,6 +114,7 @@ onMounted(load);
   grid-template-columns: minmax(0, 1fr);
   gap: var(--usx-spacing-sm);
   min-inline-size: 0;
+  padding: 0;
 }
 .catalogue-heading, .catalogue-actions {
   display: flex;

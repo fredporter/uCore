@@ -1161,9 +1161,6 @@ watch(() => identityStore.authenticated, authenticated => {
 </script>
 
 <style scoped>
-.surface__content {
-  padding: clamp(var(--usx-spacing-md), 4vw, calc(var(--usx-spacing-xl) * 2));
-}
 .settings-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
