@@ -17,98 +17,136 @@
         <h1 class="dashboard-surface__title">Dashboard</h1>
         <div class="dashboard-surface__widgets">
 
-          <section v-if="wf.missions.length" class="dashboard-surface__section">
+          <section v-if="wf.missions.length" class="dashboard-surface__section" aria-labelledby="dashboard-mission-heading">
             <div class="dashboard-surface__section-header">
-              <h2 class="dashboard-surface__section-title">Mission</h2>
+              <h2 id="dashboard-mission-heading" class="dashboard-surface__section-title">
+                <button type="button" class="usx-btn dashboard-surface__disclosure"
+                  :aria-expanded="!collapsed.mission" aria-controls="dashboard-mission-content"
+                  @click="collapsed.mission = !collapsed.mission">
+                  <UIcon :name="collapsed.mission ? 'chevron_right' : 'expand_more'" aria-hidden="true" />
+                  Mission
+                </button>
+              </h2>
               <RouterLink class="usx-btn dashboard-surface__header-action" to="/workflow?tab=mission-control"
                 aria-label="Open Mission Control" title="Open Mission Control">
                 <UIcon name="open_in_new" aria-hidden="true" />
               </RouterLink>
             </div>
-            <div v-if="activeMission" class="dashboard-surface__mission">
-              <h3>{{ activeMission.title }}</h3>
-              <p class="dashboard-surface__mission-meta">
-                <span class="mission-status-badge" :class="`mission-status-badge--${activeMission.status}`">{{ activeMission.status }}</span>
-                <span>{{ activeMissionProgress.completed }} of {{ activeMissionProgress.total }} tasks done</span>
-              </p>
-              <p v-if="activeMission.description" class="dashboard-surface__mission-desc">{{ activeMission.description }}</p>
-              <div class="dashboard-surface__mission-actions">
-                <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'tasks', mission: activeMission.id } }"><UIcon name="checklist" />Tasks</RouterLink>
-                <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'queue', mission: activeMission.id } }"><UIcon name="queue" />Queue</RouterLink>
-                <RouterLink v-if="activeMission.binder" class="usx-btn" :to="{ path: '/workflow', query: { tab: 'binder', binder: activeMission.binder } }"><UIcon name="book" />Binder</RouterLink>
+            <div v-show="!collapsed.mission" id="dashboard-mission-content" class="dashboard-surface__widget-content">
+              <div v-if="activeMission" class="dashboard-surface__mission">
+                <h3>{{ activeMission.title }}</h3>
+                <p class="dashboard-surface__mission-meta">
+                  <span class="mission-status-badge" :class="`mission-status-badge--${activeMission.status}`">{{ activeMission.status }}</span>
+                  <span>{{ activeMissionProgress.completed }} of {{ activeMissionProgress.total }} tasks done</span>
+                </p>
+                <p v-if="activeMission.description" class="dashboard-surface__mission-desc">{{ activeMission.description }}</p>
+                <div class="dashboard-surface__mission-actions">
+                  <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'tasks', mission: activeMission.id } }"><UIcon name="checklist" />Tasks</RouterLink>
+                  <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'queue', mission: activeMission.id } }"><UIcon name="queue" />Queue</RouterLink>
+                  <RouterLink v-if="activeMission.binder" class="usx-btn" :to="{ path: '/workflow', query: { tab: 'binder', binder: activeMission.binder } }"><UIcon name="book" />Binder</RouterLink>
 
+                </div>
+                <div v-if="nextMissionTask" class="dashboard-surface__next-task">
+                  <strong>Next:</strong>
+                  <RouterLink class="dashboard-surface__task-link" :to="{ path: '/workflow', query: { tab: 'editor', task: nextMissionTask.id } }">
+                    <UIcon name="play_circle" />{{ nextMissionTask.title }}
+                  </RouterLink>
+                </div>
               </div>
-              <div v-if="nextMissionTask" class="dashboard-surface__next-task">
-                <strong>Next:</strong>
-                <RouterLink class="dashboard-surface__task-link" :to="{ path: '/workflow', query: { tab: 'editor', task: nextMissionTask.id } }">
-                  <UIcon name="play_circle" />{{ nextMissionTask.title }}
-                </RouterLink>
-              </div>
+              <p v-else class="dashboard-surface__empty">Select a mission from Workflow to see progress here.</p>
             </div>
-            <p v-else class="dashboard-surface__empty">Select a mission from Workflow to see progress here.</p>
           </section>
 
-          <section v-if="wf.binders.length" class="dashboard-surface__section">
+          <section v-if="wf.binders.length" class="dashboard-surface__section" aria-labelledby="dashboard-binder-heading">
             <div class="dashboard-surface__section-header">
-              <h2 class="dashboard-surface__section-title">Binder</h2>
+              <h2 id="dashboard-binder-heading" class="dashboard-surface__section-title">
+                <button type="button" class="usx-btn dashboard-surface__disclosure"
+                  :aria-expanded="!collapsed.binder" aria-controls="dashboard-binder-content"
+                  @click="collapsed.binder = !collapsed.binder">
+                  <UIcon :name="collapsed.binder ? 'chevron_right' : 'expand_more'" aria-hidden="true" />
+                  Binder
+                </button>
+              </h2>
               <RouterLink class="usx-btn dashboard-surface__header-action" to="/workflow?tab=binder"
                 aria-label="Open Binders" title="Open Binders">
                 <UIcon name="open_in_new" aria-hidden="true" />
               </RouterLink>
             </div>
-            <div v-if="activeBinder" class="dashboard-surface__binder">
-              <h3>{{ activeBinder.title || activeBinder.id }}</h3>
-              <p class="dashboard-surface__binder-meta">
-                <span class="binder-status-badge" :class="`binder-status-badge--${activeBinder.state || 'draft_brief'}`">{{ (activeBinder.state || 'draft_brief').replaceAll('_', ' ') }}</span>
-                <span>{{ activeBinderTaskCount }} tasks · {{ activeBinder.documents?.length || 0 }} docs</span>
-              </p>
-              <div class="dashboard-surface__binder-actions">
-                <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'binder', binder: activeBinder.id } }"><UIcon name="book" />Open Binder</RouterLink>
-                <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'editor', binder: activeBinder.id, document: 'draft' } }"><UIcon name="edit" />Draft</RouterLink>
-                <RouterLink v-if="true" class="usx-btn" :to="{ path: '/workflow', query: { tab: 'editor', binder: activeBinder.id, document: 'brief' } }"><UIcon name="description" />Brief</RouterLink>
+            <div v-show="!collapsed.binder" id="dashboard-binder-content" class="dashboard-surface__widget-content">
+              <div v-if="activeBinder" class="dashboard-surface__binder">
+                <h3>{{ activeBinder.title || activeBinder.id }}</h3>
+                <p class="dashboard-surface__binder-meta">
+                  <span class="binder-status-badge" :class="`binder-status-badge--${activeBinder.state || 'draft_brief'}`">{{ (activeBinder.state || 'draft_brief').replaceAll('_', ' ') }}</span>
+                  <span>{{ activeBinderTaskCount }} tasks · {{ activeBinder.documents?.length || 0 }} docs</span>
+                </p>
+                <div class="dashboard-surface__binder-actions">
+                  <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'binder', binder: activeBinder.id } }"><UIcon name="book" />Open Binder</RouterLink>
+                  <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'editor', binder: activeBinder.id, document: 'draft' } }"><UIcon name="edit" />Draft</RouterLink>
+                  <RouterLink v-if="true" class="usx-btn" :to="{ path: '/workflow', query: { tab: 'editor', binder: activeBinder.id, document: 'brief' } }"><UIcon name="description" />Brief</RouterLink>
+                </div>
               </div>
-            </div>
-            <div v-else class="dashboard-surface__binder-list">
-              <button
-                v-for="binder in recentBinders"
-                :key="binder.id"
-                class="usx-btn dashboard-surface__binder-item"
-                @click="selectBinder(binder.id)"
-              >
-                <UIcon name="book" />
-                <span>{{ binder.title || binder.id }}</span>
-                <span class="dashboard-surface__binder-count">{{ binderTaskCount(binder.id) }} tasks</span>
-              </button>
+              <div v-else class="dashboard-surface__binder-list">
+                <button
+                  v-for="binder in recentBinders"
+                  :key="binder.id"
+                  class="usx-btn dashboard-surface__binder-item"
+                  @click="selectBinder(binder.id)"
+                >
+                  <UIcon name="book" />
+                  <span>{{ binder.title || binder.id }}</span>
+                  <span class="dashboard-surface__binder-count">{{ binderTaskCount(binder.id) }} tasks</span>
+                </button>
+              </div>
             </div>
           </section>
 
           <section class="dashboard-surface__section" aria-labelledby="dashboard-research-heading">
             <div class="dashboard-surface__section-header">
-              <h2 id="dashboard-research-heading" class="dashboard-surface__section-title">Research</h2>
+              <h2 id="dashboard-research-heading" class="dashboard-surface__section-title">
+                <button type="button" class="usx-btn dashboard-surface__disclosure"
+                  :aria-expanded="!collapsed.research" aria-controls="dashboard-research-content"
+                  @click="collapsed.research = !collapsed.research">
+                  <UIcon :name="collapsed.research ? 'chevron_right' : 'expand_more'" aria-hidden="true" />
+                  Research
+                </button>
+              </h2>
               <RouterLink class="usx-btn dashboard-surface__header-action" to="/workflow?tab=mission-control&amp;intake=quick"
                 aria-label="Start research" title="Start research">
                 <UIcon name="search" aria-hidden="true" />
               </RouterLink>
             </div>
-            <dl class="dashboard-surface__stats">
-              <div class="dashboard-surface__stat">
-                <dt>Research jobs</dt>
-                <dd>{{ researchJobCount ?? "—" }}</dd>
-              </div>
-              <div class="dashboard-surface__stat">
-                <dt>Research gaps</dt>
-                <dd>{{ researchGapCount ?? "—" }}</dd>
-              </div>
-            </dl>
+            <div v-show="!collapsed.research" id="dashboard-research-content" class="dashboard-surface__widget-content">
+              <dl class="dashboard-surface__stats">
+                <div class="dashboard-surface__stat">
+                  <dt>Research jobs</dt>
+                  <dd>{{ researchJobCount ?? "—" }}</dd>
+                </div>
+                <div class="dashboard-surface__stat">
+                  <dt>Research gaps</dt>
+                  <dd>{{ researchGapCount ?? "—" }}</dd>
+                </div>
+              </dl>
+            </div>
           </section>
 
-          <section class="dashboard-surface__section dashboard-surface__section--actions">
-            <h2 class="dashboard-surface__section-title">Quick actions</h2>
-            <div class="dashboard-surface__action-grid">
-              <RouterLink class="usx-btn usx-btn--primary" to="/workflow?tab=mission-control"><UIcon name="flag" aria-hidden="true" />New Mission</RouterLink>
-              <RouterLink class="usx-btn" to="/workflow?tab=tasks"><UIcon name="checklist" aria-hidden="true" />Task List</RouterLink>
-              <RouterLink class="usx-btn" to="/workflow?tab=editor"><UIcon name="diamond" aria-hidden="true" />Editor</RouterLink>
-              <RouterLink class="usx-btn" to="/ucode"><UIcon name="grid" aria-hidden="true" />uCode</RouterLink>
+          <section class="dashboard-surface__section" aria-labelledby="dashboard-actions-heading">
+            <div class="dashboard-surface__section-header">
+              <h2 id="dashboard-actions-heading" class="dashboard-surface__section-title">
+                <button type="button" class="usx-btn dashboard-surface__disclosure"
+                  :aria-expanded="!collapsed.actions" aria-controls="dashboard-actions-content"
+                  @click="collapsed.actions = !collapsed.actions">
+                  <UIcon :name="collapsed.actions ? 'chevron_right' : 'expand_more'" aria-hidden="true" />
+                  Quick actions
+                </button>
+              </h2>
+            </div>
+            <div v-show="!collapsed.actions" id="dashboard-actions-content" class="dashboard-surface__widget-content">
+              <div class="dashboard-surface__action-grid">
+                <RouterLink class="usx-btn usx-btn--primary" to="/workflow?tab=mission-control"><UIcon name="flag" aria-hidden="true" />New Mission</RouterLink>
+                <RouterLink class="usx-btn" to="/workflow?tab=tasks"><UIcon name="checklist" aria-hidden="true" />Task List</RouterLink>
+                <RouterLink class="usx-btn" to="/workflow?tab=editor"><UIcon name="diamond" aria-hidden="true" />Editor</RouterLink>
+                <RouterLink class="usx-btn" to="/ucode"><UIcon name="grid" aria-hidden="true" />uCode</RouterLink>
+              </div>
             </div>
           </section>
         </div>
@@ -131,7 +169,7 @@
  * @category surfaces
  * @usage Routed at '/' — default landing page.
  */
-import { ref, computed, watch, onMounted } from "vue";
+import { ref, reactive, computed, watch, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { useSettingsStore } from "../../stores/settings";
 import { useShellStore } from "../../stores/shell";
@@ -148,6 +186,7 @@ import CardMatrixRecipeView from "../../recipes/components/CardMatrixRecipeView.
 import type { CardMatrixRecipe } from "../../recipes/recipes";
 
 const router = useRouter();
+const collapsed = reactive({ mission: false, binder: false, research: false, actions: false });
 const shell = useShellStore();
 const extStore = useExtensionStore();
 const wf = useWorkflowStore();
@@ -589,7 +628,6 @@ function navigate(route: string) {
   align-items: center;
   justify-content: space-between;
   gap: var(--usx-spacing-sm);
-  margin-bottom: var(--usx-spacing-sm);
   flex-wrap: wrap;
 }
 
@@ -752,7 +790,25 @@ function navigate(route: string) {
   color: var(--usx-color-on-surface-muted);
 }
 
-.dashboard-surface__section--actions > h2 { margin-block-end: var(--usx-spacing-sm); }
+.dashboard-surface__widget-content { margin-block-start: var(--usx-spacing-sm); }
+
+.dashboard-surface__disclosure.usx-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--usx-spacing-xs);
+  min-block-size: 2.75rem;
+  margin: 0;
+  padding: 0 var(--usx-spacing-xs);
+  border-color: transparent;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+}
+
+.dashboard-surface__disclosure.usx-btn:hover {
+  background: var(--usx-color-surface-variant);
+  color: var(--usx-color-on-surface);
+}
 
 .dashboard-surface__action-grid {
   display: grid;
