@@ -129,27 +129,14 @@
             </div>
           </section>
 
-          <section class="dashboard-surface__section" aria-labelledby="dashboard-actions-heading">
-            <div class="dashboard-surface__section-header">
-              <h2 id="dashboard-actions-heading" class="dashboard-surface__section-title">
-                <button type="button" class="usx-btn dashboard-surface__disclosure"
-                  :aria-expanded="!collapsed.actions" aria-controls="dashboard-actions-content"
-                  @click="collapsed.actions = !collapsed.actions">
-                  <UIcon :name="collapsed.actions ? 'chevron_right' : 'expand_more'" aria-hidden="true" />
-                  Quick actions
-                </button>
-              </h2>
-            </div>
-            <div v-show="!collapsed.actions" id="dashboard-actions-content" class="dashboard-surface__widget-content">
-              <div class="dashboard-surface__action-grid">
-                <RouterLink class="usx-btn usx-btn--primary" to="/workflow?tab=mission-control"><UIcon name="flag" aria-hidden="true" />New Mission</RouterLink>
-                <RouterLink class="usx-btn" to="/workflow?tab=tasks"><UIcon name="checklist" aria-hidden="true" />Task List</RouterLink>
-                <RouterLink class="usx-btn" to="/workflow?tab=editor"><UIcon name="diamond" aria-hidden="true" />Editor</RouterLink>
-                <RouterLink class="usx-btn" to="/ucode"><UIcon name="grid" aria-hidden="true" />uCode</RouterLink>
-              </div>
-            </div>
-          </section>
         </div>
+
+        <nav class="dashboard-surface__action-grid" aria-label="Quick actions">
+          <RouterLink class="usx-btn usx-btn--primary" to="/workflow?tab=mission-control"><UIcon name="flag" aria-hidden="true" />New Mission</RouterLink>
+          <RouterLink class="usx-btn" to="/workflow?tab=tasks"><UIcon name="checklist" aria-hidden="true" />Task List</RouterLink>
+          <RouterLink class="usx-btn" to="/workflow?tab=editor"><UIcon name="diamond" aria-hidden="true" />Editor</RouterLink>
+          <RouterLink class="usx-btn" to="/ucode"><UIcon name="grid" aria-hidden="true" />uCode</RouterLink>
+        </nav>
 
         <template v-if="showSurfaceCards">
           <CardMatrixRecipeView :recipe="cardMatrixRecipe" />
@@ -186,7 +173,7 @@ import CardMatrixRecipeView from "../../recipes/components/CardMatrixRecipeView.
 import type { CardMatrixRecipe } from "../../recipes/recipes";
 
 const router = useRouter();
-const collapsed = reactive({ mission: false, binder: false, research: false, actions: false });
+const collapsed = reactive({ mission: false, binder: false, research: false });
 const shell = useShellStore();
 const extStore = useExtensionStore();
 const wf = useWorkflowStore();
@@ -836,8 +823,8 @@ function navigate(route: string) {
 }
 
 .dashboard-surface__widgets a.usx-btn { text-decoration: none; }
-.dashboard-surface__widgets .usx-btn:focus { box-shadow: none; }
-.dashboard-surface__widgets .usx-btn:focus-visible {
+.dashboard-surface :is(.dashboard-surface__widgets, .dashboard-surface__action-grid) .usx-btn:focus { box-shadow: none; }
+.dashboard-surface :is(.dashboard-surface__widgets, .dashboard-surface__action-grid) .usx-btn:focus-visible {
   border-color: transparent;
   outline: var(--usx-border-width-thick) solid var(--usx-color-primary);
   outline-offset: calc(-1 * var(--usx-border-width-thick));
