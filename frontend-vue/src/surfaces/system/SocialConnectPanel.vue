@@ -8,13 +8,16 @@
     <div class="social-field">
       <label for="social-workspace">Workspace</label>
       <div class="social-actions">
-        <select id="social-workspace" v-model="selectedName" :disabled="busy || loading">
-          <option v-if="!legacyUrl && !workspaces.length" value="">No workspaces yet</option>
-          <option v-if="legacyUrl" value="">Original Socials</option>
-          <option v-for="workspace in workspaces" :key="workspace.name" :value="workspace.name">
-            {{ workspace.name }}
-          </option>
-        </select>
+        <div class="social-picker">
+          <select id="social-workspace" v-model="selectedName" :disabled="busy || loading">
+            <option v-if="!legacyUrl && !workspaces.length" value="">No workspaces yet</option>
+            <option v-if="legacyUrl" value="">fred-porter</option>
+            <option v-for="workspace in workspaces" :key="workspace.name" :value="workspace.name">
+              {{ workspace.name }}
+            </option>
+          </select>
+          <UIcon class="social-picker-chevron" name="expand_more" aria-hidden="true" />
+        </div>
         <a v-if="openUrl" class="usx-btn usx-btn--primary" :href="openUrl" target="_blank" rel="noopener noreferrer">
           <UIcon name="open_in_new" /> Open workspace
         </a>
@@ -281,7 +284,7 @@ onMounted(refresh);
   border-radius: var(--usx-radius-md, 0.5rem);
 }
 .social-actions { display: flex; flex-wrap: wrap; gap: var(--usx-space-2, 0.5rem); }
-.social-actions > :is(select, .usx-btn) {
+.social-actions > :is(.social-picker, .usx-btn) {
   box-sizing: border-box;
   min-height: 2.75rem;
   max-width: 100%;
@@ -292,7 +295,7 @@ onMounted(refresh);
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .social-actions > :is(select, .usx-btn--primary) { grid-column: 1 / -1; }
+  .social-actions > :is(.social-picker, .usx-btn--primary) { grid-column: 1 / -1; }
 }
 @media (max-width: 480px) {
   .social-actions { grid-template-columns: minmax(0, 1fr); }
@@ -306,6 +309,29 @@ onMounted(refresh);
   border: 1px solid var(--usx-color-border);
   border-radius: var(--usx-radius-sm, 0.25rem);
   padding-inline: var(--usx-space-2, 0.5rem);
+}
+.social-picker { position: relative; min-width: 0; }
+.social-picker select {
+  appearance: none;
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0;
+  padding-inline-end: 2.25rem;
+}
+.social-picker select:focus {
+  outline: none;
+  box-shadow: none;
+}
+.social-picker select:focus-visible {
+  outline: 2px solid var(--usx-color-primary);
+  outline-offset: 2px;
+}
+.social-picker-chevron {
+  position: absolute;
+  inset-inline-end: 0.625rem;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 .social-details { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 1rem; margin: 0; }
 .social-details dd { margin: 0; overflow-wrap: anywhere; }
