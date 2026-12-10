@@ -300,6 +300,7 @@ async def test_one_inventory_shape_serves_library_status_and_server_models(monke
 
     from aiohttp import web
     from aiohttp.test_utils import TestClient, TestServer
+
     from app.surfaces.server import ServerStore, register_server_routes
 
     app = web.Application()

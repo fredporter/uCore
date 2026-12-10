@@ -171,10 +171,10 @@ async def test_queue_endpoint_mission_fixture(tmp_path, monkeypatch):
     from app.api import local_assistant_api, queue_api
     from app.api.research_api import get_queue as _research_get_queue
     from app.services import identity
+    from app.services import local_assistant as service
     from app.services.identity import get_full_identity
     from app.services.model_download_jobs import ModelDownloadQueue
     from app.services.research_queue import ResearchQueue
-    from app.services import local_assistant as service
 
     monkeypatch.setattr(service, "free_disk_bytes", lambda path=None: 10**12)
     monkeypatch.setattr(identity, "get_full_identity", lambda: {
@@ -186,8 +186,8 @@ async def test_queue_endpoint_mission_fixture(tmp_path, monkeypatch):
         lambda request, capability="edit_preferences": ("alice", {}),
     )
 
-    from app.services.workflow_manager import WorkflowManager
     from app.core.settings import settings
+    from app.services.workflow_manager import WorkflowManager
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     manager = WorkflowManager()
     manager.create_workflow("wf-1", "Workflow", [], owner="alice")

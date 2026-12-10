@@ -49,9 +49,9 @@ async def handle_queue(request: web.Request) -> web.Response:
 
     # Per-source guards (D5): workflow owner + connection profile are
     # server-resolved; model receipts need the local-models capability.
-    from app.flow.workflow_api import _active_owner
     from app.api import local_assistant_api
     from app.api.connections_api import profile as _connection_profile
+    from app.flow.workflow_api import _active_owner
 
     owner = _active_owner()
     connection_profile = _connection_profile(request)

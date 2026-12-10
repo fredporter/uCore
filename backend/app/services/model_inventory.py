@@ -80,7 +80,8 @@ def _ollama_show_context_tools(name: str) -> tuple[int | None, bool | None]:
     """Best-effort ``/api/show`` probe: (context_length, supports_tools)."""
     try:
         import json as _json
-        from urllib.request import Request, urlopen as _urlopen
+        from urllib.request import Request
+        from urllib.request import urlopen as _urlopen
 
         body = _json.dumps({"model": name}).encode()
         request = Request(
