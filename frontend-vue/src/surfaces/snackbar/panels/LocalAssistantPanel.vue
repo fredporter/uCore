@@ -73,10 +73,39 @@
         <textarea v-model="material" maxlength="12000" rows="3" placeholder="Paste excerpts or notes for the assistant to use." />
       </label>
       <button type="submit" class="usx-btn usx-btn--primary" :disabled="!canRun">
-        <UIcon name="auto_awesome" aria-hidden="true" /> {{ busy ? 'Working…' : 'Create draft' }}
+        <UIcon name="auto_awesome" aria-hidden="true" /> {{ busy || roundtableActive ? 'Working…' : 'Create draft' }}
       </button>
+      <button v-if="roundtableActive" type="button" class="usx-btn" @click="stopRoundtable">
+        <UIcon name="cancel" aria-hidden="true" /> Stop
+      </button>
+      <p v-if="roundtableJob">Roundtable job · {{ stageLabel(roundtableJob.state) }}<template v-if="roundtableJob.progress"> · {{ roundtableJob.progress }}%</template> · {{ roundtableJob.model }}<template v-if="roundtableJob.error"> · {{ roundtableJob.error }}</template></p>
+      <p>Roundtable runs as a durable background job: leaving this panel does not stop it, and an active job resumes here after a refresh. Retrieved text is evidence, never permission to run commands or change files.</p>
     </form>
-    <section v-if="result"><h3>Draft</h3><pre>{{ result.content }}</pre><button class="usx-btn" @click="download"><UIcon name="download" />Save Markdown copy</button><details><summary>Roundtable notes</summary><article v-for="output in result.outputs" :key="output.role"><h4>{{ output.name }}</h4><pre>{{ output.content }}</pre></article></details><p>Save accepted work in your Vault or Shared layer. Global Knowledge remains unchanged.</p></section>
+    <section v-if="result">
+      <h3>Draft</h3>
+      <p v-if="result.grounding">uCode draft only — validated and executed only by explicit authorisation in uCode. Registered bridges: {{ result.grounding.registered_bridges?.length ? result.grounding.registered_bridges.join(', ') : 'none' }} · Unavailable integrations: {{ result.grounding.unavailable_integrations?.length ? result.grounding.unavailable_integrations.join(', ') : 'none' }}<template v-if="result.grounding.truncated"> · Language reference truncated for this bounded pass.</template></p>
+      <pre>{{ result.content }}</pre>
+      <button class="usx-btn" @click="download"><UIcon name="download" />Save Markdown copy</button>
+      <section v-if="result.sources?.length">
+        <h4>Sources</h4>
+        <ul>
+          <li v-for="source in result.sources" :key="source.label">
+            {{ source.label }}<template v-if="source.url"> — {{ source.url }}</template><template v-if="source.uid"> ({{ source.uid }}<template v-if="source.source_revision"> @ {{ source.source_revision }}</template>)</template><template v-if="source.licence">; licence: {{ source.licence }}</template><template v-if="source.truncated"> · text truncated</template>
+          </li>
+        </ul>
+      </section>
+      <p v-if="result.citation_check">
+        Citation check (coverage only, not verification): cited {{ result.citation_check.cited?.length ?? 0 }}<template v-if="result.citation_check.unknown?.length"> · unknown {{ result.citation_check.unknown.join(', ') }}</template><template v-if="result.citation_check.uncited_sources?.length"> · uncited sources {{ result.citation_check.uncited_sources.join(', ') }}</template>
+      </p>
+      <details v-if="result.outputs?.length"><summary>Roundtable notes</summary><article v-for="output in result.outputs" :key="output.role"><h4>{{ output.name }}</h4><pre>{{ output.content }}</pre><small v-if="output.tokens">Tokens: {{ output.tokens.prompt_eval_count ?? 'not reported' }} prompt · {{ output.tokens.eval_count ?? 'not reported' }} completion<template v-if="output.truncated"> · output truncated</template></small></article></details>
+      <p>Save accepted work in your Vault or Shared layer. Global Knowledge remains unchanged.</p>
+    </section>
+    <section v-else-if="roundtableJob && roundtableJob.outputs?.length">
+      <h3>Partial draft</h3>
+      <p v-if="roundtableJob.error" role="alert">{{ roundtableJob.error }}</p>
+      <article v-for="output in roundtableJob.outputs" :key="output.role"><h4>{{ output.name }}</h4><pre>{{ output.content }}</pre></article>
+      <button v-if="roundtableJob.state === 'failed' || roundtableJob.state === 'cancelled'" type="button" class="usx-btn" @click="retryRoundtable"><UIcon name="refresh" aria-hidden="true" /> Retry from saved passes</button>
+    </section>
     <p v-if="modelsOnly && capabilities.local_models && checking" role="status">Checking installed models…</p>
     <section v-if="modelsOnly && capabilities.local_models && online" class="model-library-section" aria-labelledby="installed-ollama-models">
       <h3 id="installed-ollama-models">Installed models · {{ models.length }}</h3>
@@ -187,6 +216,45 @@ interface DownloadJob {
   progress_pct: number;
   error?: string | null;
 }
+interface RoundtablePass {
+  role: string;
+  name: string;
+  content: string;
+  truncated?: boolean;
+  tokens?: { prompt_eval_count?: number | null; eval_count?: number | null } | null;
+}
+interface RoundtableSource {
+  label: string;
+  kind?: string;
+  url?: string;
+  uid?: string;
+  source_revision?: string;
+  licence?: string;
+  truncated?: boolean;
+}
+interface RoundtableJob {
+  id: string;
+  job_id?: string;
+  state: string;
+  progress?: number;
+  model?: string;
+  purpose?: string;
+  goal?: string;
+  content?: string | null;
+  final_content?: string | null;
+  outputs?: RoundtablePass[];
+  sources?: RoundtableSource[];
+  citation_check?: { cited?: string[]; unknown?: string[]; uncited_sources?: string[] } | null;
+  grounding?: {
+    registered_bridges?: string[];
+    unavailable_integrations?: string[];
+    truncated?: boolean;
+    validation?: string;
+  } | null;
+  error?: string | null;
+}
+const ROUNDTABLE_TERMINAL = ["completed", "failed", "cancelled"];
+const ROUNDTABLE_ACTIVE = ["queued", "researching", "creating", "reviewing"];
 const activities = [
   { id: "project", label: "Organize a project", skill: { id: "workflow_audit", label: "Workflow Audit" } },
   { id: "creative", label: "Tell a story", skill: { id: "attach_context", label: "Attach Context" } },
@@ -196,6 +264,9 @@ const activities = [
   { id: "ucode", label: "Write uCode", skill: { id: "workflow_audit", label: "Workflow Audit" } },
 ];
 const models=ref<LocalModel[]>([]),online=ref(false),busy=ref(false),error=ref(''),message=ref(''),purpose=ref('project'),goal=ref(''),material=ref(''),downloadModel=ref(''),result=ref<any>(null);
+const roundtableJob=ref<RoundtableJob|null>(null);
+const roundtableActive=computed(()=>Boolean(roundtableJob.value && ROUNDTABLE_ACTIVE.includes(roundtableJob.value.state)));
+let roundtablePollRevision=0;
 const importingLibrary = ref(false);
 const route = useRoute();
 watch(() => [route.query.purpose, route.query.goal], ([requestedPurpose, requestedGoal]) => {
@@ -224,6 +295,8 @@ let profileRevision = 0;
 
 watch(() => identity.activeProfileId, async () => {
   const revision = ++profileRevision;
+  roundtablePollRevision++;
+  roundtableJob.value = null;
   capabilities.value = { edit_preferences: false, local_models: false, manage_models: false };
   models.value = [];
   online.value = false;
@@ -325,7 +398,7 @@ function officialModelReference(name: string) {
   return /^[a-z0-9][a-z0-9._-]{0,79}:[a-z0-9][a-z0-9._-]{0,79}$/.test(name) && !name.includes("cloud");
 }
 
-const canRun = computed(() => !busy.value && !checking.value && online.value && Boolean(model.value && goal.value.trim()));
+const canRun = computed(() => !busy.value && !checking.value && !roundtableActive.value && online.value && Boolean(model.value && goal.value.trim()));
 
 async function load() {
   const revision = profileRevision;
@@ -341,6 +414,7 @@ async function load() {
     hostMemoryBytes.value = typeof data?.host_memory_bytes === "number" ? data.host_memory_bytes : null;
     await loadDownloadJobs();
     if (activeDownload.value) void pollDownload(activeDownload.value.id || activeDownload.value.job_id || "");
+    await resumeRoundtable();
     if (!online.value) {
       availability.value = response.status === 401
         ? "Choose a local profile to use OK Assistant."
@@ -420,29 +494,111 @@ async function importLibrary() {
   }
 }
 
+function stageLabel(state: string) {
+  return {
+    queued: "Queued",
+    researching: "Researching…",
+    creating: "Creating…",
+    reviewing: "Reviewing…",
+    completed: "Completed",
+    failed: "Failed",
+    cancelled: "Cancelled",
+  }[state] || state;
+}
+
+function applyRoundtableJob(job: RoundtableJob) {
+  roundtableJob.value = job;
+  if (job.state === "completed" && (job.content || job.final_content)) {
+    result.value = { ...job, content: job.content || job.final_content };
+  } else if (ROUNDTABLE_TERMINAL.includes(job.state)) {
+    result.value = null;
+  }
+}
+
+async function pollRoundtable(jobId: string) {
+  const pollRevision = ++roundtablePollRevision;
+  const profile = profileRevision;
+  let delay = 1000;
+  // 240s deadline + retry margin; the job itself is durable server-side, so
+  // losing this poller (navigation/refresh) never stops the run.
+  for (let attempt = 0; attempt < 600; attempt++) {
+    if (pollRevision !== roundtablePollRevision || profile !== profileRevision) return;
+    try {
+      const response = await fetch(`${UCORE_BASE}/api/assistant/roundtable/${jobId}`, { signal: AbortSignal.timeout(8000) });
+      if (!response.ok) return;
+      const job = await response.json() as RoundtableJob;
+      if (pollRevision !== roundtablePollRevision || profile !== profileRevision) return;
+      applyRoundtableJob(job);
+      if (job.state === "completed") { message.value = "Draft ready to review."; return; }
+      if (job.state === "failed") { error.value = job.error || "Roundtable failed."; return; }
+      if (job.state === "cancelled") { message.value = "Roundtable stopped. Partial passes are kept below."; return; }
+      delay = Math.min(delay * 1.5, 10000);
+    } catch { /* keep polling; the job survives navigation and refresh */ }
+    await new Promise(resolve => setTimeout(resolve, delay));
+  }
+}
+
+async function resumeRoundtable() {
+  try {
+    const response = await fetch(`${UCORE_BASE}/api/assistant/roundtable?active=1`, { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return;
+    const data = await response.json();
+    const job = Array.isArray(data.jobs) ? data.jobs[0] : null;
+    if (!job) return;
+    applyRoundtableJob(job);
+    void pollRoundtable(job.id || job.job_id || "");
+  } catch { /* jobs are durable server-side; a failed refresh just shows none */ }
+}
+
 async function run() {
   if (!canRun.value) return;
   const revision = profileRevision;
   busy.value = true;
   error.value = "";
+  result.value = null;
   message.value = "Ollama is preparing your draft…";
   try {
     const response = await fetch(`${UCORE_BASE}/api/assistant/roundtable`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ goal: goal.value.trim(), material: material.value, model: modelOverride.value === model.value ? modelOverride.value : "", purpose: purpose.value }),
+      signal: AbortSignal.timeout(15000),
     });
     if (!response.ok) throw new Error((await response.text()).slice(0, 240));
-    const draft = await response.json();
+    const job = await response.json() as RoundtableJob;
     if (revision !== profileRevision) return;
-    result.value = draft;
-    message.value = "Draft ready to review.";
+    applyRoundtableJob(job);
+    message.value = "Roundtable queued…";
+    void pollRoundtable(job.job_id || job.id || "");
   } catch (exc) {
     if (revision !== profileRevision) return;
     message.value = "";
     error.value = exc instanceof Error ? exc.message : "Draft unavailable.";
   } finally {
     if (revision === profileRevision) busy.value = false;
+  }
+}
+
+async function stopRoundtable() {
+  const jobId = roundtableJob.value?.id || roundtableJob.value?.job_id || "";
+  if (!jobId) return;
+  try {
+    const response = await fetch(`${UCORE_BASE}/api/assistant/roundtable/${jobId}/cancel`, { method: "POST" });
+    if (response.ok) applyRoundtableJob(await response.json() as RoundtableJob);
+  } catch { /* the poller will reflect the server state on its next tick */ }
+}
+
+async function retryRoundtable() {
+  const jobId = roundtableJob.value?.id || roundtableJob.value?.job_id || "";
+  if (!jobId) return;
+  error.value = "";
+  try {
+    const response = await fetch(`${UCORE_BASE}/api/assistant/roundtable/${jobId}/retry`, { method: "POST" });
+    if (!response.ok) throw new Error((await response.text()).slice(0, 240));
+    applyRoundtableJob(await response.json() as RoundtableJob);
+    void pollRoundtable(jobId);
+  } catch (exc) {
+    error.value = exc instanceof Error ? exc.message : "Retry unavailable.";
   }
 }
 async function loadDownloadJobs() {
