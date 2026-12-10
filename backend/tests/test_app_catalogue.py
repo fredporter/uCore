@@ -10,6 +10,7 @@ checked by its field path, because that is what an operator sees.
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from app.services.app_catalogue.manifest import (
     validate_catalogue,
     validate_entry,
 )
+from app.services.app_catalogue.resolver import evaluate
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COMMITTED = REPO_ROOT / "config" / "app-catalogue.json"
@@ -326,4 +328,129 @@ def test_gate_refuses_an_unreviewed_entry_that_stages_its_own_bytes(tmp_path: Pa
     problems = gate.check(path, depot_artifacts={"demo-1.0.0": {"id": "demo"}})
 
     assert any("may not stage its own bytes" in problem for problem in problems)
+
+@pytest.fixture
+def sandbox_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Point mutable application state at the sandbox so detection reads nothing real."""
+    from app.core.settings import settings
+
+    home = tmp_path / "udos_home"
+    monkeypatch.setattr(settings, "udos_home", home)
+    return home
+
+
+def _ollama() -> dict:
+    entry = find_entry(load_catalogue(), "ollama")
+    assert entry is not None
+    return entry
+
+
+def _depot_entry(tmp_path: Path, data: bytes = b"demo payload\n") -> tuple[dict, Path]:
+    depot = tmp_path / "depot"
+    (depot / "artifacts").mkdir(parents=True, exist_ok=True)
+    (depot / "artifacts" / "demo-1.0.0.tar.gz").write_bytes(data)
+    entry = _entry(
+        release={
+            "source": "depot",
+            "version": "1.0.0",
+            "artifact": "demo-1.0.0",
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "bytes": len(data),
+            "signature": None,
+        },
+        requirements={
+            "host_tools": [],
+            "runtime": "native-binary",
+            "disk_bytes": len(data),
+        },
+    )
+    return entry, depot
+
+
+def test_ollama_already_on_the_host_is_provided_by_host(sandbox_home: Path):
+    result = evaluate(
+        _ollama(),
+        which=lambda name: "/opt/homebrew/bin/ollama" if name == "ollama" else None,
+        platform_prefix=("macos", "arm64"),
+    )
+
+    assert result["state"] == "provided-by-host"
+    assert result["installable"] is False
+    assert result["blocking"] == []
+    assert result["detection"]["host_tools"]["ollama"]["present"] is True
+    assert result["detection"]["host_tools"]["ollama"]["provider"].startswith("depot:")
+
+
+def test_ollama_absent_is_missing_runtime_naming_the_tool(sandbox_home: Path):
+    result = evaluate(_ollama(), which=lambda name: None, platform_prefix=("macos", "arm64"))
+
+    assert result["state"] == "missing-runtime"
+    assert result["installable"] is False
+    assert any("ollama" in item["detail"] for item in result["blocking"])
+    assert [item["kind"] for item in result["blocking"]] == ["runtime"]
+
+
+def test_the_wrong_platform_is_unavailable(sandbox_home: Path):
+    result = evaluate(
+        _ollama(),
+        which=lambda name: "/opt/homebrew/bin/ollama",
+        platform_prefix=("linux", "x86_64"),
+    )
+
+    assert result["state"] == "unavailable"
+    assert result["installable"] is False
+    assert "platform" in [item["kind"] for item in result["blocking"]]
+
+
+def test_a_short_disk_blocks_the_offer_from_a_fake_probe(sandbox_home: Path, tmp_path: Path):
+    from app.services.storage_admission import StorageAdmission
+
+    entry, _ = _depot_entry(tmp_path, b"x" * 4096)
+    admission = StorageAdmission(probe=lambda path: (100, 10))
+
+    result = evaluate(
+        entry,
+        which=lambda name: None,
+        platform_prefix=("macos", "arm64"),
+        admission=admission,
+    )
+
+    assert "disk" in [item["kind"] for item in result["blocking"]]
+    assert result["state"] == "unavailable"
+    assert result["installable"] is False
+
+
+def test_a_reviewed_depot_entry_is_available_and_installable(sandbox_home: Path, tmp_path: Path):
+    entry, _ = _depot_entry(tmp_path)
+
+    result = evaluate(entry, which=lambda name: None, platform_prefix=("macos", "arm64"))
+
+    assert result["state"] == "available"
+    assert result["installable"] is True
+    assert result["blocking"] == []
+
+
+def test_an_installed_entry_is_ready_and_is_not_offered_again(
+    sandbox_home: Path, tmp_path: Path
+):
+    from app.services.app_catalogue import installer
+
+    entry, depot = _depot_entry(tmp_path)
+    installer.install(entry, depot_root=depot)
+
+    result = evaluate(entry, which=lambda name: None, platform_prefix=("macos", "arm64"))
+
+    assert result["state"] == "ready"
+    assert result["installable"] is False
+    assert result["detection"]["installed"]["version"] == "1.0.0"
+
+
+def test_a_discovered_row_is_never_installable(sandbox_home: Path):
+    discovered = find_entry(load_catalogue(), "groovebox")
+    assert discovered is not None
+
+    result = evaluate(discovered, which=lambda name: None, platform_prefix=("macos", "arm64"))
+
+    assert result["installable"] is False
+    assert result["state"] in {"provided-by-host", "missing-runtime"}
 

@@ -721,6 +721,15 @@ def register_routes(app: web.Application) -> None:
     except ImportError as e:
         log.debug("Knowledge Edition routes not available: %s", e)
 
+    # ── Reviewed Application Catalogue API ─────────────────────────────
+    try:
+        from .catalogue_api import register_catalogue_routes
+
+        register_catalogue_routes(app)
+        log.debug("Application catalogue API routes registered")
+    except ImportError as e:
+        log.debug("Application catalogue routes not available: %s", e)
+
     # ── Publishing & Library Delivery API ─────────────────────────────
     try:
         from .publish_api import register_publish_routes

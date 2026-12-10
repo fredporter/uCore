@@ -306,6 +306,8 @@ def publishing_capabilities(role: str, *, authenticated: bool) -> dict[str, bool
 
     ``manage_knowledge_canon`` is the administrator-only gate for installing an
     edition into a canon destination; ordinary runtime writes never hold it.
+    ``manage_applications`` is the gate for installing, verifying and rolling back
+    an application from the reviewed catalogue.
     """
 
     role = str(role).strip().casefold()
@@ -314,6 +316,7 @@ def publishing_capabilities(role: str, *, authenticated: bool) -> dict[str, bool
     return {
         "manage_domains": administrator,
         "manage_knowledge_canon": administrator,
+        "manage_applications": administrator,
         "publish_cloud": cloud,
         "publish_local": cloud or (authenticated and role in {"knight", "user", "guest", "developer"}),
     }
