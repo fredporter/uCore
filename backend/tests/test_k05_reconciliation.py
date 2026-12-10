@@ -121,3 +121,114 @@ def test_plain_apple_note_push_is_accepted_by_the_same_guard():
     result = adapter.push({}, "notes", {"target": "folder-1"}, record, mapping)
     assert result["id"] == "note-plain"
     assert "Edited" in fake.notes["note-plain"]["html"]
+
+
+# --- Subtask 4: duplicate suggestions for tasks/notes + explicit merge follow-through ---
+
+from app.services.connections.engine import SyncEngine
+from app.services.connections.reconcile import duplicate_candidates
+from app.services.connections.store import CollectionStore
+
+
+def _record(store, kind, data):
+    return store.save("default", kind, data)
+
+
+def test_duplicate_suggestions_never_cross_kinds(tmp_path):
+    store = CollectionStore(tmp_path / "k05.sqlite3")
+    task_a = _record(store, "tasks", {"title": "Follow up", "body": "a", "status": "todo",
+                                      "emails": ["shared@example.invalid"]})
+    task_b = _record(store, "tasks", {"title": "Follow up copy", "body": "b", "status": "todo",
+                                      "emails": ["shared@example.invalid"]})
+    contact = _record(store, "contacts", {"title": "Follow up", "body": "",
+                                          "emails": ["shared@example.invalid"],
+                                          "phones": ["+1 555 0100"]})
+    note_a = _record(store, "notes", {"title": "Release notes", "body": "v1"})
+    note_b = _record(store, "notes", {"title": "Release notes", "body": "v2"})
+    candidates = duplicate_candidates(store.records("default"))
+    pairs = {(c["left"], c["right"]) for c in candidates}
+    # Same-kind strong evidence (tasks sharing an email) is suggested...
+    assert (task_a["id"], task_b["id"]) in pairs or (task_b["id"], task_a["id"]) in pairs
+    assert any(
+        c["reason"] == "email" and {c["left"], c["right"]} == {task_a["id"], task_b["id"]}
+        for c in candidates
+    )
+    # ...the same-kind title-only pair (notes) stays a weak suggestion...
+    assert any(
+        c["reason"] == "similar title — review content"
+        and {c["left"], c["right"]} == {note_a["id"], note_b["id"]}
+        for c in candidates
+    )
+    # ...and no candidate ever pairs records of different kinds.
+    by_id = {r["id"]: r["kind"] for r in store.records("default")}
+    assert all(by_id[c["left"]] == by_id[c["right"]] for c in candidates)
+    assert {contact["id"]} <= set(by_id)  # contact exists; it simply pairs with nothing
+
+
+def test_title_only_tasks_stay_suggestion_only_without_merge(tmp_path):
+    store = CollectionStore(tmp_path / "k05.sqlite3")
+    first = _record(store, "tasks", {"title": "Water plants", "body": "one", "status": "todo"})
+    second = _record(store, "tasks", {"title": "Water plants", "body": "two", "status": "todo"})
+    candidates = duplicate_candidates(store.records("default"))
+    assert [c["reason"] for c in candidates] == ["similar title — review content"]
+    assert {candidates[0]["left"], candidates[0]["right"]} == {first["id"], second["id"]}
+    # Suggestion only: both records remain live and unmerged.
+    assert store.record("default", first["id"])["data"].get("merged_into") is None
+    assert store.record("default", second["id"])["data"].get("merged_into") is None
+
+
+def test_merge_task_redirects_replicas_and_hides_loser(tmp_path, monkeypatch):
+    monkeypatch.setenv("UFLOW_TASKS_DIR", str(tmp_path / "flow"))
+    store = CollectionStore(tmp_path / "k05.sqlite3")
+    engine = SyncEngine(store, {})
+    monkeypatch.setattr(engine, "project_feed", lambda *a: None)
+    monkeypatch.setattr(engine, "refresh_tasks", lambda *a: None)
+    monkeypatch.setattr(engine, "refresh_notes", lambda *a: None)
+    keep = _record(store, "tasks", {"title": "Water plants", "body": "left", "status": "todo"})
+    lose = _record(store, "tasks", {"title": "Water plants copy", "body": "right", "status": "todo"})
+    store.acknowledge("conn-1", "tasks:list/write-1", lose["id"], lose["data"], "v1")
+    store.conflict("conn-1", "tasks:list/write-1", lose["id"], {"title": "Incoming"}, "v2")
+    merged = engine.merge("default", keep["id"], lose["id"])
+    assert merged["id"] == keep["id"]
+    loser = store.record("default", lose["id"])
+    assert loser["data"]["merged_into"] == keep["id"]
+    # Replicas and conflicts were redirected onto the survivor.
+    replica = store.replica("conn-1", "tasks:list/write-1")
+    assert replica["record"] == keep["id"]
+    # The loser hides from user-facing projections (the API filters merged_into);
+    # its row stays for audit, so `records()` still returns it flagged.
+    visible = [r for r in store.records("default", "tasks")
+               if not r["data"].get("merged_into")]
+    assert [r["id"] for r in visible] == [keep["id"]]
+    assert not any(c["record"] == lose["id"] for c in store.conflicts("default"))
+
+
+def test_merge_note_hides_loser_without_deleting_its_vault_file(tmp_path, monkeypatch):
+    import hashlib
+
+    from app.core.settings import settings
+
+    monkeypatch.setattr(settings, "vault_root", tmp_path / "Vault")
+    store = CollectionStore(tmp_path / "k05.sqlite3")
+    engine = SyncEngine(store, {})
+    monkeypatch.setattr(engine, "project_feed", lambda *a: None)
+    monkeypatch.setattr(engine, "refresh_tasks", lambda *a: None)
+    monkeypatch.setattr(engine, "refresh_notes", lambda *a: None)
+    keep = _record(store, "notes", {"title": "Shopping list", "body": "milk"})
+    lose = _record(store, "notes", {"title": "Shopping list copy", "body": "eggs"})
+    engine.project("default", keep)
+    engine.project("default", lose)
+    folder = (
+        tmp_path / "Vault" / "Connections"
+        / hashlib.sha256(b"default").hexdigest()[:10]
+    )
+    loser_path = folder / (lose["id"] + ".md")
+    assert loser_path.is_file()
+    merged = engine.merge("default", keep["id"], lose["id"])
+    assert merged["id"] == keep["id"]
+    assert store.record("default", lose["id"])["data"]["merged_into"] == keep["id"]
+    # The loser disappears from user-facing projections but its file is not deleted.
+    visible = [r for r in store.records("default", "notes")
+               if not r["data"].get("merged_into")]
+    assert [r["id"] for r in visible] == [keep["id"]]
+    assert loser_path.is_file()

@@ -103,6 +103,23 @@ No production change; `capabilities.py` matrix untouched.
 
 ### Subtask 4 — duplicate suggestions for tasks/notes + explicit merge follow-through
 
+`test_k05_reconciliation.py` (4 tests): `duplicate_candidates` is kind-isolated
+(no task↔contact or note↔contact pairs even with identical emails/titles);
+same-kind strong evidence (tasks sharing an email) is suggested, same-kind
+title-only notes stay weak suggestions, and title-only tasks remain
+suggestion-only with both records live (no automatic merge anywhere).
+`engine.merge()` on a task redirects replicas and conflicts onto the survivor
+and stamps `merged_into`; on a note it hides the loser from user-facing
+projections without deleting its Vault file. Note: `store.records()` itself
+returns merged-away rows flagged (audit trail); the API layer filters
+`merged_into` for display (`connections_api.py:532`) — the tests pin the
+flagged-row + filtered-projection behaviour rather than a store-level filter.
+UI alignment: none required — `SnackbarContactsPanel` refuses title-only merges
+while `ConnectionsPanel` allows explicit combine after side-by-side review;
+decision 3 keeps both and records the divergence here.
+
+### Subtask 5 — flag-routine opt-in scope
+
 _Pending._
 
 ## Follow-ons (not this card)
