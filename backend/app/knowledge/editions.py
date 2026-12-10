@@ -14,6 +14,13 @@ Manifests validated with ``release=True`` (the default) are release editions:
 their licences must be on the redistribution allow-list and every file carries a
 review status.  ``release=False`` is the candidate/quarantine lane where an
 ``unknown`` redistribution state may still be recorded.
+
+An edition may declare its readers.  When it does, both readers must be present and
+must expose exactly the same ``mapping.topics`` ids: the modern reader lists them in
+``readers.modern.topics`` and the teletext reader maps each one to a page in
+``readers.teletext.page_map``.  Page and colour values mirror the shipped
+``PUBLIC_LIBRARY_DEFS`` catalogue, so a manifest never claims a page today's reader
+cannot draw.
 """
 
 from __future__ import annotations
@@ -52,6 +59,14 @@ REVIEW_STATUSES = frozenset({"reviewed", "proposed", "quarantined"})
 MANIFEST_SUFFIXES = frozenset(
     {".md", ".json", ".txt", ".csv", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"}
 )
+
+# Reader parity mirrors today's readers. The teletext page/colour values are the
+# PUBLIC_LIBRARY_DEFS constants in frontend-vue/src/grid-core/teletext/catalogue.ts,
+# so the first manifest is compatible with the reader that ships today. Widening
+# them is a reader change first and a constant change second.
+TELETEXT_LIBRARY_PAGES = frozenset({200, 300, 400})
+TELETEXT_LIBRARY_COLOURS = frozenset({2, 3, 6})
+READER_NAMES = ("modern", "teletext")
 
 # Keys this module derives; they must never feed back into the manifest digest.
 _DERIVED_KEYS = frozenset({"digest", "payload_files", "totals"})
@@ -371,6 +386,93 @@ def _check_pack_cycles(packs: list[dict[str, Any]]) -> None:
         walk(pack_id, [])
 
 
+def _validate_readers(raw: Any, topics: list[dict[str, Any]]) -> dict[str, Any]:
+    """Validate the declared readers and their shared topic mapping.
+
+    ``readers`` is optional, but when an edition declares readers both must be
+    present and both must expose exactly the same ``mapping.topics`` ids: the
+    modern and teletext readers read one edition and one mapping standard.
+    """
+    readers = _require_mapping(raw, "readers")
+    if not readers:
+        _fail("readers", "must declare at least one reader")
+    for name in readers:
+        if name not in READER_NAMES:
+            _fail(f"readers.{name}", f"unknown reader; expected one of {', '.join(READER_NAMES)}")
+
+    topic_ids = {topic["id"] for topic in topics}
+    normalized: dict[str, Any] = {}
+
+    # Modern reader: an explicit topic list (the teletext equivalent is page_map).
+    field = "readers.modern"
+    if "modern" not in readers:
+        _fail(field, "must be declared; readers requires both modern and teletext")
+    modern_config = _require_mapping(readers["modern"], field)
+    raw_topics = _require_list(modern_config.get("topics"), f"{field}.topics")
+    if not raw_topics:
+        _fail(f"{field}.topics", "must reference at least one mapping topic")
+    modern_ids: list[str] = []
+    for index, value in enumerate(raw_topics):
+        topic_id = _require_slug(value, f"{field}.topics[{index}]")
+        if topic_id not in topic_ids:
+            _fail(f"{field}.topics[{index}]", f"'{topic_id}' is not in mapping.topics")
+        if topic_id in modern_ids:
+            _fail(f"{field}.topics[{index}]", f"duplicate topic id '{topic_id}'")
+        modern_ids.append(topic_id)
+    modern_entry: dict[str, Any] = {"topics": modern_ids}
+    if "min_version" in modern_config:
+        modern_entry["min_version"] = _require_text(
+            modern_config["min_version"], f"{field}.min_version"
+        )
+    normalized["modern"] = modern_entry
+
+    # Teletext reader: the page_map is the teletext topic list.
+    teletext_field = "readers.teletext"
+    if "teletext" not in readers:
+        _fail(teletext_field, "must be declared; readers requires both modern and teletext")
+    teletext = _require_mapping(readers["teletext"], teletext_field)
+    page_map = _require_list(teletext.get("page_map"), f"{teletext_field}.page_map")
+    if not page_map:
+        _fail(f"{teletext_field}.page_map", "must map at least one topic to a teletext page")
+    pages: list[dict[str, Any]] = []
+    seen_pages: set[int] = set()
+    for index, raw_entry in enumerate(page_map):
+        field = f"{teletext_field}.page_map[{index}]"
+        item = _require_mapping(raw_entry, field)
+        topic_id = _require_slug(item.get("topic"), f"{field}.topic")
+        if topic_id not in topic_ids:
+            _fail(f"{field}.topic", f"'{topic_id}' is not in mapping.topics")
+        page = _require_int(item.get("page"), f"{field}.page", minimum=0)
+        if page not in TELETEXT_LIBRARY_PAGES:
+            _fail(f"{field}.page", f"{page} is not one of the reader's library pages")
+        colour = _require_int(item.get("colour"), f"{field}.colour", minimum=0)
+        if colour not in TELETEXT_LIBRARY_COLOURS:
+            _fail(f"{field}.colour", f"{colour} is not one of the reader's teletext colours")
+        if page in seen_pages:
+            _fail(f"{field}.page", f"duplicate teletext page {page}")
+        if any(entry["topic"] == topic_id for entry in pages):
+            _fail(f"{field}.topic", f"duplicate teletext topic '{topic_id}'")
+        seen_pages.add(page)
+        pages.append({"topic": topic_id, "page": page, "colour": colour})
+    normalized["teletext"] = {"page_map": pages}
+
+    teletext_ids = [entry["topic"] for entry in pages]
+    for topic_id in modern_ids:
+        if topic_id not in teletext_ids:
+            _fail(
+                f"{teletext_field}.page_map",
+                f"'{topic_id}' is declared by readers.modern but has no teletext page",
+            )
+    for topic_id in teletext_ids:
+        if topic_id not in modern_ids:
+            _fail(
+                "readers.modern.topics",
+                f"'{topic_id}' has a teletext page but no modern reader entry",
+            )
+    return normalized
+
+
+
 def validate_manifest(
     manifest: Any,
     *,
@@ -406,6 +508,10 @@ def validate_manifest(
         if "path" in topic and topic["path"] not in payload_paths:
             _fail(f"mapping.topics[{index}].path", f"'{topic['path']}' is not an edition file")
 
+    readers: dict[str, Any] | None = None
+    if manifest.get("readers") is not None:
+        readers = _validate_readers(manifest.get("readers"), topics)
+
     totals = {
         "packs": len(packs),
         "files": len(payload_files),
@@ -430,6 +536,8 @@ def validate_manifest(
             "digest": digest,
         }
     )
+    if readers is not None:
+        normalized["readers"] = readers
     return normalized
 
 

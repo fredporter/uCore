@@ -80,13 +80,28 @@ def _pack(
     }
 
 
+def _readers(topics: list[str] | None = None, *, page_map: list[dict] | None = None) -> dict:
+    """Declare both readers over the same topic ids, as the contract requires."""
+    ids = list(topics or ["survival"])
+    if page_map is None:
+        page_map = [
+            {"topic": topic_id, "page": 200 + (100 * index), "colour": 3}
+            for index, topic_id in enumerate(ids)
+        ]
+    return {
+        "modern": {"topics": ids, "min_version": "1.0"},
+        "teletext": {"page_map": page_map},
+    }
+
+
 def _manifest(
     packs: list[dict] | None = None,
     *,
     edition: str = "core",
     topics: list[dict] | None = None,
+    readers: dict | None = None,
 ) -> dict:
-    return {
+    manifest = {
         "schema": EDITION_SCHEMA,
         "edition_id": f"{edition.replace(':', '-')}-2026-12",
         "edition": edition,
@@ -101,6 +116,9 @@ def _manifest(
         },
         "packs": packs if packs is not None else [_pack()],
     }
+    if readers is not None:
+        manifest["readers"] = readers
+    return manifest
 
 
 def test_core_essential_complete_and_interest_fixtures_pass(tmp_path: Path):
@@ -251,3 +269,97 @@ def test_rule_topics_are_unique_and_resolve_to_edition_files():
     unresolved = _manifest(topics=[{"id": "survival", "path": "survival/absent.md"}])
     with pytest.raises(EditionManifestError, match=r"mapping\.topics\[0\]\.path"):
         validate_manifest(unresolved)
+
+
+def test_rule_both_readers_declare_the_same_topics(tmp_path: Path):
+    payload = _payload(tmp_path)
+    topics = [
+        {"id": "survival", "path": "survival/water-purification.md"},
+        {"id": "fire", "path": "survival/fire.md"},
+    ]
+    packs = [_pack(files=[_file("survival/water-purification.md"), _file("survival/fire.md")])]
+    manifest = _manifest(packs, topics=topics, readers=_readers(["survival", "fire"]))
+
+    validated = validate_manifest(manifest, payload_root=payload)
+
+    assert validated["readers"]["modern"]["topics"] == ["survival", "fire"]
+    assert [entry["page"] for entry in validated["readers"]["teletext"]["page_map"]] == [200, 300]
+    assert validated["readers"]["teletext"]["page_map"][0] == {
+        "topic": "survival",
+        "page": 200,
+        "colour": 3,
+    }
+    assert describe_edition(validated)["readers"] == ["modern", "teletext"]
+
+
+def test_rule_single_reader_is_refused_by_name():
+    readers = _readers()
+    del readers["teletext"]
+    with pytest.raises(EditionManifestError, match=r"^readers\.teletext:"):
+        validate_manifest(_manifest(readers=readers))
+
+    unknown = _readers()
+    unknown["videotex"] = {"topics": ["survival"]}
+    with pytest.raises(EditionManifestError, match=r"^readers\.videotex:"):
+        validate_manifest(_manifest(readers=unknown))
+
+
+def test_rule_teletext_page_needs_a_mapping_topic():
+    readers = _readers(page_map=[{"topic": "weather", "page": 300, "colour": 2}])
+    with pytest.raises(EditionManifestError, match=r"readers\.teletext\.page_map\[0\]\.topic"):
+        validate_manifest(_manifest(readers=readers))
+
+
+def test_rule_duplicate_teletext_pages_are_refused():
+    topics = [{"id": "survival"}, {"id": "fire"}]
+    readers = _readers(
+        ["survival", "fire"],
+        page_map=[
+            {"topic": "survival", "page": 300, "colour": 3},
+            {"topic": "fire", "page": 300, "colour": 6},
+        ],
+    )
+    with pytest.raises(EditionManifestError, match=r"duplicate teletext page 300"):
+        validate_manifest(_manifest(topics=topics, readers=readers))
+
+
+def test_rule_teletext_page_and_colour_mirror_the_shipped_reader():
+    out_of_range = _readers(page_map=[{"topic": "survival", "page": 999, "colour": 3}])
+    with pytest.raises(EditionManifestError, match=r"readers\.teletext\.page_map\[0\]\.page"):
+        validate_manifest(_manifest(readers=out_of_range))
+
+    bad_colour = _readers(page_map=[{"topic": "survival", "page": 300, "colour": 99}])
+    with pytest.raises(EditionManifestError, match=r"readers\.teletext\.page_map\[0\]\.colour"):
+        validate_manifest(_manifest(readers=bad_colour))
+
+
+def test_rule_every_modern_topic_needs_a_teletext_page():
+    readers = _readers(["survival", "fire"], page_map=[{"topic": "survival", "page": 300, "colour": 3}])
+    with pytest.raises(EditionManifestError, match=r"readers\.teletext\.page_map: 'fire'"):
+        validate_manifest(
+            _manifest(topics=[{"id": "survival"}, {"id": "fire"}], readers=readers)
+        )
+
+
+def test_rule_every_teletext_page_needs_a_modern_topic():
+    topics = [{"id": "survival"}, {"id": "fire"}]
+    readers = _readers(
+        ["survival"],
+        page_map=[
+            {"topic": "survival", "page": 300, "colour": 3},
+            {"topic": "fire", "page": 400, "colour": 6},
+        ],
+    )
+    with pytest.raises(EditionManifestError, match=r"readers\.modern\.topics: 'fire'"):
+        validate_manifest(_manifest(topics=topics, readers=readers))
+
+
+def test_rule_a_topic_gets_one_teletext_page():
+    readers = _readers(
+        page_map=[
+            {"topic": "survival", "page": 300, "colour": 3},
+            {"topic": "survival", "page": 400, "colour": 6},
+        ]
+    )
+    with pytest.raises(EditionManifestError, match=r"duplicate teletext topic 'survival'"):
+        validate_manifest(_manifest(readers=readers))
