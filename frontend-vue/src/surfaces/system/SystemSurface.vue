@@ -530,7 +530,7 @@ export const SYSTEM_TABS: TabDef[] = [
   { id: "assistant", label: "Assistant", icon: "chat" },
   { id: "pages", label: "Pages", icon: "dashboard" },
   { id: "identity", label: "Profiles", icon: "person" },
-  { id: "social-connect", label: "Socials", icon: "share" },
+  { id: "social-connect", label: "uSocial", icon: "share" },
 ];
 </script>
 

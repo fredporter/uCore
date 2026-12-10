@@ -14,8 +14,10 @@
     />
     <div class="surface__content">
       <div class="dashboard-surface">
-        <h1 class="dashboard-surface__title">Dashboard</h1>
-        <div class="dashboard-surface__widgets">
+        <h1 v-if="activeHubTab === 'dashboard'" class="dashboard-surface__title">Dashboard</h1>
+        <SocialDashboardPanel v-if="activeHubTab === 'social'" />
+
+        <div v-if="activeHubTab === 'dashboard'" class="dashboard-surface__widgets">
 
           <section v-if="wf.missions.length" class="dashboard-surface__section" aria-labelledby="dashboard-mission-heading">
             <div class="dashboard-surface__section-header">
@@ -131,14 +133,14 @@
 
         </div>
 
-        <nav class="dashboard-surface__action-grid" aria-label="Quick actions">
+        <nav v-if="activeHubTab === 'dashboard'" class="dashboard-surface__action-grid" aria-label="Quick actions">
           <RouterLink class="usx-btn usx-btn--primary" to="/workflow?tab=mission-control"><UIcon name="flag" aria-hidden="true" />New Mission</RouterLink>
           <RouterLink class="usx-btn" to="/workflow?tab=tasks"><UIcon name="checklist" aria-hidden="true" />Task List</RouterLink>
           <RouterLink class="usx-btn" to="/workflow?tab=editor"><UIcon name="diamond" aria-hidden="true" />Editor</RouterLink>
           <RouterLink class="usx-btn" to="/ucode"><UIcon name="grid" aria-hidden="true" />uCode</RouterLink>
         </nav>
 
-        <template v-if="showSurfaceCards">
+        <template v-if="activeHubTab === 'dashboard' && showSurfaceCards">
           <CardMatrixRecipeView :recipe="cardMatrixRecipe" />
         </template>
       </div>
@@ -157,7 +159,7 @@
  * @usage Routed at '/' — default landing page.
  */
 import { ref, reactive, computed, watch, onMounted } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useSettingsStore } from "../../stores/settings";
 import { useShellStore } from "../../stores/shell";
 import { useExtensionStore } from "../../stores/extensions";
@@ -170,9 +172,11 @@ import UIcon from "../../skills/atoms/UIcon.vue";
 import UBadge from "../../skills/atoms/UBadge.vue";
 import { listResearchGaps, listResearchJobs } from "../browserui/ApiBridge";
 import CardMatrixRecipeView from "../../recipes/components/CardMatrixRecipeView.vue";
+import SocialDashboardPanel from "./SocialDashboardPanel.vue";
 import type { CardMatrixRecipe } from "../../recipes/recipes";
 
 const router = useRouter();
+const route = useRoute();
 const collapsed = reactive({ mission: false, binder: false, research: false });
 const shell = useShellStore();
 const extStore = useExtensionStore();
@@ -187,14 +191,23 @@ const HUB_TABS = [
   { id: "server", label: "Server", icon: "dns" },
   { id: "snackbar", label: "Snackbar", icon: "storefront" },
   { id: "system", label: "System", icon: "settings" },
+  { id: "social", label: "Social", icon: "share" },
 ];
 
-const activeHubTab = ref("dashboard");
+const activeHubTab = ref(String(route.query.tab) === "social" ? "social" : "dashboard");
 
 const visibleHubTabs = computed(() => HUB_TABS);
 
 watch(activeHubTab, (tabId) => {
-  if (!tabId || tabId === "dashboard") return;
+  if (!tabId) return;
+  if (tabId === "dashboard") {
+    if (route.query.tab) void router.replace({ path: "/", query: {} });
+    return;
+  }
+  if (tabId === "social") {
+    if (route.query.tab !== "social") void router.replace({ path: "/", query: { tab: "social" } });
+    return;
+  }
   const routes: Record<string, string> = {
     workflow: "/workflow?tab=tasks",
     snackbar: "/snackbar",
@@ -203,6 +216,10 @@ watch(activeHubTab, (tabId) => {
   };
   const path = routes[tabId];
   if (path) router.push(path);
+});
+
+watch(() => route.query.tab, (tab) => {
+  activeHubTab.value = tab === "social" ? "social" : "dashboard";
 });
 
 // Active mission (from workflow store)

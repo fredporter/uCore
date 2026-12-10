@@ -30,6 +30,8 @@ def request(app, body=None, *, name="studio", action="", origin="http://localhos
 @pytest.fixture
 def workspace_app(tmp_path, monkeypatch):
     monkeypatch.setattr(api.settings, "udos_home", tmp_path)
+    monkeypatch.setattr(api.settings, "shared_vault_root", tmp_path / "Shared")
+    monkeypatch.setattr(api.settings, "vault_root", tmp_path / "Vault")
     secrets = {}
     monkeypatch.setattr(api, "get_store", lambda: SimpleNamespace(
         get=secrets.get,
@@ -79,6 +81,81 @@ async def test_setup_deploy_and_manage_one_workspace(workspace_app):
     assert agency["name"] == "agency" and not agency["has_key"]
     assert studio["url"] == "https://usocialfeed-studio.example.workers.dev"
     assert studio["has_key"] and "key" not in studio
+
+
+@pytest.mark.asyncio
+async def test_workspace_feed_is_markdown_and_json_feed_compatible(workspace_app):
+    app, _ = workspace_app
+    await api.create_workspace(request(app, {"name": "studio", "account_id": ACCOUNT}))
+    vault = api.settings.shared_vault_root / "studio-social"
+    await api.manage_workspace(request(
+        app,
+        {"vault": str(vault)},
+        action="vault-settings",
+    ))
+    await api.manage_workspace(request(
+        app,
+        {
+            "feed": {
+                "title": "Studio updates",
+                "description": "New work and performances.",
+                "language": "en",
+                "tags": ["studio"],
+                "cta": {"label": "Visit studio", "url": "https://example.com/studio"},
+            },
+        },
+        action="feed-settings",
+    ))
+    await api.manage_workspace(request(
+        app,
+        {
+            "title": "Opening night",
+            "meta_description": "Book for opening night.",
+            "body": "The doors open at seven.",
+            "tags": ["theatre", "opening-night"],
+            "cta_label": "Book",
+            "cta_url": "https://example.com/book",
+            "status": "ready",
+            "media": ["library/hero.jpg"],
+        },
+        action="feed-item",
+    ))
+
+    report = json.loads((await api.workspace_feed(request(app))).text)
+    item = report["items"][0]
+    assert item["title"] == "Opening night"
+    assert item["meta_description"] == "Book for opening night."
+    assert item["tags"] == ["theatre", "opening-night"]
+    assert item["cta"] == {"label": "Book", "url": "https://example.com/book"}
+    assert item["media"] == ["library/hero.jpg"]
+    assert (vault / item["path"]).is_file()
+    generated = json.loads((vault / "index" / "feed.json").read_text())
+    assert generated["version"] == "https://jsonfeed.org/version/1.1"
+    assert generated["items"][0]["_usocial"]["cta"]["label"] == "Book"
+
+
+@pytest.mark.asyncio
+async def test_sync_hashes_local_media_and_keeps_receipts(workspace_app):
+    app, runner = workspace_app
+    await api.create_workspace(request(app, {"name": "studio", "account_id": ACCOUNT}))
+    vault = api.settings.shared_vault_root / "studio-social"
+    (vault / "library").mkdir(parents=True, exist_ok=True)
+    (vault / "library" / "hero image.jpg").write_bytes(b"hero")
+    await api.manage_workspace(request(app, {"vault": str(vault)}, action="vault-settings"))
+
+    await api.manage_workspace(request(app, action="sync"))
+
+    index = json.loads((vault / "index" / "media.json").read_text())
+    item = index["items"][0]
+    assert item["sha256"] == api.hashlib.sha256(b"hero").hexdigest()
+    assert item["synced"] is True
+    assert item["r2_key"].startswith("social/studio/")
+    assert runner.await_args.args[0] == "studio"
+    assert runner.await_args.args[1][0] == "media:put"
+
+    runner.reset_mock()
+    await api.manage_workspace(request(app, action="sync"))
+    runner.assert_not_awaited()
 
 
 @pytest.mark.asyncio

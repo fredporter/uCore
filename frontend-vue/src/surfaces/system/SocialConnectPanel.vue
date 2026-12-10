@@ -1,8 +1,8 @@
 <template>
   <section class="social-connect" aria-labelledby="social-title">
     <header>
-      <h2 id="social-title">Socials workspaces</h2>
-      <p>Manage the Cloudflare deployments you use to schedule and publish posts.</p>
+      <h2 id="social-title">uSocial workspace settings</h2>
+      <p>Manage Cloudflare, CogSend, the local social vault and publication-feed defaults.</p>
     </header>
 
     <div class="social-field">
@@ -55,6 +55,35 @@
     </form>
 
     <template v-if="selected">
+      <form class="social-panel" @submit.prevent="run('feed-settings', {
+        feed: {
+          title: feedTitle,
+          description: feedDescription,
+          language: feedLanguage,
+          tags: feedTags.split(',').map(tag => tag.trim()).filter(Boolean),
+          cta: { label: ctaLabel, url: ctaUrl },
+        },
+      })">
+        <h3>Publication feed</h3>
+        <p>These defaults are emitted with each workspace feed for CogSend, uHome and content engines.</p>
+        <label class="social-field">Feed title<input v-model.trim="feedTitle" maxlength="120" required :disabled="busy" /></label>
+        <label class="social-field">Meta description<textarea v-model.trim="feedDescription" maxlength="500" rows="3" :disabled="busy" /></label>
+        <div class="social-grid">
+          <label class="social-field">Language<input v-model.trim="feedLanguage" maxlength="16" :disabled="busy" /></label>
+          <label class="social-field">Default tags<input v-model.trim="feedTags" placeholder="theatre, culture" :disabled="busy" /></label>
+        </div>
+        <div class="social-grid">
+          <label class="social-field">Default CTA<input v-model.trim="ctaLabel" maxlength="80" placeholder="Book tickets" :disabled="busy" /></label>
+          <label class="social-field">Default CTA URL<input v-model.trim="ctaUrl" type="url" placeholder="https://" :disabled="busy" /></label>
+        </div>
+        <div class="social-actions">
+          <button class="usx-btn" :disabled="busy"><UIcon name="save" /> Save feed defaults</button>
+          <a class="usx-btn" :href="`${UCORE_BASE}${selected.feed_url}`" download>
+            <UIcon name="rss_feed" /> Download JSON Feed
+          </a>
+        </div>
+      </form>
+
       <form class="social-panel" @submit.prevent="run('settings', { url, profile })">
         <h3>Cloudflare connection</h3>
         <dl class="social-details">
@@ -119,6 +148,32 @@
           </button>
         </div>
       </section>
+
+      <section class="social-panel" aria-labelledby="social-local">
+        <h3 id="social-local">CogSend API and local vault</h3>
+        <p>The API key lets uCore read this workspace's CogSend media library. Local binaries stay outside Git; only Markdown and JSON indexes are tracked.</p>
+        <form class="social-key-form" @submit.prevent="saveApiKey">
+          <label class="social-field">
+            CogSend personal API key
+            <input v-model.trim="apiKey" type="password" autocomplete="off"
+              placeholder="Paste a read-capable CogSend API key" :disabled="busy" />
+            <small v-if="selected.has_api_key">A key is already stored. Saving here replaces it.</small>
+          </label>
+          <div class="social-actions">
+            <button class="usx-btn" :disabled="busy || !apiKey"><UIcon name="save" /> Save API key</button>
+          </div>
+        </form>
+        <form class="social-key-form" @submit.prevent="run('vault-settings', { vault: vaultPath })">
+          <label class="social-field">
+            Workspace vault
+            <input v-model.trim="vaultPath" required :disabled="busy" />
+            <small>Choose a path beneath your Vault or Shared documents.</small>
+          </label>
+          <div class="social-actions">
+            <button class="usx-btn" :disabled="busy"><UIcon name="folder" /> Save vault path</button>
+          </div>
+        </form>
+      </section>
     </template>
   </section>
 </template>
@@ -127,6 +182,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { UCORE_BASE } from "../../api/base";
 import { fetchUiHubCards } from "../../api/uiHubCards";
+import type { SocialFeedSettings } from "../../api/social";
 import UIcon from "../../skills/atoms/UIcon.vue";
 
 interface SocialWorkspace {
@@ -136,6 +192,10 @@ interface SocialWorkspace {
   url: string;
   profile: string;
   has_key: boolean;
+  has_api_key: boolean;
+  vault: string;
+  feed: SocialFeedSettings;
+  feed_url: string;
 }
 
 const selectionKey = "ucore.socials.selected-workspace";
@@ -156,6 +216,14 @@ const url = ref("");
 const profile = ref("");
 const key = ref("");
 const showKey = ref(false);
+const apiKey = ref("");
+const vaultPath = ref("");
+const feedTitle = ref("");
+const feedDescription = ref("");
+const feedLanguage = ref("en");
+const feedTags = ref("");
+const ctaLabel = ref("");
+const ctaUrl = ref("");
 
 watch(selectedName, (name) => {
   localStorage.setItem(selectionKey, name);
@@ -168,6 +236,17 @@ watch([selectedName, () => selected.value?.url, () => selected.value?.profile], 
   url.value = currentUrl ?? "";
   profile.value = currentProfile ?? "";
 });
+watch(selected, (workspace) => {
+  if (!workspace) return;
+  vaultPath.value = workspace.vault;
+  feedTitle.value = workspace.feed.title;
+  feedDescription.value = workspace.feed.description;
+  feedLanguage.value = workspace.feed.language;
+  feedTags.value = workspace.feed.tags.join(", ");
+  ctaLabel.value = workspace.feed.cta.label;
+  ctaUrl.value = workspace.feed.cta.url;
+  apiKey.value = "";
+}, { immediate: true });
 watch(() => selected.value?.has_key, (hasKey) => {
   if (hasKey) {
     key.value = "";
@@ -175,7 +254,7 @@ watch(() => selected.value?.has_key, (hasKey) => {
   }
 });
 
-async function request<T>(path = "", body?: Record<string, string>): Promise<T> {
+async function request<T>(path = "", body?: Record<string, unknown>): Promise<T> {
   const response = await fetch(workspaceApi + path, body === undefined ? undefined : {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -241,9 +320,12 @@ const messages = {
   migrate: ["Applying database migrations…", "Database migrations completed."],
   "save-key": ["Saving encryption key…", "Encryption key saved."],
   "push-secrets": ["Pushing workspace secrets…", "Workspace secrets pushed."],
+  "save-api-key": ["Saving CogSend API key…", "CogSend API key saved."],
+  "feed-settings": ["Saving feed defaults…", "Publication feed defaults saved."],
+  "vault-settings": ["Saving vault path…", "Workspace vault saved."],
 } as const;
 
-async function run(action: keyof typeof messages, body: Record<string, string> = {}) {
+async function run(action: keyof typeof messages, body: Record<string, unknown> = {}) {
   const name = selected.value?.name;
   if (!name) return;
   const [pending, success] = messages[action];
@@ -268,6 +350,12 @@ function saveKey() {
   return run("save-key", { key: key.value });
 }
 
+function saveApiKey() {
+  return run("save-api-key", { api_key: apiKey.value }).then(() => {
+    apiKey.value = "";
+  });
+}
+
 onMounted(refresh);
 </script>
 
@@ -284,6 +372,16 @@ onMounted(refresh);
   border-radius: var(--usx-radius-md, 0.5rem);
 }
 .social-actions { display: flex; flex-wrap: wrap; gap: var(--usx-space-2, 0.5rem); }
+.social-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--usx-space-3, 0.75rem); }
+.social-field textarea {
+  min-width: 0;
+  color: var(--usx-color-text);
+  background: var(--usx-color-surface);
+  border: 1px solid var(--usx-color-border);
+  border-radius: var(--usx-radius-sm, 0.25rem);
+  padding: var(--usx-space-2, 0.5rem);
+  resize: vertical;
+}
 .social-actions > :is(.social-picker, .usx-btn) {
   box-sizing: border-box;
   min-height: 2.75rem;
@@ -299,6 +397,7 @@ onMounted(refresh);
 }
 @media (max-width: 480px) {
   .social-actions { grid-template-columns: minmax(0, 1fr); }
+  .social-grid { grid-template-columns: 1fr; }
 }
 .social-field { gap: var(--usx-space-1, 0.25rem); }
 .social-field :is(input, select) {
