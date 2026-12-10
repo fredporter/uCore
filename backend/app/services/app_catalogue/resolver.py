@@ -102,6 +102,107 @@ def _ollama_model_state(record: dict[str, Any], installed_models: Any) -> tuple[
     return AppState.AVAILABLE.value, None
 
 
+def _skill_dependency_blocking(
+    requires: dict[str, Any],
+) -> list[dict[str, str]]:
+    """Blocking reasons for declared skill dependencies (D6).
+
+    ``capabilities`` must be declared capability-requirements keys;
+    ``extensions`` must be discovered extensions (builtin ids count as
+    discovered — see the extension registry). ``apps`` cross-entry existence
+    is the catalogue gate's job (``scripts/check_app_catalogue.py``): one
+    entry evaluation cannot see the whole catalogue.
+    """
+    from app.api.extensions_api import _load_capability_requirements
+
+    blocking: list[dict[str, str]] = []
+    capability_requirements, _source = _load_capability_requirements()
+    for capability in requires.get("capabilities") or []:
+        if capability not in capability_requirements:
+            blocking.append(
+                {
+                    "kind": "dependency",
+                    "detail": (
+                        f"capability '{capability}' is not declared in "
+                        "capability_requirements.json"
+                    ),
+                }
+            )
+    wanted = set(requires.get("extensions") or [])
+    if wanted:
+        from app.extensions.registry import registry as extension_registry
+
+        try:
+            extension_registry.discover()
+        except Exception:  # noqa: BLE001 - discovery failures degrade to blocking
+            pass
+        known = {manifest.id for manifest in extension_registry.list_all()}
+        for ext_id in sorted(wanted - known):
+            blocking.append(
+                {
+                    "kind": "dependency",
+                    "detail": f"extension '{ext_id}' is not discovered on this host",
+                }
+            )
+    return blocking
+
+
+def _skill_state(
+    record: dict[str, Any],
+    detection: dict[str, Any],
+    blocking: list[dict[str, str]],
+    *,
+    platform_blocked: bool,
+) -> dict[str, Any]:
+    """State for a ``type: skill`` entry, from the skills registry (A06).
+
+    Builtin skills publish as host-provided: present in the registry means
+    provided (even while the operator has it disabled — that is a run-path
+    gate, not an absence). Declared dependencies block with kind
+    ``dependency`` (D6). A skill entry is never installable here (D1).
+    """
+    from app.skills.registry import list_skills
+
+    skill_block = record.get("skill") or {}
+    skill_id = skill_block.get("skill_id", "")
+    listed = {skill["id"]: skill for skill in list_skills()}
+    skill_info = listed.get(skill_id)
+    detection["skill"] = {
+        "skill_id": skill_id,
+        "present": skill_info is not None,
+        "enabled": bool(skill_info and skill_info.get("enabled", True)),
+        "version": (skill_info or {}).get("version"),
+        "provenance": (skill_info or {}).get("provenance"),
+        "requires": skill_block.get("requires") or {},
+    }
+    if skill_info is None:
+        blocking.append(
+            {
+                "kind": "dependency",
+                "detail": f"skill '{skill_id}' is not in the skills registry",
+            }
+        )
+        state = AppState.MISSING_RUNTIME.value
+    else:
+        blocking.extend(
+            _skill_dependency_blocking(skill_block.get("requires") or {})
+        )
+        if platform_blocked:
+            state = AppState.UNAVAILABLE.value
+        elif any(item["kind"] == "dependency" for item in blocking):
+            state = AppState.MISSING_RUNTIME.value
+        else:
+            state = AppState.PROVIDED_BY_HOST.value
+    if platform_blocked and state == AppState.MISSING_RUNTIME.value:
+        state = AppState.UNAVAILABLE.value
+    return {
+        "state": state,
+        "blocking": blocking,
+        "installable": False,
+        "detection": detection,
+    }
+
+
 def evaluate(
     entry: dict[str, Any],
     *,
@@ -180,6 +281,9 @@ def evaluate(
 
     installed = _installed(record)
     detection["installed"] = installed
+
+    if record["type"] == "skill":
+        return _skill_state(record, detection, blocking, platform_blocked=platform_blocked)
 
     if record["type"] == "model" and release["source"] == "ollama":
         # Bytes stay Ollama-owned: ready iff installed with the reviewed digest.

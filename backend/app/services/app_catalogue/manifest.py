@@ -271,6 +271,40 @@ def _validate_platform(raw: Any, field: str) -> dict[str, list[str]]:
     return normalized
 
 
+def _validate_skill_block(raw: Any, field: str) -> dict[str, Any]:
+    """Validate the optional ``skill`` block of a ``type: skill`` entry (A06/D1/D6/D7).
+
+    Publishing a reviewed skill manifest is not executing it: the block names
+    the registry skill, its declared dependencies and what disabling does.
+    External Python/shell bundles may be catalogued here; installation and
+    execution stay refused until A02 lands the executor.
+    """
+    block = _require_mapping(raw, field)
+    requires_raw = _require_mapping(block.get("requires"), f"{field}.requires")
+
+    def _names(key: str) -> list[str]:
+        values = _require_list(requires_raw.get(key), f"{field}.requires.{key}")
+        seen: list[str] = []
+        for index, value in enumerate(values):
+            name = _require_slug(value, f"{field}.requires.{key}[{index}]")
+            if name in seen:
+                _fail(f"{field}.requires.{key}[{index}]", f"duplicate value '{name}'")
+            seen.append(name)
+        return seen
+
+    return {
+        "skill_id": _require_slug(block.get("skill_id"), f"{field}.skill_id"),
+        "requires": {
+            "extensions": _names("extensions"),
+            "apps": _names("apps"),
+            "capabilities": _names("capabilities"),
+        },
+        "uninstall_effects": _require_text(
+            block.get("uninstall_effects"), f"{field}.uninstall_effects"
+        ),
+    }
+
+
 def _validate_requirements(raw: Any, field: str, *, review_status: str) -> dict[str, Any]:
     requirements = _require_mapping(raw, field)
     tools = _require_list(requirements.get("host_tools"), f"{field}.host_tools")
@@ -360,6 +394,13 @@ def validate_entry(entry: Any, *, field: str = "entry") -> dict[str, Any]:
     if normalized["release"].get("source") == "ollama" and app_type != "model":
         _fail(f"{field}.type", "release.source 'ollama' is only for type 'model' entries")
 
+    if app_type == "skill":
+        # Handled below, after conflicts, so the field order stays readable;
+        # a skill entry without the block would name nothing to publish.
+        pass
+    elif entry.get("skill") is not None:
+        _fail(f"{field}.skill", "a 'skill' block is only valid on a type 'skill' entry")
+
     for key in ("description", "homepage", "note"):
         if entry.get(key) is not None:
             normalized[key] = _require_text(entry[key], f"{field}.{key}")
@@ -383,6 +424,11 @@ def validate_entry(entry: Any, *, field: str = "entry") -> dict[str, Any]:
             _fail(f"{field}.conflicts_with[{index}]", f"duplicate conflict '{target}'")
         conflicts.append(target)
     normalized["conflicts_with"] = conflicts
+
+    if app_type == "skill":
+        normalized["skill"] = _validate_skill_block(
+            entry.get("skill"), f"{field}.skill"
+        )
     return normalized
 def validate_catalogue(catalogue: Any) -> dict[str, Any]:
     """Validate a whole catalogue file and return it normalized."""

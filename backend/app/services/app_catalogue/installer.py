@@ -144,6 +144,16 @@ def _refuse_uninstallable(record: dict[str, Any]) -> None:
     """Refuse anything this card must not install, before a byte is written."""
     app_id = record["id"]
     release = record["release"]
+    if record["type"] == "skill":
+        # A06/D1: builtin skills publish as host-provided and externally
+        # packaged Python/shell bundles may be catalogued, but neither is
+        # staged here. Executing externally packaged code is A02's executor.
+        raise AppInstallError(
+            f"{app_id}: a skill entry is published through the skills registry, "
+            "not staged by the app installer; installing or executing externally "
+            "packaged Python/shell bundles is refused until the A02 executor "
+            "lands (published / staged-later, executed never in-host yet)"
+        )
     if release["source"] == "ollama":
         raise AppInstallError(
             f"{app_id}: model bytes stay Ollama-owned and are never staged through the "

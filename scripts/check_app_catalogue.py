@@ -13,7 +13,10 @@ only make sense across files:
 - every ``depot:`` release resolves in the Depot manifest *when the Depot is
   present* — an absent Depot is a skip, matching ``depot_coverage.py``;
 - a tool whose ``config/host-tools.json`` provider is ``os`` or ``depot:`` is
-  never offered for installation; it is reported as provided by the host.
+  never offered for installation; it is reported as provided by the host;
+- a ``type: skill`` entry's ``skill.skill_id`` exists in the skills registry,
+  and its release version / provenance agree with the registry projection
+  (the A06 drift check): publishing is two files that must not disagree.
 
     python3 scripts/check_app_catalogue.py
     python3 scripts/check_app_catalogue.py --json
@@ -73,11 +76,19 @@ def _named_tools(entry: dict[str, Any]) -> list[str]:
     if isinstance(release_tool, str) and release_tool and release_tool not in names:
         names.append(release_tool)
     return names
+def _skills_projection() -> dict[str, dict[str, Any]]:
+    """The skills registry as the drift check sees it (A06)."""
+    from app.skills.registry import list_skills
+
+    return {skill["id"]: skill for skill in list_skills()}
+
+
 def check(
     catalogue_path: str | Path = CATALOGUE,
     *,
     host_tools: dict[str, dict[str, Any]] | None = None,
     depot_artifacts: dict[str, dict[str, Any]] | None = None,
+    skills: dict[str, dict[str, Any]] | None = None,
 ) -> list[str]:
     """Return every problem in the catalogue; an empty list means it is honest."""
     problems: list[str] = []
@@ -95,6 +106,8 @@ def check(
 
     tools = load_host_tools() if host_tools is None else host_tools
     depot = load_depot_artifacts() if depot_artifacts is None else depot_artifacts
+    skill_projection = _skills_projection() if skills is None else skills
+    catalogue_ids = {entry["id"] for entry in catalogue["entries"]}
 
     for entry in catalogue["entries"]:
         app_id = entry["id"]
@@ -134,6 +147,40 @@ def check(
                     f"{app_id}: '{tool}' is provided by the host ({provider}); declare "
                     "release.source 'host-tool' instead of installing a second copy"
                 )
+
+        if entry["type"] == "skill":
+            skill_block = entry.get("skill") or {}
+            skill_id = skill_block.get("skill_id")
+            projected = skill_projection.get(str(skill_id))
+            if projected is None:
+                problems.append(
+                    f"{app_id}: skill.skill_id '{skill_id}' is not in the skills registry"
+                )
+            else:
+                if release.get("version") != projected.get("version"):
+                    problems.append(
+                        f"{app_id}: release.version '{release.get('version')}' "
+                        f"disagrees with the skills registry version "
+                        f"'{projected.get('version')}'"
+                    )
+                if projected.get("provenance") != "builtin":
+                    problems.append(
+                        f"{app_id}: skill '{skill_id}' registry provenance is "
+                        f"'{projected.get('provenance')}', not 'builtin'"
+                    )
+                if skill_block.get("uninstall_effects") != projected.get(
+                    "uninstall_effects"
+                ):
+                    problems.append(
+                        f"{app_id}: skill.uninstall_effects disagrees with the "
+                        "skills registry manifest"
+                    )
+            for dependency in (skill_block.get("requires") or {}).get("apps") or []:
+                if dependency not in catalogue_ids:
+                    problems.append(
+                        f"{app_id}: skill.requires.apps '{dependency}' is not a "
+                        "catalogue entry id"
+                    )
 
     return problems
 

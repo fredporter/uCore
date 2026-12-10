@@ -524,3 +524,96 @@ def test_a_discovered_row_is_never_installable(sandbox_home: Path):
     assert result["installable"] is False
     assert result["state"] in {"provided-by-host", "missing-runtime"}
 
+
+
+def _skill_entry(**overrides: object) -> dict:
+    entry = _entry(
+        id="skill-demo",
+        name="Demo Skill",
+        type="skill",
+        licence="Apache-2.0",
+        release={
+            "source": "host-tool",
+            "host_path": "~/Code/uCore/backend/app/skills",
+            "version": "1.0.0",
+            "signature": None,
+        },
+        requirements={"host_tools": [], "runtime": "python-package", "disk_bytes": 0},
+    )
+    entry["skill"] = {
+        "skill_id": "summarise_excerpt",
+        "requires": {"extensions": [], "apps": [], "capabilities": []},
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths.",
+    }
+    entry.update(overrides)
+    return entry
+
+
+def test_skill_entry_validates_and_resolves_provided_by_host(sandbox_home: Path):
+    validated = validate_entry(_skill_entry())
+    assert validated["skill"]["skill_id"] == "summarise_excerpt"
+
+    result = evaluate(
+        _skill_entry(), which=lambda name: None, platform_prefix=("macos", "arm64")
+    )
+    assert result["state"] == "provided-by-host"
+    assert result["installable"] is False
+    assert result["detection"]["skill"]["present"] is True
+    assert result["detection"]["skill"]["enabled"] is True
+
+
+def test_skill_entry_with_unknown_skill_id_blocks_as_dependency(sandbox_home: Path):
+    entry = _skill_entry()
+    entry["skill"]["skill_id"] = "no_such_skill"
+
+    result = evaluate(entry, which=lambda name: None, platform_prefix=("macos", "arm64"))
+
+    assert result["state"] == "missing-runtime"
+    assert any(item["kind"] == "dependency" for item in result["blocking"])
+
+
+def test_skill_block_on_non_skill_and_bad_licence_are_refused():
+    with pytest.raises(AppCatalogueError) as excinfo:
+        validate_entry(_skill_entry(type="application"))
+    assert str(excinfo.value).startswith("entry.skill: ")
+
+    with pytest.raises(AppCatalogueError) as excinfo:
+        validate_entry(_skill_entry(licence="GPL-3.0"))
+    assert str(excinfo.value).startswith("entry.licence: ")
+
+
+def test_gate_refuses_unknown_skill_id_and_version_drift(tmp_path: Path):
+    from scripts import check_app_catalogue as gate
+
+    entry = _skill_entry()
+    entry["skill"]["skill_id"] = "no_such_skill"
+    path = _write_catalogue(tmp_path, _catalogue(entry))
+    assert any("not in the skills registry" in p for p in gate.check(path))
+
+    drifted = _skill_entry()
+    drifted["release"]["version"] = "9.9.9"
+    path = _write_catalogue(tmp_path, _catalogue(drifted))
+    assert any("disagrees with the skills registry" in p for p in gate.check(path))
+
+
+def test_skill_install_refused_with_a02_reason_and_nothing_written(
+    sandbox_home: Path, tmp_path: Path
+):
+    from app.services.app_catalogue import installer
+
+    entry = _skill_entry()
+    with pytest.raises(installer.AppInstallError) as excinfo:
+        installer.install(entry, depot_root=tmp_path / "depot")
+
+    assert "A02" in str(excinfo.value)
+    assert not (sandbox_home / "apps" / "skill-demo").exists()
+
+
+def test_every_committed_skill_entry_publishes_a_registry_skill():
+    catalogue = load_catalogue(COMMITTED)
+    skill_entries = [e for e in catalogue["entries"] if e["type"] == "skill"]
+
+    assert len(skill_entries) == 38  # every non-developer-lane builtin skill
+    for entry in skill_entries:
+        assert entry["release"]["source"] == "host-tool"
+        assert entry["skill"]["skill_id"]

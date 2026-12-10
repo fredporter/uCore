@@ -27,15 +27,23 @@
         "signature": null
       },
       "platform": {
-        "os": ["macos"],
-        "cpu": ["arm64"]
+        "os": [
+          "macos"
+        ],
+        "cpu": [
+          "arm64"
+        ]
       },
       "requirements": {
-        "host_tools": ["ollama"],
+        "host_tools": [
+          "ollama"
+        ],
         "runtime": "native-binary",
         "disk_bytes": 0
       },
-      "conflicts_with": ["host-tool:ollama"],
+      "conflicts_with": [
+        "host-tool:ollama"
+      ],
       "note": "Installed from the pinned Depot bottle by the host. uCore reports it and never installs a second copy; the requirement row is what makes a duplicate offer impossible."
     },
     {
@@ -57,8 +65,14 @@
         "signature": null
       },
       "platform": {
-        "os": ["macos", "linux"],
-        "cpu": ["arm64", "x86_64"]
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
       },
       "requirements": {
         "host_tools": [],
@@ -87,8 +101,14 @@
         "signature": null
       },
       "platform": {
-        "os": ["macos", "linux"],
-        "cpu": ["arm64", "x86_64"]
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
       },
       "requirements": {
         "host_tools": [],
@@ -117,8 +137,14 @@
         "signature": null
       },
       "platform": {
-        "os": ["macos", "linux"],
-        "cpu": ["arm64", "x86_64"]
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
       },
       "requirements": {
         "host_tools": [],
@@ -147,8 +173,14 @@
         "signature": null
       },
       "platform": {
-        "os": ["macos", "linux"],
-        "cpu": ["arm64", "x86_64"]
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
       },
       "requirements": {
         "host_tools": [],
@@ -177,8 +209,14 @@
         "signature": null
       },
       "platform": {
-        "os": ["macos", "linux"],
-        "cpu": ["arm64", "x86_64"]
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
       },
       "requirements": {
         "host_tools": [],
@@ -207,8 +245,14 @@
         "signature": null
       },
       "platform": {
-        "os": ["macos", "linux"],
-        "cpu": ["arm64", "x86_64"]
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
       },
       "requirements": {
         "host_tools": [],
@@ -237,8 +281,14 @@
         "signature": null
       },
       "platform": {
-        "os": ["macos", "linux"],
-        "cpu": ["arm64", "x86_64"]
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
       },
       "requirements": {
         "host_tools": [],
@@ -267,8 +317,14 @@
         "signature": null
       },
       "platform": {
-        "os": ["macos", "linux"],
-        "cpu": ["arm64", "x86_64"]
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
       },
       "requirements": {
         "host_tools": [],
@@ -277,6 +333,1812 @@
       },
       "conflicts_with": [],
       "note": "Discovered 2026-12-10. Not installable until its release is reviewed."
+    },
+    {
+      "id": "skill-ask_vault",
+      "name": "Ask Vault",
+      "type": "skill",
+      "owner": "uKnowledge",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Query the filesystem vaults \u2014 search documents, list workspaces, retrieve content",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "ask_vault",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": [
+            "knowledge.search"
+          ]
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-attach_context",
+      "name": "Attach Context",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Inject CONTEXT.md as a system prompt for AI sessions",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "attach_context",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-backup",
+      "name": "Backup Data",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Backup uCore database, config, secrets, private wisdom, and user data with retention management",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "backup",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-brain_sync",
+      "name": "Brain Sync",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Synthesize recent project changes, spool activity, and vault changes into private wisdom.",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [
+          "ollama"
+        ],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "brain_sync",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-cleanup_resources",
+      "name": "Cleanup Resources",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Kill zombie processes, clear caches, free memory",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "cleanup_resources",
+        "requires": {
+          "extensions": [
+            "ucore-skills"
+          ],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-clipboard_maintenance",
+      "name": "Clipboard Maintenance",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Capture current clipboard text and clean clipboard history",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [
+          "osascript"
+        ],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "clipboard_maintenance",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-connections_sync",
+      "name": "Sync connection",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Sync a previously enabled Apple or Google connection using its chosen scope",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "connections_sync",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-device_research",
+      "name": "Device Research",
+      "type": "skill",
+      "owner": "uKnowledge",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Report device capability coverage, per-record research gaps and dangling bindings",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "device_research",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": [
+            "knowledge.search"
+          ]
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-diagnose_system",
+      "name": "Diagnose System",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Analyze system health and identify issues",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "diagnose_system",
+        "requires": {
+          "extensions": [
+            "ucore-skills"
+          ],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-docs_mirror_sync",
+      "name": "Docs Mirror Sync",
+      "type": "skill",
+      "owner": "uKnowledge",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Pull uDos component docs from in-repo docs/ directories into the readable docs mirror.",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "docs_mirror_sync",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": [
+            "knowledge.search"
+          ]
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-engineering_reconcile",
+      "name": "Engineering round recovery",
+      "type": "skill",
+      "owner": "uEngineering",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Requeue verified abandoned managed Engineering rounds",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "engineering_reconcile",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-episodic_log",
+      "name": "Episodic Log",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Append a correction, lesson, or decision to the durable episodic log",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "episodic_log",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-flow_dedupe",
+      "name": "uFlow Dedupe",
+      "type": "skill",
+      "owner": "uFlow",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Spot and collapse duplicate uFlow tasks and Feed activities, with archived receipts",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "flow_dedupe",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": [
+            "workflow.run"
+          ]
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-nugget_create",
+      "name": "Nugget Create",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Intentionally create a Nugget from a component",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "nugget_create",
+        "requires": {
+          "extensions": [
+            "ucore-skills"
+          ],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-nugget_discover",
+      "name": "Nugget Discover",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Discover Nuggets left by other users or systems",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "nugget_discover",
+        "requires": {
+          "extensions": [
+            "ucore-skills"
+          ],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-nugget_list",
+      "name": "Nugget List",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "List and search Nuggets",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "nugget_list",
+        "requires": {
+          "extensions": [
+            "ucore-skills"
+          ],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-nugget_redeploy",
+      "name": "Nugget Redeploy",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Redeploy/reborn a Nugget back into a living component",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "nugget_redeploy",
+        "requires": {
+          "extensions": [
+            "ucore-skills"
+          ],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-ollama_health",
+      "name": "Ollama Health",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Check the local models are present and can still generate",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [
+          "ollama"
+        ],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "ollama_health",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-ollama_models",
+      "name": "Ollama Model Library",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Inventory, rank, prune and pull local models within a disk budget",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [
+          "ollama"
+        ],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "ollama_models",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-prose_edit",
+      "name": "Prose Edit",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Rewrite, summarise or reformat a document with on-device Apple Intelligence, as a proposal",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "prose_edit",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-prose_summarise",
+      "name": "Prose Summarise",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Summarise a document with on-device Apple Intelligence and return the text",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "prose_summarise",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-recover_port_conflict",
+      "name": "Recover Port Conflict",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Detect and resolve port conflicts",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "recover_port_conflict",
+        "requires": {
+          "extensions": [
+            "ucore-skills"
+          ],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-reset_database",
+      "name": "Reset Database",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Clear database and rebuild schema",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "reset_database",
+        "requires": {
+          "extensions": [
+            "ucore-skills"
+          ],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-restart_backend",
+      "name": "Restart Backend",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Restart the backend service",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "restart_backend",
+        "requires": {
+          "extensions": [
+            "ucore-skills"
+          ],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-spool_archive",
+      "name": "SPOOL Archive",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Compress legacy content into gzip'd MCP-formatted SPOOL record",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "spool_archive",
+        "requires": {
+          "extensions": [
+            "ucore-skills"
+          ],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-spool_backup",
+      "name": "SPOOL Backup",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Timelined/diff-based backup with SPOOL integration",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "spool_backup",
+        "requires": {
+          "extensions": [
+            "ucore-skills"
+          ],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-spool_compact",
+      "name": "Spool Compact",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Merge duplicate Spool archives, index them and report dangling references",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "spool_compact",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-spool_destroy",
+      "name": "SPOOL Destroy",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "DESTROY/REBUILD with full SPOOL preservation",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "spool_destroy",
+        "requires": {
+          "extensions": [
+            "ucore-skills"
+          ],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-spool_list",
+      "name": "SPOOL List",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "List and search SPOOL archives",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "spool_list",
+        "requires": {
+          "extensions": [
+            "ucore-skills"
+          ],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-spool_prune",
+      "name": "SPOOL Prune",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Prune old SPOOL records/backups, rotate logs, archive completed tasks",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "spool_prune",
+        "requires": {
+          "extensions": [
+            "ucore-skills"
+          ],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-spool_unfurl",
+      "name": "SPOOL Unfurl",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Reverse SPOOL: reconstruct component from archived essence",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "spool_unfurl",
+        "requires": {
+          "extensions": [
+            "ucore-skills"
+          ],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-summarise_excerpt",
+      "name": "Summarise Excerpt",
+      "type": "skill",
+      "owner": "uCore",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Draft a local summary for review from text or a Binder source",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "summarise_excerpt",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": []
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-tasker_sync",
+      "name": "Tasker Sync",
+      "type": "skill",
+      "owner": "uFlow",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Export local SQLite workflow rows into Markdown task files",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "tasker_sync",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": [
+            "workflow.run"
+          ]
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-vault_discovery",
+      "name": "Vault Discovery",
+      "type": "skill",
+      "owner": "uKnowledge",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Scan all vault types and identify uCode data, with dry-run and Nugget extraction support",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "vault_discovery",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": [
+            "knowledge.search"
+          ]
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-vault_sync",
+      "name": "Vault Sync",
+      "type": "skill",
+      "owner": "uKnowledge",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Rebuild the vault library index from ~/Vault, ~/Shared, and ~/Public",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "vault_sync",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": [
+            "knowledge.search"
+          ]
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-workflow_audit",
+      "name": "Workflow Audit",
+      "type": "skill",
+      "owner": "uFlow",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Audit workflow execution history and detect potential loops or anomalies",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "workflow_audit",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": [
+            "workflow.run"
+          ]
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-workflow_guard",
+      "name": "Workflow Guard",
+      "type": "skill",
+      "owner": "uFlow",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Enforce workflow safety policies and prevent dangerous automation loops",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "workflow_guard",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": [
+            "workflow.run"
+          ]
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-workflow_pause",
+      "name": "Workflow Pause",
+      "type": "skill",
+      "owner": "uFlow",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "Apache-2.0",
+      "description": "Pause or resume workflow execution to prevent runaway automation",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by A06 as host-provided through the skills registry; nothing is staged. Installation/execution of packaged bundles is refused until A02.",
+      "skill": {
+        "skill_id": "workflow_pause",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": [
+            "workflow.run"
+          ]
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
     }
   ]
 }
