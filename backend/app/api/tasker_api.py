@@ -18,6 +18,7 @@ from typing import Any
 
 from aiohttp import web
 
+from app.flow.task_store import DEVELOPMENT_BOARDS, is_development_task
 from app.services.tasker_bridge import (
     normalize_priority,
     normalize_status,
@@ -25,7 +26,6 @@ from app.services.tasker_bridge import (
     render_task_markdown,
     slugify,
 )
-from app.flow.task_store import DEVELOPMENT_BOARDS, is_development_task
 from app.services.workflow_status import default_tasker_dir, scan_tasker_boards
 
 log = logging.getLogger("ucore.api.tasker")

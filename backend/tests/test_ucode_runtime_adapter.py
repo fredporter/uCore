@@ -91,8 +91,8 @@ def test_terminal_websocket_protocol_contract(monkeypatch):
     if str(ucode_path) not in sys.path:
         sys.path.insert(0, str(ucode_path))
 
-    import ucode_runtime.terminal_runtime as runtime
     import ucode_runtime.interpreter_session as interpreter
+    import ucode_runtime.terminal_runtime as runtime
 
     messages: list[dict] = []
 

@@ -120,7 +120,12 @@ def register_routes(app: web.Application) -> None:
         handle_set_secret,
         handle_sync_github,
     )
-    from .skills import handle_list_skills, handle_run_named_skill, handle_run_skill, handle_skill_usage
+    from .skills import (
+        handle_list_skills,
+        handle_run_named_skill,
+        handle_run_skill,
+        handle_skill_usage,
+    )
     from .snacks import register_snack_routes
     from .surfaces import register_surface_routes
     from .tools import handle_list_tools, handle_tool_status
