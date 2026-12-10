@@ -51,7 +51,9 @@ async def test_existing_binder_intake_and_local_retry(tmp_path, monkeypatch):
         id="capture", url="https://example.org/source", binder="fieldwork", tags=[],
     )
     ResearchQueue._save_document(job, "Field Guide", "", "Summary", payload="Original page")
-    web, _ = extract_frontmatter((folder / "docs" / "Field-Guide-capture.md").read_text())
+    docs = [p for p in (folder / "docs").glob("Field-Guide-*.md")]
+    assert len(docs) == 1 and docs[0].name != "CITATIONS.md"
+    web, _ = extract_frontmatter(docs[0].read_text())
     assert web["intake"].keys() == front["intake"].keys()
     assert web["intake"]["source"] == job.url
     assert web["intake"]["payload_sha256"] == hashlib.sha256(b"Original page").hexdigest()

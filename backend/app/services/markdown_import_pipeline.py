@@ -13,10 +13,59 @@ from datetime import datetime
 from html import unescape
 from html.parser import HTMLParser
 from typing import Any, Callable
+from urllib.parse import urlsplit, urlunsplit
 
 import yaml
 
 _INTAKE_FRONTMATTER = re.compile(r"^---[ \t]*\r?\n(.*?)^---[ \t]*(?:\r?\n|$)", re.M | re.S)
+
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def normalize_source_url(url: str) -> str:
+    """Canonical URL for source identity: lower scheme/host, drop fragment/default port.
+
+    Mirrors the feed lane's stable identity (``feed:{sha256(...)}``); here the
+    web lane uses ``web:{sha256(normalised_url)}``. Query and path case are
+    preserved — they can be significant to the origin.
+    """
+    raw = (url or "").strip()
+    if not raw:
+        return raw
+    try:
+        parts = urlsplit(raw)
+    except ValueError:
+        return raw
+    scheme = parts.scheme.lower()
+    host = (parts.hostname or "").lower()
+    if not scheme or not host:
+        return raw
+    try:
+        port = parts.port
+    except ValueError:
+        return raw
+    userinfo = ""
+    if parts.username:
+        userinfo = parts.username
+        if parts.password:
+            userinfo += ":" + parts.password
+        userinfo += "@"
+    netloc = userinfo + host
+    if port and port != _DEFAULT_PORTS.get(scheme):
+        netloc += f":{port}"
+    path = parts.path or "/"
+    return urlunsplit((scheme, netloc, path, parts.query, ""))
+
+
+def web_source_uid(url: str) -> str:
+    """Stable ``web:`` UID derived from the normalised source URL."""
+    normalised = normalize_source_url(url)
+    return "web:" + hashlib.sha256(normalised.encode("utf-8")).hexdigest()
+
+
+def payload_sha256(payload: str) -> str:
+    """SHA-256 of a captured payload (the source revision for web captures)."""
+    return hashlib.sha256((payload or "").encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -102,6 +151,140 @@ def check_intake_markdown(markdown: str) -> tuple[str, list[str]]:
     if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
         issues.append("Payload digest needs a SHA-256 value.")
     return ("invalid" if issues else "complete"), issues
+
+
+# Licence vocabulary mirrors ``knowledge/editions.py`` (candidate lane permits
+# ``unknown``); the parser only recognises declarations the page itself makes.
+RELEASE_LICENCE_IDS = frozenset({"CC0-1.0", "public-domain", "CC-BY-4.0"})
+
+_LICENCE_ALIASES: dict[str, str] = {
+    "cc0": "CC0-1.0",
+    "cc0-1.0": "CC0-1.0",
+    "public domain": "public-domain",
+    "public-domain": "public-domain",
+    "publicdomain": "public-domain",
+    "cc-by": "CC-BY-4.0",
+    "cc-by-4.0": "CC-BY-4.0",
+    "cc by": "CC-BY-4.0",
+    "cc-by-sa": "CC-BY-SA-4.0",
+    "cc-by-sa-4.0": "CC-BY-SA-4.0",
+    "cc-by-nc": "CC-BY-NC-4.0",
+    "cc-by-nc-4.0": "CC-BY-NC-4.0",
+    "cc-by-nd": "CC-BY-ND-4.0",
+    "cc-by-nd-4.0": "CC-BY-ND-4.0",
+    "cc-by-nc-sa": "CC-BY-NC-SA-4.0",
+    "cc-by-nc-sa-4.0": "CC-BY-NC-SA-4.0",
+    "mit": "MIT",
+    "apache-2.0": "Apache-2.0",
+    "apache2": "Apache-2.0",
+    "bsd": "BSD",
+    "gpl-3.0": "GPL-3.0",
+    "gplv3": "GPL-3.0",
+    "lgpl": "LGPL",
+}
+
+
+def classify_licence(raw: str | None) -> tuple[str, str]:
+    """Map a page-declared licence to ``(licence, redistribution)``.
+
+    Only the release allow-list earns ``allowed``; anything else the page names
+    stays candidate-lane ``unknown`` until K03 verifies the deed. Absent or
+    unrecognisable declarations are explicit ``unknown``/``unknown`` — never
+    invented permissions.
+    """
+    text = unescape(raw or "").strip()
+    if not text:
+        return "unknown", "unknown"
+    key = re.sub(r"\s+", " ", text.lower()).strip(" .")
+    # ``rel="license"`` hrefs often carry the deed URL; the slug names the licence.
+    if "://" in key or "/" in key:
+        for fragment, licence in (
+            ("public-domain", "public-domain"),
+            ("publicdomain", "public-domain"),
+            ("cc0", "CC0-1.0"),
+            ("by-sa", "CC-BY-SA-4.0"),
+            ("by-nc-sa", "CC-BY-NC-SA-4.0"),
+            ("by-nc", "CC-BY-NC-4.0"),
+            ("by-nd", "CC-BY-ND-4.0"),
+            ("by", "CC-BY-4.0"),
+        ):
+            if fragment in key:
+                return licence, "allowed" if licence in RELEASE_LICENCE_IDS else "unknown"
+        return "unknown", "unknown"
+    licence = _LICENCE_ALIASES.get(key)
+    if licence is None:
+        licence = _LICENCE_ALIASES.get(key.replace(" ", "-"))
+    if licence is None:
+        return "unknown", "unknown"
+    return licence, "allowed" if licence in RELEASE_LICENCE_IDS else "unknown"
+
+
+class _HtmlMetadataParser(HTMLParser):
+    """Extract declared author/date/licence metadata without inventing facts."""
+
+    _DATE_KEYS = (
+        "article:published_time",
+        "article:modified_time",
+        "date",
+        "pubdate",
+        "publishdate",
+        "dc.date",
+        "datepublished",
+    )
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.author: str | None = None
+        self.published: str | None = None
+        self.licence: str | None = None
+        self.licence_raw: str | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = {str(k).lower(): (v or "") for k, v in attrs}
+        name = tag.lower()
+        if name == "meta":
+            key = (values.get("name") or values.get("property") or "").strip().lower()
+            content = unescape(values.get("content") or "").strip()
+            if not content:
+                return
+            if key in ("author", "dc.creator", "creator") and self.author is None:
+                self.author = content
+            elif key in self._DATE_KEYS and self.published is None:
+                self.published = content
+            elif key in ("license", "licence", "dc.rights", "rights") and self.licence_raw is None:
+                self.licence_raw = content
+        elif name == "link":
+            rel = (values.get("rel") or "").strip().lower()
+            if rel in ("license", "licence") and self.licence_raw is None:
+                self.licence_raw = unescape(values.get("href") or "").strip() or None
+        elif name == "time" and self.published is None:
+            stamp = unescape(values.get("datetime") or "").strip()
+            if stamp:
+                self.published = stamp
+
+
+def extract_html_metadata(html: str) -> dict[str, Any]:
+    """Declared-only metadata: author/published omitted when undeclared.
+
+    ``licence`` is always present (explicit ``unknown`` when the page declares
+    nothing); ``redistribution`` follows the editions candidate lane. Nothing is
+    inferred from body text, URLs, or model output.
+    """
+    parser = _HtmlMetadataParser()
+    try:
+        parser.feed(html or "")
+        parser.close()
+    except Exception:
+        pass
+    metadata: dict[str, Any] = {}
+    if parser.author:
+        metadata["author"] = parser.author
+    if parser.published:
+        metadata["published"] = parser.published
+    licence, redistribution = classify_licence(parser.licence_raw)
+    metadata["licence"] = licence
+    metadata["redistribution"] = redistribution
+    return metadata
 
 
 class _HtmlToTextBridge(HTMLParser):

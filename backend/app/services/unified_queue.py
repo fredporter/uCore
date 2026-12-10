@@ -153,6 +153,12 @@ def normalize_research_job(job: dict[str, Any]) -> dict[str, Any]:
             result_ref.update({k: parsed[k] for k in ("binder", "file", "title") if parsed.get(k)})
             if parsed.get("mission_id"):
                 result_ref["mission_id"] = parsed["mission_id"]
+            # K02/C13: carry dedupe/revision/layer receipts through the projection.
+            for key in ("duplicate", "uid", "source_revision", "vault_layer", "content_duplicate_of", "licence"):
+                if parsed.get(key) is not None:
+                    result_ref[key] = parsed[key]
+            if parsed.get("duplicate") is not None:
+                result_ref["duplicate"] = bool(parsed["duplicate"])
     # Mutating step (saving the note) never auto-retries; a pending job with a
     # scheduled retry_at is the visible tail of the source's _retry_or_fail.
     auto_retry = state == "pending" and bool(retry_at) and (attempts or 0) < 3

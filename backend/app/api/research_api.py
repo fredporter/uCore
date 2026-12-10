@@ -17,9 +17,10 @@ from urllib.parse import parse_qs, quote_plus, unquote, urlparse
 
 from aiohttp import web
 
+from app.core.canon_guard import CanonWriteDenied
 from app.core.settings import settings
 
-from ..services.research_queue import ResearchQueue
+from ..services.research_queue import VAULT_LAYERS, ResearchQueue
 
 log = logging.getLogger("ucore.research_api")
 _queue: ResearchQueue | None = None
@@ -59,6 +60,17 @@ async def handle_research_start(request: web.Request) -> web.Response:
     tags = body.get("tags", [])
     mode = body.get("mode", "summarise")
 
+    vault_layer = str(body.get("vault_layer") or "user").strip().lower()
+    if vault_layer == "public":
+        return web.json_response(
+            {"error": "vault_layer 'public' is read-only (Layer 0 canon)"}, status=403
+        )
+    if vault_layer not in VAULT_LAYERS:
+        return web.json_response(
+            {"error": f"Unknown vault_layer: {vault_layer}", "valid_layers": list(VAULT_LAYERS)},
+            status=400,
+        )
+
     mission_id = body.get("mission_id")
     if mission_id is not None:
         if not isinstance(mission_id, str) or not mission_id.strip():
@@ -71,11 +83,19 @@ async def handle_research_start(request: web.Request) -> web.Response:
 
     q = get_queue()
     try:
-        job_id = await q.enqueue(url=url, binder=binder, tags=tags, mode=mode, mission_id=mission_id)
+        job_id = await q.enqueue(
+            url=url, binder=binder, tags=tags, mode=mode,
+            mission_id=mission_id, vault_layer=vault_layer,
+        )
+    except CanonWriteDenied as exc:
+        return web.json_response({"error": str(exc)}, status=403)
     except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=400)
     return web.json_response(
-        {"job_id": job_id, "state": "pending", "binder": binder or "", "mission_id": mission_id}
+        {
+            "job_id": job_id, "state": "pending", "binder": binder or "",
+            "mission_id": mission_id, "vault_layer": vault_layer,
+        }
     )
 
 
