@@ -21,18 +21,27 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from app.core.canon_guard import canon_roots
+from app.core.settings import settings
 from app.knowledge.config import is_within
 
 log = logging.getLogger("ucore.knowledge.editions")
 
 EDITION_SCHEMA = "ucore-knowledge-edition/1"
+INSTALL_SCHEMA = "ucore-knowledge-install/1"
+ACTIVE_SCHEMA = "ucore-knowledge-active/1"
+INSTALL_MANIFEST_NAME = "install-manifest.json"
+ACTIVE_POINTER_NAME = "active.json"
 BASE_EDITIONS = ("core", "essential", "reference", "complete")
 INTEREST_PREFIX = "interest:"
+_REPO_ROOT = Path(__file__).resolve().parents[3]
 
 # Redistribution allow-list for a release edition (operator decision D3).
 RELEASE_LICENCES = frozenset({"CC0-1.0", "public-domain", "CC-BY-4.0"})
@@ -56,6 +65,18 @@ class EditionManifestError(ValueError):
     The message always begins with the offending field path, for example
     ``packs[0].files[1].sha256: ...``.
     """
+
+
+class EditionVerificationFailed(ValueError):
+    """Raised when staged or installed bytes do not match their recorded digest."""
+
+
+class EditionDestinationRefused(PermissionError):
+    """Raised when an install destination is not a permitted root."""
+
+
+class EditionRollbackUnavailable(ValueError):
+    """Raised when there is no recorded previous edition to restore."""
 
 
 def _fail(field: str, message: str) -> None:
@@ -464,4 +485,452 @@ def describe_edition(
         "topics": [topic["id"] for topic in validated["mapping"]["topics"]],
         "licences": licences,
         "readers": sorted(validated.get("readers", {}).keys()),
+    }
+
+
+def editions_home() -> Path:
+    """Mutable edition state stays under UDOS_HOME, never in the checkout."""
+    return Path(settings.udos_home).expanduser() / "knowledge" / "editions"
+
+
+def staging_root_for(edition_id: str) -> Path:
+    """Default staging root for one edition under UDOS_HOME."""
+    return editions_home() / "staging" / _require_slug(edition_id, "edition_id")
+
+
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _write_json_atomic(target: Path, payload: dict[str, Any]) -> None:
+    """Write JSON through a temp file plus os.replace; readers never see a partial file."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    handle = tempfile.NamedTemporaryFile(
+        "w",
+        encoding="utf-8",
+        dir=str(target.parent),
+        prefix=f".{target.name}.",
+        suffix=".tmp",
+        delete=False,
+    )
+    temp_path = Path(handle.name)
+    try:
+        with handle:
+            json.dump(payload, handle, indent=2, sort_keys=True)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp_path, target)
+    except BaseException:
+        temp_path.unlink(missing_ok=True)
+        raise
+
+
+def _refuse_unsafe_root(path: str | Path, *, kind: str, allow_canon: bool = False) -> Path:
+    resolved = Path(path).expanduser().resolve()
+    guarded = (
+        ("the repository", _REPO_ROOT),
+        ("the Vault", settings.vault_root),
+        ("the Shared Vault", settings.shared_vault_root),
+    )
+    for label, root in guarded:
+        if is_within(resolved, Path(root).expanduser().resolve()):
+            raise EditionDestinationRefused(f"{kind}: refusing {resolved} inside {label}")
+    if not allow_canon and any(is_within(resolved, root) for root in canon_roots()):
+        raise EditionDestinationRefused(
+            f"{kind}: refusing {resolved} inside Layer 0 canon"
+        )
+    return resolved
+
+
+def _staging_path(staged: str | Path | dict[str, Any]) -> Path:
+    if isinstance(staged, dict):
+        value = staged.get("staging_root")
+        if not value:
+            raise EditionVerificationFailed("staging_root: staged install recorded no root")
+        return Path(str(value)).expanduser().resolve()
+    if isinstance(staged, (str, Path)):
+        return Path(staged).expanduser().resolve()
+    raise EditionVerificationFailed("staging_root: pass a staged root or a stage() result")
+
+
+def read_active(destination: str | Path) -> dict[str, Any] | None:
+    """Return the recorded active edition for a destination, if any."""
+    pointer = Path(destination).expanduser() / ACTIVE_POINTER_NAME
+    if not pointer.is_file():
+        return None
+    try:
+        data = json.loads(pointer.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def stage(
+    manifest_path: str | Path,
+    payload_root: str | Path,
+    staging_root: str | Path | None = None,
+    *,
+    release: bool = True,
+) -> dict[str, Any]:
+    """Copy only manifest-listed files into a staging root, hashing on copy."""
+    payload = Path(payload_root).expanduser().resolve()
+    manifest = load_manifest(manifest_path, release=release, payload_root=payload)
+    root = _refuse_unsafe_root(
+        staging_root if staging_root is not None else staging_root_for(manifest["edition_id"]),
+        kind="staging root",
+    )
+    root.mkdir(parents=True, exist_ok=True)
+
+    files: list[dict[str, Any]] = []
+    total_bytes = 0
+    for entry in manifest["payload_files"]:
+        source = payload / entry["path"]
+        data = source.read_bytes()
+        digest = _sha256_bytes(data)
+        if digest != entry["sha256"]:
+            raise EditionVerificationFailed(
+                f"{entry['path']}: payload digest {digest} does not match manifest "
+                f"{entry['sha256']}"
+            )
+        if len(data) != entry["bytes"]:
+            raise EditionVerificationFailed(
+                f"{entry['path']}: payload is {len(data)} bytes, manifest says {entry['bytes']}"
+            )
+        target = root / entry["path"]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        files.append(
+            {
+                "path": entry["path"],
+                "sha256": digest,
+                "bytes": len(data),
+                "licence": entry["licence"],
+                "source": entry["source"],
+            }
+        )
+        total_bytes += len(data)
+
+    licences: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for pack in manifest["packs"]:
+        for inventory in pack["licences"]:
+            if inventory["id"] not in seen:
+                seen.add(inventory["id"])
+                licences.append(dict(inventory))
+
+    install = {
+        "schema": INSTALL_SCHEMA,
+        "edition_id": manifest["edition_id"],
+        "edition": manifest["edition"],
+        "version": manifest["version"],
+        "source_manifest_digest": manifest["digest"],
+        "staged_at": _utcnow(),
+        "files": files,
+        "totals": {"files": len(files), "bytes": total_bytes},
+        "licences": licences,
+    }
+    install_path = root / INSTALL_MANIFEST_NAME
+    _write_json_atomic(install_path, install)
+    log.info("Staged edition %s at %s", manifest["edition_id"], root)
+    return {
+        **install,
+        "staging_root": str(root),
+        "install_manifest": str(install_path),
+        "install_digest": _sha256_file(install_path),
+    }
+
+
+def verify(staged: str | Path | dict[str, Any]) -> dict[str, Any]:
+    """Re-hash a staged edition and compare every byte with its install manifest."""
+    root = _staging_path(staged)
+    manifest_path = root / INSTALL_MANIFEST_NAME
+    if not manifest_path.is_file():
+        raise EditionVerificationFailed(
+            f"{INSTALL_MANIFEST_NAME}: missing in staging root {root}"
+        )
+    try:
+        install = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise EditionVerificationFailed(f"{INSTALL_MANIFEST_NAME}: unreadable: {exc}") from exc
+
+    entries = install.get("files")
+    if not isinstance(entries, list) or not entries:
+        raise EditionVerificationFailed(f"{INSTALL_MANIFEST_NAME}: lists no files")
+
+    files: list[dict[str, Any]] = []
+    total_bytes = 0
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise EditionVerificationFailed(f"{INSTALL_MANIFEST_NAME}: malformed file entry")
+        rel_path = str(entry.get("path") or "")
+        expected = str(entry.get("sha256") or "")
+        target = (root / rel_path).resolve()
+        if not rel_path or not is_within(target, root):
+            raise EditionVerificationFailed(f"{rel_path or '(empty)'}: escapes the staging root")
+        if not target.is_file():
+            raise EditionVerificationFailed(f"{rel_path}: staged file is missing")
+        actual = _sha256_file(target)
+        if actual != expected:
+            raise EditionVerificationFailed(
+                f"{rel_path}: staged digest {actual} does not match {expected}"
+            )
+        size = target.stat().st_size
+        if size != entry.get("bytes"):
+            raise EditionVerificationFailed(
+                f"{rel_path}: staged size {size} does not match {entry.get('bytes')}"
+            )
+        total_bytes += size
+        files.append(
+            {
+                "path": rel_path,
+                "sha256": actual,
+                "bytes": size,
+                "licence": entry.get("licence"),
+            }
+        )
+
+    recorded_totals = install.get("totals") if isinstance(install.get("totals"), dict) else {}
+    if recorded_totals.get("bytes") != total_bytes:
+        raise EditionVerificationFailed(
+            f"totals.bytes: recorded {recorded_totals.get('bytes')} does not match {total_bytes}"
+        )
+
+    return {
+        "verified": True,
+        "staging_root": str(root),
+        "install_digest": _sha256_file(manifest_path),
+        "edition_id": install.get("edition_id"),
+        "edition": install.get("edition"),
+        "version": install.get("version"),
+        "source_manifest_digest": install.get("source_manifest_digest"),
+        "files": files,
+        "totals": {"files": len(files), "bytes": total_bytes},
+        "licences": install.get("licences", []),
+        "checked_at": _utcnow(),
+    }
+
+
+def _identity(active: dict[str, Any]) -> dict[str, Any]:
+    keys = ("edition_id", "edition", "version", "digest", "install_digest", "activated_at")
+    return {key: active.get(key) for key in keys}
+
+
+def _retain_previous(destination: Path, active: dict[str, Any]) -> str | None:
+    """Copy the previous edition's files under UDOS_HOME before activation."""
+    entries = active.get("files")
+    if not isinstance(entries, list) or not entries:
+        return None
+    label = f"{active.get('edition_id') or 'edition'}-{str(active.get('digest') or '')[:12]}"
+    retained_root = editions_home() / "previous" / label
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        rel_path = entry.get("path")
+        if not isinstance(rel_path, str) or not rel_path:
+            continue
+        source = destination / rel_path
+        if not source.is_file():
+            continue
+        target = retained_root / rel_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.is_file() and _sha256_file(target) == entry.get("sha256"):
+            continue
+        target.write_bytes(source.read_bytes())
+    return str(retained_root)
+
+
+def _restore_previous(destination: Path, previous: dict[str, Any]) -> list[str]:
+    """Copy a retained previous edition's files back onto its destination."""
+    retained_value = previous.get("retained_at")
+    if not retained_value:
+        raise EditionRollbackUnavailable(
+            "previous.retained_at: the previous edition was not retained, so rollback cannot restore its bytes"
+        )
+    retained_root = Path(str(retained_value)).expanduser().resolve()
+    entries = previous.get("files")
+    if not entries:
+        raise EditionRollbackUnavailable("previous.files: the previous edition recorded no files")
+    # Verify every retained byte before touching the destination, so a refused
+    # rollback never half-applies.
+    staged: list[tuple[str, bytes]] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        rel_path = entry.get("path")
+        expected = entry.get("sha256")
+        if not isinstance(rel_path, str) or not rel_path or not isinstance(expected, str):
+            raise EditionRollbackUnavailable(f"previous.files: malformed entry {rel_path!r}")
+        source = (retained_root / rel_path).resolve()
+        if not is_within(source, retained_root) or not source.is_file():
+            raise EditionRollbackUnavailable(f"{rel_path}: retained previous file is missing")
+        data = source.read_bytes()
+        if _sha256_bytes(data) != expected:
+            raise EditionVerificationFailed(
+                f"{rel_path}: retained previous bytes do not match the recorded digest"
+            )
+        staged.append((rel_path, data))
+
+    for rel_path, data in staged:
+        target = destination / rel_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    return [rel_path for rel_path, _ in staged]
+
+
+def activate(
+    staged: str | Path | dict[str, Any],
+    destination: str | Path,
+    *,
+    allow_canon: bool = False,
+) -> dict[str, Any]:
+    """Copy a verified staged edition into a destination and switch the pointer.
+
+    ``destination`` is required: this module has no default that points at canon.
+    Activation never deletes the prior tree; ``previous`` records it and its files
+    are retained under ``editions_home()/previous``.
+
+    ``allow_canon`` is the narrow canon exception (operator decision D2). Callers
+    must hold ``manage_knowledge_canon`` before passing it; the API route enforces
+    that gate.
+    """
+    root = _staging_path(staged)
+    resolved = _refuse_unsafe_root(destination, kind="install destination", allow_canon=allow_canon)
+    verification = verify(root)
+    resolved.mkdir(parents=True, exist_ok=True)
+
+    prior = read_active(resolved)
+    previous: dict[str, Any] | None = None
+    if prior:
+        previous = {
+            **_identity(prior),
+            "files": prior.get("files", []),
+            "totals": prior.get("totals", {}),
+            "licences": prior.get("licences", []),
+        }
+        retained = _retain_previous(resolved, prior)
+        if retained:
+            previous["retained_at"] = retained
+
+    for entry in verification["files"]:
+        target = resolved / entry["path"]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((root / entry["path"]).read_bytes())
+
+    active = {
+        "schema": ACTIVE_SCHEMA,
+        **_identity(
+            {
+                "edition_id": verification["edition_id"],
+                "edition": verification["edition"],
+                "version": verification["version"],
+                "digest": verification["source_manifest_digest"],
+                "install_digest": verification["install_digest"],
+                "activated_at": _utcnow(),
+            }
+        ),
+        "destination": str(resolved),
+        "files": verification["files"],
+        "totals": verification["totals"],
+        "licences": verification["licences"],
+        "previous": previous,
+    }
+    _write_json_atomic(resolved / ACTIVE_POINTER_NAME, active)
+    log.info("Activated edition %s at %s", active["edition_id"], resolved)
+    return {"active": active, "verified": verification}
+
+
+def rollback(destination: str | Path, *, allow_canon: bool = False) -> dict[str, Any]:
+    """Restore the recorded previous edition onto its destination.
+
+    The retained previous bytes are copied back before the pointer flips, so the
+    destination is verified immediately after a rollback. The tree that is rolled
+    back from is retained under ``editions_home()/previous`` and never deleted, so a
+    second rollback returns to it.
+    """
+
+    resolved = _refuse_unsafe_root(destination, kind="install destination", allow_canon=allow_canon)
+    active = read_active(resolved)
+    if not active:
+        raise EditionRollbackUnavailable(f"{ACTIVE_POINTER_NAME}: no active edition at {resolved}")
+    previous = active.get("previous")
+    if not isinstance(previous, dict) or not previous.get("digest"):
+        raise EditionRollbackUnavailable("previous: no previous edition recorded")
+
+    rolled_back_from = {
+        **_identity(active),
+        "files": active.get("files", []),
+        "totals": active.get("totals", {}),
+        "licences": active.get("licences", []),
+    }
+    # Retain the live tree before its files are replaced, so a rollback is reversible.
+    retained = _retain_previous(resolved, active)
+    if retained:
+        rolled_back_from["retained_at"] = retained
+
+    restored_paths = _restore_previous(resolved, previous)
+
+    restored = {
+        "schema": ACTIVE_SCHEMA,
+        **_identity(previous),
+        "activated_at": _utcnow(),
+        "destination": str(resolved),
+        "files": previous.get("files", []),
+        "totals": previous.get("totals", {}),
+        "licences": previous.get("licences", []),
+        "previous": rolled_back_from,
+    }
+    _write_json_atomic(resolved / ACTIVE_POINTER_NAME, restored)
+    log.info("Rolled back edition at %s to %s", resolved, restored["edition_id"])
+    return {
+        "active": restored,
+        "rolled_back_from": active.get("digest"),
+        "rolled_back_to": restored.get("digest"),
+        "restored_paths": restored_paths,
+    }
+
+
+def status(destination: str | Path) -> dict[str, Any]:
+    """Report the active edition, its verification state, totals and licences."""
+    resolved = Path(destination).expanduser().resolve()
+    active = read_active(resolved)
+    if not active:
+        return {
+            "destination": str(resolved),
+            "active": None,
+            "verified": None,
+            "unverified_paths": [],
+            "totals": {"files": 0, "bytes": 0},
+            "licences": [],
+            "previous": None,
+        }
+
+    unverified: list[str] = []
+    entries = active.get("files") if isinstance(active.get("files"), list) else []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        rel_path = entry.get("path")
+        if not isinstance(rel_path, str) or not rel_path:
+            unverified.append(str(rel_path))
+            continue
+        target = resolved / rel_path
+        if not target.is_file() or _sha256_file(target) != entry.get("sha256"):
+            unverified.append(rel_path)
+
+    return {
+        "destination": str(resolved),
+        "active": active,
+        "verified": not unverified,
+        "unverified_paths": unverified,
+        "totals": active.get("totals", {"files": len(entries), "bytes": 0}),
+        "licences": active.get("licences", []),
+        "previous": active.get("previous"),
     }
