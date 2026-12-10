@@ -219,6 +219,43 @@ def test_a_host_provided_application_is_never_installed():
     assert "provided by the host" in str(excinfo.value)
 
 
+def _model_entry() -> dict:
+    return {
+        "id": "demo-model",
+        "name": "Demo Model",
+        "type": "model",
+        "owner": "uCore Engineering",
+        "review_status": "reviewed",
+        "reviewed_at": "2026-12-10",
+        "licence": "Apache-2.0",
+        "provenance": {"source": "https://example.test/demo", "attribution": "Demo project"},
+        "release": {
+            "source": "ollama",
+            "version": None,
+            "signature": None,
+            "model_ref": "demo:1b",
+            "expected_digest": "b" * 64,
+        },
+        "platform": {"os": ["macos", "linux"], "cpu": ["arm64", "x86_64"]},
+        "requirements": {
+            "host_tools": ["ollama"],
+            "runtime": "native-binary",
+            "disk_bytes": 600_000_000,
+            "memory_bytes": 2_000_000_000,
+        },
+        "conflicts_with": [],
+    }
+
+
+def test_a_model_entry_is_refused_by_the_app_installer_with_a_job_pointer():
+    with pytest.raises(installer.AppInstallError) as excinfo:
+        installer.install(_model_entry())
+
+    message = str(excinfo.value)
+    assert "Ollama-owned" in message
+    assert "/api/assistant/models/pull" in message
+
+
 def test_rollback_without_a_previous_version_is_refused(tmp_path: Path):
     depot = _depot(tmp_path, V1)
     installer.install(_entry(V1), depot_root=depot)

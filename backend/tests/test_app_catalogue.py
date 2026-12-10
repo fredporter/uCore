@@ -102,6 +102,68 @@ def test_load_catalogue_reports_a_missing_file_by_name(tmp_path: Path):
     assert str(excinfo.value).startswith("catalogue: not found")
 
 
+def _model_entry(**overrides: object) -> dict:
+    entry = _entry(
+        id="demo-model",
+        name="Demo Model",
+        type="model",
+        licence="Apache-2.0",
+        release={
+            "source": "ollama",
+            "version": None,
+            "signature": None,
+            "model_ref": "demo:1b",
+            "expected_digest": "b" * 64,
+        },
+        requirements={
+            "host_tools": ["ollama"],
+            "runtime": "native-binary",
+            "disk_bytes": 600_000_000,
+            "memory_bytes": 2_000_000_000,
+        },
+    )
+    entry.update(overrides)
+    return entry
+
+
+def test_model_entry_validates_and_resolves_against_ollama(sandbox_home: Path):
+    entry = _model_entry()
+    validated = validate_entry(entry)
+    assert validated["release"]["model_ref"] == "demo:1b"
+    assert validated["requirements"]["memory_bytes"] == 2_000_000_000
+
+    ready = evaluate(entry, installed_models=[{"name": "demo:1b", "digest": "b" * 64}])
+    assert ready["state"] == "ready" and ready["installable"] is False
+
+    mismatch = evaluate(entry, installed_models=[{"name": "demo:1b", "digest": "c" * 64}])
+    assert mismatch["state"] == "available"
+    assert any(item["kind"] == "digest" for item in mismatch["blocking"])
+
+    absent = evaluate(entry, installed_models=[])
+    assert absent["state"] == "available"
+
+    no_ollama = evaluate(entry, installed_models=None)
+    assert no_ollama["state"] == "missing-runtime"
+
+
+def test_model_entry_bad_ref_and_bad_memory_are_refused():
+    bad = _model_entry(release={
+        "source": "ollama", "version": None, "signature": None,
+        "model_ref": "https://example.test/demo:1b", "expected_digest": "b" * 64,
+    })
+    with pytest.raises(AppCatalogueError) as excinfo:
+        validate_entry(bad)
+    assert str(excinfo.value).startswith("entry.release.model_ref: ")
+
+    bad_memory = _model_entry(requirements={
+        "host_tools": ["ollama"], "runtime": "native-binary",
+        "disk_bytes": 1, "memory_bytes": -1,
+    })
+    with pytest.raises(AppCatalogueError) as excinfo:
+        validate_entry(bad_memory)
+    assert str(excinfo.value).startswith("entry.requirements.memory_bytes: ")
+
+
 def test_missing_digest_is_named_by_field_path():
     entry = _entry(release=_release(sha256=None))
 

@@ -65,7 +65,9 @@ async def test_chat_uses_installed_local_model_and_conversation(monkeypatch):
         transport=httpx.MockTransport(respond), **kwargs,
     ))
     turns = [{"role": "user", "content": "Help me plan a garden."}]
-    assert await service.chat(turns) == {"model": "local:small", "content": "A local reply"}
+    reply = await service.chat(turns)
+    assert reply["model"] == "local:small" and reply["content"] == "A local reply"
+    assert "selected_reason" in reply and "fits_memory" in reply
     payload = json.loads(requests[-1].content)
     assert payload["messages"][1:] == turns
     assert payload["model"] == "local:small"
@@ -221,6 +223,26 @@ async def test_format_smith_missing_model_and_timeout_errors(monkeypatch):
 
 
 @pytest.mark.asyncio
+def test_selection_is_resident_first_and_policy_wins():
+    models = [
+        {"name": "qwen2.5-coder:7b", "local_chat": True, "coding_focused": True, "running": True, "size": 4 * 1024**3},
+        {"name": "general:3b", "local_chat": True, "coding_focused": False, "running": False, "size": 2 * 1024**3},
+    ]
+    # Resident coder model is not demoted for writing merely by name.
+    assert service.select_model(models, "project") == "qwen2.5-coder:7b"
+    assert service.select_model(models, "ucode") == "qwen2.5-coder:7b"
+    assert service.select_model(models, "project", policy_prefer="general:3b") == "general:3b"
+    # Existing snack preference still holds when nothing is resident.
+    cold = [{**m, "running": False} for m in models]
+    assert service.select_model(cold, "creative") == "general:3b"
+    reason = service.selection_reason(models, "project", host_memory=16 * 1024**3)
+    assert reason["model"] == "qwen2.5-coder:7b" and reason["fits_memory"] is True
+    oversized = service.selection_reason(models, "project", host_memory=1024**3)
+    assert oversized["fits_memory"] is False  # labelled, never refused
+    unknown = service.selection_reason(models, "project", host_memory=None)
+    assert unknown["fits_memory"] is None
+
+
 @pytest.mark.asyncio
 async def test_one_inventory_shape_serves_library_status_and_server_models(monkeypatch):
     """S0: one read model behind /api/assistant/library, /api/ollama/status, /api/server/models."""

@@ -262,7 +262,9 @@ def pick(task: str) -> dict:
     latency is not faithfulness: llama3.2:3b answered in 1.6s while mistral:7b took 9.4s,
     but on a real rewrite llama3.2 invented an owner for the pipe and mistral did not. So
     `prefer.<task>` names the quality choice, and the measured ranking answers when policy
-    is silent.
+    is silent. A currently-resident model is recorded as the reason when it is the pick
+    the evidence (policy/ranking) already names; selection stays advisory — see
+    ``local_assistant.selection_reason`` for the backend read model.
     """
     order = ranking().get("order") or []
     config = ollama_policy()

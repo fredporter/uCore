@@ -381,12 +381,62 @@ async def pull_events(name: str):
                             yield line
 
 
-def select_model(models: list[dict], purpose: str) -> str:
-    """Prefer an installed model whose advertised focus matches the activity."""
+def _fits_memory(model: dict, host_bytes: int | None) -> bool | None:
+    if host_bytes is None:
+        return None
+    size = model.get("size")
+    if not isinstance(size, (int, float)):
+        return None
+    return (float(size) + CONTEXT_ALLOWANCE_BYTES) <= host_bytes
+
+
+def select_model(models: list[dict], purpose: str, *, host_memory: int | None = None,
+                 policy_prefer: str | None = None) -> str:
+    """Advisory selection: policy wins, then resident, then purpose fit.
+
+    A ``*coder*`` model is never deprioritised for other purposes merely by
+    name; the coding substring is only today's last-resort tiebreak for the
+    ``ucode`` purpose. No model is refused for exceeding RAM — Ollama pages —
+    it is only labelled via :func:`selection_reason`.
+    """
     chat_models = [item for item in models if item.get("local_chat")]
+    if not chat_models:
+        return ""
+    names = {str(m.get("name", "")) for m in chat_models}
+    if policy_prefer and policy_prefer in names:
+        return policy_prefer
     coding = purpose == "ucode"
-    ordered = sorted(chat_models, key=lambda item: bool(item.get("coding_focused")) != coding)
-    return str(ordered[0]["name"]) if ordered else ""
+
+    def key(item: dict):
+        # Evidence first (resident), then today's purpose/name preference as the
+        # fallback tiebreak: a resident coder model is never demoted for a
+        # writing purpose merely because its name mentions code.
+        return (
+            0 if item.get("running") else 1,
+            0 if bool(item.get("coding_focused")) == coding else 1,
+            str(item.get("name", "")),
+        )
+
+    ordered = sorted(chat_models, key=key)
+    return str(ordered[0]["name"])
+
+
+def selection_reason(models: list[dict], purpose: str, *, host_memory: int | None = None,
+                     policy_prefer: str | None = None) -> dict:
+    """Explain the advisory pick: ``{model, selected_reason, fits_memory}``."""
+    selected = select_model(models, purpose, host_memory=host_memory, policy_prefer=policy_prefer)
+    item = next((m for m in models if str(m.get("name", "")) == selected), {})
+    if policy_prefer and selected == policy_prefer:
+        reason = f"policy prefer for {purpose}"
+    elif item.get("running"):
+        reason = "already resident in Ollama"
+    elif purpose == "ucode" and item.get("coding_focused"):
+        reason = "coding-focused for ucode"
+    elif selected:
+        reason = "installed local chat model"
+    else:
+        reason = "no installed local chat model"
+    return {"model": selected, "selected_reason": reason, "fits_memory": _fits_memory(item, host_memory)}
 
 
 async def maintain_models(action: str, names: list[str]):
@@ -494,6 +544,11 @@ async def chat(messages: list, model: str = "", specialist: str = "") -> dict:
     result = {"content": content, "model": selected}
     if specialist:
         result["specialist"] = specialist
+    chosen = next((m for m in models if m.get("name") == selected), {})
+    result["selected_reason"] = "explicit model" if model else (
+        "specialist preferred model" if pref_match else "automatic selection"
+    )
+    result["fits_memory"] = _fits_memory(chosen, host_memory_bytes())
     return result
 
 

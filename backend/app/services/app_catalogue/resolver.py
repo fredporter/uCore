@@ -85,12 +85,30 @@ def _disk_blocking(
     if snapshot.status != "blocked":
         return None
     return str(snapshot.binding_constraint or "capacity")
+def _ollama_model_state(record: dict[str, Any], installed_models: Any) -> tuple[str, str | None]:
+    """``(state, blocking_detail)`` for an ollama-source model entry."""
+    models = installed_models() if callable(installed_models) else installed_models
+    if models is None:
+        return AppState.MISSING_RUNTIME.value, "Ollama is unavailable on this host"
+    ref = str(record["release"].get("model_ref") or "")
+    expected = record["release"].get("expected_digest")
+    for item in models or []:
+        if isinstance(item, dict) and item.get("name") == ref:
+            if expected and item.get("digest") != expected:
+                return AppState.AVAILABLE.value, (
+                    f"{ref} is installed with a different digest than the reviewed pack"
+                )
+            return AppState.READY.value, None
+    return AppState.AVAILABLE.value, None
+
+
 def evaluate(
     entry: dict[str, Any],
     *,
     which: Callable[[str], str | None] = shutil.which,
     platform_prefix: tuple[str, str] | None = None,
     admission: Any = None,
+    installed_models: Any = None,
 ) -> dict[str, Any]:
     """Return ``{state, blocking, installable, detection}`` for one catalogue entry."""
     from app.services.app_catalogue import installer
@@ -162,6 +180,24 @@ def evaluate(
 
     installed = _installed(record)
     detection["installed"] = installed
+
+    if record["type"] == "model" and release["source"] == "ollama":
+        # Bytes stay Ollama-owned: ready iff installed with the reviewed digest.
+        model_state, model_detail = _ollama_model_state(record, installed_models)
+        detection["model_ref"] = release.get("model_ref")
+        detection["expected_digest"] = release.get("expected_digest")
+        if platform_blocked:
+            model_state = AppState.UNAVAILABLE.value
+        if model_detail and model_state == AppState.AVAILABLE.value:
+            blocking.append({"kind": "digest", "detail": model_detail})
+        if model_state == AppState.MISSING_RUNTIME.value and "ollama" not in detection["host_tools"]:
+            detection["host_tools"]["ollama"] = {"present": False, "provider": None, "version": None}
+        return {
+            "state": model_state,
+            "blocking": blocking,
+            "installable": False,
+            "detection": detection,
+        }
 
     state = AppState.AVAILABLE
     if platform_blocked:

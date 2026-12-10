@@ -54,7 +54,7 @@ class AppState(str, Enum):
     FAILED = "failed"
 
 
-RELEASE_SOURCES = frozenset({"host-tool", "depot"})
+RELEASE_SOURCES = frozenset({"host-tool", "depot", "ollama"})
 PLATFORM_OS = frozenset({"macos", "linux"})
 PLATFORM_CPU = frozenset({"arm64", "x86_64"})
 RUNTIMES = frozenset({"native-binary", "python-package", "node-package", "undeclared"})
@@ -167,6 +167,40 @@ def _validate_release(raw: Any, field: str) -> dict[str, Any]:
     digest = release.get("sha256")
     size = release.get("bytes")
 
+    if source == "ollama":
+        # Reviewed offline pack: Ollama owns the bytes. install() refuses these
+        # and points at the durable download job (S1); resolver checks the
+        # post-pull digest. Signature stays null (digest-only, D4 inherited).
+        model_ref = _require_text(release.get("model_ref"), f"{field}.model_ref")
+        try:
+            from app.services.local_assistant import validate_model_reference
+
+            validate_model_reference(model_ref)
+        except ValueError as exc:
+            _fail(f"{field}.model_ref", str(exc))
+        expected = release.get("expected_digest")
+        if expected is not None:
+            expected = _require_text(expected, f"{field}.expected_digest").lower()
+            if not _SHA256_RE.match(expected):
+                _fail(f"{field}.expected_digest", "must be 64 hexadecimal characters")
+        if digest is not None or size is not None:
+            _fail(
+                f"{field}.sha256",
+                "an ollama release is pulled by Ollama, so it carries no staged digest",
+            )
+        normalized.update(
+            {
+                "host_tool": None,
+                "host_path": None,
+                "artifact": None,
+                "sha256": None,
+                "bytes": None,
+                "model_ref": model_ref,
+                "expected_digest": expected,
+            }
+        )
+        return normalized
+
     if source == "host-tool":
         host_tool = _optional_text(release.get("host_tool"), f"{field}.host_tool")
         host_path = _optional_text(release.get("host_path"), f"{field}.host_path")
@@ -256,13 +290,18 @@ def _validate_requirements(raw: Any, field: str, *, review_status: str) -> dict[
             "a reviewed entry must declare its runtime; 'undeclared' is for "
             "discovered-unqualified rows only",
         )
-    return {
+    normalized: dict[str, Any] = {
         "host_tools": host_tools,
         "runtime": runtime,
         "disk_bytes": _require_int(
             requirements.get("disk_bytes"), f"{field}.disk_bytes", minimum=0
         ),
     }
+    if requirements.get("memory_bytes") is not None:
+        normalized["memory_bytes"] = _require_int(
+            requirements.get("memory_bytes"), f"{field}.memory_bytes", minimum=0
+        )
+    return normalized
 
 
 def validate_entry(entry: Any, *, field: str = "entry") -> dict[str, Any]:
@@ -315,6 +354,11 @@ def validate_entry(entry: Any, *, field: str = "entry") -> dict[str, Any]:
         normalized["reviewed_at"] = _optional_text(
             entry.get("reviewed_at"), f"{field}.reviewed_at"
         )
+
+    if app_type == "model" and normalized["release"].get("source") != "ollama":
+        _fail(f"{field}.release.source", "a model entry must use release.source 'ollama'")
+    if normalized["release"].get("source") == "ollama" and app_type != "model":
+        _fail(f"{field}.type", "release.source 'ollama' is only for type 'model' entries")
 
     for key in ("description", "homepage", "note"):
         if entry.get(key) is not None:

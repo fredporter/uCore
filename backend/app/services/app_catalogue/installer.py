@@ -144,6 +144,13 @@ def _refuse_uninstallable(record: dict[str, Any]) -> None:
     """Refuse anything this card must not install, before a byte is written."""
     app_id = record["id"]
     release = record["release"]
+    if release["source"] == "ollama":
+        raise AppInstallError(
+            f"{app_id}: model bytes stay Ollama-owned and are never staged through the "
+            "app installer; use the durable download job "
+            "(POST /api/assistant/models/pull) — the directions are opposite to a Depot "
+            "install, deliberately"
+        )
     if release["source"] != "depot":
         raise AppInstallError(
             f"{app_id}: provided by the host; installing a second copy beside "
