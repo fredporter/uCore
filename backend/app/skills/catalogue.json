@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "modules": [
     {
       "module": "ask_vault.py",
@@ -11,7 +11,21 @@
         "Vault",
         "Shared",
         "Public"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": true,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [
+          "knowledge.search"
+        ],
+        "host_tools": []
+      }
     },
     {
       "module": "attach_context.py",
@@ -22,7 +36,19 @@
       "allowed_roots": [
         "Code",
         "Vault"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": true,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [],
+        "host_tools": []
+      }
     },
     {
       "module": "backup.py",
@@ -35,7 +61,19 @@
         "Vault",
         "Shared",
         "Public"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": false,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [],
+        "host_tools": []
+      }
     },
     {
       "module": "brain_sync.py",
@@ -46,7 +84,21 @@
       "allowed_roots": [
         "UDOS_HOME",
         "Vault"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": false,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [],
+        "host_tools": [
+          "ollama"
+        ]
+      }
     },
     {
       "module": "clipboard_maintenance.py",
@@ -56,7 +108,21 @@
       "lane": "maintenance",
       "allowed_roots": [
         "UDOS_HOME"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": false,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [],
+        "host_tools": [
+          "osascript"
+        ]
+      }
     },
     {
       "module": "connections_sync.py",
@@ -67,7 +133,19 @@
       "allowed_roots": [
         "UDOS_HOME",
         "Vault"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": true,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [],
+        "host_tools": []
+      }
     },
     {
       "module": "device_research.py",
@@ -77,7 +155,21 @@
       "lane": "knowledge",
       "allowed_roots": [
         "Code"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": true,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [
+          "knowledge.search"
+        ],
+        "host_tools": []
+      }
     },
     {
       "module": "docs_mirror_sync.py",
@@ -88,7 +180,21 @@
       "allowed_roots": [
         "UDOS_HOME",
         "Code"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": false,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [
+          "knowledge.search"
+        ],
+        "host_tools": []
+      }
     },
     {
       "module": "engineering_reconcile.py",
@@ -99,7 +205,19 @@
       "allowed_roots": [
         "UDOS_HOME",
         "Code"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": false,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [],
+        "host_tools": []
+      }
     },
     {
       "module": "episodic_log.py",
@@ -109,7 +227,19 @@
       "lane": "memory",
       "allowed_roots": [
         "UDOS_HOME"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": true,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [],
+        "host_tools": []
+      }
     },
     {
       "module": "flow_dedupe.py",
@@ -119,7 +249,21 @@
       "lane": "workflow",
       "allowed_roots": [
         "UDOS_HOME"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": false,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [
+          "workflow.run"
+        ],
+        "host_tools": []
+      }
     },
     {
       "module": "git_maintenance.py",
@@ -129,7 +273,21 @@
       "lane": "developer",
       "allowed_roots": [
         "Code"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": true,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [],
+        "host_tools": [
+          "git"
+        ]
+      }
     },
     {
       "module": "lint_fix.py",
@@ -139,7 +297,21 @@
       "lane": "developer",
       "allowed_roots": [
         "Code"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": true,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [],
+        "host_tools": [
+          "git"
+        ]
+      }
     },
     {
       "module": "ollama_health.py",
@@ -149,7 +321,21 @@
       "lane": "maintenance",
       "allowed_roots": [
         "UDOS_HOME"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": true,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [],
+        "host_tools": [
+          "ollama"
+        ]
+      }
     },
     {
       "module": "ollama_models.py",
@@ -159,7 +345,21 @@
       "lane": "maintenance",
       "allowed_roots": [
         "UDOS_HOME"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": true,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [],
+        "host_tools": [
+          "ollama"
+        ]
+      }
     },
     {
       "module": "prose_edit.py",
@@ -172,7 +372,19 @@
         "Vault",
         "Shared",
         "Public"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": true,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [],
+        "host_tools": []
+      }
     },
     {
       "module": "prose_summarise.py",
@@ -185,7 +397,19 @@
         "Vault",
         "Shared",
         "Public"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": true,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [],
+        "host_tools": []
+      }
     },
     {
       "module": "skill_nuggets_and_spool.py",
@@ -195,7 +419,21 @@
       "lane": "recovery",
       "allowed_roots": [
         "UDOS_HOME"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": true,
+      "requires": {
+        "extensions": [
+          "ucore-skills"
+        ],
+        "apps": [],
+        "capabilities": [],
+        "host_tools": []
+      }
     },
     {
       "module": "skill_self_heal.py",
@@ -206,7 +444,21 @@
       "allowed_roots": [
         "Code",
         "UDOS_HOME"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": true,
+      "requires": {
+        "extensions": [
+          "ucore-skills"
+        ],
+        "apps": [],
+        "capabilities": [],
+        "host_tools": []
+      }
     },
     {
       "module": "skill_vault_discovery.py",
@@ -218,7 +470,21 @@
         "Vault",
         "Shared",
         "Public"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": true,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [
+          "knowledge.search"
+        ],
+        "host_tools": []
+      }
     },
     {
       "module": "spool_compact.py",
@@ -228,7 +494,19 @@
       "lane": "recovery",
       "allowed_roots": [
         "UDOS_HOME"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": false,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [],
+        "host_tools": []
+      }
     },
     {
       "module": "summarise_excerpt.py",
@@ -236,7 +514,19 @@
       "lifecycle": "active",
       "risk": "read",
       "lane": "assist",
-      "allowed_roots": []
+      "allowed_roots": [],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": true,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [],
+        "host_tools": []
+      }
     },
     {
       "module": "tasker_sync.py",
@@ -246,7 +536,21 @@
       "lane": "workflow",
       "allowed_roots": [
         "UDOS_HOME"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": false,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [
+          "workflow.run"
+        ],
+        "host_tools": []
+      }
     },
     {
       "module": "vault_sync.py",
@@ -259,7 +563,21 @@
         "Shared",
         "Public",
         "UDOS_HOME"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": false,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [
+          "knowledge.search"
+        ],
+        "host_tools": []
+      }
     },
     {
       "module": "workflow_audit.py",
@@ -269,7 +587,21 @@
       "lane": "workflow",
       "allowed_roots": [
         "UDOS_HOME"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": true,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [
+          "workflow.run"
+        ],
+        "host_tools": []
+      }
     },
     {
       "module": "workflow_guard.py",
@@ -279,7 +611,21 @@
       "lane": "workflow",
       "allowed_roots": [
         "UDOS_HOME"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": true,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [
+          "workflow.run"
+        ],
+        "host_tools": []
+      }
     },
     {
       "module": "workflow_pause.py",
@@ -289,7 +635,21 @@
       "lane": "workflow",
       "allowed_roots": [
         "UDOS_HOME"
-      ]
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": true,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [
+          "workflow.run"
+        ],
+        "host_tools": []
+      }
     }
   ]
 }

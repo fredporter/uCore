@@ -24,12 +24,26 @@ SERVER_RUN_FIELDS = frozenset({"execution_authorized", "context"})
 def _catalogue_modules() -> list[dict]:
     data = json.loads(CATALOGUE_PATH.read_text(encoding="utf-8"))
     modules = data.get("modules")
-    if data.get("version") != 1 or not isinstance(modules, list):
+    if data.get("version") != 2 or not isinstance(modules, list):
         raise RuntimeError("Invalid internal capability catalogue")
-    required = {"module", "owner", "lifecycle", "risk", "lane", "allowed_roots"}
+    # v2 (A06): every module carries the reviewed-manifest roll-up.
+    required = {
+        "module", "owner", "lifecycle", "risk", "lane", "allowed_roots",
+        "version", "provenance", "licence", "review_status", "reviewed_at",
+        "optional", "requires",
+    }
     for item in modules:
         if not isinstance(item, dict) or required - set(item):
             raise RuntimeError("Incomplete internal capability catalogue entry")
+        if item.get("review_status") != "reviewed" or not item.get("reviewed_at"):
+            raise RuntimeError("Internal capability catalogue entry is not reviewed")
+        if not isinstance(item.get("optional"), bool):
+            raise RuntimeError("Internal capability catalogue entry must declare optional")
+        requires = item.get("requires")
+        if not isinstance(requires, dict) or not {
+            "extensions", "apps", "capabilities", "host_tools"
+        } <= set(requires):
+            raise RuntimeError("Internal capability catalogue entry has incomplete requires")
     names = [item["module"] for item in modules]
     if len(names) != len(set(names)):
         raise RuntimeError("Duplicate internal capability catalogue module")
@@ -108,6 +122,8 @@ def _manifest_fields(skill: BaseSkill, catalogue: dict) -> dict:
             "extensions": list(requires.get("extensions") or []),
             "apps": list(requires.get("apps") or []),
             "capabilities": list(requires.get("capabilities") or []),
+            # Catalogue-only key: host programs (D6). Meta has no such field.
+            "host_tools": list(requires.get("host_tools") or []),
         },
         "optional": bool(catalogue.get("optional", getattr(meta, "optional", True))),
         "enabled": skill_enabled_map().get(meta.id, True),
