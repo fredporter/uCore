@@ -71,7 +71,13 @@ inferred (all capabilities `delete: False`; `test_missing_mapped_remote_is_an_er
 
 ## Subtask results
 
-_Pending subtasks 1–6; filled in at their checkpoints and completed in subtask 7._
+### Subtask 1 — stable-ID / relink pinning
+
+`test_connection_collection.py`: `test_link_after_uncertain_export_requires_review_then_relinks_without_duplicate` (uncertain create → pending export → `link()` → `review_required` + conflict → combine → repeat pulls keep one record/one replica, no second create), `test_link_refuses_remote_already_linked_to_another_record`, `test_relinked_task_pulls_without_duplicate`. No production change; `test_uncertain_create_is_not_retried_as_another_creation` stays green.
+
+### Subtask 2 — deletion non-inference across kinds
+
+_Pending._
 
 ## Follow-ons (not this card)
 

@@ -562,3 +562,83 @@ def test_disconnect_retains_records_replicas_and_pending_exports(fixture):
     assert store.replica(cid, "contacts:remote-1")["record"] == imported["id"]
     assert [row["record"] for row in store.pending_exports("default")] == [uncertain["id"]]
     assert asyncio.run(engine.sync("default", cid, manual=True)) == {"state": "disconnected"}
+
+
+def test_link_after_uncertain_export_requires_review_then_relinks_without_duplicate(fixture):
+    store, adapter, connection, engine = fixture
+    cid = connection["id"]
+    local = store.save(
+        "default", "contacts",
+        {"title": "Alice Local Dup", "body": "", "emails": ["a@example.com"],
+         "destinations": [cid]},
+    )
+    adapter.rows = []
+
+    def uncertain(*args):
+        raise RuntimeError("Network dropped after request")
+
+    adapter.push = uncertain
+    assert sync(fixture)["state"] == "error"
+    assert [row["record"] for row in store.pending_exports("default")] == [local["id"]]
+    assert store.replica(cid, "contacts:remote-1") is None
+    # The create actually landed remotely; link the surviving remote instead of retrying.
+    adapter.rows = [
+        {"id": "remote-1", "version": "1",
+         "data": {"title": "Alice", "body": "Original", "emails": ["a@example.com"]}}
+    ]
+
+    def push_ok(_connection, _kind, _scope, record, mapping):
+        adapter.writes.append(copy.deepcopy(record))
+        return {"id": mapping["remote"].split(":", 1)[1] if mapping else "new-remote",
+                "version": "2"}
+
+    adapter.push = push_ok
+    assert engine.link("default", cid, local["id"], "remote-1") == {"state": "review_required"}
+    assert store.pending_exports("default") == []
+    assert store.replica(cid, "contacts:remote-1")["record"] == local["id"]
+    conflicts = store.conflicts("default")
+    assert len(conflicts) == 1 and conflicts[0]["remote"] == "contacts:remote-1"
+    assert len(store.records("default", "contacts")) == 1
+    engine.resolve("default", cid, "contacts:remote-1", "combine")
+    assert not store.conflicts("default")
+    sync(fixture)
+    sync(fixture)
+    # Identity is stable across repeats: one record, one replica, never a second create.
+    assert len(store.records("default", "contacts")) == 1
+    assert [row["remote"] for row in store.replicas(cid)] == ["contacts:remote-1"]
+    assert all(w["id"] == local["id"] for w in adapter.writes)
+    assert store.pending_exports("default") == []
+
+
+def test_link_refuses_remote_already_linked_to_another_record(fixture):
+    store, adapter, connection, engine = fixture
+    cid = connection["id"]
+    sync(fixture)
+    first = store.records("default", "contacts")[0]
+    other = store.save("default", "contacts", {"title": "Bravo", "body": ""})
+    with pytest.raises(ValueError, match="already linked"):
+        engine.link("default", cid, other["id"], "remote-1")
+    assert store.replica(cid, "contacts:remote-1")["record"] == first["id"]
+    assert store.replica(cid, "contacts:remote-1")["record"] != other["id"]
+    assert len(store.records("default", "contacts")) == 2
+
+
+def test_relinked_task_pulls_without_duplicate(fixture):
+    store, adapter, connection, engine = fixture
+    cid = connection["id"]
+    config = connection["config"]
+    config["collections"]["tasks"] = {"lists": ["list-1"], "direction": "pull"}
+    store.configure("default", "google", config, cid)
+    local = store.save("default", "tasks", {"title": "Local task copy", "body": "", "status": "todo"})
+    store.begin_export(cid, local["id"], "tasks")
+    adapter.rows = [
+        {"id": "task-remote-1", "version": "1",
+         "data": {"title": "Remote task", "body": "Remote body", "status": "todo"}}
+    ]
+    assert engine.link("default", cid, local["id"], "task-remote-1") == {"state": "review_required"}
+    assert store.pending_exports("default") == []
+    engine.resolve("default", cid, "tasks:task-remote-1", "combine")
+    sync(fixture)
+    tasks = store.records("default", "tasks")
+    assert len(tasks) == 1 and tasks[0]["id"] == local["id"]
+    assert store.replica(cid, "tasks:task-remote-1")["record"] == local["id"]
