@@ -94,7 +94,18 @@ async def read_body(request):
     return value
 
 
-async def pull(request):
+def _download_queue(request):
+    from app.services.model_download_jobs import get_queue
+
+    try:
+        queue = request.app.get("model_download_queue")
+    except Exception:  # noqa: BLE001 - mocked requests in tests
+        queue = None
+    return queue or get_queue()
+
+
+async def pull_job_create(request):
+    """POST /api/assistant/models/pull — durable job (202 + job_id). D2 assumed approved."""
     active_assistant_profile(request, "manage_models")
     value = await read_body(request)
     name = value.get("model")
@@ -105,7 +116,49 @@ async def pull(request):
         service.local_url()
     except ValueError as exc:
         raise web.HTTPBadRequest(text=str(exc)) from None
-    response = web.StreamResponse(headers={"Content-Type": "application/x-ndjson", "Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+    try:
+        job = await _download_queue(request).enqueue(str(name), pack_id=value.get("pack_id") or None)
+    except ValueError as exc:
+        raise web.HTTPBadRequest(text=str(exc)) from None
+    return web.json_response({**job, "job_id": job["id"]}, status=202)
+
+
+async def pull_job_status(request):
+    active_assistant_profile(request, "local_models")
+    job = _download_queue(request).get(request.match_info["job_id"])
+    if job is None:
+        raise web.HTTPNotFound(text="Download job not found")
+    return web.json_response(job)
+
+
+async def pull_job_list(request):
+    active_assistant_profile(request, "local_models")
+    active = request.query.get("active") in ("1", "true")
+    return web.json_response({"jobs": _download_queue(request).list_jobs(active_only=active)})
+
+
+async def pull_job_cancel(request):
+    active_assistant_profile(request, "manage_models")
+    try:
+        job = await _download_queue(request).cancel(request.match_info["job_id"])
+    except KeyError:
+        raise web.HTTPNotFound(text="Download job not found") from None
+    return web.json_response(job)
+
+
+async def pull(request):
+    """Deprecated NDJSON stream alias; kept one release for existing clients (D2)."""
+    active_assistant_profile(request, "manage_models")
+    value = await read_body(request)
+    name = value.get("model")
+    if value.get("confirm") is not True:
+        raise web.HTTPBadRequest(text="Choose and confirm a curated model download first")
+    try:
+        service.validate_model_reference(name)
+        service.local_url()
+    except ValueError as exc:
+        raise web.HTTPBadRequest(text=str(exc)) from None
+    response = web.StreamResponse(headers={"Content-Type": "application/x-ndjson", "Cache-Control": "no-store", "X-Accel-Buffering": "no", "Deprecation": "true", "Link": '</api/assistant/models/pull>; rel="successor-version"'})
     await response.prepare(request)
     try:
         async for line in service.pull_events(name):
@@ -180,7 +233,11 @@ def register(app):
     app.router.add_get("/api/assistant/settings", settings)
     app.router.add_post("/api/assistant/settings", update_settings)
     app.router.add_get("/api/assistant/library", library)
-    app.router.add_post("/api/assistant/models/pull", pull)
+    app.router.add_post("/api/assistant/models/pull", pull_job_create)
+    app.router.add_get("/api/assistant/models/pull", pull_job_list)
+    app.router.add_get("/api/assistant/models/pull/{job_id}", pull_job_status)
+    app.router.add_post("/api/assistant/models/pull/{job_id}/cancel", pull_job_cancel)
+    app.router.add_post("/api/assistant/models/pull-stream", pull)
     app.router.add_delete("/api/assistant/models", remove)
     app.router.add_post("/api/snacks/roundtable-models/{action}", model_snack)
     app.router.add_post("/api/assistant/roundtable", roundtable)
