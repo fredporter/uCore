@@ -6,6 +6,7 @@ Provides endpoints for:
 - Reverting personal overrides to restore canonical baseline
 - Automated AI preflight linting (privacy scrub, Prose casing, offline assets)
 - Cryptographic submission bundle packaging for community/wizard contribution
+- Wizard review decisions recorded on the package itself (review.json)
 """
 
 from __future__ import annotations
@@ -14,9 +15,15 @@ import logging
 
 from aiohttp import web
 
-from app.services.knowledge_overlay import KnowledgeOverlayResolver
+from app.services.knowledge_overlay import (
+    KnowledgeOverlayResolver,
+    SubmissionIntegrityError,
+    SubmissionNotFound,
+)
 
 log = logging.getLogger("ucore.api.federation")
+
+CAPABILITY = "manage_knowledge_canon"
 
 _resolver = KnowledgeOverlayResolver()
 
@@ -177,6 +184,50 @@ async def handle_federation_submissions(_request: web.Request) -> web.Response:
     return web.json_response({"submissions": submissions, "count": len(submissions)})
 
 
+async def handle_federation_review_submission(request: web.Request) -> web.Response:
+    """POST /api/knowledge/federation/submissions/{submission_id}/review — wizard decision."""
+    from app.services.identity import has_publishing_capability
+
+    if not has_publishing_capability(CAPABILITY):
+        return web.json_response(
+            {"error": "Reviewing submissions requires an administrator (wizard/owner) profile."},
+            status=403,
+        )
+
+    submission_id = request.match_info.get("submission_id", "").strip()
+    try:
+        body = await request.json()
+    except Exception:
+        return web.json_response({"error": "Invalid JSON body"}, status=400)
+    if not isinstance(body, dict):
+        return web.json_response({"error": "Expected a JSON object body"}, status=400)
+
+    decision = str(body.get("decision") or "").strip()
+    reviewer = str(body.get("reviewer") or "").strip()
+    notes = str(body.get("notes") or "").strip()
+    if not decision:
+        return web.json_response({"error": "'decision' is required"}, status=400)
+
+    resolver = get_resolver()
+    try:
+        review = resolver.review_submission(
+            submission_id=submission_id,
+            decision=decision,
+            reviewer=reviewer,
+            notes=notes,
+        )
+        return web.json_response({"success": True, "review": review})
+    except SubmissionNotFound as exc:
+        return web.json_response({"error": str(exc)}, status=404)
+    except SubmissionIntegrityError as exc:
+        return web.json_response({"error": str(exc)}, status=409)
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=422)
+    except Exception as exc:
+        log.exception("Error recording submission review: %s", exc)
+        return web.json_response({"error": str(exc)}, status=500)
+
+
 def register_federation_routes(app: web.Application) -> None:
     """Register Knowledge Federation endpoints."""
     app.router.add_get("/api/knowledge/federation/summary", handle_federation_summary)
@@ -187,4 +238,5 @@ def register_federation_routes(app: web.Application) -> None:
     app.router.add_post("/api/knowledge/federation/preflight", handle_federation_preflight)
     app.router.add_post("/api/knowledge/federation/export-submission", handle_federation_export_submission)
     app.router.add_get("/api/knowledge/federation/submissions", handle_federation_submissions)
+    app.router.add_post("/api/knowledge/federation/submissions/{submission_id}/review", handle_federation_review_submission)
     log.info("Registered Knowledge Federation API routes")

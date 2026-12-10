@@ -12,6 +12,8 @@ In accordance with AGENTS.md and KNOWLEDGE_LAYERING_AND_CONTRIBUTION_SPEC.md:
 - Submission packaging outputs manifest.json, diff.patch, and provenance.json
   under ~/Vault/Memory/Activity/Transport/submissions/ without dot-directory concealment.
 - AI preflight linting sanitizes private paths (/Users/...) and credentials.
+- A wizard review writes review.json inside the package itself; ``accepted`` only
+  marks the package eligible for the next edition candidate and never writes canon.
 """
 
 from __future__ import annotations
@@ -34,6 +36,20 @@ from app.knowledge.config import (
 )
 
 log = logging.getLogger("ucore.knowledge.overlay")
+
+# A wizard review records a decision inside the submission package itself. There is
+# no hidden runtime store: the decision travels with the package.
+REVIEW_FILE = "review.json"
+REVIEW_DECISIONS = ("accepted", "rejected", "changes_requested")
+
+
+class SubmissionNotFound(FileNotFoundError):
+    """Raised when a submission id does not name a package in the submissions root."""
+
+
+class SubmissionIntegrityError(ValueError):
+    """Raised when a submission package is incomplete or its bytes were altered."""
+
 
 # Regex patterns for preflight linting
 _HOME_PATH_RE = re.compile(r"/(?:Users|home)/[a-zA-Z0-9_\.\-]+(?:\/[a-zA-Z0-9_\.\-]+)*")
@@ -517,10 +533,161 @@ class KnowledgeOverlayResolver:
                             "manifest": manifest,
                             "patch_exists": (d / "diff.patch").is_file(),
                             "provenance_exists": (d / "provenance.json").is_file(),
+                            "review": self._review_summary(d),
                         })
                     except Exception:
                         pass
         return results
+
+    def _package_dir(self, submission_id: str) -> Path:
+        """Resolve one submission package id strictly inside the submissions root."""
+        cleaned = str(submission_id).strip()
+        if not cleaned or cleaned in (".", "..") or "/" in cleaned or "\\" in cleaned:
+            raise SubmissionNotFound(f"Invalid submission id: {submission_id!r}")
+        package = (self.submissions_root / cleaned).resolve()
+        try:
+            package.relative_to(self.submissions_root)
+        except ValueError:
+            raise SubmissionNotFound(f"Invalid submission id: {submission_id!r}") from None
+        if not package.is_dir():
+            raise SubmissionNotFound(f"Unknown submission: {cleaned}")
+        return package
+
+    def _review_summary(self, package: Path) -> dict[str, Any] | None:
+        """Return the latest recorded decision for a package, if any."""
+        review_path = package / REVIEW_FILE
+        if not review_path.is_file():
+            return None
+        try:
+            payload = json.loads(review_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None
+        if not isinstance(payload, dict):
+            return None
+        current = payload.get("current") if isinstance(payload.get("current"), dict) else {}
+        history = payload.get("history") if isinstance(payload.get("history"), list) else []
+        return {
+            "decision": current.get("decision"),
+            "reviewer": current.get("reviewer"),
+            "reviewed_at": current.get("reviewed_at"),
+            "stale": bool(current.get("stale")),
+            "eligible_for_next_edition": bool(current.get("eligible_for_next_edition")),
+            "history_count": len(history),
+        }
+
+    def read_submission_review(self, submission_id: str) -> dict[str, Any] | None:
+        """Read the recorded review payload for one submission package."""
+        package = self._package_dir(submission_id)
+        review_path = package / REVIEW_FILE
+        if not review_path.is_file():
+            return None
+        try:
+            payload = json.loads(review_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise SubmissionIntegrityError(f"{REVIEW_FILE}: unreadable: {exc}") from exc
+        return payload if isinstance(payload, dict) else None
+
+    def review_submission(
+        self,
+        submission_id: str,
+        decision: str,
+        reviewer: str = "",
+        notes: str = "",
+    ) -> dict[str, Any]:
+        """Record a wizard decision on a submission package.
+
+        The package is verified first: manifest.json, diff.patch and provenance.json
+        must exist, and diff.patch must match the checksum recorded in the manifest.
+        A layer-2 document that no longer matches ``content_sha256`` is recorded as
+        ``stale`` instead of being silently accepted. ``accepted`` only means eligible
+        for the next edition candidate: this never writes canon and never installs.
+        """
+        normalized = str(decision or "").strip().lower()
+        if normalized not in REVIEW_DECISIONS:
+            raise ValueError(
+                f"decision: must be one of {', '.join(REVIEW_DECISIONS)} (got {decision!r})"
+            )
+        package = self._package_dir(submission_id)
+        manifest_path = package / "manifest.json"
+        diff_path = package / "diff.patch"
+        provenance_path = package / "provenance.json"
+        for name, path in (
+            ("manifest.json", manifest_path),
+            ("diff.patch", diff_path),
+            ("provenance.json", provenance_path),
+        ):
+            if not path.is_file():
+                raise SubmissionIntegrityError(
+                    f"{name}: missing from submission package {package.name}"
+                )
+
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            provenance = json.loads(provenance_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise SubmissionIntegrityError(
+                f"submission package {package.name}: unreadable: {exc}"
+            ) from exc
+        if not isinstance(manifest, dict) or not isinstance(provenance, dict):
+            raise SubmissionIntegrityError(
+                f"submission package {package.name}: manifest or provenance is not an object"
+            )
+
+        patch_text = diff_path.read_text(encoding="utf-8")
+        recorded_checksum = str(manifest.get("diff_checksum_sha256") or "")
+        actual_checksum = _sha256(patch_text)
+        if actual_checksum != recorded_checksum:
+            raise SubmissionIntegrityError(
+                f"diff.patch: checksum {actual_checksum} does not match manifest {recorded_checksum}"
+            )
+
+        rel_path = str(manifest.get("rel_path") or "").strip()
+        content_sha = str(provenance.get("content_sha256") or "")
+        observed_sha: str | None = None
+        if rel_path and content_sha:
+            try:
+                resolved = self.resolve(rel_path)
+                observed_sha = _sha256(resolved["content"]) if resolved["found"] else None
+            except ValueError:
+                observed_sha = None
+        stale = bool(content_sha) and observed_sha != content_sha
+
+        record = {
+            "decision": normalized,
+            "reviewer": str(reviewer or "").strip(),
+            "notes": str(notes or "").strip(),
+            "reviewed_at": datetime.now(timezone.utc).isoformat(),
+            "manifest_digest": _sha256(json.dumps(manifest, sort_keys=True, separators=(",", ":"))),
+            "diff_checksum_sha256": recorded_checksum,
+            "content_sha256": content_sha or None,
+            "observed_content_sha256": observed_sha,
+            "stale": stale,
+            "eligible_for_next_edition": normalized == "accepted" and not stale,
+        }
+
+        review_path = package / REVIEW_FILE
+        history: list[dict[str, Any]] = []
+        if review_path.is_file():
+            try:
+                existing = json.loads(review_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                existing = None
+            if isinstance(existing, dict) and isinstance(existing.get("history"), list):
+                history = [entry for entry in existing["history"] if isinstance(entry, dict)]
+        history.append(record)
+
+        payload = {
+            "submission_id": package.name,
+            "manifest_digest": record["manifest_digest"],
+            "current": record,
+            "history": history,
+        }
+        temp_path = package / f".{REVIEW_FILE}.{uuid.uuid4().hex[:8]}.tmp"
+        temp_path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+        os.replace(temp_path, review_path)
+
+        log.info("Recorded review '%s' for submission %s", normalized, package.name)
+        return {"package_path": str(package), "review_path": str(review_path), **payload}
 
     def get_federation_summary(self) -> dict[str, Any]:
         """Return system-wide federation layer statistics."""

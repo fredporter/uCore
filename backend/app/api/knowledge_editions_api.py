@@ -38,10 +38,9 @@ FORBIDDEN = "Managing installed knowledge editions requires an administrator pro
 
 def _has_capability() -> bool:
     """Read the capability lazily so profile switches and tests take effect."""
-    from app.services.identity import get_full_identity
+    from app.services.identity import has_publishing_capability
 
-    capabilities = get_full_identity().get("publishing_capabilities") or {}
-    return bool(capabilities.get(CAPABILITY))
+    return has_publishing_capability(CAPABILITY)
 
 
 def _forbidden() -> web.Response:

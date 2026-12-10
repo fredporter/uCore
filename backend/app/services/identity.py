@@ -348,6 +348,12 @@ def get_full_identity() -> dict[str, Any]:
     }
 
 
+def has_publishing_capability(name: str) -> bool:
+    """Return whether the active profile holds one publishing, domain or canon capability."""
+    capabilities = get_full_identity().get("publishing_capabilities") or {}
+    return bool(capabilities.get(name))
+
+
 def ensure_identity() -> Identity:
     """Ensure identity exists, auto-initializing if needed."""
     identity = load_identity()

@@ -9,10 +9,12 @@ Verifies:
 6. AI Preflight Linter: Sanitizes privacy leaks (/Users/..., credentials), checks Prose & USX standards.
 7. Submission Packaging: Cryptographic bundle (manifest.json, diff.patch, provenance.json) in ~/Vault/dispatches/submissions/.
 8. REST API Endpoints: /summary, /overlays, /resolve, /overlay, /revert, /preflight, /export-submission, /submissions.
+9. Wizard Review: decisions recorded in review.json inside the package; tampered patches refused; canon never written.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -21,7 +23,13 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from app.api.federation_api import register_federation_routes, set_resolver
-from app.services.knowledge_overlay import KnowledgeOverlayResolver
+from app.services import identity
+from app.services.knowledge_overlay import (
+    REVIEW_FILE,
+    KnowledgeOverlayResolver,
+    SubmissionIntegrityError,
+    SubmissionNotFound,
+)
 
 
 @pytest.fixture
@@ -307,3 +315,179 @@ async def test_federation_api_endpoints(mock_fed_env):
 
     finally:
         await client.close()
+
+
+# ── Wizard review of submission packages ─────────────────────────────
+
+
+def _canon_snapshot(canon_dir: Path) -> dict[str, str]:
+    """Hash every canonical file so a review can prove it left canon untouched."""
+    return {
+        path.relative_to(canon_dir).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted(canon_dir.rglob("*"))
+        if path.is_file()
+    }
+
+
+def _package(mock_fed_env, content: str = "# Water Purification\n\nBoil water for at least 2 minutes.\n") -> dict:
+    resolver: KnowledgeOverlayResolver = mock_fed_env["resolver"]
+    resolver.create_or_update_overlay("survival/water-purification.md", content, layer=2)
+    return resolver.export_submission_package(
+        rel_path="survival/water-purification.md",
+        author="alice-sovereign",
+        notes="Field-verified guidance.",
+    )
+
+
+def test_review_accept_reject_and_changes_round_trip(mock_fed_env):
+    resolver: KnowledgeOverlayResolver = mock_fed_env["resolver"]
+    canon_dir: Path = mock_fed_env["canon_dir"]
+    before = _canon_snapshot(canon_dir)
+    pkg = _package(mock_fed_env)
+    package_dir = Path(pkg["package_path"])
+
+    accepted = resolver.review_submission(
+        pkg["submission_id"], "accepted", reviewer="wizard", notes="Accurate and cited."
+    )
+    assert accepted["current"]["decision"] == "accepted"
+    assert accepted["current"]["stale"] is False
+    assert accepted["current"]["eligible_for_next_edition"] is True
+    assert accepted["current"]["reviewed_at"]
+    assert accepted["current"]["manifest_digest"]
+    assert (package_dir / REVIEW_FILE).is_file()
+
+    rejected = resolver.review_submission(pkg["submission_id"], "rejected", reviewer="wizard")
+    assert rejected["current"]["decision"] == "rejected"
+    assert rejected["current"]["eligible_for_next_edition"] is False
+
+    changes = resolver.review_submission(
+        pkg["submission_id"], "changes_requested", reviewer="wizard", notes="Add a source."
+    )
+    assert changes["current"]["decision"] == "changes_requested"
+    assert [entry["decision"] for entry in changes["history"]] == [
+        "accepted",
+        "rejected",
+        "changes_requested",
+    ]
+    assert changes["history"][0]["notes"] == "Accurate and cited."
+
+    # The decision lives in the package, and canon is byte-identical throughout.
+    stored = json.loads((package_dir / REVIEW_FILE).read_text(encoding="utf-8"))
+    assert stored["submission_id"] == pkg["submission_id"]
+    assert stored["current"]["decision"] == "changes_requested"
+    assert _canon_snapshot(canon_dir) == before
+
+
+def test_review_marks_a_diverged_document_stale_instead_of_accepting_it(mock_fed_env):
+    resolver: KnowledgeOverlayResolver = mock_fed_env["resolver"]
+    pkg = _package(mock_fed_env)
+
+    # The contributor edits the layer-2 file after exporting the package.
+    resolver.create_or_update_overlay(
+        "survival/water-purification.md",
+        "# Water Purification\n\nDifferent text after export.\n",
+        layer=2,
+    )
+
+    review = resolver.review_submission(pkg["submission_id"], "accepted", reviewer="wizard")
+    assert review["current"]["stale"] is True
+    assert review["current"]["observed_content_sha256"] != review["current"]["content_sha256"]
+    assert review["current"]["eligible_for_next_edition"] is False
+
+    summary = resolver.list_submissions()[0]["review"]
+    assert summary["decision"] == "accepted"
+    assert summary["stale"] is True
+    assert summary["eligible_for_next_edition"] is False
+    assert summary["history_count"] == 1
+
+
+def test_review_refuses_a_tampered_patch(mock_fed_env):
+    resolver: KnowledgeOverlayResolver = mock_fed_env["resolver"]
+    pkg = _package(mock_fed_env)
+    package_dir = Path(pkg["package_path"])
+    (package_dir / "diff.patch").write_text("--- canon\n+++ canon\n+forged\n", encoding="utf-8")
+
+    with pytest.raises(SubmissionIntegrityError, match=r"diff\.patch"):
+        resolver.review_submission(pkg["submission_id"], "accepted", reviewer="wizard")
+
+    assert not (package_dir / REVIEW_FILE).exists()
+
+
+def test_review_refuses_an_unknown_or_incomplete_package(mock_fed_env):
+    resolver: KnowledgeOverlayResolver = mock_fed_env["resolver"]
+
+    with pytest.raises(SubmissionNotFound, match=r"Unknown submission"):
+        resolver.review_submission("sub-does-not-exist", "accepted")
+    with pytest.raises(SubmissionNotFound, match=r"Invalid submission id"):
+        resolver.review_submission("../escape", "accepted")
+
+    pkg = _package(mock_fed_env)
+    (Path(pkg["package_path"]) / "provenance.json").unlink()
+    with pytest.raises(SubmissionIntegrityError, match=r"provenance\.json"):
+        resolver.review_submission(pkg["submission_id"], "accepted")
+
+    with pytest.raises(ValueError, match=r"decision:"):
+        resolver.review_submission(pkg["submission_id"], "maybe")
+
+
+@pytest.mark.asyncio
+async def test_review_endpoint_records_the_decision(mock_fed_env, monkeypatch):
+    resolver: KnowledgeOverlayResolver = mock_fed_env["resolver"]
+    canon_dir: Path = mock_fed_env["canon_dir"]
+    before = _canon_snapshot(canon_dir)
+    pkg = _package(mock_fed_env)
+    set_resolver(resolver)
+
+    app = web.Application()
+    register_federation_routes(app)
+    client = TestClient(TestServer(app))
+    await client.start_server()
+
+    try:
+        monkeypatch.setattr(
+            identity,
+            "get_full_identity",
+            lambda: {"publishing_capabilities": {"manage_knowledge_canon": False}},
+        )
+        resp = await client.post(
+            f"/api/knowledge/federation/submissions/{pkg['submission_id']}/review",
+            json={"decision": "accepted"},
+        )
+        assert resp.status == 403
+
+        monkeypatch.setattr(
+            identity,
+            "get_full_identity",
+            lambda: {"publishing_capabilities": {"manage_knowledge_canon": True}},
+        )
+        resp = await client.post(
+            f"/api/knowledge/federation/submissions/{pkg['submission_id']}/review",
+            json={"decision": "accepted", "reviewer": "wizard", "notes": "Good."},
+        )
+        assert resp.status == 200
+        body = await resp.json()
+        assert body["success"] is True
+        assert body["review"]["current"]["decision"] == "accepted"
+
+        resp = await client.post(
+            "/api/knowledge/federation/submissions/sub-missing/review",
+            json={"decision": "accepted"},
+        )
+        assert resp.status == 404
+
+        resp = await client.post(
+            f"/api/knowledge/federation/submissions/{pkg['submission_id']}/review",
+            json={"decision": "not-a-decision"},
+        )
+        assert resp.status == 422
+
+        resp = await client.get("/api/knowledge/federation/submissions")
+        assert resp.status == 200
+        listed = (await resp.json())["submissions"][0]
+        assert listed["submission_id"] == pkg["submission_id"]
+        assert listed["review"]["decision"] == "accepted"
+        assert listed["review"]["history_count"] == 1
+    finally:
+        await client.close()
+
+    assert _canon_snapshot(canon_dir) == before
