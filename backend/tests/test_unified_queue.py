@@ -160,3 +160,67 @@ async def test_research_result_ref_carries_saved_mission_link():
     [receipt] = await queue.collect(mission_id=M1)
     assert receipt["result_ref"]["file"] == "/vault/garden/x.md"
     assert receipt["result_ref"]["mission_id"] == M1
+
+
+@pytest.mark.asyncio
+async def test_queue_endpoint_mission_fixture(tmp_path, monkeypatch):
+    """One explicit mission across workflow+research+model -> one response."""
+    from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+
+    from app.api import local_assistant_api, queue_api
+    from app.api.research_api import get_queue as _research_get_queue
+    from app.services import identity
+    from app.services.identity import get_full_identity
+    from app.services.model_download_jobs import ModelDownloadQueue
+    from app.services.research_queue import ResearchQueue
+    from app.services import local_assistant as service
+
+    monkeypatch.setattr(service, "free_disk_bytes", lambda path=None: 10**12)
+    monkeypatch.setattr(identity, "get_full_identity", lambda: {
+        "authenticated": True, "active_profile_id": "alice",
+        "active_profile": {"id": "alice", "role": "developer"},
+    })
+    monkeypatch.setattr(
+        local_assistant_api, "active_assistant_profile",
+        lambda request, capability="edit_preferences": ("alice", {}),
+    )
+
+    from app.services.workflow_manager import WorkflowManager
+    from app.core.settings import settings
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    manager = WorkflowManager()
+    manager.create_workflow("wf-1", "Workflow", [], owner="alice")
+    manager.start_run(run_id="run-q1", workflow_id="wf-1", workflow_name="Workflow",
+                      started_at="2026-01-01T00:00:00+00:00", owner="alice", mission_id=M1)
+    manager.start_run(run_id="run-other", workflow_id="wf-1", workflow_name="Workflow",
+                      started_at="2026-01-01T01:00:00+00:00", owner="alice")
+
+    research = ResearchQueue(tmp_path / "research_queue.db")
+    await research.enqueue(url="https://example.com", mission_id=M1)
+
+    models = ModelDownloadQueue(tmp_path / "downloads.db")
+    await models.enqueue("m:1b", mission_id=M1)
+
+    app = web.Application()
+    app["model_download_queue"] = models
+    queue_api.register_queue_routes(app)
+    # Research provider falls back to the API singleton; point it at our store.
+    from app.api import research_api as _ra
+    monkeypatch.setattr(_ra, "_queue", research)
+    async with TestClient(TestServer(app)) as client:
+        payload = await (await client.get(f"/api/queue?mission_id={M1}")).json()
+        by_id = {job["source_id"]: job for job in payload["jobs"]}
+        assert set(by_id) == {"run-q1", models.list_jobs()[0]["id"]} | {
+            j["id"] for j in await research.list_jobs(mission_id=M1)
+        }
+        assert all(job["mission_id"] == M1 for job in payload["jobs"])
+        assert {job["kind"] for job in payload["jobs"]} == {"workflow", "research", "model-download"}
+        kinds = await (await client.get("/api/queue?kind=bogus")).json()
+        assert "error" in kinds
+        bad_limit = await client.get("/api/queue?limit=abc")
+        assert bad_limit.status == 400
+        bad_mission = await client.get("/api/queue?mission_id=not-a-uuid")
+        assert bad_mission.status == 400
+        everything = await (await client.get("/api/queue")).json()
+        assert everything["count"] >= 3

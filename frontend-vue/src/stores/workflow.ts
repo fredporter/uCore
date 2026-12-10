@@ -187,6 +187,30 @@ export interface WorkflowRun {
   }>;
 }
 
+/** One read-only receipt from GET /api/queue (A07/C07 unified Queue). */
+export type QueueBucket = "queued" | "executing" | "needs_attention" | "completed" | "cancelled" | "blocked";
+
+export interface QueueReceipt {
+  kind: "workflow" | "research" | "model-download" | "app" | "sync";
+  source_id: string;
+  mission_id: string | null;
+  title: string;
+  raw_state: string;
+  bucket: QueueBucket;
+  progress_pct: number | null;
+  error: string | null;
+  attempts: number | null;
+  retry_safe: boolean;
+  auto_retry: boolean;
+  next_retry_at: string | null;
+  result_ref: Record<string, unknown> | null;
+  created_at: string | null;
+  started_at: string | null;
+  updated_at: string | null;
+  completed_at: string | null;
+  detail_url: string | null;
+}
+
 export interface WorkflowStatus {
   domain?: string;
   source_of_truth?: string;
@@ -331,6 +355,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
   const missionTaskBinderRows = ref<MissionTaskBinderRow[]>([]);
   const workflowDefinitions = ref<WorkflowDefinition[]>([]);
   const workflowRuns = ref<WorkflowRun[]>([]);
+  const queueReceipts = ref<QueueReceipt[]>([]);
   const schedules = ref<WorkflowSchedule[]>([]);
   const capabilityRepairs = ref<Record<string, CapabilityPreflightResult>>({});
 
@@ -967,6 +992,27 @@ export const useWorkflowStore = defineStore("workflow", () => {
     }
   }
 
+  /**
+   * Fetch unified Queue receipts from GET /api/queue (read-only).
+   * With a mission selected, only explicit-mission receipts are returned;
+   * otherwise every source contributes with its mission badge (or none).
+   */
+  async function fetchQueue(limit = 50): Promise<void> {
+    try {
+      const params = new URLSearchParams({ limit: String(limit) });
+      if (activeMissionId.value) params.set("mission_id", activeMissionId.value);
+      const res = await fetch(`${API}/api/queue?${params.toString()}`, {
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (Array.isArray(data.jobs)) queueReceipts.value = data.jobs;
+    } catch (e: any) {
+      // The unified projection is supplementary; per-source sections stand alone.
+      console.warn("Unified queue fetch failed", e);
+    }
+  }
+
   /** Read reviewed schedules and their recent occurrences (read-only). */
   async function fetchSchedules(limit = 5): Promise<void> {
     try {
@@ -1286,6 +1332,8 @@ export const useWorkflowStore = defineStore("workflow", () => {
     missionTaskBinderRows,
     workflowDefinitions,
     workflowRuns,
+    queueReceipts,
+    fetchQueue,
     schedules,
     fetchSchedules,
     createSchedule,

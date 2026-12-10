@@ -743,3 +743,12 @@ def register_routes(app: web.Application) -> None:
         log.debug("Publishing API routes registered")
     except ImportError as e:
         log.debug("Publishing API routes not available: %s", e)
+
+    # ── Unified Queue API (read-only A07/C07 receipts) ────────────────
+    try:
+        from .queue_api import register_queue_routes
+
+        register_queue_routes(app)
+        log.debug("Unified Queue API routes registered")
+    except ImportError as e:
+        log.debug("Unified Queue API routes not available: %s", e)

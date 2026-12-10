@@ -49,6 +49,37 @@
       </button>
     </section>
     <p v-if="error" role="alert" class="wf-state wf-state--error">{{ error }}</p>
+    <section class="queue-section" aria-label="Background jobs">
+      <h3>Background jobs</h3>
+      <p class="queue-jobs-note">Workflow, research, model-download, app and sync jobs in one view.
+        Queued mission tasks above are work planned; jobs below are work executing or awaiting completion.
+        Actions stay in each job's own panel.</p>
+      <p v-if="!backgroundJobs.length" class="wf-state wf-state--empty">No background jobs.</p>
+      <div v-else class="run-board">
+        <section v-for="column in jobColumns" :key="column.label" class="run-board__column" :aria-label="column.label">
+          <h4>{{ column.label }} <span>{{ column.jobs.length }}</span></h4>
+          <article v-for="job in column.jobs" :key="`${job.kind}:${job.source_id}`" class="wf-row queue-run run-board__card">
+            <UIcon name="pending_actions" aria-hidden="true" />
+            <div class="wf-row__copy">
+              <strong>{{ job.title || job.source_id }}</strong>
+              <small>{{ job.kind }} · {{ job.raw_state }}
+                <template v-if="job.progress_pct !== null && job.progress_pct !== undefined"> · {{ job.progress_pct }}%</template>
+                <template v-if="job.updated_at"> · <time :datetime="job.updated_at">{{ new Date(job.updated_at).toLocaleString() }}</time></template>
+              </small>
+              <small>Source ID <code>{{ job.source_id }}</code>
+                <template v-if="job.mission_id"> · Mission <code>{{ job.mission_id }}</code></template>
+              </small>
+              <small v-if="job.auto_retry">Retries automatically
+                <template v-if="job.next_retry_at"> · next <time :datetime="job.next_retry_at">{{ new Date(job.next_retry_at).toLocaleString() }}</time></template>
+              </small>
+              <small v-else-if="job.retry_safe">Retry-safe: retry from its own panel</small>
+              <small v-if="job.attempts !== null && job.attempts !== undefined">Attempts {{ job.attempts }}</small>
+              <small v-if="job.error" class="queue-job-error">{{ job.error }}</small>
+            </div>
+          </article>
+        </section>
+      </div>
+    </section>
     <section class="queue-section" aria-label="Workflow runs">
       <h3>Workflow runs</h3>
       <p v-if="!wf.workflowRuns.length" class="wf-state wf-state--empty">No workflow runs yet.</p>
@@ -267,6 +298,18 @@ function severityIcon(severity: string): string {
   }
 }
 
+const backgroundJobs = computed(() => wf.queueReceipts);
+
+const jobColumns = computed(() => {
+  const jobs = wf.queueReceipts;
+  return [
+    { label: 'Queued', jobs: jobs.filter(job => job.bucket === 'queued') },
+    { label: 'Executing', jobs: jobs.filter(job => job.bucket === 'executing') },
+    { label: 'Needs attention', jobs: jobs.filter(job => job.bucket === 'needs_attention' || job.bucket === 'blocked') },
+    { label: 'Completed', jobs: jobs.filter(job => job.bucket === 'completed' || job.bucket === 'cancelled') },
+  ];
+});
+
 const runColumns = computed(() => {
   const runs = wf.workflowRuns;
   const active = new Set(['queued', 'pending', 'running', 'completed', 'success']);
@@ -415,6 +458,7 @@ async function removeSchedule(schedule: typeof wf.schedules[number]) {
 onMounted(() => {
   if (!wf.schedules.length) void wf.fetchSchedules();
   if (!wf.workflowDefinitions.length) void wf.fetchWorkflowDefinitions();
+  void wf.fetchQueue();
 });
 
 const queuedTasks = computed(() => wf.missionTasks.filter(
@@ -425,7 +469,7 @@ async function refresh() {
   refreshing.value = true;
   error.value = '';
   try {
-    await Promise.all([wf.fetchWorkflowRuns(), wf.fetchSchedules(), researchQueue.value?.refreshQueue()]);
+    await Promise.all([wf.fetchWorkflowRuns(), wf.fetchQueue(), wf.fetchSchedules(), researchQueue.value?.refreshQueue()]);
   } catch {
     error.value = 'Could not refresh the queue.';
   } finally {
@@ -541,6 +585,8 @@ p {
   }
 }
 
+.queue-jobs-note { font-size: var(--usx-font-size-sm); }
+.queue-job-error { color: var(--usx-color-danger); }
 .run-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--usx-spacing-sm); }
 .run-board__column { display: grid; align-content: start; gap: var(--usx-spacing-xs); min-width: 0; }
 .run-board__column h4 { display: flex; justify-content: space-between; margin: 0; }
