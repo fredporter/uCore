@@ -211,7 +211,7 @@ test("Terminal reconnects after an unexpected runtime disconnect and flushes que
           this.readyState = MockTerminalSocket.OPEN;
           this.dispatchEvent(new Event("open"));
           this.dispatchEvent(new MessageEvent("message", {
-            data: JSON.stringify({ type: "ready", runtime: "shell+bbc-basic" }),
+            data: JSON.stringify({ type: "ready", runtime: "ucode-bbc-basic" }),
           }));
         }, 0);
       }
@@ -342,6 +342,10 @@ test("HELP command shows language reference and host commands", async ({ page })
   // The help output is long; check for content in the visible buffer (last 25 rows)
   await expect.poll(canvasText, { timeout: 15_000 }).toContain("RUNTIME CAPABILITIES");
   await expect.poll(canvasText).toContain("LANGUAGE EXECUTION: NATIVE-BBC-BASIC");
+  await expect.poll(canvasText).toContain("REGISTERED BRIDGES: NONE REGISTERED");
+  // The 40-column canvas truncates the tail (…WORKF); the full line is
+  // asserted through its visible prefix, matching the NDARY style below.
+  await expect.poll(canvasText).toContain("UNAVAILABLE INTEGRATIONS: VAULT, WORKF");
   await expect.poll(canvasText).toContain("TERMINAL EVENTS: INPUT, RESIZE, STOP");
   await expect.poll(canvasText).toContain("RESIZE LIMITS: 1-512");
   await expect.poll(canvasText).toContain("NDARY: BASIC SYNTAX RUNS IN THE LANGU");
@@ -468,6 +472,34 @@ test("a launched title can be left, and a refused launch keeps the program", asy
   await input.fill("LIST");
   await input.press("Enter");
   await expect.poll(canvasText, { timeout: 15_000 }).toContain('10 PRINT "KEPT"');
+});
+
+test("a malformed scoped host command is refused at the prompt and the interpreter survives", async ({ page }) => {
+  await page.goto("/ucode/");
+  const canvas = page.locator("gridui-canvas").filter({ visible: true }).first();
+  const canvasText = () => canvas.evaluate((element: any) =>
+    element.buffer.flat().map((cell: { char: string }) => cell.char).join(""));
+  const input = page.getByRole("textbox", { name: "uCode Commands" });
+  const enter = (line: string) => awaitNewPrompt(page, async () => {
+    await input.fill(line);
+    await input.press("Enter");
+  });
+
+  await expect.poll(canvasText, { timeout: 20_000 }).toContain(">");
+
+  // Seed the numbered program the interpreter must still hold afterwards.
+  await enter('10 PRINT "F05-KEPT"');
+
+  // LIBRARY.RUN with no id: parseHostCommand declines, the host grammar
+  // refuses it at the prompt — it is not BASIC and gets no shell fallback.
+  await enter("LIBRARY.RUN");
+  await expect.poll(canvasText, { timeout: 15_000 }).toContain("USAGE: LIBRARY.RUN <ID>");
+
+  // The prompt came back (awaitNewPrompt above) and the program still runs.
+  await enter("RUN");
+  await expect.poll(canvasText, { timeout: 15_000 }).toContain("F05-KEPT");
+  await enter("LIST");
+  await expect.poll(canvasText, { timeout: 15_000 }).toContain('10 PRINT "F05-KEPT"');
 });
 
 test("the tab strip follows the approved order", async ({ page }) => {

@@ -830,6 +830,7 @@ import {
 import {
   HOST_COMMAND_HELP,
   createSonicCommandHandler,
+  hostCommandError,
   parseHostCommand,
   type HostCommand,
   type SonicBridge,
@@ -4354,6 +4355,8 @@ async function runHostCommand(command: HostCommand): Promise<string[]> {
         lines.push(`Runtime Capabilities:`);
         lines.push(`  Language Execution: ${payload.capability_inventory.language_execution}`);
         lines.push(`  Language Validation: ${payload.capability_inventory.language_validation}`);
+        lines.push(`  Registered Bridges: ${payload.capability_inventory.registered_bridges.length ? payload.capability_inventory.registered_bridges.join(", ") : "none registered"}`);
+        lines.push(`  Unavailable Integrations: ${payload.capability_inventory.unavailable_integrations.length ? payload.capability_inventory.unavailable_integrations.join(", ") : "none"}`);
         lines.push(`  Terminal Events: ${payload.capability_inventory.terminal_events.join(", ")}`);
         lines.push(`  Resize Limits: ${payload.capability_inventory.resize_limits.minimum}-${payload.capability_inventory.resize_limits.maximum}`);
       }
@@ -4381,6 +4384,15 @@ async function dispatchSubmittedLine(line: string): Promise<void> {
   terminalSocket?.send(JSON.stringify({ type: "mode", atPrompt: false }));
   const help = /^help$/i.test(line.trim());
   const command = parseHostCommand(line);
+  // A malformed or unknown host-namespace verb (e.g. LIBRARY.RUN with no id,
+  // TELETEXT.OPEN 99) is refused here with its own grammar — it must never
+  // fall through to the interpreter as if it were BASIC.
+  const refused = !command && !help ? hostCommandError(line) : null;
+  if (refused) {
+    terminalPrintLine(refused, 1, 0);
+    terminalSocket?.send(JSON.stringify({ type: "dispatch", target: "host" }));
+    return;
+  }
   if (!command && !help) {
     terminalPromptState.value = "busy";
     terminalSocket?.send(JSON.stringify({ type: "dispatch", target: "interpreter", line }));
