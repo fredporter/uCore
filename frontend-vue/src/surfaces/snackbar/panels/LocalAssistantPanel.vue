@@ -86,6 +86,8 @@
           <h4>{{ item.name }}</h4>
           <p>{{ modelDescription(item) }}</p>
           <p>{{ item.running === true ? 'Loaded in Ollama' : item.running === false ? 'Installed · not loaded' : 'Runtime status unknown' }} · {{ healthLabel(item.health) }}</p>
+          <p>{{ fitsMemory(item) }}<template v-if="item.calls"> · {{ item.calls }} calls</template><template v-if="item.last_used"> · last used {{ new Date(item.last_used).toLocaleDateString() }}</template></p>
+          <p v-if="blockersFor(item).length" role="alert">Removal blocked: {{ blockersFor(item).join(" ") }}</p>
           <small v-if="item.modified_at">Last changed locally {{ new Date(item.modified_at).toLocaleDateString() }}</small>
           <div class="model-actions">
             <button v-if="item.local_chat && capabilities.edit_preferences" type="button" class="usx-btn model-action"
@@ -100,36 +102,48 @@
               <UIcon name="update" aria-hidden="true" />
             </button>
             <button v-if="capabilities.manage_models" type="button" class="usx-btn model-action"
-              :disabled="busy || saving || !online" title="Remove model" :aria-label="`Remove ${item.name}`" @click="removeModel(item.name)">
+              :disabled="busy || saving || !online || blockersFor(item).length > 0"
+              :title="blockersFor(item).length ? blockersFor(item).join(' ') : 'Remove model'"
+              :aria-label="blockersFor(item).length ? `Cannot remove ${item.name}: ${blockersFor(item).join(' ')}` : `Remove ${item.name}`" @click="removeModel(item.name)">
               <UIcon name="delete" aria-hidden="true" />
             </button>
           </div>
         </li>
       </ul>
     </section>
+    <section v-if="activeDownload" class="model-library-section" aria-labelledby="active-downloads">
+      <h3 id="active-downloads">Downloading · {{ activeDownload.model_ref }}</h3>
+      <p>{{ activeDownload.state }} · {{ activeDownload.progress_pct }}%</p>
+      <div class="model-actions">
+        <button v-if="capabilities.manage_models" type="button" class="usx-btn" @click="cancelDownload(activeDownload)">
+          <UIcon name="cancel" aria-hidden="true" /> Cancel
+        </button>
+      </div>
+      <p>Downloads are durable jobs recorded by uCore; Ollama resumes partial files server-side. Leaving this panel does not stop the job.</p>
+    </section>
     <section v-if="modelsOnly && capabilities.manage_models" class="model-library-section" aria-labelledby="available-ollama-models">
       <h3 id="available-ollama-models">Available to download</h3>
-      <p v-if="!availableModels.length">All models in this selection are installed.</p>
+      <p v-if="!availableModels.length">No reviewed packs are waiting to download.</p>
       <ul v-else class="model-grid" role="list">
-        <li v-for="item in availableModels" :key="item.name" class="model-card">
+        <li v-for="item in availableModels" :key="item.model_ref" class="model-card">
           <h4>{{ item.name }}</h4>
-          <p>{{ item.description }} · {{ item.size }} download</p>
+          <p>Reviewed pack · {{ item.model_ref }}<template v-if="item.disk_bytes"> · {{ (item.disk_bytes / 1e9).toFixed(1) }} GB download</template></p>
           <div class="model-actions">
             <button type="button" class="usx-btn" :disabled="busy || checking || !online"
-              :aria-label="`Download ${item.name}`" @click="pull(item.name)">
+              :aria-label="`Download ${item.model_ref}`" @click="pull(item.model_ref, item.id)">
               <UIcon name="download" aria-hidden="true" /> Download
             </button>
-            <a class="usx-btn model-action" :href="`https://ollama.com/library/${item.name}`"
-              target="_blank" rel="noopener noreferrer" title="View Ollama listing" :aria-label="`View Ollama listing for ${item.name}`">
+            <a class="usx-btn model-action" :href="`https://ollama.com/library/${item.model_ref.split(':')[0]}`"
+              target="_blank" rel="noopener noreferrer" title="View Ollama listing" :aria-label="`View Ollama listing for ${item.model_ref}`">
               <UIcon name="open_in_new" aria-hidden="true" />
             </a>
           </div>
         </li>
       </ul>
     </section>
-    <details v-if="modelsOnly && capabilities.manage_models"><summary>Download another model by tag</summary><p>Reviewed application packs will specify their model needs. For now, choose an explicit tagged model from the official library. Downloading does not make it a reviewed uDOS pack.</p><a href="https://ollama.com/library" target="_blank" rel="noopener noreferrer">Browse the official library</a>
+    <details v-if="modelsOnly && capabilities.manage_models"><summary>Download another model by tag (unreviewed)</summary><p>Reviewed application packs are listed above when the Wizard has seeded them. This by-tag path is explicitly unreviewed: downloading does not make it a reviewed uDOS pack.</p><a href="https://ollama.com/library" target="_blank" rel="noopener noreferrer">Browse the official library</a>
       <button type="button" class="usx-btn" :disabled="importingLibrary" @click="importLibrary">{{ importingLibrary ? 'Importing…' : 'Import library as a feed' }}</button>
-      <RouterLink class="usx-btn" to="/snackbar?tab=feeds&amp;source=ollama-library">Open Ollama Library feed</RouterLink><label for="model-reference">Official model reference</label><input id="model-reference" v-model="downloadModel" placeholder="model:tag" /><button class="usx-btn" :disabled="busy||!online||!downloadModel.trim()" @click="pull(downloadModel)">Download selected model</button><p>Check its licence, download size and device requirements first. Existing models are not deleted. Keep this view open for progress; disconnecting does not guarantee Ollama cancels its download.</p></details>
+      <RouterLink class="usx-btn" to="/snackbar?tab=feeds&amp;source=ollama-library">Open Ollama Library feed</RouterLink><label for="model-reference">Official model reference</label><input id="model-reference" v-model="downloadModel" placeholder="model:tag" /><button class="usx-btn" :disabled="busy||!online||!downloadModel.trim()" @click="pull(downloadModel)">Download selected model</button><p>Check its licence, download size and device requirements first. Existing models are not deleted. The download runs as a durable background job — you can leave this panel and progress survives a refresh.</p></details>
   </section>
 </template>
 <script setup lang="ts">
@@ -150,6 +164,28 @@ interface LocalModel {
   running?: boolean | null;
   health?: "verified" | "unavailable" | "unknown";
   details?: { family?: string; parameter_size?: string; quantization_level?: string };
+  calls?: number;
+  last_used?: string | null;
+  digest?: string;
+  context_length?: number | null;
+  blockers?: string[];
+}
+interface ReviewedPack {
+  id: string;
+  name: string;
+  model_ref: string;
+  expected_digest?: string | null;
+  disk_bytes?: number;
+  memory_bytes?: number | null;
+  review_status?: string;
+}
+interface DownloadJob {
+  id: string;
+  job_id?: string;
+  model_ref: string;
+  state: string;
+  progress_pct: number;
+  error?: string | null;
 }
 const activities = [
   { id: "project", label: "Organize a project", skill: { id: "workflow_audit", label: "Workflow Audit" } },
@@ -244,13 +280,16 @@ async function saveSettings() {
     if (revision === profileRevision) saving.value = false;
   }
 }
-const downloadableModels = [
-  { name: "qwen3:0.6b", description: "Small general chat model", size: "523 MB" },
-  { name: "gemma3:1b", description: "Compact model for text tasks", size: "806 MB" },
-  { name: "llama3.2:1b", description: "Multilingual chat and rewriting", size: "1.3 GB" },
-];
+// Reviewed offline packs come from the catalogue via the unified inventory
+// (`library`); there is deliberately no embedded shopping list here (D1).
+const packs = ref<ReviewedPack[]>([]);
+const downloadJobs = ref<DownloadJob[]>([]);
+const hostMemoryBytes = ref<number | null>(null);
 const availableModels = computed(() =>
-  downloadableModels.filter(item => !models.value.some(installed => installed.name === item.name)),
+  packs.value.filter(item => !models.value.some(installed => installed.name === item.model_ref)),
+);
+const activeDownload = computed(() =>
+  downloadJobs.value.find(job => ["queued", "pulling", "verifying"].includes(job.state)) || null,
 );
 
 function isEnabledModel(name: string) {
@@ -298,6 +337,10 @@ async function load() {
     if (revision !== profileRevision) return;
     online.value = response.ok && data?.online === true;
     models.value = online.value && Array.isArray(data.models) ? data.models : [];
+    packs.value = online.value && Array.isArray(data.library) ? data.library : [];
+    hostMemoryBytes.value = typeof data?.host_memory_bytes === "number" ? data.host_memory_bytes : null;
+    await loadDownloadJobs();
+    if (activeDownload.value) void pollDownload(activeDownload.value.id || activeDownload.value.job_id || "");
     if (!online.value) {
       availability.value = response.status === 401
         ? "Choose a local profile to use OK Assistant."
@@ -331,7 +374,11 @@ async function enableModel(name: string) {
 }
 
 async function removeModel(name: string) {
-  if (!window.confirm(`Remove ${name} from Ollama on this Mac?`)) return;
+  const item = models.value.find(m => m.name === name);
+  const impact = item && blockersFor(item).length
+    ? ` Removal is currently blocked: ${blockersFor(item).join(" ")}`
+    : " This cannot be undone without downloading it again.";
+  if (!window.confirm(`Remove ${name} from Ollama on this Mac?${impact}`)) return;
   const revision = profileRevision;
   busy.value = true;
   error.value = "";
@@ -398,7 +445,74 @@ async function run() {
     if (revision === profileRevision) busy.value = false;
   }
 }
-async function pull(reference: string){const name=reference.trim();if(!officialModelReference(name)){error.value="Enter a tagged model from the Ollama library.";return;}if(!window.confirm(`Get the latest available files for ${name} from the official Ollama library? This uses internet data and local disk space. Review its licence and requirements first.`))return;busy.value=true;error.value='';message.value='Starting download…';try{const response=await fetch(`${UCORE_BASE}/api/assistant/models/pull`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:name,confirm:true})});if(!response.ok||!response.body)throw Error((await response.text()).slice(0,240));const reader=response.body.getReader(),decoder=new TextDecoder();let pending='',success=false;while(true){const {done,value}=await reader.read();pending+=decoder.decode(value,{stream:!done});const lines=pending.split('\n');pending=lines.pop()||'';for(const line of lines){if(!line.trim())continue;const event=JSON.parse(line);if(event.error)throw Error(event.error);message.value=event.status+(event.total?` · ${Math.round(100*(event.completed||0)/event.total)}%`:'');if(event.status==='success')success=true;}if(done)break;}if(!success)throw Error('Download ended without a verified success response. Check installed models before retrying.');await load();message.value='Model downloaded. You can now select it as your preferred local model.';}catch(e){error.value=e instanceof Error?e.message:'Download failed';}finally{busy.value=false;}}
+async function loadDownloadJobs() {
+  try {
+    const response = await fetch(`${UCORE_BASE}/api/assistant/models/pull?active=1`, { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return;
+    const data = await response.json();
+    downloadJobs.value = Array.isArray(data.jobs) ? data.jobs : [];
+  } catch { /* jobs are durable server-side; a failed refresh just shows none */ }
+}
+
+async function pollDownload(jobId: string) {
+  if (!jobId) return;
+  let delay = 1000;
+  for (let attempt = 0; attempt < 600; attempt++) {
+    try {
+      const response = await fetch(`${UCORE_BASE}/api/assistant/models/pull/${jobId}`, { signal: AbortSignal.timeout(8000) });
+      if (!response.ok) return;
+      const job = await response.json() as DownloadJob;
+      downloadJobs.value = [job, ...downloadJobs.value.filter(j => (j.id || j.job_id) !== jobId)];
+      message.value = `${job.model_ref}: ${job.state}` + (job.progress_pct ? ` · ${job.progress_pct}%` : "");
+      if (["completed", "failed", "cancelled"].includes(job.state)) {
+        if (job.state === "completed") { await load(); message.value = "Model downloaded. You can now select it as your preferred local model."; }
+        else if (job.error) error.value = job.error;
+        return;
+      }
+      delay = Math.min(delay * 1.5, 10000);
+    } catch { /* keep polling; the job survives navigation and refresh */ }
+    await new Promise(resolve => setTimeout(resolve, delay));
+  }
+}
+
+async function pull(reference: string, packId?: string) {
+  const name = reference.trim();
+  if (!officialModelReference(name)) { error.value = "Enter a tagged model from the Ollama library."; return; }
+  if (!window.confirm(`Download ${name} from the official Ollama library? This uses internet data and local disk space. Review its licence and requirements first. The download continues in the background even if you leave this panel.`)) return;
+  busy.value = true; error.value = ""; message.value = "Starting download…";
+  try {
+    const response = await fetch(`${UCORE_BASE}/api/assistant/models/pull`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: name, confirm: true, ...(packId ? { pack_id: packId } : {}) }),
+    });
+    if (!response.ok) throw Error((await response.text()).slice(0, 240));
+    const job = await response.json() as DownloadJob;
+    const jobId = job.job_id || job.id;
+    downloadJobs.value = [job, ...downloadJobs.value];
+    message.value = `Downloading ${name}…`;
+    void pollDownload(jobId);
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : "Download failed";
+  } finally { busy.value = false; }
+}
+
+async function cancelDownload(job: DownloadJob) {
+  const jobId = job.id || job.job_id || "";
+  if (!jobId) return;
+  try {
+    await fetch(`${UCORE_BASE}/api/assistant/models/pull/${jobId}/cancel`, { method: "POST" });
+    await loadDownloadJobs();
+  } catch { /* refresh on next load */ }
+}
+
+function fitsMemory(item: LocalModel): string {
+  if (hostMemoryBytes.value === null || !Number.isFinite(item.size)) return "Memory unknown";
+  return (item.size + 512 * 1024 * 1024) <= hostMemoryBytes.value ? "Fits host memory" : "Larger than host memory (Ollama will page)";
+}
+
+function blockersFor(item: LocalModel): string[] {
+  return Array.isArray(item.blockers) ? item.blockers : [];
+}
 function download(){const url=URL.createObjectURL(new Blob([result.value.content],{type:'text/markdown'}));const link=document.createElement('a');link.href=url;link.download=purpose.value==='ucode'?'ucode-draft.md':'roundtable-draft.md';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 </script>
 <style scoped>

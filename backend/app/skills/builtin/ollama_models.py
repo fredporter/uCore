@@ -47,6 +47,8 @@ class OllamaModels(BaseSkill):
                        description="Model to pull"),
             SkillParam(name="apply", type="boolean", required=False, default=False,
                        description="Perform prune/pull for real; default is a dry run"),
+            SkillParam(name="confirm", type="string", required=False, default="",
+                       description="Model name confirming an unevaluated prune expiry"),
         ],
     )
 
@@ -70,7 +72,8 @@ class OllamaModels(BaseSkill):
         if action == "pick":
             return {"action": action, **module.pick(str(kwargs.get("task") or "writing"))}
         if action == "prune":
-            return {"action": action, **module.prune(apply=apply)}
+            confirm = str(kwargs.get("confirm") or "").strip() or None
+            return {"action": action, **module.prune(apply=apply, confirm=confirm)}
         if action == "pull":
             target = str(kwargs.get("model") or "").strip()
             if not target:

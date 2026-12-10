@@ -349,10 +349,55 @@ async def model_health(models: list[dict]) -> None:
             pass
 
 
+def model_blockers(
+    name: str,
+    *,
+    policy: dict | None = None,
+    running: set[str] | None = None,
+    pack_refs: set[str] | None = None,
+    chat_selected: str | None = None,
+) -> list[str]:
+    """Honest reasons ``name`` must not be removed now (S4, shared with the script).
+
+    ``policy`` defaults to ``config/model-policy.json``'s ollama lane;
+    ``running`` defaults to an empty set (callers that know /api/ps pass it);
+    ``pack_refs`` are model refs required by installed reviewed packs (S3);
+    ``chat_selected`` is the active profile's selected chat model, when known.
+    A coder-named model gets no special path here — evidence decides, not names.
+    """
+    policy = model_policy() if policy is None else policy
+    blockers: list[str] = []
+    if name in {str(n) for n in (policy.get("keep") or [])}:
+        blockers.append(f"{name} is pinned in config/model-policy.json (ollama.keep)")
+    for task, preferred in (policy.get("prefer") or {}).items():
+        if str(preferred) == name:
+            blockers.append(f"{name} is the policy-preferred model for '{task}'")
+    if str(policy.get("writing_model") or "") == name:
+        blockers.append(f"{name} is the writing model in config/model-policy.json")
+    for specialist in SPECIALISTS.values():
+        pref = str(specialist.get("preferred_model") or "")
+        if pref and (name == pref or name.startswith(f"{pref}:")):
+            blockers.append(f"{name} is the preferred model for specialist '{specialist['id']}'")
+    if running and name in running:
+        blockers.append(f"{name} is currently loaded in Ollama")
+    if pack_refs and name in pack_refs:
+        blockers.append(f"{name} is required by an installed reviewed pack")
+    if chat_selected and name == chat_selected:
+        blockers.append(f"{name} is the active profile's selected chat model")
+    return blockers
+
+
 async def remove_model(name: str) -> None:
     async with _pull_lock:
-        if not any(item["name"] == name for item in (await inventory())["models"]):
+        state = await inventory()
+        if not any(item["name"] == name for item in state["models"]):
             raise ValueError("That model is no longer installed")
+        running = {m["name"] for m in state["models"] if m.get("running")}
+        blockers = model_blockers(name, running=running)
+        # The active profile's selected chat model only blocks when the caller
+        # passes it via preferences; inventory-level policy/pack blocks apply here.
+        if blockers:
+            raise ValueError("; ".join(blockers))
         async with httpx.AsyncClient(timeout=15, trust_env=False) as client:
             response = await client.request("DELETE", f"{local_url()}/api/delete", json={"model": name})
             response.raise_for_status()

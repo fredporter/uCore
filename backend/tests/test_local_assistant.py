@@ -223,6 +223,22 @@ async def test_format_smith_missing_model_and_timeout_errors(monkeypatch):
 
 
 @pytest.mark.asyncio
+def test_model_blockers_name_every_guard():
+    policy = {
+        "keep": ["pinned:1b"], "prefer": {"writing": "pref:1b"},
+        "writing_model": "writer:1b",
+    }
+    assert "pinned in config/model-policy.json" in service.model_blockers("pinned:1b", policy=policy)[0]
+    assert any("policy-preferred" in b for b in service.model_blockers("pref:1b", policy=policy))
+    assert any("writing model" in b for b in service.model_blockers("writer:1b", policy=policy))
+    assert any("specialist" in b for b in service.model_blockers("format-smith:latest", policy={}))
+    assert any("currently loaded" in b for b in service.model_blockers("x:1b", policy={}, running={"x:1b"}))
+    assert any("reviewed pack" in b for b in service.model_blockers("x:1b", policy={}, pack_refs={"x:1b"}))
+    assert any("selected chat model" in b for b in service.model_blockers("x:1b", policy={}, chat_selected="x:1b"))
+    # A coder-named model with no evidence against it has no blockers: names don't decide.
+    assert service.model_blockers("qwen2.5-coder:7b", policy={}) == []
+
+
 def test_selection_is_resident_first_and_policy_wins():
     models = [
         {"name": "qwen2.5-coder:7b", "local_chat": True, "coding_focused": True, "running": True, "size": 4 * 1024**3},

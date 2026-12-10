@@ -130,6 +130,75 @@ def test_prune_without_apply_reports_and_writes_no_receipt(manager, monkeypatch)
     assert not manager.RECEIPTS.exists()
 
 
+def _evaluated(manager, *names):
+    manager.RANKING_FILE.write_text(json.dumps({
+        "schema": "udos.ollama.ranking/1", "at": "2026-11-30T00:00:00Z",
+        "order": list(names),
+        "runs": [{"model": name, "ok": True} for name in names],
+    }), encoding="utf-8")
+
+
+def test_prune_is_evaluation_gated_and_blocker_aware(manager, monkeypatch):
+    write_policy(manager, prefer={"writing": "old:7b"})
+    monkeypatch.setattr(manager, "api_models", lambda: installed(
+        ("mistral:7b", 4 * GB, "aaa"), ("old:7b", 3 * GB, "bbb"),
+    ))
+    monkeypatch.setattr(manager, "free_disk_gb", lambda: 500.0)
+    monkeypatch.setattr(manager, "running_models", lambda: set())
+    manager.USAGE_FILE.write_text(json.dumps({"models": {
+        "mistral:7b": {"last_used": "2026-11-30T00:00:00Z"},
+        "old:7b": {"last_used": "2020-01-01T00:00:00Z"},
+    }}), encoding="utf-8")
+
+    dry = manager.prune(apply=False)
+    row = dry["removed"][0]
+    assert row["removed"] is False and row["blockers"]
+    assert "policy-preferred" in row["refused"]
+    assert not manager.RECEIPTS.exists()  # gated dry-run writes no receipt
+
+    _evaluated(manager, "old:7b")
+    confirmed = manager.prune(apply=False, confirm="old:7b")
+    assert confirmed["removed"][0]["blockers"]  # policy block still wins
+    assert confirmed["removed"][0]["last_evaluated"] == "2026-11-30T00:00:00Z"
+
+
+def test_prune_refuses_a_running_model(manager, monkeypatch):
+    write_policy(manager)
+    monkeypatch.setattr(manager, "api_models", lambda: installed(
+        ("mistral:7b", 4 * GB, "aaa"), ("old:7b", 3 * GB, "bbb"),
+    ))
+    monkeypatch.setattr(manager, "free_disk_gb", lambda: 500.0)
+    monkeypatch.setattr(manager, "running_models", lambda: {"old:7b"})
+    manager.USAGE_FILE.write_text(json.dumps({"models": {
+        "mistral:7b": {"last_used": "2026-11-30T00:00:00Z"},
+        "old:7b": {"last_used": "2020-01-01T00:00:00Z"},
+    }}), encoding="utf-8")
+    _evaluated(manager, "old:7b")
+
+    result = manager.prune(apply=True)
+    assert result["removed"][0]["removed"] is False
+    assert "currently loaded" in result["removed"][0]["refused"]
+
+
+def test_coder_named_unused_model_has_no_special_deletion_path(manager, monkeypatch):
+    write_policy(manager)
+    monkeypatch.setattr(manager, "api_models", lambda: installed(
+        ("mistral:7b", 4 * GB, "aaa"), ("qwen2.5-coder:7b", 3 * GB, "bbb"),
+    ))
+    monkeypatch.setattr(manager, "free_disk_gb", lambda: 500.0)
+    monkeypatch.setattr(manager, "running_models", lambda: set())
+    manager.USAGE_FILE.write_text(json.dumps({"models": {
+        "mistral:7b": {"last_used": "2026-11-30T00:00:00Z"},
+        "qwen2.5-coder:7b": {"last_used": "2020-01-01T00:00:00Z"},
+    }}), encoding="utf-8")
+    _evaluated(manager, "qwen2.5-coder:7b")
+
+    dry = manager.prune(apply=False)
+    assert dry["removed"][0]["name"] == "qwen2.5-coder:7b"
+    assert dry["removed"][0]["blockers"] == []
+    assert dry["removed"][0]["removed"] is False  # dry run only; no name-based shortcut
+
+
 def test_prune_apply_removes_and_writes_a_receipt(manager, monkeypatch):
     write_policy(manager)
     monkeypatch.setattr(manager, "api_models", lambda: installed(
@@ -148,6 +217,8 @@ def test_prune_apply_removes_and_writes_a_receipt(manager, monkeypatch):
         stdout = ""
         stderr = ""
 
+    monkeypatch.setattr(manager, "running_models", lambda: set())
+    _evaluated(manager, "old:7b")
     monkeypatch.setattr(manager.subprocess, "run",
                         lambda cmd, **kw: calls.append(cmd) or Done())
 

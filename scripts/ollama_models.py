@@ -34,7 +34,9 @@ RUNTIME = UDOS_HOME / "runtime/ollama"
 USAGE_FILE = RUNTIME / "usage.json"
 RANKING_FILE = RUNTIME / "ranking.json"
 RECEIPTS = UDOS_HOME / "receipts"
-POLICY_FILE = Path.home() / "Code/uCore/config/model-policy.json"
+# Repo-relative (S4): the old ``~/Code/uCore`` hardcode only resolved in the primary
+# checkout and bypassed the settings-resolved path the backend uses.
+POLICY_FILE = Path(__file__).resolve().parents[1] / "config" / "model-policy.json"
 LOCK_FILE = RUNTIME / "manager.lock"
 LOCK_MAX_AGE = 900  # a lock older than this is a crashed run, not a busy one
 GB = 1024 ** 3
@@ -64,6 +66,76 @@ def usage() -> dict:
 
 def free_disk_gb() -> float:
     return shutil.disk_usage(str(Path.home())).free / GB
+
+
+def running_models() -> set[str]:
+    """Names currently loaded in Ollama (via ``ollama ps`` CLI; {} on failure)."""
+    try:
+        result = subprocess.run(
+            ["ollama", "ps"], capture_output=True, text=True, check=False, timeout=10
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return set()
+    names: set[str] = set()
+    for line in result.stdout.splitlines()[1:]:
+        parts = line.split()
+        if parts:
+            names.add(parts[0])
+    return names
+
+
+def _local_assistant():
+    try:
+        from app.services import local_assistant as service
+
+        return service
+    except Exception:  # noqa: BLE001 - script must keep working without the backend import
+        return None
+
+
+def model_blockers(name: str, *, running: set[str] | None = None) -> list[str]:
+    """Delegate to ``local_assistant.model_blockers`` (one shared definition)."""
+    service = _local_assistant()
+    if service is not None:
+        return service.model_blockers(
+            name,
+            policy=ollama_policy(),
+            running=running if running is not None else running_models(),
+        )
+    # Fallback mirrors the shared helper's policy lane when backend import fails.
+    config = ollama_policy()
+    blockers: list[str] = []
+    if name in {str(n) for n in (config.get("keep") or [])}:
+        blockers.append(f"{name} is pinned in config/model-policy.json (ollama.keep)")
+    for task, preferred in (config.get("prefer") or {}).items():
+        if str(preferred) == name:
+            blockers.append(f"{name} is the policy-preferred model for '{task}'")
+    if str(config.get("writing_model") or "") == name:
+        blockers.append(f"{name} is the writing model in config/model-policy.json")
+    if running and name in running:
+        blockers.append(f"{name} is currently loaded in Ollama")
+    return blockers
+
+
+def evaluation_times() -> dict[str, str]:
+    """Model -> last evaluation timestamp (ranking.json + usage.json evaluations)."""
+    times: dict[str, str] = {}
+    current = ranking()
+    ran_at = str(current.get("at") or "")
+    if ran_at:
+        for run in current.get("runs") or []:
+            if isinstance(run, dict) and isinstance(run.get("model"), str):
+                times[run["model"]] = ran_at
+        for name in current.get("order") or []:
+            if isinstance(name, str):
+                times.setdefault(name, ran_at)
+    evaluations = usage().get("evaluations")
+    if isinstance(evaluations, dict):
+        for name, value in evaluations.items():
+            stamp = value.get("ran_at") if isinstance(value, dict) else value
+            if isinstance(name, str) and isinstance(stamp, str) and stamp:
+                times[name] = stamp
+    return times
 
 
 class Busy(RuntimeError):
@@ -283,19 +355,38 @@ def pick(task: str) -> dict:
     return {"task": task, "model": "", "source": "none", "ranking": [], "policy_keep": keep}
 
 
-def prune(*, apply: bool = False) -> dict:
-    """Expire what the plan says, with a receipt for every removal."""
+def prune(*, apply: bool = False, confirm: str | None = None) -> dict:
+    """Expire what the plan says, with a receipt for every removal.
+
+    Dependency-aware + evaluation-gated (S4): a blocked model is reported,
+    never removed; an expiry also needs a recorded evaluation for that model
+    or an explicit operator confirmation naming it. Never-used models stay
+    candidates (the plan already keeps them). ``blockers`` rides each row.
+    """
     decision = plan()
+    running = running_models()
+    evaluated = evaluation_times()
     removed = []
     for row in decision["expire"]:
         name = row["name"]
+        blockers = model_blockers(name, running=running)
+        last_evaluated = evaluated.get(name)
+        if not blockers and not last_evaluated and confirm != name:
+            blockers = [
+                f"{name} has no recorded evaluation; record a roundtable/ranking "
+                f"first, or confirm explicitly by name"
+            ]
+        entry = {**row, "blockers": blockers, "last_evaluated": last_evaluated}
+        if blockers:
+            removed.append({**entry, "removed": False, "refused": "; ".join(blockers)})
+            continue
         if apply:
             result = subprocess.run(["ollama", "rm", name],
                                     capture_output=True, text=True, check=False)
             if result.returncode != 0:
-                removed.append({**row, "removed": False, "error": result.stderr[:120]})
+                removed.append({**entry, "removed": False, "error": result.stderr[:120]})
                 continue
-        removed.append({**row, "removed": apply})
+        removed.append({**entry, "removed": apply})
     receipt = {
         "schema": "udos.ollama.prune/1",
         "at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
@@ -446,14 +537,14 @@ def remove(model: str, *, apply: bool = False) -> dict:
     leave a receipt. A pinned model is refused: the policy says keep it, and a person who
     means it can edit the policy first.
     """
-    pinned = {str(name) for name in ollama_policy().get("keep") or []}
-    if model in pinned:
-        return {"model": model, "removed": False,
-                "refused": f"{model} is pinned in config/model-policy.json (ollama.keep)"}
     installed = {row["name"]: row for row in api_models()}
     row = installed.get(model)
     if row is None:
         return {"model": model, "removed": False, "refused": f"{model} is not installed"}
+    blockers = model_blockers(model)
+    if blockers:
+        return {"model": model, "removed": False,
+                "refused": "; ".join(blockers), "blockers": blockers}
 
     if apply:
         result = subprocess.run(["ollama", "rm", model],
@@ -468,6 +559,7 @@ def remove(model: str, *, apply: bool = False) -> dict:
         "size_gb": round(row["size"] / GB, 2),
         "applied": apply,
         "removed": apply,
+        "blockers": blockers,
     }
     if apply:
         RECEIPTS.mkdir(parents=True, exist_ok=True)
