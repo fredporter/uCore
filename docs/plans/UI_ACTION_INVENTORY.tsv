@@ -395,24 +395,49 @@ src/surfaces/browserui/panels/ResearchDashboard.vue	102	button	Start Research	cl
 src/surfaces/browserui/panels/ResearchDashboard.vue	120	button	Search	click: $emit('fillGap', g)		bound; outcome needs verification	not exercised by static audit
 src/surfaces/dashboard/DashboardSurface.vue	8	button	Set up workspace	click: router.push('/setup')		bound; outcome needs verification	not exercised by static audit
 src/surfaces/dashboard/DashboardSurface.vue	9	SurfaceTabNav		toggle-orientation: shell.toggleTabOrientation()		bound; outcome needs verification	not exercised by static audit
-src/surfaces/dashboard/DashboardSurface.vue	23	button	Mission	click: collapsed.mission = !collapsed.mission		bound; outcome needs verification	not exercised by static audit
-src/surfaces/dashboard/DashboardSurface.vue	30	RouterLink	Open Mission Control	/workflow?tab=mission-control		bound; outcome needs verification	not exercised by static audit
-src/surfaces/dashboard/DashboardSurface.vue	44	RouterLink	Tasks	to: { path: '/workflow', query: { tab: 'tasks', mission: activeMission.id } }		bound; outcome needs verification	not exercised by static audit
-src/surfaces/dashboard/DashboardSurface.vue	45	RouterLink	Queue	to: { path: '/workflow', query: { tab: 'queue', mission: activeMission.id } }		bound; outcome needs verification	not exercised by static audit
-src/surfaces/dashboard/DashboardSurface.vue	46	RouterLink	Binder	to: { path: '/workflow', query: { tab: 'binder', binder: activeMission.binder } }		bound; outcome needs verification	not exercised by static audit
-src/surfaces/dashboard/DashboardSurface.vue	51	RouterLink	{{ nextMissionTask.title }}	to: { path: '/workflow', query: { tab: 'editor', task: nextMissionTask.id } }		bound; outcome needs verification	not exercised by static audit
-src/surfaces/dashboard/DashboardSurface.vue	63	button	Binder	click: collapsed.binder = !collapsed.binder		bound; outcome needs verification	not exercised by static audit
-src/surfaces/dashboard/DashboardSurface.vue	70	RouterLink	Open Binders	/workflow?tab=binder		bound; outcome needs verification	not exercised by static audit
-src/surfaces/dashboard/DashboardSurface.vue	83	RouterLink	Open Binder	to: { path: '/workflow', query: { tab: 'binder', binder: activeBinder.id } }		bound; outcome needs verification	not exercised by static audit
-src/surfaces/dashboard/DashboardSurface.vue	84	RouterLink	Draft	to: { path: '/workflow', query: { tab: 'editor', binder: activeBinder.id, document: 'draft' } }		bound; outcome needs verification	not exercised by static audit
-src/surfaces/dashboard/DashboardSurface.vue	85	RouterLink	Brief	to: { path: '/workflow', query: { tab: 'editor', binder: activeBinder.id, document: 'brief' } }		bound; outcome needs verification	not exercised by static audit
-src/surfaces/dashboard/DashboardSurface.vue	89	button	{{ binder.title || binder.id }} {{ binderTaskCount(binder.id) }} tasks	click: selectBinder(binder.id)		bound; outcome needs verification	not exercised by static audit
-src/surfaces/dashboard/DashboardSurface.vue	106	button	Research	click: collapsed.research = !collapsed.research		bound; outcome needs verification	not exercised by static audit
-src/surfaces/dashboard/DashboardSurface.vue	113	RouterLink	Start research	/workflow?tab=mission-control&intake=quick		bound; outcome needs verification	not exercised by static audit
-src/surfaces/dashboard/DashboardSurface.vue	135	RouterLink	New Mission	/workflow?tab=mission-control		bound; outcome needs verification	not exercised by static audit
-src/surfaces/dashboard/DashboardSurface.vue	136	RouterLink	Task List	/workflow?tab=tasks		bound; outcome needs verification	not exercised by static audit
-src/surfaces/dashboard/DashboardSurface.vue	137	RouterLink	Editor	/workflow?tab=editor		bound; outcome needs verification	not exercised by static audit
-src/surfaces/dashboard/DashboardSurface.vue	138	RouterLink	uCode	/ucode		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/DashboardSurface.vue	25	button	Mission	click: collapsed.mission = !collapsed.mission		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/DashboardSurface.vue	32	RouterLink	Open Mission Control	/workflow?tab=mission-control		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/DashboardSurface.vue	46	RouterLink	Tasks	to: { path: '/workflow', query: { tab: 'tasks', mission: activeMission.id } }		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/DashboardSurface.vue	47	RouterLink	Queue	to: { path: '/workflow', query: { tab: 'queue', mission: activeMission.id } }		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/DashboardSurface.vue	48	RouterLink	Binder	to: { path: '/workflow', query: { tab: 'binder', binder: activeMission.binder } }		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/DashboardSurface.vue	53	RouterLink	{{ nextMissionTask.title }}	to: { path: '/workflow', query: { tab: 'editor', task: nextMissionTask.id } }		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/DashboardSurface.vue	65	button	Binder	click: collapsed.binder = !collapsed.binder		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/DashboardSurface.vue	72	RouterLink	Open Binders	/workflow?tab=binder		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/DashboardSurface.vue	85	RouterLink	Open Binder	to: { path: '/workflow', query: { tab: 'binder', binder: activeBinder.id } }		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/DashboardSurface.vue	86	RouterLink	Draft	to: { path: '/workflow', query: { tab: 'editor', binder: activeBinder.id, document: 'draft' } }		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/DashboardSurface.vue	87	RouterLink	Brief	to: { path: '/workflow', query: { tab: 'editor', binder: activeBinder.id, document: 'brief' } }		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/DashboardSurface.vue	91	button	{{ binder.title || binder.id }} {{ binderTaskCount(binder.id) }} tasks	click: selectBinder(binder.id)		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/DashboardSurface.vue	108	button	Research	click: collapsed.research = !collapsed.research		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/DashboardSurface.vue	115	RouterLink	Start research	/workflow?tab=mission-control&intake=quick		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/DashboardSurface.vue	137	RouterLink	New Mission	/workflow?tab=mission-control		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/DashboardSurface.vue	138	RouterLink	Task List	/workflow?tab=tasks		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/DashboardSurface.vue	139	RouterLink	Editor	/workflow?tab=editor		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/DashboardSurface.vue	140	RouterLink	uCode	/ucode		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialDashboardPanel.vue	8	RouterLink	Workspace settings	/system?tab=social-connect		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialDashboardPanel.vue	15	RouterLink	Continue setup	to: `/social/setup?story=${selected.has_api_key ? 'workspace' : 'media'}&workspace=${encodeURIComponent(selected.name)}`		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialDashboardPanel.vue	30	a	Open uSocial	href: selected.url		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialDashboardPanel.vue	34	button	Refresh	click: refresh	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialDashboardPanel.vue	37	a	JSON Feed	href: `${apiBase}${selected.feed_url}`		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialDashboardPanel.vue	55	button	Media library	click: section = 'media'		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialDashboardPanel.vue	59	button	Publication feed	click: section = 'feed'		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialDashboardPanel.vue	72	button	Sync local to R2	click: syncMedia	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialDashboardPanel.vue	77	button	Card view	click: view = 'card'		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialDashboardPanel.vue	81	button	List view	click: view = 'list'		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialDashboardPanel.vue	115	button	{{ showComposer ? "Close" : "New feed item" }}	click: showComposer = !showComposer		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialDashboardPanel.vue	120	form	Title Meta description Post / content body Tags CTA label CTA URL Status Draft Ready Scheduled Published Save feed item Media references {{ item.title }} {{ ite	submit: createFeedItem		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialDashboardPanel.vue	134	button	Save feed item	form: submit: createFeedItem	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialDashboardPanel.vue	156	a	{{ item.cta.label || "Open call to action" }}	href: item.cta.url		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialSetupSurface.vue	4	RouterLink	Leave setup	/?tab=social		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialSetupSurface.vue	10	StoryWizard	Choose the publishing workspace Workspace {{ workspace.name }} Cloudflare Worker {{ selected.worker }} Account {{ selected.account_id }} Workspace URL {{ select	finish: finish		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialSetupSurface.vue	34	RouterLink	Configure workspace	/system?tab=social-connect#social-connection		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialSetupSurface.vue	50	RouterLink	Set publication defaults	/system?tab=social-connect#publication-feed		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialSetupSurface.vue	62	RouterLink	Connect media sources	/system?tab=social-connect#social-local		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialSetupSurface.vue	77	RouterLink	Complete workspace connection	/system?tab=social-connect#social-connection		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialSetupSurface.vue	89	RouterLink	Open media library	/?tab=social		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialSetupSurface.vue	105	button	Re-check setup	click: refresh		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialSetupSurface.vue	106	RouterLink	Open Social Dashboard	/?tab=social		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialSetupSurface.vue	118	button	Re-check setup	click: refresh		bound; outcome needs verification	not exercised by static audit
+src/surfaces/dashboard/SocialSetupSurface.vue	119	RouterLink	Open Social Dashboard	/?tab=social		bound; outcome needs verification	not exercised by static audit
 src/surfaces/developer/DeveloperActionsPanel.vue	3	button	Refresh actions	click: refresh		bound; outcome needs verification	not exercised by static audit
 src/surfaces/developer/DeveloperActionsPanel.vue	5	button	{{ action.label }}	click: run(action.id)	conditional/static	bound; outcome needs verification	not exercised by static audit
 src/surfaces/developer/DeveloperActionsPanel.vue	10	button	Stop	click: cancel(latest.id)		bound; outcome needs verification	not exercised by static audit
@@ -598,7 +623,7 @@ src/surfaces/recovery/RecoverySurface.vue	10	button	Try again	click: emit('retry
 src/surfaces/recovery/RecoverySurface.vue	13	RouterLink	Mission Control	to: { name: 'dashboard' }		bound; outcome needs verification	not exercised by static audit
 src/surfaces/server/ServerSurface.vue	3	SurfaceTabNav		update:model-value: router.replace({query:{tab:$event}}) | toggle-orientation: shell.toggleTabOrientation()		bound; outcome needs verification	not exercised by static audit
 src/surfaces/snackbar/SnackbarSurface.vue	3	SurfaceTabNav		update:model-value: router.replace({query:{tab:$event}}) | toggle-orientation: shell.toggleTabOrientation()		bound; outcome needs verification	not exercised by static audit
-src/surfaces/snackbar/SnackbarSurface.vue	18	RouterLink	Open Lists	/workflow?tab=tasks		bound; outcome needs verification	not exercised by static audit
+src/surfaces/snackbar/SnackbarSurface.vue	19	RouterLink	Open Lists	/workflow?tab=tasks		bound; outcome needs verification	not exercised by static audit
 src/surfaces/snackbar/panels/ClipboardPanel.vue	5	button	Refresh	click: refresh()	conditional/static	bound; outcome needs verification	not exercised by static audit
 src/surfaces/snackbar/panels/ClipboardPanel.vue	8	button	Capture current text	click: mutate('/capture', 'POST', 'Clipboard captured.')	conditional/static	bound; outcome needs verification	not exercised by static audit
 src/surfaces/snackbar/panels/ClipboardPanel.vue	14	div	Clipboard history. Use Left and Right arrows to browse.	keydown: useNext(entry) | keydown: step(-1) | keydown: step(1) | pointerdown: startSwipe | pointerup: finishSwipe | pointercancel: swipeStart = null		bound; outcome needs verification	not exercised by static audit
@@ -674,10 +699,10 @@ src/surfaces/snackbar/panels/SnackbarServicesPanel.vue	30	button	Open Crash Reco
 src/surfaces/snackbar/panels/SnackbarServicesPanel.vue	80	button	Restart service	click: doRestart(svc.name)	conditional/static	bound; outcome needs verification	not exercised by static audit
 src/surfaces/snackbar/panels/SnackbarServicesPanel.vue	97	RouterLink	Connected apps and sync	/system?tab=connections		bound; outcome needs verification	not exercised by static audit
 src/surfaces/snackbar/panels/SnackbarSkillsPanel.vue	23	UButton	Refresh	click: srv.fetchExecutables		bound; outcome needs verification	not exercised by static audit
-src/surfaces/snackbar/panels/SnackbarSkillsPanel.vue	74	UButton	{{ runLoading === exe.id ? "Running..." : "Run" }}	click: runExe(exe)	conditional/static	bound; outcome needs verification	not exercised by static audit
-src/surfaces/snackbar/panels/SnackbarSkillsPanel.vue	82	UButton	{{ sourceOpen === exe.id ? "Hide" : "Source" }}	click: toggleSource(exe.id)		bound; outcome needs verification	not exercised by static audit
-src/surfaces/snackbar/panels/SnackbarSkillsPanel.vue	104	UButton	Close	click: closeSource		bound; outcome needs verification	not exercised by static audit
-src/surfaces/snackbar/panels/SnackbarSkillsPanel.vue	113	UButton	Close	click: runResult = null		bound; outcome needs verification	not exercised by static audit
+src/surfaces/snackbar/panels/SnackbarSkillsPanel.vue	75	UButton	{{ runLoading === exe.id ? "Running..." : "Run" }}	click: runExe(exe)	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/snackbar/panels/SnackbarSkillsPanel.vue	83	UButton	{{ sourceOpen === exe.id ? "Hide" : "Source" }}	click: toggleSource(exe.id)		bound; outcome needs verification	not exercised by static audit
+src/surfaces/snackbar/panels/SnackbarSkillsPanel.vue	105	UButton	Close	click: closeSource		bound; outcome needs verification	not exercised by static audit
+src/surfaces/snackbar/panels/SnackbarSkillsPanel.vue	114	UButton	Close	click: runResult = null		bound; outcome needs verification	not exercised by static audit
 src/surfaces/snackbar/panels/SnackbarSnacksPanel.vue	13	UButton	Refresh	click: srv.fetchExecutables		bound; outcome needs verification	not exercised by static audit
 src/surfaces/snackbar/panels/SnackbarSnacksPanel.vue	49	UButton	{{ runLoading === exe.id ? "Triggering..." : "Trigger Now" }}	click: runExe(exe)	conditional/static	bound; outcome needs verification	not exercised by static audit
 src/surfaces/snackbar/panels/SnackbarSnacksPanel.vue	66	form	Tagged local models Pull models Update installed models {{ modelProgress }} {{ modelError }}	submit: 		bound; outcome needs verification	not exercised by static audit
@@ -685,6 +710,11 @@ src/surfaces/snackbar/panels/SnackbarSnacksPanel.vue	70	UButton	Pull models	clic
 src/surfaces/snackbar/panels/SnackbarSnacksPanel.vue	71	UButton	Update installed models	click: maintainModels('update')	conditional/static	bound; outcome needs verification	not exercised by static audit
 src/surfaces/snackbar/panels/SnackbarSnacksPanel.vue	78	details	Scheduled work {{ maintenanceError }} {{ job.skill_id.replaceAll('_', ' ') }} · {{ job.time }} · {{ job.last_result?.state || (job.last_result ? (job.last_resul	toggle: loadMaintenance		bound; outcome needs verification	not exercised by static audit
 src/surfaces/snackbar/panels/SnackbarSnacksPanel.vue	97	UButton	Close	click: runResult = null		bound; outcome needs verification	not exercised by static audit
+src/surfaces/snackbar/panels/StandardHandoffIntake.vue	5	form	File Import	submit: importFile		bound; outcome needs verification	not exercised by static audit
+src/surfaces/snackbar/panels/StandardHandoffIntake.vue	6	input		change: selectFile		bound; outcome needs verification	not exercised by static audit
+src/surfaces/snackbar/panels/StandardHandoffIntake.vue	7	button	Import	form: submit: importFile	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/snackbar/panels/StandardHandoffIntake.vue	14	RouterLink	Review in Feeds	/snackbar?tab=feeds		bound; outcome needs verification	not exercised by static audit
+src/surfaces/snackbar/panels/StandardHandoffIntake.vue	15	RouterLink	Open in Vault	/vault		bound; outcome needs verification	not exercised by static audit
 src/surfaces/snackbar/panels/ThunderbirdIntake.vue	4	form	Saved email Archive message	submit: importMessage		bound; outcome needs verification	not exercised by static audit
 src/surfaces/snackbar/panels/ThunderbirdIntake.vue	5	input		change: selectFile		bound; outcome needs verification	not exercised by static audit
 src/surfaces/snackbar/panels/ThunderbirdIntake.vue	6	button	Archive message	form: submit: importMessage	conditional/static	bound; outcome needs verification	not exercised by static audit
@@ -749,22 +779,32 @@ src/surfaces/system/OAuthSettingsPanel.vue	10	button	Open Connections	click: rou
 src/surfaces/system/SetupLocationSelect.vue	4	input	0" :aria-controls="id+'-options'" :aria-activedescendant="open && active>=0 ? id+'-option-'+active : undefined" :autocomplete="autocomplete" @input="input" @foc	input: input | focus: open=true | blur: open=false | keydown: key		bound; outcome needs verification	not exercised by static audit
 src/surfaces/system/SetupLocationSelect.vue	6	li	{{ option }}	mousedown:  | click: choose(option)		bound; outcome needs verification	not exercised by static audit
 src/surfaces/system/SkillsSettingsPanel.vue	4	SystemCatalogue		select: showSkill		bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/SkillsSettingsPanel.vue	22	details	Skill usage · Last 30 days {{ usageError }} No recorded uCore skill runs. {{ skills.find(skill => skill.id === row.skill)?.name || row.skill }} · {{ row.runs }}	toggle: loadUsage		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/SkillsSettingsPanel.vue	46	button	{{ selectedSkill.enabled === false ? "Enable skill" : "Disable skill" }}	click: toggleSelected	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/SkillsSettingsPanel.vue	56	details	Skill usage · Last 30 days {{ usageError }} No recorded uCore skill runs. {{ skills.find(skill => skill.id === row.skill)?.name || row.skill }} · {{ row.runs }}	toggle: loadUsage		bound; outcome needs verification	not exercised by static audit
 src/surfaces/system/SocialConnectPanel.vue	21	a	Open workspace	href: openUrl		bound; outcome needs verification	not exercised by static audit
 src/surfaces/system/SocialConnectPanel.vue	24	button	{{ showCreate ? "Close setup" : "Add workspace" }}	click: showCreate = !showCreate	conditional/static	bound; outcome needs verification	not exercised by static audit
 src/surfaces/system/SocialConnectPanel.vue	27	button	Refresh	click: refresh()	conditional/static	bound; outcome needs verification	not exercised by static audit
 src/surfaces/system/SocialConnectPanel.vue	37	form	Add a workspace Workspace name Start with a lowercase letter. Use lowercase letters, digits and single hyphens. Cloudflare Account ID Create configuration	submit: create		bound; outcome needs verification	not exercised by static audit
 src/surfaces/system/SocialConnectPanel.vue	51	button	Create configuration	form: submit: create	conditional/static	bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/SocialConnectPanel.vue	58	form	Cloudflare connection Worker {{ selected.worker }} Account ID {{ selected.account_id }} Wrangler profile (optional) Workspace URL Save connection	submit: run('settings', { url, profile })		bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/SocialConnectPanel.vue	74	button	Save connection	form: submit: run('settings', { url, profile })	conditional/static	bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/SocialConnectPanel.vue	84	button	Validate configuration	click: run('validate')	conditional/static	bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/SocialConnectPanel.vue	87	button	Deploy to Cloudflare	click: deploy	conditional/static	bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/SocialConnectPanel.vue	90	button	Apply database migrations	click: run('migrate')	conditional/static	bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/SocialConnectPanel.vue	99	form	Encryption key Keep a copy of the 64-character key. You’ll need it to claim this instance. Generate key {{ showKey ? "Hide key" : "Show key" }} Save key	submit: saveKey		bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/SocialConnectPanel.vue	107	button	Generate key	click: generateKey	conditional/static	bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/SocialConnectPanel.vue	110	button	{{ showKey ? "Hide key" : "Show key" }}	click: showKey = !showKey	conditional/static	bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/SocialConnectPanel.vue	113	button	Save key	form: submit: saveKey	conditional/static	bound; outcome needs verification	not exercised by static audit
-src/surfaces/system/SocialConnectPanel.vue	117	button	Push workspace secrets	click: run('push-secrets')	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/SocialConnectPanel.vue	65	RouterLink	Launch story	to: `/social/setup?story=workspace&workspace=${encodeURIComponent(selected.name)}`		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/SocialConnectPanel.vue	76	RouterLink	Launch story	to: `/social/setup?story=media&workspace=${encodeURIComponent(selected.name)}`		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/SocialConnectPanel.vue	83	form	tag.trim()).filter(Boolean), cta: { label: ctaLabel, url: ctaUrl }, }, })"> Publication feed These defaults are emitted with each workspace feed for CogSend, uH	submit: run('feed-settings', {         feed: {           title: feedTitle,           description: feedDescription,           language: feedLanguage,           tags: feedTags.split(',').map(tag => tag.trim()).filter(Boolean),           cta: { label: ctaLabel, url: ctaUrl },         },       })		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/SocialConnectPanel.vue	105	button	Save feed defaults	form: submit: run('feed-settings', {         feed: {           title: feedTitle,           description: feedDescription,           language: feedLanguage,           tags: feedTags.split(',').map(tag => tag.trim()).filter(Boolean),           cta: { label: ctaLabel, url: ctaUrl },         },       })	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/SocialConnectPanel.vue	106	a	Download JSON Feed	href: `${UCORE_BASE}${selected.feed_url}`		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/SocialConnectPanel.vue	114	form	Cloudflare connection Worker {{ selected.worker }} Account ID {{ selected.account_id }} Wrangler profile (optional) Workspace URL Save connection	submit: run('settings', { url, profile })		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/SocialConnectPanel.vue	130	button	Save connection	form: submit: run('settings', { url, profile })	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/SocialConnectPanel.vue	143	button	Validate configuration	click: run('validate')	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/SocialConnectPanel.vue	146	button	Deploy to Cloudflare	click: deploy	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/SocialConnectPanel.vue	149	button	Apply database migrations	click: run('migrate')	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/SocialConnectPanel.vue	161	form	Encryption key Keep a copy of the 64-character key. You’ll need it to claim this instance. Generate key {{ showKey ? "Hide key" : "Show key" }} Save key	submit: saveKey		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/SocialConnectPanel.vue	169	button	Generate key	click: generateKey	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/SocialConnectPanel.vue	172	button	{{ showKey ? "Hide key" : "Show key" }}	click: showKey = !showKey	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/SocialConnectPanel.vue	175	button	Save key	form: submit: saveKey	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/SocialConnectPanel.vue	179	button	Push workspace secrets	click: run('push-secrets')	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/SocialConnectPanel.vue	189	form	CogSend personal API key A key is already stored. Saving here replaces it. Save API key	submit: saveApiKey		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/SocialConnectPanel.vue	197	button	Save API key	form: submit: saveApiKey	conditional/static	bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/SocialConnectPanel.vue	200	form	Workspace vault Choose a path beneath your Vault or Shared documents. Save vault path	submit: run('vault-settings', { vault: vaultPath })		bound; outcome needs verification	not exercised by static audit
+src/surfaces/system/SocialConnectPanel.vue	207	button	Save vault path	form: submit: run('vault-settings', { vault: vaultPath })	conditional/static	bound; outcome needs verification	not exercised by static audit
 src/surfaces/system/SystemCatalogue.vue	4	button	Cards	click: view = 'cards'		bound; outcome needs verification	not exercised by static audit
 src/surfaces/system/SystemCatalogue.vue	8	button	List	click: view = 'list'		bound; outcome needs verification	not exercised by static audit
 src/surfaces/system/SystemCatalogue.vue	19	component	{{ item.title }} {{ item.description }}	click: !item.to && $emit('select', item.id)		bound; outcome needs verification	not exercised by static audit
