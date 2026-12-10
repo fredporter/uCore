@@ -110,9 +110,19 @@ series, which is why it sits in Wave 3 and not here.
 
 ### Wave 5 — knowledge, device and runtime reliability
 
-`fdf6b` K01 → `a22c6` K02 → `ec4f6` K03; `6efca` K04, `ae2f0` K05, `1d243` K06, `6579c`
-K07, `a05d6` K08. `791b3` Round 1 (durable uFlow runs) before Round 4, per the runtime
-reliability note on the triage card.
+`688d3` A01 → `a22c6` K02 → `ec4f6` K03 → `6efca` K04; `ae2f0` K05 and `1d243` K06 run
+parallel-safe with K03; `6579c` K07 and `a05d6` K08 carry an explicit **After `ec4f6`** edge.
+`fdf6b` K01 supplies the interest/profile selection K03 consumes. `791b3` Round 1 (durable
+uFlow runs) before Round 4, per the runtime-reliability note on the triage card.
+
+Amendment 2026-12-10 (K03 round): Wave 5 previously recorded `fdf6b` K01 → `a22c6` K02 →
+`ec4f6` K03 and then grouped `6efca` K04, `ae2f0` K05, `1d243` K06, `6579c` K07 and `a05d6`
+K08 as one block. Two edges are now explicit. K03 consumes the manifest and verification
+contract from `688d3` A01, so it must not invent a second catalogue or installer, and it
+precedes `6efca` K04 in the same lane. K05 (contacts/tasks/notes) and K06 (bookmarks exchange)
+do not touch the installer and stay parallel-safe. K07 (publication alignment) and K08
+(setup/recovery quickstarts) are **After `ec4f6`** because they must describe shipped
+capability rather than a proposed one.
 
 `f4b65` and `780ec` are reviewed for historical disposition before either is dispatched.
 

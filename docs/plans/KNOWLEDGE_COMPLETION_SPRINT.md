@@ -65,6 +65,21 @@ without writing duplicate starter files. Approval flags and URLs were
 fixture values. Standards selection, browser dataset discovery, full
 vault migration and staging release remain open.
 
+K5 staging delivery now has a runtime contract. `backend/app/knowledge/editions.py`
+validates a `ucore-knowledge-edition/1` manifest — pack ids, `depends_on`,
+per-file digests, recomputed download/installed totals, licence inventory with
+a release allow-list, the topic mapping and modern/teletext reader parity — and
+stages, verifies, activates and rolls back an edition on an explicit
+destination. `activate` writes `active.json` through a temp file and
+`os.replace`, retains the prior edition under `UDOS_HOME/knowledge/editions/`
+and never deletes it; `rollback` restores the retained bytes and pointer. A
+destination inside the repository, the Vault or Layer 0 canon is refused, and
+the canon exception is the administrator-only `manage_knowledge_canon`
+capability plus an explicit `allow_canon` flag. Submission packages now carry a
+recorded wizard decision in `review.json`; acceptance marks eligibility for the
+next edition candidate and writes no canon. A disposable Public install, the
+browser walkthrough and the recovery record K5 asks for remain open.
+
 ### SilverBullet notebook pilot
 
 Use SilverBullet to author and browse Markdown notes for a disposable Sandbox
