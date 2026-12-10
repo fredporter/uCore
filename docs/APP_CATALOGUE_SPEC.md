@@ -69,6 +69,54 @@ requires `sha256` (64 hex) and `bytes`, because uCore does stage it.
 rows. `conflicts_with` holds `host-tool:<name>` entries or other catalogue ids, and an
 entry may not conflict with itself.
 
+## Skill entries (A06)
+
+A `type: skill` entry publishes a reviewed skill through the existing skills
+registry — it is not a second installer path. Publication and execution stay
+separate (decision D1): builtin skills publish as host-provided with nothing
+staged, and externally packaged Python/shell bundles may be catalogued but are
+never installed or executed in-host until the A02 executor lands.
+
+A skill entry carries a `skill` block, valid only on that type:
+
+```json
+{
+  "skill": {
+    "skill_id": "summarise_excerpt",
+    "requires": {
+      "extensions": ["ucore-skills"],
+      "apps": [],
+      "capabilities": ["knowledge.search"]
+    },
+    "uninstall_effects": "Disabling hides this builtin skill from the run paths; …"
+  }
+}
+```
+
+- `skill_id` names the registry skill. The gate
+  (`scripts/check_app_catalogue.py`) refuses an unknown id and any drift in
+  release `version` or `uninstall_effects` against the registry projection
+  (`backend/app/skills/catalogue.json` v2 is the reviewed roll-up: version,
+  provenance, licence, review status/date, `optional`, `requires`).
+- `requires` uses the D6 vocabulary: extension ids, catalogue app ids and
+  `capability_requirements.json` keys. Host programs stay in
+  `requirements.host_tools`. Unresolvable capabilities or undiscovered
+  extensions block with `kind: dependency`; `requires.apps` existence is
+  cross-entry and is enforced by the gate.
+- The resolver reports a registry-present skill as `provided-by-host` (even
+  while the operator has it disabled — disable is a run-path gate, not an
+  absence), puts it in `detection.skill`, and never marks it `installable`.
+  `installer.install` refuses every skill entry with an A02 reason before a
+  byte is written.
+- Enable/disable is installation-wide state (`$UDOS_HOME/skill-state.json`,
+  key `_skills_enabled`), default enabled, gated by `manage_applications`.
+  Core (non-optional) skills refuse disable with `409`; the manifest's
+  `uninstall_effects` text is shown verbatim. Packaged-skill removal stays
+  A03/C06: `DELETE` keeps its `501`.
+- AI-produced uCode stays draft-only: the manifest reserves
+  `output_kind: draft` with `validation: not-run` (A05's labelling). No
+  validator is invented here, and Vault/workflow bridges stay unregistered.
+
 ## Integrity policy
 
 Integrity is fail-closed. `release.signature: null` records a digest-only release and is
