@@ -11,6 +11,7 @@ export interface CitationMetadata {
   published?: string;
   accessed?: string;
   type?: PublicationType;
+  licence?: string;
 }
 
 export function detectPublicationType(url: string): PublicationType {
@@ -38,14 +39,16 @@ export function citationGenerator(metadata: CitationMetadata, format: CitationFo
   const site = metadata.site?.trim() || host(metadata.url);
   const published = dateLabel(metadata.published);
   const accessed = dateLabel(metadata.accessed || new Date().toISOString());
-  if (format === "APA") return `${author}. (${published === "n.d." ? "n.d." : published}). ${title}. ${site}. ${metadata.url}`;
-  if (format === "MLA") return `${author}. “${title}.” ${site}, ${published}, ${metadata.url}. Accessed ${accessed}.`;
+  const licence = metadata.licence?.trim();
+  const licenceNote = licence ? ` Licence: ${licence}.` : "";
+  if (format === "APA") return `${author}. (${published === "n.d." ? "n.d." : published}). ${title}. ${site}. ${metadata.url}${licenceNote}`;
+  if (format === "MLA") return `${author}. “${title}.” ${site}, ${published}, ${metadata.url}. Accessed ${accessed}.${licenceNote}`;
   if (format === "Markdown") {
     const byAuthor = author ? ` by ${author}` : "";
-    return `[^1]: [${title}](${metadata.url})${byAuthor} — ${site}, accessed ${accessed}.`;
+    return `[^1]: [${title}](${metadata.url})${byAuthor} — ${site}, accessed ${accessed}.${licenceNote}`;
   }
-  if (format === "uKnowledge") return `> [!NOTE] Citation: ${title}\n> Provenance: [${site}](${metadata.url})\n> Author: ${author} | Published: ${published}`;
-  return `${author}. “${title}.” ${site}. ${published}. ${metadata.url}.`;
+  if (format === "uKnowledge") return `> [!NOTE] Citation: ${title}\n> Provenance: [${site}](${metadata.url})\n> Author: ${author} | Published: ${published}${licence ? ` | Licence: ${licence}` : ""}`;
+  return `${author}. “${title}.” ${site}. ${published}. ${metadata.url}.${licenceNote}`;
 }
 
 export async function generateCitation(metadata: CitationMetadata, format: CitationFormat): Promise<string> {

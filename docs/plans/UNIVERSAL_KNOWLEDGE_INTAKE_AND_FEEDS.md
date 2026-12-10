@@ -139,6 +139,32 @@ return the existing item. Seed plates describe the existing intake and
 reference directories. Feed round trips and packaged edition verification
 remain open.
 
+### Research intake checkpoint (K02/C13)
+
+Queued web captures now reuse the intake contracts end to end: the final
+URL is normalised (scheme/host lowercased, fragment and default port
+dropped) into a stable `web:` UID, and the captured payload hash is the
+`source_revision` (feed-style `{slug}-{identity[:12]}-{revision[:12]}.md`
+filenames). After the bounded scrape (2 MB cap) and before any model
+call, the destination Binder is checked for an exact UID+revision match;
+a hit completes the job with `duplicate: true`, zero writes and no new
+citation line, a changed page saves a new revision file under the same
+UID with the prior file untouched, and the same payload under a
+different URL still saves flagged `content_duplicate_of`. Saved bodies
+carry the `## Retrieved text` evidence separately from a `## Summary`
+labelled machine-generated/unverified; `author`/`published` are recorded
+only when the page declares them, and `licence` is always explicit
+(`unknown` with candidate-lane redistribution when undeclared). The job
+carries `vault_layer` (`user` default, `shared` under the shared vault
+root); `public` is refused at the API (403), at enqueue, and at write
+time by the canon guard, including forged DB rows. The Unified Queue
+projection and the Research dashboard surface `duplicate`,
+`source_revision`, `vault_layer` and `licence`. Still deferred: Originals
+preservation / `sources.json` pinning convergence and licence-deed
+verification (K03/K10), interest-driven conditional fetching (K01),
+unifying the three fetch extractors, and backfill of pre-existing
+research documents (read-compatible: no dedupe match, no rewrite).
+
 ### Feed fixture checkpoint
 
 uCore-Publish now parses and renders local UTF-8 RSS 2.0, Atom and

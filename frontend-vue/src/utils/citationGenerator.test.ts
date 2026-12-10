@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { citationGenerator, detectPublicationType, generateCitation } from "./citationGenerator";
 
-const source = { url: "https://docs.example.com/guide", title: "A Guide", author: "Ada", site: "Example", published: "2026-01-02", accessed: "2026-02-03" };
+const source = { url: "https://docs.example.com/guide", title: "A Guide", author: "Ada", site: "Example", published: "2026-01-02", accessed: "2026-02-03", licence: "CC-BY-4.0" };
 
 describe("citationGenerator", () => {
   it("detects common publication types", () => {
@@ -18,7 +18,14 @@ describe("citationGenerator", () => {
 
   it("formats Markdown footnote citation correctly", () => {
     const citation = citationGenerator(source, "Markdown");
-    expect(citation).toBe("[^1]: [A Guide](https://docs.example.com/guide) by Ada — Example, accessed February 3, 2026.");
+    expect(citation).toBe("[^1]: [A Guide](https://docs.example.com/guide) by Ada — Example, accessed February 3, 2026. Licence: CC-BY-4.0.");
+  });
+
+  it("includes the licence in uKnowledge citations and omits it when absent", () => {
+    expect(citationGenerator(source, "uKnowledge")).toContain("Licence: CC-BY-4.0");
+    const { licence: _licence, ...withoutLicence } = source;
+    expect(citationGenerator(withoutLicence, "uKnowledge")).not.toContain("Licence:");
+    expect(citationGenerator(withoutLicence, "APA")).not.toContain("Licence:");
   });
 
   it("formats uKnowledge callout citation correctly", () => {

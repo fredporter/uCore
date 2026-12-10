@@ -22,6 +22,22 @@ export interface ResearchJob {
   retry_at?: string | null
   completed: string | null
   mission_id?: string | null
+  vault_layer?: string
+}
+
+export interface ResearchJobResult {
+  file?: string
+  title?: string
+  binder?: string
+  score?: number
+  warning?: string
+  duplicate?: boolean
+  uid?: string
+  source_revision?: string
+  vault_layer?: string
+  licence?: string
+  content_duplicate_of?: string
+  mission_id?: string
 }
 
 export interface ResearchGap {
@@ -50,11 +66,11 @@ export interface ScrapedContent {
 
 // ── Research ─────────────────────────────────────────────────────
 
-export async function startResearch(url: string, binder: string, tags: string[] = [], mode = "summarise", missionId?: string): Promise<{ job_id: string }> {
+export async function startResearch(url: string, binder: string, tags: string[] = [], mode = "summarise", missionId?: string, vaultLayer?: string): Promise<{ job_id: string }> {
   const res = await fetch(`${BASE}/api/research/start`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ url, binder, tags, mode, ...(missionId ? { mission_id: missionId } : {}) }),
+    body: JSON.stringify({ url, binder, tags, mode, ...(missionId ? { mission_id: missionId } : {}), ...(vaultLayer ? { vault_layer: vaultLayer } : {}) }),
     signal: AbortSignal.timeout(5000),
   })
   const data = await res.json()

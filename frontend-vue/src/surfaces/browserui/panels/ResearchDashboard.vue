@@ -64,6 +64,10 @@
           <div class="rdash__job-meta">
             <span>Binder: {{ j.binder }}</span>
             <span v-if="j.retry_at">Retry scheduled · attempt {{ j.attempts || 0 }} of 3</span>
+            <span v-if="j.result?.duplicate" class="rdash__job-duplicate">Duplicate — already saved</span>
+            <span v-else-if="j.result?.source_revision" class="rdash__job-revision">Revision {{ j.result.source_revision.slice(0, 12) }}</span>
+            <span v-if="j.result?.vault_layer">{{ j.result.vault_layer === 'shared' ? 'Shared vault' : 'Personal vault' }}</span>
+            <span v-if="j.result?.licence">{{ j.result.licence === 'unknown' ? 'Licence unknown' : `Licence: ${j.result.licence}` }}</span>
             <span v-if="j.result?.score" class="rdash__job-score">Score: {{ j.result.score }}/5</span>
             <span v-if="j.result?.warning">{{ j.result.warning }}</span>
             <span v-if="j.error" class="rdash__job-error">{{ j.error }}</span>
@@ -126,7 +130,7 @@
 import { computed, ref } from "vue"
 import UIcon from "../../../skills/atoms/UIcon.vue"
 
-export interface ResearchJob { attempts?: number; retry_at?: string | null; id: string; url: string; binder: string; state: string; progress: number; error?: string; result?: { file?: string; score?: number; warning?: string } }
+export interface ResearchJob { attempts?: number; retry_at?: string | null; id: string; url: string; binder: string; state: string; progress: number; error?: string; vault_layer?: string; result?: { file?: string; score?: number; warning?: string; duplicate?: boolean; uid?: string; source_revision?: string; vault_layer?: string; licence?: string; content_duplicate_of?: string } }
 export interface ResearchGap { topic: string; reason: string; priority?: string }
 
 const props = defineProps<{ jobs: ResearchJob[]; gaps: ResearchGap[]; inline?: boolean }>()
@@ -377,6 +381,8 @@ function submitRequest() {
 .rdash__job-error { color: var(--usx-color-danger); }
 .rdash__job-detail { margin-top: var(--usx-spacing-sm); padding: var(--usx-spacing-sm); background: var(--usx-color-surface-variant); border-radius: var(--usx-radius-sm); font-size: var(--usx-font-size-xs); }
 .rdash__job-score { color: var(--usx-color-success); font-weight: var(--usx-font-weight-semibold); }
+.rdash__job-duplicate { color: var(--usx-color-primary); font-weight: var(--usx-font-weight-semibold); }
+.rdash__job-revision { color: var(--usx-color-on-surface-muted); }
 
 .rdash__request-form {
   display: grid;
