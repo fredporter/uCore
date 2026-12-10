@@ -27,6 +27,16 @@ class SkillsAPITest(AioHTTPTestCase):
             "vault_paths",
         }
         assert data["count"] >= 14  # 15 builtin skills at least
+        # A06 additive manifest projection: earlier keys stay, new ones appear.
+        first = data["skills"][0]
+        for key in (
+            "version", "provenance", "licence", "review_status", "reviewed_at",
+            "requires", "optional", "enabled", "uninstall_effects",
+            "output_kind", "params",
+        ):
+            assert key in first, key
+        assert first["enabled"] is True
+        assert isinstance(first["params"], list)
 
     async def test_run_skill_hello_world(self):
         """Hello-world skill should return a greeting."""

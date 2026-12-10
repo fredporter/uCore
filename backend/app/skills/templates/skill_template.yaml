@@ -3,6 +3,23 @@ name: my-custom-skill
 description: What this skill does
 category: general  # general, surfaces, containers, data, maintenance, examples
 timeout: 60
+# Reviewed-manifest fields (A06). Defaults shown; the skills catalogue
+# (backend/app/skills/catalogue.json v2) is the reviewed roll-up.
+version: "1.0.0"
+provenance: builtin  # builtin skills publish as host-provided; nothing staged
+licence: Apache-2.0
+review_status: reviewed
+reviewed_at: "2026-12-10"
+optional: true  # false only for scheduler-bound core skills (D4)
+requires:  # D6 vocabulary: extension ids, catalogue app ids, capability keys
+  extensions: []
+  apps: []
+  capabilities: []
+uninstall_effects: >-
+  Disabling hides this builtin skill from the run paths; its source stays in
+  the checkout and stored preferences are retained. Packaged skills are not
+  removed here: data-preserving uninstall is A03/C06.
+output_kind: result  # draft is reserved for AI-produced uCode (validation: not-run)
 params:
   - name: input_param
     type: string        # string, number, boolean, object, array

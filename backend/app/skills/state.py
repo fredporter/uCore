@@ -13,6 +13,31 @@ def _ensure_dir() -> None:
     _STATE_DIR.mkdir(parents=True, exist_ok=True)
 
 
+#: Reserved top-level key holding per-skill enable/disable records. Additive:
+#: existing readers (health summary, ``GET /api/skills/state``) keep working.
+ENABLED_KEY = "_skills_enabled"
+
+
+def skill_enabled_map() -> dict[str, bool]:
+    """Return the persisted ``{skill_id: enabled}`` map; default is enabled."""
+    try:
+        records = read_state().get(ENABLED_KEY) or {}
+    except Exception:
+        return {}
+    if not isinstance(records, dict):
+        return {}
+    return {
+        str(skill_id): bool(record.get("enabled", True))
+        for skill_id, record in records.items()
+        if isinstance(record, dict)
+    }
+
+
+def is_skill_enabled(skill_id: str) -> bool:
+    """Whether one skill is enabled; skills never toggled default to enabled."""
+    return skill_enabled_map().get(skill_id, True)
+
+
 def read_state() -> dict:
     _ensure_dir()
     if not _STATE_FILE.exists():

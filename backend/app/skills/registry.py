@@ -11,7 +11,7 @@ from time import monotonic
 from typing import Any
 
 from app.core.settings import settings
-from app.skills.base import BaseSkill
+from app.skills.base import DEFAULT_UNINSTALL_EFFECTS, BaseSkill
 
 log = logging.getLogger("ucore.skills.registry")
 _registry: dict[str, BaseSkill] = {}
@@ -79,6 +79,55 @@ def _ensure():
         _loaded = True
 
 
+def _manifest_fields(skill: BaseSkill, catalogue: dict) -> dict:
+    """Reviewed-manifest projection for one skill (A06 subtask 1).
+
+    Catalogue values win where declared; meta values are the fallback so a
+    test-only skill without a catalogue entry still projects. ``enabled`` is
+    read lazily so test doubles and fresh state reads never go stale.
+    """
+    meta = skill.meta
+    requires = catalogue.get("requires")
+    if not isinstance(requires, dict):
+        meta_requires = getattr(meta, "requires", None)
+        requires = (
+            meta_requires.model_dump()
+            if hasattr(meta_requires, "model_dump")
+            else {"extensions": [], "apps": [], "capabilities": []}
+        )
+    from app.skills.state import skill_enabled_map
+
+    return {
+        "version": catalogue.get("version") or getattr(meta, "version", "1.0.0"),
+        "provenance": catalogue.get("provenance")
+        or getattr(meta, "provenance_source", "builtin"),
+        "licence": catalogue.get("licence") or "Apache-2.0",
+        "review_status": catalogue.get("review_status") or "reviewed",
+        "reviewed_at": catalogue.get("reviewed_at"),
+        "requires": {
+            "extensions": list(requires.get("extensions") or []),
+            "apps": list(requires.get("apps") or []),
+            "capabilities": list(requires.get("capabilities") or []),
+        },
+        "optional": bool(catalogue.get("optional", getattr(meta, "optional", True))),
+        "enabled": skill_enabled_map().get(meta.id, True),
+        "uninstall_effects": catalogue.get("uninstall_effects")
+        or getattr(meta, "uninstall_effects", DEFAULT_UNINSTALL_EFFECTS),
+        "output_kind": catalogue.get("output_kind")
+        or getattr(meta, "output_kind", "result"),
+        "params": [
+            {
+                "name": param.name,
+                "type": param.type,
+                "description": param.description,
+                "required": param.required,
+                "default": param.default,
+            }
+            for param in getattr(meta, "params", []) or []
+        ],
+    }
+
+
 def list_skills() -> list[dict]:
     _ensure()
     skill_list: list[dict] = []
@@ -99,6 +148,7 @@ def list_skills() -> list[dict]:
             "risk": catalogue.get("risk", "unknown"),
             "lifecycle": catalogue.get("lifecycle", "unknown"),
             "runtime": runtime,
+            **_manifest_fields(s, catalogue),
         }
         skill_list.append(skill_info)
     return skill_list
@@ -134,8 +184,20 @@ async def run_skill_by_id(
     if not skill:
         return {"success": False, "error": f"Skill '{skill_id}' not found"}
 
-    catalogue_entry = getattr(skill, "_catalogue_entry", {})
+    catalogue_entry = getattr(skill, "_catalogue_entry", {}) or {}
     lane = catalogue_entry.get("lane")
+
+    # A disabled optional skill is refused before confirmation (A06 D3/D7):
+    # listing still shows it with ``enabled: false``, but no run path runs it.
+    from app.skills.state import is_skill_enabled
+
+    if not is_skill_enabled(skill_id):
+        return {
+            "success": False,
+            "error": f"Skill '{skill_id}' is disabled",
+            "skill_id": skill_id,
+            "enabled": False,
+        }
 
     if context is not None:
         if getattr(context, "scope", "") == "user" and lane == "developer":
@@ -164,6 +226,13 @@ async def run_skill_by_id(
                     "success": False,
                     "error": f"Path traversal in '{p}' is denied",
                 }
+
+    # Declared defaults are applied here, the one run path: ``validate()`` is
+    # side-effect free, and callers that pass ``None`` for an unset optional
+    # keep their explicit value rather than silently gaining the default (D5).
+    for param in getattr(skill.meta, "params", []) or []:
+        if param.name not in kwargs and param.default is not None:
+            kwargs[param.name] = param.default
 
     errors = skill.validate(**kwargs)
     if errors:
