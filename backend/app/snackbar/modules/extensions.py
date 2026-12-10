@@ -3,14 +3,19 @@
 Provides:
   GET  /api/extensions/catalogue   — full extension catalogue with status
   POST /api/extensions/{id}/toggle — enable/disable an extension
-  POST /api/extensions/{id}/install — install (clone + setup) an extension
-  POST /api/extensions/{id}/repair  — repair (re-clone, reinstall, fix deps)
+  POST /api/extensions/{id}/install — refused; installation lives in the catalogue
+  POST /api/extensions/{id}/repair  — refused; repair needs a reviewed release
+
+Discovery and the enable/disable preference live here. Installation does not: it
+requires a reviewed release from ``config/app-catalogue.json`` and runs through
+``POST /api/catalogue/{id}/install``. The install and repair routes stay registered
+so an older client gets an explanation rather than a 404, and neither of them
+spawns ``git``, ``pip``, ``npm`` or ``rm`` any more.
 """
 from __future__ import annotations
 
 import json
 import logging
-import subprocess
 from pathlib import Path
 
 from aiohttp import web
@@ -20,6 +25,16 @@ from app.core.settings import settings
 log = logging.getLogger("ucore.snackbar.extensions")
 
 STATE_FILE = settings.data_dir / "extension_state.json"
+
+INSTALL_REFUSAL = (
+    "Installation requires a reviewed catalogue release: use "
+    "POST /api/catalogue/{id}/install. No repository was cloned and no package "
+    "manager ran."
+)
+REPAIR_REFUSAL = (
+    "Repair requires a reviewed catalogue release: verify or reinstall through "
+    "POST /api/catalogue/{id}. No files were removed and no package manager ran."
+)
 
 # ── Known external extensions we expect in ~/Code/ ───────────────────
 
@@ -201,98 +216,27 @@ def _toggle_extension(ext_id: str, enabled: bool) -> tuple[bool, str]:
     state = _load_state()
     entry = state.get(ext_id, {})
     entry["enabled"] = enabled
-    entry["updated_at"] = str(subprocess.check_output(["date", "-Iseconds"]).decode().strip()) if False else ""
     state[ext_id] = entry
     _save_state(state)
     return True, f"Extension '{ext_id}' {'enabled' if enabled else 'disabled'}"
 
 
 def _install_extension(ext: dict) -> tuple[bool, str]:
-    """Install an extension — clone repo if missing."""
-    repo_name = ext.get("repo", ext["id"])
-    repo_dir = settings.udos_root / repo_name
-
-    if repo_dir.is_dir():
-        # Already exists — run install
-        return _run_install_commands(repo_dir, ext)
-
-    # Clone from GitHub
-    log.info("Installing extension %s — cloning repo %s", ext["id"], repo_name)
-    result = subprocess.run(
-        [
-            "git", "clone",
-            f"https://github.com/fredporter/{repo_name}.git",
-            str(repo_dir),
-        ],
-        capture_output=True, text=True, timeout=60,
-        cwd=str(settings.udos_root),
-    )
-    if result.returncode != 0:
-        log.error("Clone failed for %s: %s", repo_name, result.stderr)
-        # Try SSH fallback
-        result2 = subprocess.run(
-            [
-                "git", "clone",
-                f"git@github.com:fredporter/{repo_name}.git",
-                str(repo_dir),
-            ],
-            capture_output=True, text=True, timeout=60,
-            cwd=str(settings.udos_root),
-        )
-        if result2.returncode != 0:
-            return False, f"Failed to clone {repo_name}: {result2.stderr.strip()}"
-
-    return _run_install_commands(repo_dir, ext)
+    """Refuse: installation needs a reviewed catalogue release, not a clone."""
+    log.info("Refused extension install for %s: %s", ext.get("id"), INSTALL_REFUSAL)
+    return False, INSTALL_REFUSAL
 
 
 def _run_install_commands(repo_dir: Path, ext: dict) -> tuple[bool, str]:
-    """Run pip install or npm install in the extension repo."""
-    messages: list[str] = []
-
-    # Python install
-    if (repo_dir / "pyproject.toml").is_file() or (repo_dir / "setup.py").is_file() or (repo_dir / "requirements.txt").is_file():
-        log.info("Running pip install in %s", repo_dir)
-        result = subprocess.run(
-            ["pip", "install", "-e", str(repo_dir)],
-            capture_output=True, text=True, timeout=120,
-        )
-        if result.returncode == 0:
-            messages.append("pip install ✓")
-        else:
-            messages.append(f"pip install error: {result.stderr.strip()[-200:]}")
-
-    # Node install
-    if (repo_dir / "package.json").is_file():
-        log.info("Running npm install in %s", repo_dir)
-        result = subprocess.run(
-            ["npm", "install"],
-            capture_output=True, text=True, timeout=120,
-            cwd=str(repo_dir),
-        )
-        if result.returncode == 0:
-            messages.append("npm install ✓")
-        else:
-            messages.append(f"npm install error: {result.stderr.strip()[-200:]}")
-
-    # Mark as enabled in state
-    _toggle_extension(ext["id"], True)
-
-    if messages:
-        return True, "; ".join(messages)
-    return True, "Install complete (no package manager files found)"
+    """Refuse: no package manager is run on behalf of an extension."""
+    log.info("Refused install commands for %s at %s", ext.get("id"), repo_dir)
+    return False, INSTALL_REFUSAL
 
 
 def _repair_extension(ext: dict) -> tuple[bool, str]:
-    """Repair — re-clone repo + reinstall deps."""
-    repo_name = ext.get("repo", ext["id"])
-    repo_dir = settings.udos_root / repo_name
-
-    # Re-clone: remove and re-clone
-    if repo_dir.is_dir():
-        log.info("Repairing %s — removing existing repo", repo_dir)
-        subprocess.run(["rm", "-rf", str(repo_dir)], timeout=30)
-
-    return _install_extension(ext)
+    """Refuse: repair would have to remove and re-clone files it cannot verify."""
+    log.info("Refused extension repair for %s: %s", ext.get("id"), REPAIR_REFUSAL)
+    return False, REPAIR_REFUSAL
 
 
 # ── Route handlers ───────────────────────────────────────────────────
@@ -320,11 +264,15 @@ async def handle_extensions_catalogue(request: web.Request) -> web.Response:
 
 
 def _derive_status(entry: dict) -> str:
-    """Derive a human-readable status from probe results."""
+    """Derive a status from what was actually probed on disk.
+
+    Presence is not liveness: this probe can see a checkout and a manifest, so the
+    best it can honestly report is ``installed``. It no longer upgrades a persisted
+    ``enabled`` flag into ``running`` — only an extension announcing itself at runtime
+    (the SSE path) may say it is running.
+    """
     if entry.get("status"):
         return entry["status"]
-    if entry.get("enabled") and entry.get("is_installed"):
-        return "running"
     if entry.get("is_installed"):
         return "installed"
     return "available"

@@ -157,26 +157,26 @@ async def get_graph(request: web.Request) -> web.Response:
 
 
 async def sync_catalog(request: web.Request) -> web.Response:
-    """POST /api/catalog/sync — Trigger catalog sync from sources.
+    """POST /api/catalog/sync — refuse; no sync implementation exists.
 
     Query params:
         - source: Specific source to sync (optional)
+
+    This used to answer ``{"status": "synced"}`` without syncing anything. Nothing in
+    the frontend consumes it, so it now says what is true.
     """
-    try:
-        CatalogService()
-        source = request.query.get("source")
-
-        # TODO: Implement actual sync logic
-        # For now, just return a success message
-        return web.json_response({
-            "status": "synced",
-            "timestamp": __import__("datetime").datetime.utcnow().isoformat(),
-            "source": source or "all",
-        })
-
-    except Exception as e:
-        log.error(f"Error syncing catalog: {e}")
-        return web.json_response({"error": "Internal server error"}, status=500)
+    source = request.query.get("source") or "all"
+    return web.json_response(
+        {
+            "status": "not-implemented",
+            "source": source,
+            "error": (
+                "Catalog sync is not implemented: no source is read and no entry is "
+                "written. Use the Developer or Knowledge surfaces for a real import."
+            ),
+        },
+        status=501,
+    )
 
 
 async def get_stats(request: web.Request) -> web.Response:

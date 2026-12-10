@@ -4,8 +4,13 @@
  * Extensions announce themselves via SSE (extension_online / extension_offline).
  * Required/core surfaces always appear; optional ones only when running.
  *
- * Also provides API actions for the Snackbar extensions tab:
- * fetchCatalogue, toggleExtension, installExtension, repairExtension.
+ * Also provides API actions for the Snackbar apps tab:
+ * fetchCatalogue and toggleExtension.
+ *
+ * There is deliberately no install or repair action here. Installation and repair
+ * require a reviewed release from the application catalogue and run through
+ * `/api/catalogue/{id}/...`; a store action that flipped a status to `running`
+ * after a request it did not verify was the simulation this card removed.
  */
 import { ref, computed } from "vue";
 import { defineStore } from "pinia";
@@ -265,7 +270,14 @@ export const useExtensionStore = defineStore("extensions", () => {
     for (const [id, enabled] of Object.entries(localEnabled.value || {})) {
       const entry = entries.value.get(id);
       if (!entry || entry.manifest.required) continue;
-      entry.status = enabled ? "running" : "installed";
+      if (!enabled) {
+        if (entry.status === "running") entry.status = "installed";
+        continue;
+      }
+      // A stored preference is a preference, not liveness: an operator enabling a
+      // surface marks it present (`installed`). Only an announcement may report
+      // `running`. Visibility for enabled surfaces is read from `localEnabled`.
+      if (entry.status !== "running") entry.status = "installed";
     }
   }
 
@@ -279,13 +291,18 @@ export const useExtensionStore = defineStore("extensions", () => {
     all.value.filter((e) => e.status === "running"),
   );
 
-  /** Surfaces to show in Dashboard + nav: required OR running */
+  /** Surfaces to show in Dashboard + nav: required, announced, or enabled by the operator */
   const visibleSurfaces = computed(() =>
     all.value
       .filter(
         (e) => e.manifest.kind === "surface" || e.manifest.kind === "core",
       )
-      .filter((e) => e.manifest.required || e.status === "running"),
+      .filter(
+        (e) =>
+          e.manifest.required ||
+          e.status === "running" ||
+          Boolean(localEnabled.value[e.manifest.id]),
+      ),
   );
 
   /** All known extensions for the plugin catalogue */
@@ -378,11 +395,9 @@ export const useExtensionStore = defineStore("extensions", () => {
 
         const existing = entries.value.get(ext.id);
         if (existing) {
-          if (ext.status === "running" || ext.enabled) {
-            existing.status = "running";
-          } else if (ext.is_installed) {
+          if (ext.is_installed) {
             existing.status = "installed";
-          } else {
+          } else if (!existing.manifest.required) {
             existing.status = "available";
           }
           if (ext.version) existing.manifest.version = ext.version;
@@ -399,17 +414,6 @@ export const useExtensionStore = defineStore("extensions", () => {
   async function toggleExtension(id: string, enabled: boolean) {
     loading.value = { ...loading.value, [id]: "toggling" };
 
-    localEnabled.value = {
-      ...localEnabled.value,
-      [id]: enabled,
-    };
-
-    // Optimistic update — set local status immediately
-    const existing = entries.value.get(id);
-    if (existing) {
-      existing.status = enabled ? "running" : "installed";
-    }
-
     try {
       const res = await fetch(`${SNACKBAR_BASE}/api/extensions/${id}/toggle`, {
         method: "POST",
@@ -417,60 +421,24 @@ export const useExtensionStore = defineStore("extensions", () => {
         body: JSON.stringify({ enabled }),
         signal: AbortSignal.timeout(5000),
       });
+      if (!res.ok) {
+        actionMessage.value = `Could not ${enabled ? "enable" : "disable"} ${id}: the request was refused (${res.status}).`;
+        return;
+      }
       const data = await res.json();
+      if (data.success === false) {
+        actionMessage.value = String(
+          data.message ?? `Could not ${enabled ? "enable" : "disable"} ${id}.`,
+        );
+        return;
+      }
+      localEnabled.value = { ...localEnabled.value, [id]: enabled };
       actionMessage.value = data.message ?? "";
+      applyLocalEnabledOverrides();
     } catch {
-      // Backend unreachable — optimistic state is already set
-      actionMessage.value = "";
+      actionMessage.value = `Could not reach uCore to ${enabled ? "enable" : "disable"} ${id}.`;
     } finally {
       loading.value = { ...loading.value, [id]: "" };
-    }
-  }
-
-  async function installExtension(id: string) {
-    loading.value = { ...loading.value, [id]: "installing" };
-    try {
-      const res = await fetch(`${SNACKBAR_BASE}/api/extensions/${id}/install`, {
-        method: "POST",
-        signal: AbortSignal.timeout(120_000), // 2min timeout for clone+install
-      });
-      const data = await res.json();
-      actionMessage.value = data.message ?? "";
-      if (data.success) {
-        const existing = entries.value.get(id);
-        if (existing) {
-          existing.status = "running";
-        }
-      }
-    } catch (e: any) {
-      actionMessage.value = `Install failed: ${e.message}`;
-    } finally {
-      loading.value = { ...loading.value, [id]: "" };
-      // Refresh catalogue after install
-      await fetchCatalogue();
-    }
-  }
-
-  async function repairExtension(id: string) {
-    loading.value = { ...loading.value, [id]: "repairing" };
-    try {
-      const res = await fetch(`${SNACKBAR_BASE}/api/extensions/${id}/repair`, {
-        method: "POST",
-        signal: AbortSignal.timeout(120_000),
-      });
-      const data = await res.json();
-      actionMessage.value = data.message ?? "";
-      if (data.success) {
-        const existing = entries.value.get(id);
-        if (existing) {
-          existing.status = "running";
-        }
-      }
-    } catch (e: any) {
-      actionMessage.value = `Repair failed: ${e.message}`;
-    } finally {
-      loading.value = { ...loading.value, [id]: "" };
-      await fetchCatalogue();
     }
   }
 
@@ -493,8 +461,6 @@ export const useExtensionStore = defineStore("extensions", () => {
     actionMessage,
     fetchCatalogue,
     toggleExtension,
-    installExtension,
-    repairExtension,
   };
 }, {
   persist: {

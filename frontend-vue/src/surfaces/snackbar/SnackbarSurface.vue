@@ -19,6 +19,7 @@
       </template>
       <SnackbarContactsPanel v-else-if="tab==='contacts'" />
       <SnackbarSnacksPanel v-else-if="tab==='snacks'" />
+      <SnackbarAppsPanel v-else-if="tab==='apps'" />
       <SnackbarRoutinesPanel v-else-if="tab==='automation'" />
       <SnackbarLogsPanel v-else-if="tab==='logs'" />
     </div>
@@ -40,6 +41,7 @@ import SnackbarSyncPanel from '../../skills/molecules/SnackbarSyncPanel.vue';
 import FeedsPanel from '../workflow/panels/FeedsPanel.vue';
 import SnackbarContactsPanel from './panels/SnackbarContactsPanel.vue';
 import SnackbarSnacksPanel from './panels/SnackbarSnacksPanel.vue';
+import SnackbarAppsPanel from './panels/SnackbarAppsPanel.vue';
 import SnackbarRoutinesPanel from './panels/SnackbarRoutinesPanel.vue';
 import SnackbarLogsPanel from './panels/SnackbarLogsPanel.vue';
 import CronovaSupervisor from './panels/CronovaSupervisor.vue';
@@ -51,6 +53,7 @@ const tabs = [
   { id: 'feeds', label: 'Feeds', icon: 'rss_feed' },
   { id: 'clipboard', label: 'Clipboard', icon: 'content_paste' },
   { id: 'snacks', label: 'Snacks', icon: 'restaurant_menu' },
+  { id: 'apps', label: 'Applications', icon: 'apps' },
   { id: 'automation', label: 'Routines', icon: 'auto_mode' },
   { id: 'install', label: 'Install', icon: 'install_desktop' },
 ];

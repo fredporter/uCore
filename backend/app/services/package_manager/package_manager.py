@@ -197,83 +197,61 @@ class PackageManager:
         name: str,
         force: bool = False,
     ) -> PackageOperationResult:
-        """Remove a package
+        """Refuse removal; nothing on disk or in the record is changed.
 
-        Args:
-            name: Package name
-            force: Force removal even if dependencies exist
-
-        Returns:
-            PackageOperationResult with removal status
+        Removal has to preserve the owner's data and leave a receipt, which is a
+        separate piece of work. Pretending to remove a package deleted its record and
+        left the installed files behind, which is worse than refusing.
         """
         start_time = datetime.utcnow()
 
-        try:
-            package = self.installed_packages.get(name)
-
-            if not package:
-                return PackageOperationResult(
-                    success=False,
-                    package_name=name,
-                    message=f"Package {name} is not installed",
-                )
-
-            # TODO: Implement actual package removal
-            # This would involve:
-            # 1. Removing installed files
-            # 2. Uninstalling dependencies
-            # 3. Cleaning up metadata
-            # 4. Updating status
-
-            # For now, simulate removal
-            package.status = PackageStatus.REMOVED
-            package.installed_path = None
-
-            del self.installed_packages[name]
-            self._save_installed_packages()
-
-            duration = (datetime.utcnow() - start_time).total_seconds()
-
-            return PackageOperationResult(
-                success=True,
-                package_name=name,
-                message=f"Package {name} removed successfully",
-                duration_seconds=duration,
-            )
-
-        except Exception as e:
-            log.error(f"Failed to remove package {name}: {e}")
-            duration = (datetime.utcnow() - start_time).total_seconds()
-
+        package = self.installed_packages.get(name)
+        if not package:
             return PackageOperationResult(
                 success=False,
                 package_name=name,
-                message=f"Failed to remove package {name}: {str(e)}",
-                duration_seconds=duration,
+                message=f"Package {name} is not installed",
             )
 
+        duration = (datetime.utcnow() - start_time).total_seconds()
+        return PackageOperationResult(
+            success=False,
+            package_name=name,
+            message=(
+                "Removing a package requires a data-preserving removal step, which does "
+                "not exist yet. No package files, metadata or status were changed."
+            ),
+            duration_seconds=duration,
+        )
+
+    def _tree_checksum(self, path: Path) -> str:
+        """Checksum a file, or a directory as its sorted (path, size, digest) list."""
+        if path.is_file():
+            return self._calculate_checksum(path)
+        lines: list[str] = []
+        for item in sorted(path.rglob("*")):
+            if item.is_file():
+                relative = item.relative_to(path).as_posix()
+                lines.append(f"{relative} {item.stat().st_size} {self._calculate_checksum(item)}")
+        return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
+
     def check_integrity(self, name: str) -> bool:
-        """Check package integrity
+        """Verify the recorded checksum; without one, the answer is ``False``.
 
-        Args:
-            name: Package name
-
-        Returns:
-            True if package is intact, False otherwise
+        ``True`` used to mean "a record exists", which told an operator nothing.
         """
         package = self.installed_packages.get(name)
 
-        if not package or not package.installed_path:
+        if not package or not package.installed_path or not package.checksum:
             return False
 
-        # TODO: Implement actual integrity check
-        # This would involve:
-        # 1. Verifying checksum
-        # 2. Checking file existence
-        # 3. Verifying permissions
-        # 4. Checking dependencies
-
-        return True
+        path = Path(package.installed_path)
+        if not path.exists():
+            return False
+        try:
+            return self._tree_checksum(path) == package.checksum
+        except OSError:
+            return False
 
     def get_package_dependencies(self, name: str) -> List[DependencyInfo]:
         """Get package dependencies
