@@ -8,6 +8,8 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import shutil
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
@@ -52,6 +54,123 @@ SPECIALISTS: dict[str, dict[str, Any]] = {
 _roundtable_lock = asyncio.Lock()
 _pull_lock = asyncio.Lock()
 
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+CONTEXT_ALLOWANCE_BYTES = 512 * 1024 * 1024
+
+
+def _ollama_runtime_dir() -> Path:
+    return Path(settings.udos_home) / "runtime" / "ollama"
+
+
+def usage_file() -> Path:
+    """Shared with ``writing_assist.USAGE_FILE`` and ``scripts/ollama_models.py``."""
+    return _ollama_runtime_dir() / "usage.json"
+
+
+def ranking_file() -> Path:
+    return _ollama_runtime_dir() / "ranking.json"
+
+
+def model_policy_path() -> Path:
+    """Repo-relative policy path (script hardcodes ``~/Code/uCore``; see S4)."""
+    return _REPO_ROOT / "config" / "model-policy.json"
+
+
+def _read_json(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def model_policy() -> dict:
+    """The ``ollama`` lane of ``config/model-policy.json``; {} when absent."""
+    return _read_json(model_policy_path()).get("ollama") or {}
+
+
+def usage_records() -> dict[str, dict]:
+    """Per-model usage evidence keyed by model name ({} when never recorded)."""
+    models = _read_json(usage_file()).get("models")
+    return models if isinstance(models, dict) else {}
+
+
+def last_evaluation() -> dict:
+    """Most recent roundtable ranking ({} when no evaluation was recorded)."""
+    return _read_json(ranking_file())
+
+
+def evaluation_times() -> dict[str, str]:
+    """Map model name -> ISO timestamp of its last recorded evaluation."""
+    times: dict[str, str] = {}
+    ranking = last_evaluation()
+    ran_at = str(ranking.get("at") or "")
+    if ran_at:
+        for run in ranking.get("runs") or []:
+            if isinstance(run, dict) and isinstance(run.get("model"), str):
+                times[run["model"]] = ran_at
+        for name in ranking.get("order") or []:
+            if isinstance(name, str):
+                times.setdefault(name, ran_at)
+    evaluations = _read_json(usage_file()).get("evaluations")
+    if isinstance(evaluations, dict):
+        for name, value in evaluations.items():
+            stamp = value.get("ran_at") if isinstance(value, dict) else value
+            if isinstance(name, str) and isinstance(stamp, str) and stamp:
+                times[name] = stamp
+    return times
+
+
+def free_disk_bytes(path: Path | None = None) -> int | None:
+    try:
+        return shutil.disk_usage(str(path or Path(settings.udos_home))).free
+    except OSError:
+        return None
+
+
+def host_memory_bytes() -> int | None:
+    """Total RAM, or None when it cannot be measured (never guessed)."""
+    import platform
+    import subprocess
+    import sys
+
+    try:
+        if sys.platform == "darwin":
+            out = subprocess.run(
+                ["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, timeout=5, check=False
+            )
+            value = int(out.stdout.strip())
+            return value if value > 0 else None
+        if sys.platform.startswith("linux"):
+            for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
+                if line.startswith("MemTotal:"):
+                    value = int(line.split()[1]) * 1024
+                    return value if value > 0 else None
+            return None
+        if platform.system() == "Windows":
+            import ctypes
+
+            class _Status(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", ctypes.c_ulong),
+                    ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong),
+                    ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong),
+                    ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong),
+                    ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ]
+
+            status = _Status()
+            status.dwLength = ctypes.sizeof(_Status)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+                return int(status.ullTotalPhys) or None
+    except (OSError, ValueError, IndexError, AttributeError):
+        return None
+    return None
+
 
 def local_url() -> str:
     value = settings.ollama_base_url.rstrip("/")
@@ -66,16 +185,107 @@ def is_local_chat(model: dict) -> bool:
     return bool(name) and not any(word in name for word in ("embed", "-cloud", ":cloud")) and not model.get("remote_host") and not model.get("remote_model")
 
 
+def _show_context(data: Any) -> int | None:
+    if not isinstance(data, dict):
+        return None
+    value = data.get("context_length") or (data.get("model_info") or {}).get("llama.context_length")
+    try:
+        return int(value) if value else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _show_capabilities(data: Any) -> list[str]:
+    caps = data.get("capabilities") if isinstance(data, dict) else None
+    return [str(c) for c in caps] if isinstance(caps, list) else []
+
+
+async def _enrich_models(models: list[dict]) -> None:
+    """Fill running/show/usage fields in place; failures leave honest unknowns."""
+    if not models:
+        return
+    async with httpx.AsyncClient(timeout=5, trust_env=False) as client:
+        try:
+            ps_response = await client.get(f"{local_url()}/api/ps")
+            ps_response.raise_for_status()
+            running = {item.get("name"): item for item in ps_response.json().get("models", []) if isinstance(item, dict)}
+        except Exception:  # noqa: BLE001 - enrichment is best-effort
+            running = {}
+        slots = asyncio.Semaphore(4)
+
+        async def show(model: dict) -> None:
+            async with slots:
+                try:
+                    response = await client.post(f"{local_url()}/api/show", json={"model": model["name"]})
+                    response.raise_for_status()
+                    data = response.json()
+                except Exception:  # noqa: BLE001
+                    return
+                model["details"] = data.get("details") or {}
+                model["context_length"] = _show_context(data)
+                model["capabilities"] = _show_capabilities(data)
+                model["supports_tools"] = "tools" in model["capabilities"]
+
+        for model in models:
+            item = running.get(model.get("name"))
+            model["running"] = item is not None
+            model["size_vram"] = item.get("size_vram") if item else None
+            model["expires_at"] = item.get("expires_at") if item else None
+        try:
+            async with asyncio.timeout(4):
+                await asyncio.gather(*(show(m) for m in models), return_exceptions=True)
+        except TimeoutError:
+            pass
+    usage = usage_records()
+    evaluations = evaluation_times()
+    for model in models:
+        record = usage.get(model.get("name")) or {}
+        model["last_used"] = record.get("last_used")
+        model["calls"] = int(record.get("calls") or 0)
+        model["last_evaluated"] = evaluations.get(model.get("name"))
+
+
+def reviewed_packs() -> list[dict]:
+    """Reviewed ``model`` catalogue entries; [] until the Wizard seeds packs (D1)."""
+    try:
+        from app.services.app_catalogue.manifest import load_catalogue
+
+        entries = load_catalogue().get("entries", [])
+    except Exception:  # noqa: BLE001 - a broken catalogue must not hide the library
+        return []
+    return [
+        {
+            "id": entry["id"],
+            "name": entry["name"],
+            "model_ref": entry["release"].get("model_ref"),
+            "expected_digest": entry["release"].get("expected_digest"),
+            "disk_bytes": entry["requirements"].get("disk_bytes", 0),
+            "memory_bytes": entry["requirements"].get("memory_bytes"),
+            "review_status": entry["review_status"],
+        }
+        for entry in entries
+        if entry.get("type") == "model"
+    ]
+
+
 async def inventory() -> dict:
+    """The single Ollama read model: tags + ps + show + usage + policy.
+
+    ``/api/assistant/library``, ``/api/ollama/status`` and ``/api/server/models``
+    all delegate here, so consumers never re-implement Ollama discovery.
+    """
     async with httpx.AsyncClient(timeout=5, trust_env=False) as client:
         response = await client.get(f"{local_url()}/api/tags")
         response.raise_for_status()
         models = response.json().get("models", [])
     models = [{**m, "coding_focused": any(s in m.get("name", "").lower() for s in ("coder", "codellama", "codegemma")), "local_chat": is_local_chat(m)} for m in models]
+    await _enrich_models(models)
+    policy = model_policy()
+    total_bytes = sum(int(m.get("size") or 0) for m in models)
     return {
         "online": True,
         "models": models,
-        "library": [],
+        "library": reviewed_packs(),
         "roles": [{k: v for k, v in role.items() if k != "instruction"} for role in ROLES],
         "specialists": [
             {
@@ -87,6 +297,24 @@ async def inventory() -> dict:
             }
             for s in SPECIALISTS.values()
         ],
+        "policy": {
+            "keep": [str(n) for n in (policy.get("keep") or [])],
+            "prefer": policy.get("prefer") if isinstance(policy.get("prefer"), dict) else {},
+            "candidates": [str(n) for n in (policy.get("candidates") or [])],
+            "writing_model": policy.get("writing_model"),
+            "min_free_disk_gb": policy.get("min_free_disk_gb"),
+            "max_library_gb": policy.get("max_library_gb"),
+            "expire_after_days": policy.get("expire_after_days"),
+        },
+        "storage": {
+            "total_bytes": total_bytes,
+            "total_gb": round(total_bytes / 1024**3, 2),
+            "free_disk_bytes": free_disk_bytes(),
+            "max_library_gb": policy.get("max_library_gb"),
+            "min_free_disk_gb": policy.get("min_free_disk_gb"),
+            "owner": "ollama",
+        },
+        "host_memory_bytes": host_memory_bytes(),
         "mode": "local-only",
         "roundtable": "selected-content-preview",
         "downloads": "explicit-official-model-reference",

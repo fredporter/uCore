@@ -76,11 +76,42 @@ def fetch_openrouter() -> list[dict[str, Any]]:
     return models
 
 
+def _ollama_show_context_tools(name: str) -> tuple[int | None, bool | None]:
+    """Best-effort ``/api/show`` probe: (context_length, supports_tools)."""
+    try:
+        import json as _json
+        from urllib.request import Request, urlopen as _urlopen
+
+        body = _json.dumps({"model": name}).encode()
+        request = Request(
+            f"{settings.ollama_base_url.rstrip('/')}/api/show",
+            data=body, headers={"Content-Type": "application/json"}, method="POST",
+        )
+        with _urlopen(request, timeout=5) as response:  # noqa: S310 - settings loopback
+            data = _json.load(response)
+    except Exception:  # noqa: BLE001 - unknown beats guessed
+        return None, None
+    context = data.get("context_length") or (data.get("model_info") or {}).get("llama.context_length")
+    try:
+        context = int(context) if context else None
+    except (TypeError, ValueError):
+        context = None
+    capabilities = data.get("capabilities") or []
+    tools = "tools" in capabilities if isinstance(capabilities, list) else None
+    return context, tools
+
+
 def fetch_ollama() -> list[dict[str, Any]]:
     payload = _fetch_json(f"{settings.ollama_base_url}/api/tags")
-    return [{"id": item["name"], "provider": "ollama", "name": item["name"], "free": True,
-             "prompt_per_million": 0.0, "completion_per_million": 0.0, "context": None, "tools": None}
-            for item in payload.get("models", []) if isinstance(item.get("name"), str)]
+    rows = []
+    for item in payload.get("models", []):
+        if not isinstance(item.get("name"), str):
+            continue
+        context, tools = _ollama_show_context_tools(item["name"])
+        rows.append({"id": item["name"], "provider": "ollama", "name": item["name"], "free": True,
+                     "prompt_per_million": 0.0, "completion_per_million": 0.0,
+                     "context": context, "tools": tools})
+    return rows
 
 
 def fetch_cline() -> list[dict[str, Any]]:

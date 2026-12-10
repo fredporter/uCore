@@ -33,9 +33,12 @@ async def test_roundtable_is_sequential_local_preview_without_saving(monkeypatch
         return httpx.Response(200, json={'message': {'content': f'Draft {len(requests)}'}})
     original = httpx.AsyncClient
     monkeypatch.setattr(service.httpx, 'AsyncClient', lambda **kwargs: original(transport=httpx.MockTransport(respond), **kwargs))
+    monkeypatch.setattr(service, 'reviewed_packs', lambda: [])
     state = await service.inventory()
     assert state['library'] == []
     assert state['models'][0]['name'] == 'local:small'
+    assert state['storage']['owner'] == 'ollama'
+    assert 'policy' in state and 'host_memory_bytes' in state
     result = await service.roundtable('Plan a garden', 'Source: my notes', 'local:small')
     assert [r['role'] for r in result['outputs']] == ['research', 'create', 'review']
     assert result['saved'] is False
@@ -215,6 +218,60 @@ async def test_format_smith_missing_model_and_timeout_errors(monkeypatch):
     ))
     with pytest.raises(TimeoutError, match="timed out"):
         await service.chat(turns, specialist="format-smith")
+
+
+@pytest.mark.asyncio
+@pytest.mark.asyncio
+async def test_one_inventory_shape_serves_library_status_and_server_models(monkeypatch):
+    """S0: one read model behind /api/assistant/library, /api/ollama/status, /api/server/models."""
+    import json as _json
+
+    def respond(request):
+        if request.url.path == '/api/tags':
+            return httpx.Response(200, json={'models': [
+                {'name': 'local:small', 'size': 1000, 'digest': 'abc', 'modified_at': '2026-01-01T00:00:00Z'},
+            ]})
+        if request.url.path == '/api/ps':
+            return httpx.Response(200, json={'models': [
+                {'name': 'local:small', 'size_vram': 900, 'expires_at': '2026-01-01T00:05:00Z'},
+            ]})
+        if request.url.path == '/api/show':
+            return httpx.Response(200, json={
+                'details': {'family': 'llama', 'parameter_size': '1B', 'quantization_level': 'Q4_K_M'},
+                'context_length': 8192, 'capabilities': ['completion', 'tools'],
+            })
+        return httpx.Response(404, json={})
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(service.httpx, 'AsyncClient', lambda **kwargs: original(transport=httpx.MockTransport(respond), **kwargs))
+    monkeypatch.setattr(service, 'reviewed_packs', lambda: [])
+    monkeypatch.setattr(service, 'usage_records', lambda: {'local:small': {'calls': 3, 'last_used': '2026-01-01T00:00:00Z'}})
+
+    state = await service.inventory()
+    model = state['models'][0]
+    assert model['running'] is True and model['size_vram'] == 900
+    assert model['context_length'] == 8192 and model['supports_tools'] is True
+    assert model['details']['family'] == 'llama' and model['calls'] == 3
+
+    from app.api.ollama import get_available_models, get_ollama_status
+    status = await get_ollama_status()
+    assert status['online'] is True and status['models'][0]['name'] == 'local:small'
+    assert status['models'][0]['running'] is True and status['models'][0]['calls'] == 3
+    available = await get_available_models()
+    assert available['installed'][0]['name'] == 'local:small' and available['packs'] == []
+
+    from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+    from app.surfaces.server import ServerStore, register_server_routes
+
+    app = web.Application()
+    register_server_routes(app, ServerStore())
+    async with TestClient(TestServer(app)) as client:
+        resp = await client.get('/api/server/models')
+        body = await resp.json()
+        assert resp.status == 200
+        assert body['models'][0]['name'] == 'local:small'
+        assert body['models'][0]['calls'] == 3 and body['models'][0]['pct'] == 100.0
 
 
 @pytest.mark.asyncio

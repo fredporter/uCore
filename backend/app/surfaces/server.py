@@ -245,28 +245,29 @@ def register_server_routes(app: web.Application, store: ServerStore) -> None:  #
             {"logs": logs, "count": len(logs)},
         )
 
-    # ── Models (Ollama proxy) ─────────────────────────────────
+    # ── Models (single Ollama read model) ──────────────────────
     async def handle_models(_request: web.Request) -> web.Response:
         models: list[dict] = []
         error: str | None = None
         try:
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as session:
-                async with session.get(f"{settings.ollama_base_url.rstrip('/')}/api/tags") as resp:
-                    if resp.status == 200:
-                        data = await resp.json()
-                        raw = data.get("models") or []
-                        models = [
-                            {
-                                "id": m.get("name", ""),
-                                "name": m.get("name", ""),
-                                "pct": None,
-                                "calls": None,
-                                "status": "installed",
-                            }
-                            for m in raw[:10]
-                        ]
-                    else:
-                        error = f"Ollama returned {resp.status}"
+            from app.services.local_assistant import inventory as _inventory
+
+            state = await _inventory()
+            raw = state.get("models") or []
+            total_calls = sum(int(m.get("calls") or 0) for m in raw)
+            models = [
+                {
+                    "id": m.get("name", ""),
+                    "name": m.get("name", ""),
+                    "pct": (round(100 * int(m.get("calls") or 0) / total_calls, 1) if total_calls else None),
+                    "calls": m.get("calls"),
+                    "status": "installed",
+                    "running": bool(m.get("running")),
+                    "size_gb": round((m.get("size") or 0) / 1e9, 2),
+                    "last_used": m.get("last_used"),
+                }
+                for m in raw[:10]
+            ]
         except Exception as exc:
             error = str(exc)
         return web.json_response(
