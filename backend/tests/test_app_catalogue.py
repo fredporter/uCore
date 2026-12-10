@@ -132,14 +132,18 @@ def test_model_entry_validates_and_resolves_against_ollama(sandbox_home: Path):
     assert validated["release"]["model_ref"] == "demo:1b"
     assert validated["requirements"]["memory_bytes"] == 2_000_000_000
 
-    ready = evaluate(entry, installed_models=[{"name": "demo:1b", "digest": "b" * 64}])
+    # Pin platform and host-tool presence like neighbouring resolver tests:
+    # the entry declares macos/arm64, so the host default must not leak in.
+    host = {"which": lambda name: "/opt/homebrew/bin/ollama", "platform_prefix": ("macos", "arm64")}
+
+    ready = evaluate(entry, installed_models=[{"name": "demo:1b", "digest": "b" * 64}], **host)
     assert ready["state"] == "ready" and ready["installable"] is False
 
-    mismatch = evaluate(entry, installed_models=[{"name": "demo:1b", "digest": "c" * 64}])
+    mismatch = evaluate(entry, installed_models=[{"name": "demo:1b", "digest": "c" * 64}], **host)
     assert mismatch["state"] == "available"
     assert any(item["kind"] == "digest" for item in mismatch["blocking"])
 
-    absent = evaluate(entry, installed_models=[])
+    absent = evaluate(entry, installed_models=[], **host)
     assert absent["state"] == "available"
 
     no_ollama = evaluate(entry, installed_models=None)
