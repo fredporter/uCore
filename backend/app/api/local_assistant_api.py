@@ -116,8 +116,21 @@ async def pull_job_create(request):
         service.local_url()
     except ValueError as exc:
         raise web.HTTPBadRequest(text=str(exc)) from None
+    mission_id = value.get("mission_id")
+    if mission_id is not None:
+        if not isinstance(mission_id, str) or not mission_id.strip():
+            raise web.HTTPBadRequest(text="Invalid mission ID")
+        mission_id = mission_id.strip()
+        try:
+            import uuid
+
+            uuid.UUID(mission_id)
+        except ValueError:
+            raise web.HTTPBadRequest(text="Invalid mission ID") from None
     try:
-        job = await _download_queue(request).enqueue(str(name), pack_id=value.get("pack_id") or None)
+        job = await _download_queue(request).enqueue(
+            str(name), pack_id=value.get("pack_id") or None, mission_id=mission_id
+        )
     except ValueError as exc:
         raise web.HTTPBadRequest(text=str(exc)) from None
     return web.json_response({**job, "job_id": job["id"]}, status=202)
@@ -134,7 +147,10 @@ async def pull_job_status(request):
 async def pull_job_list(request):
     active_assistant_profile(request, "local_models")
     active = request.query.get("active") in ("1", "true")
-    return web.json_response({"jobs": _download_queue(request).list_jobs(active_only=active)})
+    mission_id = (request.query.get("mission_id") or "").strip() or None
+    return web.json_response({
+        "jobs": _download_queue(request).list_jobs(active_only=active, mission_id=mission_id)
+    })
 
 
 async def pull_job_cancel(request):

@@ -143,3 +143,48 @@ async def test_pull_job_api_survives_without_stream(queue, monkeypatch):
         assert sqlite3.connect(str(queue.db_path)).execute(
             "SELECT count(*) FROM model_download_jobs WHERE state='completed'"
         ).fetchone()[0] == 1
+
+
+MISSION = "b03bbc72-3588-413c-a398-4d2da1efaa2c"
+
+
+@pytest.mark.asyncio
+async def test_mission_id_preserved_through_retry_cancel_and_restart(queue, tmp_path, monkeypatch):
+    mock_pull(monkeypatch, {"m:2b": [{"status": "success"}]})
+    mock_inventory(monkeypatch, [])  # verify-absent -> transient retry, stays queued
+    job = await queue.enqueue("m:2b", mission_id=MISSION)
+    assert job["mission_id"] == MISSION and job["state"] == "queued"
+    retried = await queue.process_next()
+    assert retried["state"] == "queued" and retried["mission_id"] == MISSION
+    assert [j["id"] for j in queue.list_jobs(mission_id=MISSION)] == [job["id"]]
+    assert queue.list_jobs(mission_id="c14ccd83-4699-524d-b5a9-5e3ecb2fbb3d") == []
+    cancelled = await queue.cancel(job["id"])
+    assert cancelled["state"] == "cancelled" and cancelled["mission_id"] == MISSION
+    # Restart recovery over the same DB keeps the explicit mission.
+    reopened = ModelDownloadQueue(queue.db_path)
+    assert reopened.get(job["id"])["mission_id"] == MISSION
+
+
+@pytest.mark.asyncio
+async def test_pull_job_api_validates_mission_id(queue, monkeypatch):
+    from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+
+    from app.api import local_assistant_api as api
+
+    monkeypatch.setattr(api, "active_assistant_profile", lambda request, capability="edit_preferences": ("owner", {}))
+    app = web.Application()
+    app["model_download_queue"] = queue
+    api.register(app)
+    async with TestClient(TestServer(app)) as client:
+        bad = await client.post("/api/assistant/models/pull", json={
+            "model": "m:3b", "confirm": True, "mission_id": "not-a-uuid",
+        })
+        assert bad.status == 400
+        ok = await client.post("/api/assistant/models/pull", json={
+            "model": "m:3b", "confirm": True, "mission_id": MISSION,
+        })
+        assert ok.status == 202
+        assert (await ok.json())["mission_id"] == MISSION
+        listed = await (await client.get(f"/api/assistant/models/pull?mission_id={MISSION}")).json()
+        assert [j["mission_id"] for j in listed["jobs"]] == [MISSION]

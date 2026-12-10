@@ -1,0 +1,162 @@
+"""A07/C07 unified Queue: receipt contract, bucket mapping, mission rules."""
+from __future__ import annotations
+
+import pytest
+
+from app.services import unified_queue as uq
+
+M1 = "b03bbc72-3588-413c-a398-4d2da1efaa2c"
+M2 = "c14ccd83-4699-524d-b5a9-5e3ecb2fbb3d"
+
+
+@pytest.mark.parametrize("raw,bucket", [
+    ("queued", "queued"), ("pending", "queued"), ("running", "executing"),
+    ("completed", "completed"), ("success", "completed"), ("cancelled", "cancelled"),
+    ("cancelling", "cancelled"), ("interrupted", "needs_attention"),
+    ("timed_out", "needs_attention"), ("failed", "needs_attention"),
+])
+def test_workflow_bucket_mapping(raw, bucket):
+    receipt = uq.normalize_workflow_run({
+        "run_id": "r-1", "workflow_id": "wf-1", "workflow_name": "W",
+        "status": raw, "started_at": "2026-01-01T00:00:00+00:00",
+        "finished_at": "", "steps": [], "mission_id": M1,
+    })
+    assert receipt["bucket"] == bucket and receipt["raw_state"] == raw
+    assert receipt["kind"] == "workflow" and receipt["source_id"] == "r-1"
+    assert receipt["mission_id"] == M1 and receipt["auto_retry"] is False
+
+
+@pytest.mark.parametrize("raw,bucket", [
+    ("pending", "queued"), ("scraping", "executing"),
+    ("summarising", "executing"), ("saving", "executing"),
+    ("completed", "completed"), ("cancelled", "cancelled"),
+    ("failed", "needs_attention"),
+])
+def test_research_bucket_mapping(raw, bucket):
+    receipt = uq.normalize_research_job({
+        "id": "j-1", "url": "https://example.com", "binder": "research",
+        "state": raw, "progress": 10, "attempts": 0, "mission_id": M1,
+    })
+    assert receipt["bucket"] == bucket and receipt["raw_state"] == raw
+    assert receipt["source_id"] == "j-1" and receipt["mission_id"] == M1
+    assert receipt["auto_retry"] is False  # mutating save step never auto-retries
+
+
+@pytest.mark.parametrize("raw,bucket", [
+    ("queued", "queued"), ("pulling", "executing"), ("verifying", "executing"),
+    ("completed", "completed"), ("cancelled", "cancelled"),
+    ("failed", "needs_attention"),
+])
+def test_model_bucket_mapping(raw, bucket):
+    receipt = uq.normalize_model_download({
+        "id": "md-1", "model_ref": "m:1b", "title": "Download m:1b",
+        "state": raw, "progress_pct": 40, "attempts": 1, "mission_id": M1,
+    })
+    assert receipt["bucket"] == bucket and receipt["raw_state"] == raw
+    assert receipt["kind"] == "model-download" and receipt["source_id"] == "md-1"
+
+
+def test_research_pending_with_retry_at_is_auto_retry():
+    receipt = uq.normalize_research_job({
+        "id": "j-2", "url": "https://example.com", "binder": "",
+        "state": "pending", "attempts": 1,
+        "retry_at": "2026-01-01T01:00:00+00:00", "mission_id": None,
+    })
+    assert receipt["bucket"] == "queued" and receipt["auto_retry"] is True
+    assert receipt["next_retry_at"] == "2026-01-01T01:00:00+00:00"
+    assert receipt["mission_id"] is None
+
+
+def test_model_requeued_after_transient_failure_is_auto_retry():
+    receipt = uq.normalize_model_download({
+        "id": "md-2", "model_ref": "m:1b", "state": "queued",
+        "error": "connection reset", "attempts": 1, "mission_id": M1,
+    })
+    assert receipt["auto_retry"] is True and receipt["retry_safe"] is False
+
+
+def test_app_attempt_and_sync_projections():
+    assert uq.normalize_app_attempt("demo-app", None) is None
+    app = uq.normalize_app_attempt("demo-app", {
+        "id": "demo-app", "attempted_at": "2026-01-01T00:00:00+00:00",
+        "failed_step": "verify", "error": "digest mismatch", "mission_id": M1,
+    })
+    assert app["kind"] == "app" and app["bucket"] == "needs_attention"
+    assert app["mission_id"] == M1 and app["auto_retry"] is False
+    assert app["result_ref"]["failed_step"] == "verify"
+
+    sync = uq.normalize_connection({
+        "id": "conn-1", "provider": "apple",
+        "health": {"state": "error", "error": "offline", "failures": 2,
+                   "next_attempt": "2026-01-01T02:00:00+00:00"},
+    })
+    assert sync["kind"] == "sync" and sync["mission_id"] is None
+    assert sync["bucket"] == "needs_attention" and sync["auto_retry"] is True
+
+    held = uq.normalize_maintenance_job({
+        "skill_id": "backup",
+        "last_result": {"state": "held-uncertain", "timestamp": "2026-01-01T03:00:00+00:00"},
+    }, retry_safe=False)
+    assert held["bucket"] == "blocked" and held["auto_retry"] is False
+    assert uq.normalize_maintenance_job({"skill_id": "backup"}) is None
+
+
+@pytest.mark.asyncio
+async def test_collect_mission_filter_is_explicit_only():
+    queue = uq.UnifiedQueue(providers={
+        "workflow": lambda limit: [
+            {"run_id": "r-1", "workflow_id": "wf", "workflow_name": "W",
+             "status": "running", "started_at": "2026-01-02T00:00:00+00:00",
+             "finished_at": "", "steps": [], "mission_id": M1},
+            {"run_id": "r-2", "workflow_id": "wf", "workflow_name": "W2",
+             "status": "completed", "started_at": "2026-01-01T00:00:00+00:00",
+             "finished_at": "2026-01-01T01:00:00+00:00", "steps": [], "mission_id": None},
+        ],
+        "model-download": lambda limit: [
+            {"id": "md-1", "model_ref": "m:1b", "title": "Download m:1b",
+             "state": "queued", "progress_pct": 0, "attempts": 0, "mission_id": M1,
+             "created": "2026-01-03T00:00:00+00:00"},
+        ],
+        "sync:connection": lambda limit: [
+            {"id": "conn-1", "provider": "apple", "health": {"state": "connected"}},
+        ],
+    })
+    mine = await queue.collect(mission_id=M1)
+    assert {r["source_id"] for r in mine} == {"r-1", "md-1"}
+    assert all(r["mission_id"] == M1 for r in mine)
+    assert await queue.collect(mission_id=M2) == []
+    everything = await queue.collect()
+    assert {r["source_id"] for r in everything} == {"r-1", "r-2", "md-1", "conn-1"}
+    active = await queue.collect(active_only=True)
+    assert {r["source_id"] for r in active} == {"r-1", "md-1"}
+
+
+@pytest.mark.asyncio
+async def test_failing_provider_does_not_blank_queue():
+    def boom(limit):
+        raise RuntimeError("store down")
+
+    queue = uq.UnifiedQueue(providers={
+        "workflow": boom,
+        "research": lambda limit: [{
+            "id": "j-9", "url": "https://example.com", "binder": "",
+            "state": "pending", "attempts": 0, "mission_id": M1,
+        }],
+    })
+    receipts = await queue.collect(mission_id=M1)
+    assert [r["source_id"] for r in receipts] == ["j-9"]
+
+
+@pytest.mark.asyncio
+async def test_research_result_ref_carries_saved_mission_link():
+    queue = uq.UnifiedQueue(providers={
+        "research": lambda limit: [{
+            "id": "j-3", "url": "https://example.com", "binder": "garden",
+            "state": "completed", "attempts": 1, "mission_id": M1,
+            "result": '{"file": "/vault/garden/x.md", "binder": "garden", '
+                      '"mission_id": "%s"}' % M1,
+        }],
+    })
+    [receipt] = await queue.collect(mission_id=M1)
+    assert receipt["result_ref"]["file"] == "/vault/garden/x.md"
+    assert receipt["result_ref"]["mission_id"] == M1

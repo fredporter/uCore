@@ -5,13 +5,17 @@ model. On restart, non-terminal jobs return to ``queued`` and are re-pulled;
 Ollama resumes partial blobs server-side, so the job record (not the bytes) is
 what is durable. UI copy must say that honestly.
 
-A07 (unified Queue) consumes these records without migration::
+A07 (unified Queue) consumes these records directly::
 
     kind          -> "model-download"            (job["kind"])
     source_id     -> job["id"]                   (job["source_id"])
+    mission_id    -> explicit Mission ID or None (job["mission_id"])
     state         -> "queued"|"pulling"|"verifying"|"completed"|"failed"|"cancelled"
     progress_pct  -> integer percent             (job["progress_pct"])
     title         -> "Download <model_ref>"      (job["title"])
+
+``mission_id`` is explicit-only: recorded at enqueue, preserved across
+retry, cancel and restart recovery, never inferred.
 """
 from __future__ import annotations
 
@@ -47,6 +51,7 @@ CREATE TABLE IF NOT EXISTS model_download_jobs (
     digest_after TEXT,
     error TEXT,
     attempts INTEGER DEFAULT 0,
+    mission_id TEXT,
     created TEXT NOT NULL,
     started TEXT,
     updated TEXT,
@@ -73,7 +78,9 @@ def job_dict(row: sqlite3.Row) -> dict[str, Any]:
         "state": row["state"], "progress_pct": row["progress_pct"],
         "bytes_done": row["bytes_done"], "bytes_total": row["bytes_total"],
         "digest_after": row["digest_after"], "error": row["error"],
-        "attempts": row["attempts"], "created": row["created"],
+        "attempts": row["attempts"],
+        "mission_id": row["mission_id"] if "mission_id" in row.keys() else None,
+        "created": row["created"],
         "started": row["started"], "updated": row["updated"],
         "completed": row["completed"],
     }
@@ -91,6 +98,10 @@ class ModelDownloadQueue:
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.executescript(SCHEMA)
+        # Additive column for pre-A07 databases (research_queue.py pattern).
+        columns = {row[1] for row in self._conn.execute("PRAGMA table_info(model_download_jobs)")}
+        if "mission_id" not in columns:
+            self._conn.execute("ALTER TABLE model_download_jobs ADD COLUMN mission_id TEXT")
         self._conn.commit()
         self._wake = asyncio.Event()
         self._worker: asyncio.Task | None = None
@@ -164,7 +175,9 @@ class ModelDownloadQueue:
             except TimeoutError:
                 pass
 
-    async def enqueue(self, model_ref: str, *, pack_id: str | None = None) -> dict:
+    async def enqueue(
+        self, model_ref: str, *, pack_id: str | None = None, mission_id: str | None = None
+    ) -> dict:
         from app.services import local_assistant as service
 
         service.validate_model_reference(model_ref)
@@ -183,9 +196,10 @@ class ModelDownloadQueue:
         job_id = str(uuid.uuid4())
         now = _now()
         self._conn.execute(
-            "INSERT INTO model_download_jobs (id,model_ref,pack_id,state,progress_pct,created,updated) "
-            "VALUES (?,?,?,'queued',0,?,?)",
-            (job_id, model_ref, pack_id, now, now),
+            "INSERT INTO model_download_jobs "
+            "(id,model_ref,pack_id,state,progress_pct,mission_id,created,updated) "
+            "VALUES (?,?,?,'queued',0,?,?,?)",
+            (job_id, model_ref, pack_id, mission_id, now, now),
         )
         self._conn.commit()
         self._wake.set()
@@ -197,12 +211,18 @@ class ModelDownloadQueue:
         ).fetchone()
         return job_dict(row) if row else None
 
-    def list_jobs(self, *, active_only: bool = False, limit: int = 50) -> list[dict]:
+    def list_jobs(
+        self, *, active_only: bool = False, limit: int = 50, mission_id: str | None = None
+    ) -> list[dict]:
         states = "('queued','pulling','verifying')" if active_only else "('queued','pulling','verifying','completed','failed','cancelled')"
-        rows = self._conn.execute(
-            f"SELECT * FROM model_download_jobs WHERE state IN {states} ORDER BY created DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
+        query = f"SELECT * FROM model_download_jobs WHERE state IN {states}"
+        params: list[Any] = []
+        if mission_id:
+            query += " AND mission_id = ?"
+            params.append(mission_id)
+        query += " ORDER BY created DESC LIMIT ?"
+        params.append(limit)
+        rows = self._conn.execute(query, params).fetchall()
         return [job_dict(r) for r in rows]
 
     def _set(self, job_id: str, **fields: Any) -> None:
