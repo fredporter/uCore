@@ -187,6 +187,7 @@ class SyncEngine:
             if stopped := self._interruption(connection):
                 return {"state": stopped}
             seen = set()
+            present = {kind + ":" + item["id"] for item in incoming}
             unresolved = {
                 item["remote"]
                 for item in self.store.conflicts(profile)
@@ -265,6 +266,23 @@ class SyncEngine:
                     mappings = [None]
                 for mapping in mappings:
                     if mapping and mapping["remote"] not in seen:
+                        if mapping["remote"] not in present:
+                            # The mapped remote vanished from the selected lists.
+                            # Never recreate it silently: fail closed and keep the
+                            # local edit for review (the adapters refuse likewise).
+                            baseline = json.loads(mapping["base"])
+                            exported = (
+                                adapter.representation(kind, data, scope)
+                                if hasattr(adapter, "representation")
+                                else data
+                            )
+                            if any(
+                                exported.get(key) != baseline.get(key) for key in exported
+                            ):
+                                raise RuntimeError(
+                                    f"Remote {kind} record missing; "
+                                    "local changes kept for review"
+                                )
                         continue
                     if not mapping and (
                         scope.get("selection") == "records" or not selected(data, scope, "")
