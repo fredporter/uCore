@@ -1,7 +1,8 @@
 # Exchange files on Linux
 
 uCore on Linux hosts the workspace; it does not take ownership of other applications' accounts
-or data. Bookmarks are the file type uCore itself imports and exports.
+or data. Bookmarks, contacts (`.vcf`), and calendar/tasks (`.ics`) are the file types uCore
+itself imports; export stays with the apps that own the data.
 
 ## Bookmarks
 
@@ -15,7 +16,22 @@ or data. Bookmarks are the file type uCore itself imports and exports.
 ## Mail and calendar accounts
 
 Evolution and Thunderbird keep managing their own accounts. uCore does not become the mail
-store, and it does not import a client's account database.
+store, and it does not import a client's account database. A live Linux adapter
+(CardDAV/CalDAV/IMAP or app-database access) is a named follow-on after AV-03/AV-04 on a
+real Linux host; it is not available today.
+
+## Contacts and calendar file import
+
+1. In Evolution, Thunderbird, GNOME Contacts or GNOME Calendar, export the items you want
+   to share: contacts as a `.vcf` (vCard) file, events/tasks as an `.ics` (iCalendar) file.
+2. Open **Snackbar → Contacts & calendar file import**, choose the file, and import.
+3. Imported contacts, events and tasks land in this profile's collection (Vault/Feeds),
+   deduplicated by their `UID` — importing the same file again creates nothing new.
+   Items without a `UID` are deduplicated by content.
+
+Limits: this is an import only (no export, no writeback, no live sync). Recurring items,
+attachments, and files over 2 MB are rejected with an explanation rather than imported
+partially. Export a single non-recurring item if you hit the recurrence limit.
 
 ## Sync
 

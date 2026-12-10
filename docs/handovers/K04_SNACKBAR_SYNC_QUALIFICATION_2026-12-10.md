@@ -58,7 +58,13 @@ the store), idempotent repeat pull, `both` round-trip with the `uCore record:` m
 no duplicate on a third sync, competing-edit conflict → review, missing mapped remote →
 error not recreate, cancel keeps imported records, disconnect retains records/replicas,
 Contacts pull-only never pushes, and pulled tasks project to uFlow markdown.
-Result: see commit history for this file (`pytest -q` green at commit time).
+Result: 8 tests green (`backend/.venv/bin/python -m pytest -q
+backend/tests/test_k04_snackbar_sync_proof.py`). One defect was found and fixed first
+with the failing test as regression: a locally edited record whose mapped remote had
+vanished from the selected lists previously synced as `connected` and stranded the
+edit; the engine now fails closed with a `Remote <kind> record missing` error, while
+an unedited vanished remote stays quiet and is never recreated. Live pilot still
+pending (subtask 2 below).
 
 ### Subtask 2 — live disposable Mac pilot
 
@@ -77,10 +83,24 @@ behaviour, VIP group membership, any field loss — written down as limitations,
 
 ### Subtask 5 — Linux standards handoff fixtures
 
-`backend/tests/test_standard_handoff.py` covers `.vcf` and `.ics` fixture import:
-records visible in the profile collection, re-import idempotent (0 new), recurrence and
-oversize rejected, other-profile isolation. A real Linux host proof remains blocked until
-an AV-04 host exists; the endpoint/panel are host-agnostic file imports meanwhile.
+`backend/tests/test_standard_handoff.py` (9 tests) and
+`backend/tests/test_standard_handoff_api.py` (3 tests) cover `.vcf` and `.ics` fixture
+import: records visible in the profile collection, re-import idempotent (0 new),
+changed-export update in place, no-UID content-hash dedupe, recurrence/attachment/
+oversize/malformed rejected, source-hint mismatch rejected, other-profile isolation.
+A real Linux host proof remains blocked until an AV-04 host exists; the
+endpoint/panel are host-agnostic file imports meanwhile.
+
+### Subtask 3 — Snackbar surfacing evidence
+
+`GET /api/snackbar/sync` now also returns `plans` (same shape as
+`connections_api.state`), per-provider `capabilities`, and `counts` / `conflicts` /
+`pending_exports` totals — additive, no adapter constructed
+(`backend/tests/test_snackbar_sync_status.py`, 4 tests). The panel shows per-collection
+plan lines, last-success counts, limitation text, conflict/pending counts, and
+"Scheduled local intake · every Ns" (Apple + enabled) vs "Manual only — Advanced
+direct cloud" (Google). `SnackbarSyncPanel.test.ts` (3 tests) pins the rendering and
+the unchanged `POST /api/snackbar/sync {connection}` shape.
 
 ## Follow-ons (not this card)
 

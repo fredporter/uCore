@@ -124,6 +124,20 @@ do not touch the installer and stay parallel-safe. K07 (publication alignment) a
 (setup/recovery quickstarts) are **After `ec4f6`** because they must describe shipped
 capability rather than a proposed one.
 
+Amendment 2026-12-10 (K04 round): `6efca` K04 sits immediately after `ec4f6` K03 in
+Wave 5, before `ae2f0` K05 (which consumes K04's stable-ID/conflict semantics);
+`1d243` K06 stays parallel-safe. K04 shipped fixture-proof selected-scope sync (one
+Reminders list `both`, one Contacts group pull-only) through the existing engine,
+truthful Snackbar status surfacing, and an import-only Linux `.vcf`/`.ics` handoff.
+The live disposable-Mac pilot and any per-collection qualification text remain pending
+operator evidence (coordinated with `55528` AV-03); the global `qualified` flag stays
+`False`. New soft edge: `a05d6` K08 also **After `6efca`** (quickstarts must state
+qualified vs unqualified scope truthfully). `6579c` K07 unchanged (After `ec4f6`,
+parallel). `3f392` K13 consumes K04's Advanced labelling for direct-cloud Google;
+`a46e5` K09 is hard-before any Google Advanced qualification claim, not before the
+Apple-local pilot. `791b3` durable uFlow runs is hard-before any unattended scheduled
+claim, not before manual fixture proof.
+
 Amendment 2026-12-10 (A05 round): `60784` A05 shipped as one bounded durable
 job (Research → Create → Review, single-flight `RoundtableQueue`, 202 job API,
 Unified Queue `kind="roundtable"`, panel create→poll→Stop/resume). `1683f` A06

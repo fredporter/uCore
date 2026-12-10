@@ -32,6 +32,23 @@ Apple access depends on host permission for the apps you select.
 Do not test with an important contact, event or note. Choosing both Apple and Google does not
 copy records between accounts; cross-account sharing needs an explicit destination.
 
+## K04 pilot scope and limits (2026-12-10)
+
+The selected-scope proof for the Mac pilot covers **one Reminders list** (push and pull) and
+**one Contacts group** (pull only), exercised against fakes of the native apps
+(`backend/tests/test_k04_snackbar_sync_proof.py`). The live disposable-Mac round trip is
+still an operator-assisted step; until that evidence is recorded, every provider keeps
+`qualified: False` and the capability matrix keeps its "qualification pending" limitation
+text. Known limits the pilot must record when run: due-date fidelity on Reminders, and
+Contacts phones/emails append-only behaviour (existing addresses are preserved; only absent
+values are added). Mail is excluded from the pilot: its Message-ID is not mailbox-unique
+across mailboxes.
+
+Cadence, stated plainly in Snackbar: Apple connections can run **scheduled local intake**
+on this Mac; Google connections run **manual only** and are treated as an explicit
+Advanced direct-cloud option. iCloud and account sign-in stay with macOS and the native
+apps — uCore never takes over that authentication.
+
 ## Collections
 
 Google supports tasks, contacts, calendar and mail. Apple supports tasks, contacts, notes,

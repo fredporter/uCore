@@ -16,7 +16,7 @@ async function mountPanel() {
   const pinia = createPinia();
   setActivePinia(pinia);
   const identity = useIdentityStore();
-  identity.activeProfileId = 'default';
+  (identity as unknown as { activeProfileId: string }).activeProfileId = 'default';
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/', component: { template: '<div />' } }],
@@ -28,7 +28,7 @@ async function mountPanel() {
 
 describe('StandardHandoffIntake', () => {
   it('imports a .vcf via the standard endpoint and reports counts', async () => {
-    const fetchMock = vi.fn(async () => ({
+    const fetchMock = vi.fn(async (..._args: unknown[]) => ({
       ok: true,
       json: async () => ({ state: 'imported', imported: 2, updated: 0, matched: 2, kinds: { contacts: 2 } }),
     }));
@@ -40,7 +40,7 @@ describe('StandardHandoffIntake', () => {
     await input.trigger('change');
     await wrapper.find('form').trigger('submit');
     await flushPromises();
-    const call = fetchMock.mock.calls[0];
+    const call = fetchMock.mock.calls[0] as unknown as [string, any];
     expect(call[0]).toContain('/api/snackbar/sync/standard/import?source=vcf');
     expect(call[1].method).toBe('POST');
     expect(wrapper.text()).toContain('Imported 2 new, updated 0 (2 contacts)');
@@ -49,7 +49,7 @@ describe('StandardHandoffIntake', () => {
   });
 
   it('routes .ics files with the ics source and surfaces endpoint errors', async () => {
-    const fetchMock = vi.fn(async () => ({
+    const fetchMock = vi.fn(async (..._args: unknown[]) => ({
       ok: false,
       json: async () => ({ error: 'That file is a calendar export, not a contacts file' }),
     }));
@@ -61,7 +61,7 @@ describe('StandardHandoffIntake', () => {
     await input.trigger('change');
     await wrapper.find('form').trigger('submit');
     await flushPromises();
-    expect(fetchMock.mock.calls[0][0]).toContain('source=ics');
+    expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toContain('source=ics');
     expect(wrapper.text()).toContain('calendar export');
     wrapper.unmount();
   });
