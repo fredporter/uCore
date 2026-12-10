@@ -1,0 +1,282 @@
+{
+  "schema": "ucore-app-catalogue/1",
+  "schema_version": 1,
+  "reviewed": "2026-12-10",
+  "owner": "uCore Engineering",
+  "description": "The one catalogue uCore offers an application from. Every entry records who owns it, where its bytes come from, what licence they carry and which host tools must already be present. A 'reviewed' entry has been checked; a 'discovered-unqualified' entry exists so its owner is visible and is never installable. A host-provided tool is reported as provided-by-host: uCore does not stage a second copy beside it.",
+  "entries": [
+    {
+      "id": "ollama",
+      "name": "Ollama",
+      "type": "application",
+      "owner": "uCore Engineering",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "licence": "MIT",
+      "description": "Local model runtime that uCore reaches through the provider router and writing assist.",
+      "homepage": "https://ollama.com",
+      "provenance": {
+        "source": "https://github.com/ollama/ollama/releases",
+        "attribution": "Ollama is distributed under the MIT licence.",
+        "retrieved_at": "2026-12-01T00:00:00+00:00"
+      },
+      "release": {
+        "source": "host-tool",
+        "host_tool": "ollama",
+        "version": "0.40.19",
+        "signature": null
+      },
+      "platform": {
+        "os": ["macos"],
+        "cpu": ["arm64"]
+      },
+      "requirements": {
+        "host_tools": ["ollama"],
+        "runtime": "native-binary",
+        "disk_bytes": 0
+      },
+      "conflicts_with": ["host-tool:ollama"],
+      "note": "Installed from the pinned Depot bottle by the host. uCore reports it and never installs a second copy; the requirement row is what makes a duplicate offer impossible."
+    },
+    {
+      "id": "ucode",
+      "name": "uCode Studio",
+      "type": "application",
+      "owner": "Product owners - Runtime",
+      "review_status": "discovered-unqualified",
+      "licence": "unknown",
+      "description": "GridCore 2D BASIC runtime and Amiga NetHack pod.",
+      "provenance": {
+        "source": "owner-managed checkout ~/Code/uCode",
+        "attribution": "Sibling checkout discovered from the Snackbar extension catalogue; no licence review has been recorded."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCode",
+        "version": null,
+        "signature": null
+      },
+      "platform": {
+        "os": ["macos", "linux"],
+        "cpu": ["arm64", "x86_64"]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "undeclared",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Discovered 2026-12-10. Nothing about it is reviewed, so it is listed and not offered for installation."
+    },
+    {
+      "id": "ucore-publish",
+      "name": "uCore Publish",
+      "type": "application",
+      "owner": "Product owners - Publishing",
+      "review_status": "discovered-unqualified",
+      "licence": "unknown",
+      "description": "Edition static compiler and publication pipeline.",
+      "provenance": {
+        "source": "owner-managed checkout ~/Code/uCorePub",
+        "attribution": "Sibling checkout discovered from the Snackbar extension catalogue; no licence review has been recorded."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCorePub",
+        "version": null,
+        "signature": null
+      },
+      "platform": {
+        "os": ["macos", "linux"],
+        "cpu": ["arm64", "x86_64"]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "undeclared",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Discovered 2026-12-10. Not installable until its release is reviewed."
+    },
+    {
+      "id": "homenook",
+      "name": "HomeNook",
+      "type": "application",
+      "owner": "Product owners - Living room",
+      "review_status": "discovered-unqualified",
+      "licence": "unknown",
+      "description": "Standalone media player and Steam living-room console.",
+      "provenance": {
+        "source": "owner-managed checkout ~/Code/HomeNook",
+        "attribution": "Sibling checkout discovered from the Snackbar extension catalogue; no licence review has been recorded."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/HomeNook",
+        "version": null,
+        "signature": null
+      },
+      "platform": {
+        "os": ["macos", "linux"],
+        "cpu": ["arm64", "x86_64"]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "undeclared",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Discovered 2026-12-10. Not installable until its release is reviewed."
+    },
+    {
+      "id": "ucode_plus",
+      "name": "uCode+ Studio",
+      "type": "application",
+      "owner": "Product owners - Spatial",
+      "review_status": "discovered-unqualified",
+      "licence": "unknown",
+      "description": "Spatial computing, vector illustration and image intelligence engine.",
+      "provenance": {
+        "source": "owner-managed checkout ~/Code/uCodePlus",
+        "attribution": "Sibling checkout discovered from the Snackbar extension catalogue; no licence review has been recorded."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCodePlus",
+        "version": null,
+        "signature": null
+      },
+      "platform": {
+        "os": ["macos", "linux"],
+        "cpu": ["arm64", "x86_64"]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "undeclared",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Discovered 2026-12-10. Not installable until its release is reviewed."
+    },
+    {
+      "id": "groovebox",
+      "name": "Groovebox",
+      "type": "application",
+      "owner": "Product owners - Music",
+      "review_status": "discovered-unqualified",
+      "licence": "unknown",
+      "description": "Standalone pattern music synthesis suite.",
+      "provenance": {
+        "source": "owner-managed checkout ~/Code/Groovebox",
+        "attribution": "Sibling checkout discovered from the Snackbar extension catalogue; no licence review has been recorded."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/Groovebox",
+        "version": null,
+        "signature": null
+      },
+      "platform": {
+        "os": ["macos", "linux"],
+        "cpu": ["arm64", "x86_64"]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "undeclared",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Discovered 2026-12-10. Not installable until its release is reviewed."
+    },
+    {
+      "id": "sonicscrewdriver",
+      "name": "Sonic Screwdriver",
+      "type": "application",
+      "owner": "Product owners - Devices",
+      "review_status": "discovered-unqualified",
+      "licence": "unknown",
+      "description": "Hardware diagnostics, explicit state intake and offline library lookup.",
+      "provenance": {
+        "source": "owner-managed checkout ~/Code/SonicScrewdriver",
+        "attribution": "Sibling checkout discovered from the Snackbar extension catalogue; no licence review has been recorded."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/SonicScrewdriver",
+        "version": null,
+        "signature": null
+      },
+      "platform": {
+        "os": ["macos", "linux"],
+        "cpu": ["arm64", "x86_64"]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "undeclared",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Discovered 2026-12-10. Not installable until its release is reviewed."
+    },
+    {
+      "id": "ucore-google",
+      "name": "uCoreGoo Bridge",
+      "type": "application",
+      "owner": "Product owners - Studio",
+      "review_status": "discovered-unqualified",
+      "licence": "unknown",
+      "description": "Google Workspace OAuth and Gemini Studio bridge.",
+      "provenance": {
+        "source": "owner-managed checkout ~/Code/uCoreGoo",
+        "attribution": "Sibling checkout discovered from the Snackbar extension catalogue; no licence review has been recorded."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCoreGoo",
+        "version": null,
+        "signature": null
+      },
+      "platform": {
+        "os": ["macos", "linux"],
+        "cpu": ["arm64", "x86_64"]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "undeclared",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Discovered 2026-12-10. Not installable until its release is reviewed."
+    },
+    {
+      "id": "snackmachine",
+      "name": "SnackMachine",
+      "type": "application",
+      "owner": "Product owners - Snackbar",
+      "review_status": "discovered-unqualified",
+      "licence": "unknown",
+      "description": "Standalone action runner and Apple activity capture.",
+      "provenance": {
+        "source": "owner-managed checkout ~/Code/SnackMachine",
+        "attribution": "Sibling checkout discovered from the Snackbar extension catalogue; no licence review has been recorded."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/SnackMachine",
+        "version": null,
+        "signature": null
+      },
+      "platform": {
+        "os": ["macos", "linux"],
+        "cpu": ["arm64", "x86_64"]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "undeclared",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Discovered 2026-12-10. Not installable until its release is reviewed."
+    }
+  ]
+}

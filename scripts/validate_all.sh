@@ -23,6 +23,9 @@ python3 scripts/validate_extension_manifests.py
 # 6. Extension register (disposition drift against the manifests)
 python3 scripts/check_extension_register.py
 
+# 6b. Reviewed app catalogue (contract, provenance and host-provided tools)
+python3 scripts/check_app_catalogue.py
+
 # 7. Documentation guides and redirects
 python3 scripts/check_documentation_guides.py
 

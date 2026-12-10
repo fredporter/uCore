@@ -1,0 +1,411 @@
+"""The reviewed app catalogue contract.
+
+uCore offers an application for installation only when a reviewed catalogue entry
+says where its bytes come from, who owns it, what it conflicts with and what the
+host must already provide. This module is the only reader and validator of that
+file; :mod:`app.services.app_catalogue.resolver` decides what the host actually
+has, and :mod:`app.services.app_catalogue.installer` is the only writer of an
+installed payload.
+
+Integrity policy is fail-closed. ``release.signature: null`` records a digest-only
+release and is accepted; a *declared* signature cannot be verified yet, so it is
+refused until a trust root exists (operator decision D4).
+
+Entries whose bytes come from the host (``release.source: host-tool``) are never
+installable: the resolver reports them as provided by the host instead. Nothing in
+this module writes to disk.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from datetime import date, datetime
+from enum import Enum
+from pathlib import Path
+from typing import Any
+
+CATALOGUE_SCHEMA = "ucore-app-catalogue/1"
+CATALOGUE_FILE_NAME = "app-catalogue.json"
+_REPO_ROOT = Path(__file__).resolve().parents[4]
+_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+class ArtifactType(str, Enum):
+    """What the catalogue entry installs."""
+
+    APPLICATION = "application"
+    MODEL = "model"
+    SKILL = "skill"
+
+
+class AppState(str, Enum):
+    """The state one catalogue entry is in on this host."""
+
+    PROVIDED_BY_HOST = "provided-by-host"
+    MISSING_RUNTIME = "missing-runtime"
+    UNAVAILABLE = "unavailable"
+    AVAILABLE = "available"
+    DOWNLOADING = "downloading"
+    VERIFYING = "verifying"
+    READY = "ready"
+    UPDATING = "updating"
+    FAILED = "failed"
+
+
+RELEASE_SOURCES = frozenset({"host-tool", "depot"})
+PLATFORM_OS = frozenset({"macos", "linux"})
+PLATFORM_CPU = frozenset({"arm64", "x86_64"})
+RUNTIMES = frozenset({"native-binary", "python-package", "node-package", "undeclared"})
+REVIEW_STATUSES = frozenset({"reviewed", "discovered-unqualified"})
+REVIEWED_LICENCES = frozenset(
+    {"MIT", "Apache-2.0", "BSD-3-Clause", "ISC", "CC0-1.0", "public-domain"}
+)
+
+
+class AppCatalogueError(ValueError):
+    """Raised when a catalogue entry is missing, unreadable or invalid.
+
+    The message always begins with the offending field path, for example
+    ``entries[0].release.sha256: must be 64 hexadecimal characters``.
+    """
+
+
+def _fail(field: str, message: str) -> None:
+    raise AppCatalogueError(f"{field}: {message}")
+
+
+def _require_mapping(value: Any, field: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        _fail(field, "must be an object")
+    return value
+
+
+def _require_list(value: Any, field: str) -> list[Any]:
+    if not isinstance(value, list):
+        _fail(field, "must be a list")
+    return value
+
+
+def _require_text(value: Any, field: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        _fail(field, "must be a non-empty string")
+    return value.strip()
+
+
+def _optional_text(value: Any, field: str) -> str | None:
+    if value is None:
+        return None
+    return _require_text(value, field)
+
+
+def _require_int(value: Any, field: str, *, minimum: int | None = None) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        _fail(field, "must be an integer")
+    if minimum is not None and value < minimum:
+        _fail(field, f"must be at least {minimum}")
+    return value
+
+
+def _require_slug(value: Any, field: str) -> str:
+    text = _require_text(value, field)
+    if not _SLUG_RE.match(text):
+        _fail(field, "must be a lowercase identifier of letters, digits, dot, dash or underscore")
+    return text
+
+
+def _require_date(value: Any, field: str) -> str:
+    text = _require_text(value, field)
+    try:
+        date.fromisoformat(text)
+    except ValueError:
+        _fail(field, "must be a calendar date, for example 2026-12-10")
+    return text
+
+
+def _require_timestamp(value: Any, field: str) -> str:
+    text = _require_text(value, field)
+    candidate = text[:-1] + "+00:00" if text.endswith("Z") else text
+    try:
+        datetime.fromisoformat(candidate)
+    except ValueError:
+        _fail(field, "must be an ISO-8601 timestamp")
+    return text
+def _validate_provenance(raw: Any, field: str) -> dict[str, Any]:
+    provenance = _require_mapping(raw, field)
+    normalized: dict[str, Any] = {
+        "source": _require_text(provenance.get("source"), f"{field}.source"),
+        "attribution": _require_text(provenance.get("attribution"), f"{field}.attribution"),
+    }
+    if provenance.get("retrieved_at") is not None:
+        normalized["retrieved_at"] = _require_timestamp(
+            provenance["retrieved_at"], f"{field}.retrieved_at"
+        )
+    return normalized
+
+
+def _validate_release(raw: Any, field: str) -> dict[str, Any]:
+    """Validate where the bytes come from, and refuse anything unverifiable."""
+    release = _require_mapping(raw, field)
+    source = _require_text(release.get("source"), f"{field}.source")
+    if source not in RELEASE_SOURCES:
+        _fail(f"{field}.source", f"must be one of {', '.join(sorted(RELEASE_SOURCES))}")
+
+    if release.get("signature") is not None:
+        _fail(
+            f"{field}.signature",
+            "a declared signature cannot be verified until a trust root is configured; "
+            "record null for a digest-only release",
+        )
+
+    normalized: dict[str, Any] = {
+        "source": source,
+        "version": _optional_text(release.get("version"), f"{field}.version"),
+        "signature": None,
+    }
+    digest = release.get("sha256")
+    size = release.get("bytes")
+
+    if source == "host-tool":
+        host_tool = _optional_text(release.get("host_tool"), f"{field}.host_tool")
+        host_path = _optional_text(release.get("host_path"), f"{field}.host_path")
+        if host_tool is None and host_path is None:
+            _fail(
+                f"{field}.host_tool",
+                "a host-tool release must name the host tool or the owner-managed path "
+                "its bytes come from",
+            )
+        if host_tool is not None:
+            host_tool = _require_slug(host_tool, f"{field}.host_tool")
+        if digest is not None or size is not None:
+            _fail(
+                f"{field}.sha256",
+                "a host-tool release is not staged by uCore, so it carries no digest",
+            )
+        normalized.update(
+            {
+                "host_tool": host_tool,
+                "host_path": host_path,
+                "artifact": None,
+                "sha256": None,
+                "bytes": None,
+            }
+        )
+        return normalized
+
+    # depot: uCore stages these bytes, so the digest and size are mandatory.
+    artifact = _require_slug(release.get("artifact"), f"{field}.artifact")
+    if digest is None:
+        _fail(f"{field}.sha256", "a depot release must declare the artifact digest")
+    digest = _require_text(digest, f"{field}.sha256").lower()
+    if not _SHA256_RE.match(digest):
+        _fail(f"{field}.sha256", "must be 64 hexadecimal characters")
+    if size is None:
+        _fail(f"{field}.bytes", "a depot release must declare the artifact size")
+    normalized.update(
+        {
+            "host_tool": None,
+            "host_path": None,
+            "artifact": artifact,
+            "sha256": digest,
+            "bytes": _require_int(size, f"{field}.bytes", minimum=0),
+        }
+    )
+    return normalized
+
+
+def _validate_platform(raw: Any, field: str) -> dict[str, list[str]]:
+    platform = _require_mapping(raw, field)
+    normalized: dict[str, list[str]] = {}
+    for key, allowed in (("os", PLATFORM_OS), ("cpu", PLATFORM_CPU)):
+        values = _require_list(platform.get(key), f"{field}.{key}")
+        if not values:
+            _fail(f"{field}.{key}", f"must list at least one of {', '.join(sorted(allowed))}")
+        seen: list[str] = []
+        for index, value in enumerate(values):
+            text = _require_text(value, f"{field}.{key}[{index}]")
+            if text not in allowed:
+                _fail(
+                    f"{field}.{key}[{index}]",
+                    f"'{text}' is not one of {', '.join(sorted(allowed))}",
+                )
+            if text in seen:
+                _fail(f"{field}.{key}[{index}]", f"duplicate value '{text}'")
+            seen.append(text)
+        normalized[key] = seen
+    return normalized
+
+
+def _validate_requirements(raw: Any, field: str, *, review_status: str) -> dict[str, Any]:
+    requirements = _require_mapping(raw, field)
+    tools = _require_list(requirements.get("host_tools"), f"{field}.host_tools")
+    host_tools: list[str] = []
+    for index, value in enumerate(tools):
+        tool = _require_slug(value, f"{field}.host_tools[{index}]")
+        if tool in host_tools:
+            _fail(f"{field}.host_tools[{index}]", f"duplicate host tool '{tool}'")
+        host_tools.append(tool)
+
+    runtime = _require_text(requirements.get("runtime"), f"{field}.runtime")
+    if runtime not in RUNTIMES:
+        _fail(f"{field}.runtime", f"must be one of {', '.join(sorted(RUNTIMES))}")
+    if review_status == "reviewed" and runtime == "undeclared":
+        _fail(
+            f"{field}.runtime",
+            "a reviewed entry must declare its runtime; 'undeclared' is for "
+            "discovered-unqualified rows only",
+        )
+    return {
+        "host_tools": host_tools,
+        "runtime": runtime,
+        "disk_bytes": _require_int(
+            requirements.get("disk_bytes"), f"{field}.disk_bytes", minimum=0
+        ),
+    }
+
+
+def validate_entry(entry: Any, *, field: str = "entry") -> dict[str, Any]:
+    """Validate one catalogue entry and return it normalized."""
+    entry = _require_mapping(entry, field)
+    app_id = _require_slug(entry.get("id"), f"{field}.id")
+
+    app_type = _require_text(entry.get("type"), f"{field}.type")
+    if app_type not in {item.value for item in ArtifactType}:
+        _fail(
+            f"{field}.type",
+            f"must be one of {', '.join(sorted(item.value for item in ArtifactType))}",
+        )
+
+    review_status = _require_text(entry.get("review_status"), f"{field}.review_status")
+    if review_status not in REVIEW_STATUSES:
+        _fail(
+            f"{field}.review_status",
+            f"must be one of {', '.join(sorted(REVIEW_STATUSES))}",
+        )
+
+    licence = _require_text(entry.get("licence"), f"{field}.licence")
+    if review_status == "reviewed" and licence not in REVIEWED_LICENCES:
+        _fail(
+            f"{field}.licence",
+            f"'{licence}' is not on the reviewed licence allow-list "
+            f"({', '.join(sorted(REVIEWED_LICENCES))})",
+        )
+
+    normalized: dict[str, Any] = {
+        "id": app_id,
+        "name": _require_text(entry.get("name"), f"{field}.name"),
+        "type": app_type,
+        "owner": _require_text(entry.get("owner"), f"{field}.owner"),
+        "review_status": review_status,
+        "licence": licence,
+        "provenance": _validate_provenance(entry.get("provenance"), f"{field}.provenance"),
+        "release": _validate_release(entry.get("release"), f"{field}.release"),
+        "platform": _validate_platform(entry.get("platform"), f"{field}.platform"),
+        "requirements": _validate_requirements(
+            entry.get("requirements"), f"{field}.requirements", review_status=review_status
+        ),
+    }
+
+    if review_status == "reviewed":
+        normalized["reviewed_at"] = _require_date(
+            entry.get("reviewed_at"), f"{field}.reviewed_at"
+        )
+    else:
+        normalized["reviewed_at"] = _optional_text(
+            entry.get("reviewed_at"), f"{field}.reviewed_at"
+        )
+
+    for key in ("description", "homepage", "note"):
+        if entry.get(key) is not None:
+            normalized[key] = _require_text(entry[key], f"{field}.{key}")
+
+    conflicts: list[str] = []
+    raw_conflicts = _require_list(entry.get("conflicts_with", []), f"{field}.conflicts_with")
+    for index, value in enumerate(raw_conflicts):
+        target = _require_text(value, f"{field}.conflicts_with[{index}]")
+        if target.startswith("host-tool:"):
+            _require_slug(target.split(":", 1)[1], f"{field}.conflicts_with[{index}]")
+        else:
+            if target.startswith("app:"):
+                target = target.split(":", 1)[1]
+            _require_slug(target, f"{field}.conflicts_with[{index}]")
+        if target in (app_id, f"app:{app_id}"):
+            _fail(
+                f"{field}.conflicts_with[{index}]",
+                "an entry cannot conflict with itself",
+            )
+        if target in conflicts:
+            _fail(f"{field}.conflicts_with[{index}]", f"duplicate conflict '{target}'")
+        conflicts.append(target)
+    normalized["conflicts_with"] = conflicts
+    return normalized
+def validate_catalogue(catalogue: Any) -> dict[str, Any]:
+    """Validate a whole catalogue file and return it normalized."""
+    catalogue = _require_mapping(catalogue, "catalogue")
+    if _require_text(catalogue.get("schema"), "schema") != CATALOGUE_SCHEMA:
+        _fail("schema", f"must be '{CATALOGUE_SCHEMA}'")
+
+    schema_version = _require_int(catalogue.get("schema_version"), "schema_version", minimum=1)
+    reviewed = _require_date(catalogue.get("reviewed"), "reviewed")
+    owner = _require_text(catalogue.get("owner"), "owner")
+
+    raw_entries = _require_list(catalogue.get("entries"), "entries")
+    if not raw_entries:
+        _fail("entries", "must list at least one catalogue entry")
+
+    entries: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for index, raw in enumerate(raw_entries):
+        entry = validate_entry(raw, field=f"entries[{index}]")
+        if entry["id"] in seen:
+            _fail(f"entries[{index}].id", f"duplicate catalogue id '{entry['id']}'")
+        seen.add(entry["id"])
+        entries.append(entry)
+
+    for index, entry in enumerate(entries):
+        for position, conflict in enumerate(entry["conflicts_with"]):
+            if conflict.startswith("host-tool:"):
+                continue
+            if conflict not in seen:
+                _fail(
+                    f"entries[{index}].conflicts_with[{position}]",
+                    f"'{conflict}' is neither a catalogue entry nor a host tool",
+                )
+
+    normalized: dict[str, Any] = {
+        "schema": CATALOGUE_SCHEMA,
+        "schema_version": schema_version,
+        "reviewed": reviewed,
+        "owner": owner,
+        "entries": entries,
+    }
+    if catalogue.get("description") is not None:
+        normalized["description"] = _require_text(catalogue["description"], "description")
+    return normalized
+
+
+def catalogue_path() -> Path:
+    """Return the committed catalogue path inside this checkout."""
+    return _REPO_ROOT / "config" / CATALOGUE_FILE_NAME
+
+
+def load_catalogue(path: str | Path | None = None) -> dict[str, Any]:
+    """Read and validate the catalogue file from disk."""
+    resolved = Path(path).expanduser() if path is not None else catalogue_path()
+    try:
+        raw = json.loads(resolved.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise AppCatalogueError(f"catalogue: not found: {resolved}") from None
+    except (OSError, json.JSONDecodeError) as exc:
+        raise AppCatalogueError(f"catalogue: unreadable JSON: {exc}") from exc
+    return validate_catalogue(raw)
+
+
+def find_entry(catalogue: dict[str, Any], app_id: str) -> dict[str, Any] | None:
+    """Return one entry from a validated catalogue, or ``None``."""
+    for entry in catalogue.get("entries", []):
+        if entry.get("id") == app_id:
+            return entry
+    return None
+
