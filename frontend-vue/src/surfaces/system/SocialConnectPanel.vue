@@ -55,7 +55,32 @@
     </form>
 
     <template v-if="selected">
-      <form class="social-panel" @submit.prevent="run('feed-settings', {
+      <section class="social-setup-launchers" aria-label="uSocial setup stories">
+        <article class="social-panel social-setup-card">
+          <UIcon name="campaign" aria-hidden="true" />
+          <div>
+            <h3>Workspace Setup</h3>
+            <p>Connect the Cloudflare worker, publication feed defaults and workspace credentials.</p>
+          </div>
+          <RouterLink class="usx-btn usx-btn--primary"
+            :to="`/social/setup?story=workspace&workspace=${encodeURIComponent(selected.name)}`">
+            <UIcon name="auto_stories" /> Launch story
+          </RouterLink>
+        </article>
+        <article class="social-panel social-setup-card">
+          <UIcon name="perm_media" aria-hidden="true" />
+          <div>
+            <h3>Media Library Setup</h3>
+            <p>Connect CogSend, choose the local vault and verify local-to-R2 media sync.</p>
+          </div>
+          <RouterLink class="usx-btn usx-btn--primary"
+            :to="`/social/setup?story=media&workspace=${encodeURIComponent(selected.name)}`">
+            <UIcon name="auto_stories" /> Launch story
+          </RouterLink>
+        </article>
+      </section>
+
+      <form id="publication-feed" class="social-panel" @submit.prevent="run('feed-settings', {
         feed: {
           title: feedTitle,
           description: feedDescription,
@@ -84,7 +109,9 @@
         </div>
       </form>
 
-      <form class="social-panel" @submit.prevent="run('settings', { url, profile })">
+      <details id="social-connection" class="social-panel social-advanced">
+        <summary>Cloudflare workspace connection</summary>
+        <form @submit.prevent="run('settings', { url, profile })">
         <h3>Cloudflare connection</h3>
         <dl class="social-details">
           <dt>Worker</dt><dd>{{ selected.worker }}</dd>
@@ -104,9 +131,12 @@
             <UIcon name="save" /> Save connection
           </button>
         </div>
-      </form>
+        </form>
+      </details>
 
-      <section class="social-panel" aria-labelledby="social-deploy">
+      <details class="social-panel social-advanced">
+        <summary>Cloudflare deployment</summary>
+        <section aria-labelledby="social-deploy">
         <h3 id="social-deploy">Deployment</h3>
         <p>Sign in to Wrangler and enable R2 in the target account. Deploy the Worker, apply the database migrations, then push the workspace secrets.</p>
         <div class="social-actions">
@@ -120,9 +150,12 @@
             <UIcon name="database" /> Apply database migrations
           </button>
         </div>
-      </section>
+        </section>
+      </details>
 
-      <section class="social-panel" aria-labelledby="social-secrets">
+      <details class="social-panel social-advanced">
+        <summary>Workspace encryption secret</summary>
+        <section aria-labelledby="social-secrets">
         <h3 id="social-secrets">Workspace secrets</h3>
         <p v-if="selected.has_key">The workspace encryption key is saved in uCore. Push it before opening a new instance to claim it.</p>
         <form v-else class="social-key-form" @submit.prevent="saveKey">
@@ -147,9 +180,10 @@
             <UIcon name="key" /> Push workspace secrets
           </button>
         </div>
-      </section>
+        </section>
+      </details>
 
-      <section class="social-panel" aria-labelledby="social-local">
+      <section id="social-local" class="social-panel" aria-labelledby="social-local">
         <h3 id="social-local">CogSend API and local vault</h3>
         <p>The API key lets uCore read this workspace's CogSend media library. Local binaries stay outside Git; only Markdown and JSON indexes are tracked.</p>
         <form class="social-key-form" @submit.prevent="saveApiKey">
@@ -373,6 +407,13 @@ onMounted(refresh);
 }
 .social-actions { display: flex; flex-wrap: wrap; gap: var(--usx-space-2, 0.5rem); }
 .social-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--usx-space-3, 0.75rem); }
+.social-setup-launchers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--usx-space-3, 0.75rem); }
+.social-setup-card { grid-template-columns: auto 1fr; align-items: start; }
+.social-setup-card > .u-icon { font-size: 1.75rem; color: var(--usx-color-primary); }
+.social-setup-card .usx-btn { grid-column: 2; justify-self: start; }
+.social-setup-card p { color: var(--usx-color-on-surface-muted); }
+.social-advanced > summary { cursor: pointer; font-weight: var(--usx-font-weight-semibold); }
+.social-advanced > :not(summary) { margin-top: var(--usx-space-3, 0.75rem); }
 .social-field textarea {
   min-width: 0;
   color: var(--usx-color-text);
@@ -389,6 +430,7 @@ onMounted(refresh);
   margin: 0;
 }
 @media (max-width: 600px) {
+  .social-setup-launchers { grid-template-columns: 1fr; }
   .social-actions {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

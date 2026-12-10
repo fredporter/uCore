@@ -24,6 +24,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: "Mission Control", icon: "home" },
   },
   {
+    path: "/social/setup",
+    name: "social-setup",
+    component: () => import("../surfaces/dashboard/SocialSetupSurface.vue"),
+    meta: { title: "uSocial Setup Story", icon: "campaign", layout: "standalone" },
+  },
+  {
     path: "/assistui/:pathMatch(.*)*",
     redirect: (to) => {
       const tab = String(to.query.tab || "chat");

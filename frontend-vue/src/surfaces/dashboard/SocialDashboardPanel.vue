@@ -10,6 +10,14 @@
       </RouterLink>
     </header>
 
+    <aside v-if="selected && setupRemaining" class="social-dashboard__setup-story" aria-label="uSocial setup">
+      <div><strong>uSocial Setup Story</strong><span>{{ setupRemaining }} required {{ setupRemaining === 1 ? "step" : "steps" }} remaining for {{ selected.name }}.</span></div>
+      <RouterLink class="usx-btn usx-btn--primary"
+        :to="`/social/setup?story=${selected.has_api_key ? 'workspace' : 'media'}&workspace=${encodeURIComponent(selected.name)}`">
+        <UIcon name="auto_stories" /> Continue setup
+      </RouterLink>
+    </aside>
+
     <div class="social-dashboard__toolbar">
       <label class="social-dashboard__workspace">
         <span>Workspace</span>
@@ -199,6 +207,13 @@ const draft = reactive({
   media: [] as string[],
 });
 const unsyncedLocalCount = computed(() => media.value.filter((item) => item.source === "local" && !item.synced).length);
+const setupRemaining = computed(() => selected.value ? [
+  selected.value.url,
+  selected.value.feed.description,
+  selected.value.has_key,
+  selected.value.has_api_key,
+  selected.value.vault,
+].filter((value) => !value).length : 0);
 
 watch(selectedName, async (name) => {
   localStorage.setItem(selectionKey, name);
@@ -334,6 +349,13 @@ onMounted(refresh);
 }
 .social-dashboard__summary div { display: grid; gap: 0.25rem; }
 .social-dashboard__summary span { color: var(--usx-color-on-surface-muted); font-size: var(--usx-font-size-sm); }
+.social-dashboard__setup-story {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: var(--usx-spacing-md); border: 1px solid var(--usx-color-warning);
+  border-radius: var(--usx-radius-md); background: var(--usx-color-surface);
+}
+.social-dashboard__setup-story > div { display: grid; gap: 0.25rem; }
+.social-dashboard__setup-story span { color: var(--usx-color-on-surface-muted); }
 .social-dashboard__section-tabs { display: flex; gap: var(--usx-spacing-xs); }
 .social-dashboard__section-tab--active, .social-dashboard__view-toggle .is-active { color: var(--usx-color-primary); border-color: var(--usx-color-primary); }
 .social-dashboard__media { display: grid; gap: var(--usx-spacing-sm); }
@@ -383,6 +405,7 @@ onMounted(refresh);
 .social-dashboard__warning { color: var(--usx-color-warning); }
 .social-dashboard__empty { grid-column: 1 / -1; color: var(--usx-color-on-surface-muted); }
 @media (max-width: 720px) {
+  .social-dashboard__setup-story { align-items: flex-start; flex-direction: column; }
   .social-dashboard__summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .social-dashboard__composer-row { grid-template-columns: 1fr; }
   .social-dashboard__feed-item { display: grid; }
