@@ -319,5 +319,3 @@ def test_unified_queue_carries_duplicate_and_revision():
     assert ref["duplicate"] is True
     assert ref["uid"] == "web:abc" and ref["source_revision"] == "def"
     assert ref["vault_layer"] == "shared" and ref["licence"] == "unknown"
-
-
