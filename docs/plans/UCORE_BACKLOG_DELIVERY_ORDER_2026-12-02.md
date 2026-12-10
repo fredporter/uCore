@@ -124,6 +124,15 @@ do not touch the installer and stay parallel-safe. K07 (publication alignment) a
 (setup/recovery quickstarts) are **After `ec4f6`** because they must describe shipped
 capability rather than a proposed one.
 
+Amendment 2026-12-10 (A05 round): `60784` A05 shipped as one bounded durable
+job (Research → Create → Review, single-flight `RoundtableQueue`, 202 job API,
+Unified Queue `kind="roundtable"`, panel create→poll→Stop/resume). `1683f` A06
+is explicitly **After `60784`** (skill packaging/versioning wraps the shipped
+job, not a parallel design); `3290c`/`a80a9` entry conditions recorded
+satisfied-by-code on `main`; `780ec`/`876f2` dispositions stand as recorded
+above (no re-implementation). `202a4` F10 remains a later audit, not a blocker:
+the explicit-`mission_id` pattern it generalises already covers the new kind.
+
 `f4b65` and `780ec` are reviewed for historical disposition before either is dispatched.
 
 Amendment 2026-12-10 (780ec verification round): `780ec` UI simplification and background
