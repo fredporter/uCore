@@ -55,6 +55,7 @@
               <span class="server-service-name-cell">
                 <UIcon :name="exeIcon(exe)" />
                 <span>{{ exe.name }}</span>
+                <UBadge v-if="exe.enabled === false" type="warning" size="sm">Disabled</UBadge>
               </span>
             </td>
             <td>
@@ -74,7 +75,7 @@
                 <UButton
                   variant="secondary"
                   size="sm"
-                  :disabled="!!runLoading"
+                  :disabled="!!runLoading || exe.enabled === false"
                   @click="runExe(exe)"
                 >
                   {{ runLoading === exe.id ? "Running..." : "Run" }}
@@ -223,8 +224,13 @@ async function runExe(exe: {
   kind: string;
   requires_confirmation: boolean;
   name: string;
+  enabled?: boolean;
 }) {
   if (runLoading.value) return;
+  if (exe.enabled === false) {
+    runError.value = `${exe.name} is disabled.`;
+    return;
+  }
   if (exe.requires_confirmation && !window.confirm(`Run ${exe.name}? This action may change files or system state.`)) return;
   runLoading.value = exe.id;
   runError.value = null;

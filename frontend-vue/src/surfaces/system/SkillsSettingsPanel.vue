@@ -17,7 +17,41 @@
         <dt>Risk</dt><dd>{{ selectedSkill.risk }}</dd>
         <dt>Lifecycle</dt><dd>{{ selectedSkill.lifecycle }}</dd>
         <dt>Skill confirmation</dt><dd>{{ selectedSkill.requires_confirmation ? "Required" : "Uses category rules" }}</dd>
+        <dt>Version</dt><dd>{{ selectedSkill.version || "—" }}</dd>
+        <dt>Provenance</dt><dd>{{ selectedSkill.provenance || "—" }}</dd>
+        <dt>Licence</dt><dd>{{ selectedSkill.licence || "—" }}</dd>
+        <dt>Review</dt><dd>{{ selectedSkill.review_status || "—" }}{{ selectedSkill.reviewed_at ? ` · ${selectedSkill.reviewed_at}` : "" }}</dd>
+        <dt>State</dt><dd>{{ selectedSkill.enabled === false ? "Disabled" : "Enabled" }}{{ selectedSkill.optional === false ? " · core (cannot be disabled)" : "" }}</dd>
+        <template v-if="selectedSkill.params?.length">
+          <dt>Arguments</dt>
+          <dd>
+            <ul>
+              <li v-for="param in selectedSkill.params" :key="param.name">
+                {{ param.name }} ({{ param.type }}{{ param.required ? ", required" : "" }}){{ param.description ? ` — ${param.description}` : "" }}
+              </li>
+            </ul>
+          </dd>
+        </template>
+        <template v-if="dependencyLines(selectedSkill).length">
+          <dt>Depends on</dt>
+          <dd>
+            <ul>
+              <li v-for="line in dependencyLines(selectedSkill)" :key="line">{{ line }}</li>
+            </ul>
+          </dd>
+        </template>
+        <dt>Disabling</dt><dd>{{ selectedSkill.uninstall_effects || "—" }}</dd>
+        <dt>Output</dt><dd>{{ selectedSkill.output_kind === "draft" ? "Draft only (validation: not-run)" : "Result" }}</dd>
       </dl>
+      <button
+        v-if="selectedSkill.optional !== false"
+        type="button"
+        :disabled="toggling"
+        @click="toggleSelected"
+      >
+        {{ selectedSkill.enabled === false ? "Enable skill" : "Disable skill" }}
+      </button>
+      <p v-if="toggleError" role="alert">{{ toggleError }}</p>
     </section>
     <details v-if="!workflowOnly" @toggle="loadUsage">
       <summary>Skill usage · Last 30 days</summary>
@@ -45,6 +79,21 @@ const workflowSkillIds = new Set([
   "prose_summarise", "summarise_excerpt", "nugget_discover", "nugget_list",
 ]);
 
+interface SkillParam {
+  name: string;
+  type: string;
+  description: string;
+  required: boolean;
+  default: unknown;
+}
+
+interface SkillRequires {
+  extensions: string[];
+  apps: string[];
+  capabilities: string[];
+  host_tools?: string[];
+}
+
 interface Skill {
   id: string;
   name: string;
@@ -55,6 +104,27 @@ interface Skill {
   risk: string;
   lifecycle: string;
   requires_confirmation: boolean;
+  version?: string;
+  provenance?: string;
+  licence?: string;
+  review_status?: string;
+  reviewed_at?: string | null;
+  requires?: SkillRequires;
+  optional?: boolean;
+  enabled?: boolean;
+  uninstall_effects?: string;
+  output_kind?: string;
+  params?: SkillParam[];
+}
+
+function dependencyLines(skill: Skill): string[] {
+  if (!skill.requires) return [];
+  const lines: string[] = [];
+  for (const ext of skill.requires.extensions ?? []) lines.push(`Extension ${ext}`);
+  for (const app of skill.requires.apps ?? []) lines.push(`App ${app}`);
+  for (const capability of skill.requires.capabilities ?? []) lines.push(`Capability ${capability}`);
+  for (const tool of skill.requires.host_tools ?? []) lines.push(`Host tool ${tool}`);
+  return lines;
 }
 
 const skills = ref<Skill[]>([]);
@@ -83,8 +153,41 @@ const selectedSkill = computed(() => filteredSkills.value.find(skill => skill.id
 
 async function showSkill(id: string) {
   selectedId.value = id;
+  toggleError.value = "";
   await nextTick();
   detailTitle.value?.focus();
+}
+
+const toggling = ref(false);
+const toggleError = ref("");
+
+// Enable/disable is install-wide and gated server-side (manage_applications);
+// a refusal is shown verbatim rather than guessed at here.
+async function toggleSelected() {
+  const skill = selectedSkill.value;
+  if (!skill || toggling.value) return;
+  toggling.value = true;
+  toggleError.value = "";
+  const action = skill.enabled === false ? "enable" : "disable";
+  try {
+    const response = await fetch(`${UCORE_BASE}/api/skills/${skill.id}/${action}`, {
+      method: "POST",
+      signal: AbortSignal.timeout(8000),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      toggleError.value =
+        typeof data.error === "string" && data.error
+          ? data.error
+          : "The skill toggle was refused.";
+      return;
+    }
+    skill.enabled = data.enabled !== false;
+  } catch {
+    toggleError.value = "The skill toggle could not be sent. Reload the page to try again.";
+  } finally {
+    toggling.value = false;
+  }
 }
 
 async function load() {

@@ -29,7 +29,10 @@ def list_executables() -> list[dict[str, Any]]:
             "category": skill["category"],
             "kind": "skill",
             "icon": "extension",
-            "enabled": True,
+            # Real persisted state (A06): a disabled skill lists but cannot run.
+            "enabled": bool(skill.get("enabled", True)),
+            "version": skill.get("version"),
+            "optional": bool(skill.get("optional", True)),
             "requires_confirmation": bool(skill.get("requires_confirmation")) or skill["category"] in ("mutating", "destructive", "write"),
             "actions": [],
         })
@@ -70,6 +73,13 @@ async def run_executable(
         return {"success": False, "error": f"Executable '{exe_id}' not found"}
 
     if exe["kind"] == "skill":
+        if not exe.get("enabled", True):
+            return {
+                "success": False,
+                "error": f"Skill '{exe_id}' is disabled",
+                "skill_id": exe_id,
+                "enabled": False,
+            }
         return await run_skill_by_id(exe_id, **kwargs)
 
     # Snack plugins are synchronous; run in a thread to avoid blocking the loop.
