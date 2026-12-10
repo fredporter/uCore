@@ -43,6 +43,34 @@ def test_research_bucket_mapping(raw, bucket):
 
 
 @pytest.mark.parametrize("raw,bucket", [
+    ("queued", "queued"), ("researching", "executing"), ("creating", "executing"),
+    ("reviewing", "executing"), ("completed", "completed"),
+    ("cancelled", "cancelled"), ("failed", "needs_attention"),
+])
+def test_roundtable_bucket_mapping(raw, bucket):
+    receipt = uq.normalize_roundtable({
+        "id": "rt-1", "goal": "Plan", "title": "Roundtable: Plan",
+        "state": raw, "progress": 40, "attempts": 1, "mission_id": M1,
+        "model": "local:small", "purpose": "project",
+    })
+    assert receipt["bucket"] == bucket and receipt["raw_state"] == raw
+    assert receipt["kind"] == "roundtable" and receipt["source_id"] == "rt-1"
+    assert receipt["detail_url"] == "/system?tab=assistant"
+    # Explicit retry only below the cap; never auto-retry a partial draft.
+    assert receipt["retry_safe"] is (raw in ("failed", "cancelled"))
+    assert receipt["auto_retry"] is False
+
+
+def test_roundtable_retry_safe_respects_attempts_cap():
+    capped = uq.normalize_roundtable({
+        "id": "rt-2", "goal": "G", "state": "failed", "attempts": 3,
+        "mission_id": None,
+    })
+    assert capped["retry_safe"] is False
+    assert "roundtable" in uq.KINDS
+
+
+@pytest.mark.parametrize("raw,bucket", [
     ("queued", "queued"), ("pulling", "executing"), ("verifying", "executing"),
     ("completed", "completed"), ("cancelled", "cancelled"),
     ("failed", "needs_attention"),

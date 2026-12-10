@@ -26,7 +26,7 @@ from typing import Any
 
 log = logging.getLogger("ucore.unified_queue")
 
-KINDS = ("workflow", "research", "model-download", "app", "sync")
+KINDS = ("workflow", "research", "model-download", "app", "sync", "roundtable")
 BUCKETS = ("queued", "executing", "needs_attention", "completed", "cancelled", "blocked")
 
 WORKFLOW_BUCKETS = {
@@ -49,6 +49,13 @@ RESEARCH_BUCKETS = {
 MODEL_BUCKETS = {
     "queued": "queued",
     "pulling": "executing", "verifying": "executing",
+    "completed": "completed", "cancelled": "cancelled",
+    "failed": "needs_attention",
+}
+
+ROUNDTABLE_BUCKETS = {
+    "queued": "queued",
+    "researching": "executing", "creating": "executing", "reviewing": "executing",
     "completed": "completed", "cancelled": "cancelled",
     "failed": "needs_attention",
 }
@@ -208,6 +215,40 @@ def normalize_model_download(job: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def normalize_roundtable(job: dict[str, Any]) -> dict[str, Any]:
+    """Project one ``RoundtableQueue`` job dict (A05).
+
+    ``retry_safe`` mirrors the source bound: failed/cancelled jobs below the
+    attempts cap may be retried explicitly; auto-retry is always False — a
+    partial roundtable is never silently resumed after a terminal state.
+    """
+    state = str(job.get("state") or "")
+    bucket = _bucket(ROUNDTABLE_BUCKETS, state)
+    attempts = _attempts(job.get("attempts"))
+    result_ref: dict[str, Any] = {"model": job.get("model"), "purpose": job.get("purpose")}
+    if job.get("citation_check"):
+        result_ref["citation_check"] = job["citation_check"]
+    outputs = job.get("outputs") or []
+    if isinstance(outputs, list) and outputs:
+        result_ref["passes_completed"] = len(outputs)
+    return _receipt(
+        kind="roundtable",
+        source_id=str(job.get("id") or job.get("source_id") or ""),
+        mission_id=job.get("mission_id") or None,
+        title=str(job.get("title") or f"Roundtable: {job.get('goal') or ''}"),
+        raw_state=state, bucket=bucket,
+        progress_pct=job.get("progress_pct", job.get("progress")),
+        error=job.get("error") or None, attempts=attempts,
+        retry_safe=state in ("failed", "cancelled") and (attempts or 0) < 3,
+        auto_retry=False, result_ref=result_ref,
+        created_at=_clean_timestamp(job.get("created")),
+        started_at=_clean_timestamp(job.get("started")),
+        updated_at=_clean_timestamp(job.get("updated")) or _clean_timestamp(job.get("created")),
+        completed_at=_clean_timestamp(job.get("completed")),
+        detail_url="/system?tab=assistant",
+    )
+
+
 def normalize_app_attempt(app_id: str, attempt: dict[str, Any] | None, *, install_root: str | None = None) -> dict[str, Any] | None:
     """Project ``last-attempt.json``; ``None`` when no attempt was recorded.
 
@@ -313,6 +354,7 @@ _NORMALIZERS: dict[str, Callable[[dict[str, Any]], dict[str, Any] | None]] = {
     "workflow": normalize_workflow_run,
     "research": normalize_research_job,
     "model-download": normalize_model_download,
+    "roundtable": normalize_roundtable,
 }
 
 Provider = Callable[[int], Iterable[dict[str, Any]] | Awaitable[Iterable[dict[str, Any]]]]
@@ -334,13 +376,15 @@ class UnifiedQueue:
                  model_provider: Provider | None = None,
                  app_provider: Provider | None = None,
                  connection_provider: Provider | None = None,
-                 maintenance_provider: Provider | None = None) -> None:
+                 maintenance_provider: Provider | None = None,
+                 roundtable_provider: Provider | None = None) -> None:
         self._providers: dict[str, Provider] = dict(providers or {})
         for key, provider in (
             ("workflow", workflow_provider), ("research", research_provider),
             ("model-download", model_provider), ("app", app_provider),
             ("sync:connection", connection_provider),
             ("sync:maintenance", maintenance_provider),
+            ("roundtable", roundtable_provider),
         ):
             if provider is not None:
                 self._providers[key] = provider
@@ -402,7 +446,8 @@ class UnifiedQueue:
 
 
 def default_providers(*, owner: str, profile: str, model_queue: Any = None,
-                      research_queue: Any = None, catalogue_path: Any = None) -> dict[str, Provider]:
+                      research_queue: Any = None, catalogue_path: Any = None,
+                      roundtable_queue: Any = None) -> dict[str, Provider]:
     """Wire the live source stores behind the per-source authority guards.
 
     The caller (``queue_api``) resolves ``owner``/``profile`` through each
@@ -468,6 +513,14 @@ def default_providers(*, owner: str, profile: str, model_queue: Any = None,
             for job in scheduler.status().get("jobs", [])[:limit]
         ]
 
+    def roundtable_provider(limit: int) -> list[dict[str, Any]]:
+        queue = roundtable_queue
+        if queue is None:
+            from app.services.roundtable_jobs import get_queue
+
+            queue = get_queue()
+        return queue.list_jobs(limit=limit)
+
     return {
         "workflow": workflow_provider,
         "research": research_provider,
@@ -475,4 +528,5 @@ def default_providers(*, owner: str, profile: str, model_queue: Any = None,
         "app": app_provider,
         "sync:connection": connection_provider,
         "sync:maintenance": maintenance_provider,
+        "roundtable": roundtable_provider,
     }

@@ -208,16 +208,104 @@ async def model_snack(request):
     return response
 
 
-async def roundtable(request):
+def _roundtable_queue(request):
+    from app.services.roundtable_jobs import get_queue
+
+    try:
+        queue = request.app.get("roundtable_queue")
+    except Exception:  # noqa: BLE001 - mocked requests in tests
+        queue = None
+    return queue or get_queue()
+
+
+def _validated_mission_id(value) -> str | None:
+    mission_id = value.get("mission_id")
+    if mission_id is None:
+        return None
+    if not isinstance(mission_id, str) or not mission_id.strip():
+        raise web.HTTPBadRequest(text="Invalid mission ID")
+    mission_id = mission_id.strip()
+    import uuid
+
+    try:
+        uuid.UUID(mission_id)
+    except ValueError:
+        raise web.HTTPBadRequest(text="Invalid mission ID") from None
+    return mission_id
+
+
+async def roundtable_job_create(request):
+    """POST /api/assistant/roundtable — durable job (202 + job_id)."""
     owner, _ = active_assistant_profile(request, "local_models")
     value = await read_body(request)
-    model = value.get("model", assistant_profile.preferences(owner)["model"])
+    goal = value.get("goal")
+    purpose = value.get("purpose", "project")
+    material = value.get("material", "")
+    sources = value.get("sources")
+    research_job_ids = value.get("research_job_ids")
+    if not isinstance(goal, str) or not isinstance(purpose, str) or not isinstance(material, str):
+        raise web.HTTPBadRequest(
+            text="Enter a goal under 1,000 characters and selected material under 12,000 characters"
+        )
+    if sources is not None and not isinstance(sources, list):
+        raise web.HTTPBadRequest(text="Sources must be labelled documents")
+    if research_job_ids is not None and (
+        not isinstance(research_job_ids, list)
+        or any(not isinstance(item, str) or not item.strip() for item in research_job_ids)
+    ):
+        raise web.HTTPBadRequest(text="research_job_ids must be a list of research job IDs")
+    mission_id = _validated_mission_id(value)
+    model = value.get("model") or assistant_profile.preferences(owner)["model"]
+    if model is not None and not isinstance(model, str):
+        raise web.HTTPBadRequest(text="Choose an installed local chat model")
     try:
-        return web.json_response(await service.roundtable(str(value.get("goal", "")), str(value.get("material", "")), str(model), str(value.get("purpose", "project"))))
+        job = await _roundtable_queue(request).enqueue(
+            goal=goal, purpose=purpose, model=str(model or ""),
+            material=material, sources=sources,
+            research_job_ids=research_job_ids, mission_id=mission_id,
+        )
     except ValueError as exc:
         raise web.HTTPBadRequest(text=str(exc)) from None
-    except (httpx.HTTPError, TimeoutError) as exc:
+    except httpx.HTTPError as exc:
         raise web.HTTPServiceUnavailable(text=f"Local assistant unavailable: {exc}") from None
+    return web.json_response({**job, "job_id": job["id"]}, status=202)
+
+
+async def roundtable_job_status(request):
+    active_assistant_profile(request, "local_models")
+    job = _roundtable_queue(request).get(request.match_info["job_id"])
+    if job is None:
+        raise web.HTTPNotFound(text="Roundtable job not found")
+    return web.json_response(job)
+
+
+async def roundtable_job_list(request):
+    active_assistant_profile(request, "local_models")
+    active = request.query.get("active") in ("1", "true")
+    mission_id = (request.query.get("mission_id") or "").strip() or None
+    return web.json_response({
+        "jobs": _roundtable_queue(request).list_jobs(active_only=active, mission_id=mission_id)
+    })
+
+
+async def roundtable_job_cancel(request):
+    active_assistant_profile(request, "local_models")
+    try:
+        job = await _roundtable_queue(request).cancel(request.match_info["job_id"])
+    except KeyError:
+        raise web.HTTPNotFound(text="Roundtable job not found") from None
+    return web.json_response(job)
+
+
+async def roundtable_job_retry(request):
+    active_assistant_profile(request, "local_models")
+    try:
+        job = await _roundtable_queue(request).retry(request.match_info["job_id"])
+    except KeyError:
+        raise web.HTTPNotFound(text="Roundtable job not found") from None
+    except ValueError as exc:
+        raise web.HTTPBadRequest(text=str(exc)) from None
+    return web.json_response(job)
 
 
 async def chat(request):
@@ -256,5 +344,9 @@ def register(app):
     app.router.add_post("/api/assistant/models/pull-stream", pull)
     app.router.add_delete("/api/assistant/models", remove)
     app.router.add_post("/api/snacks/roundtable-models/{action}", model_snack)
-    app.router.add_post("/api/assistant/roundtable", roundtable)
+    app.router.add_post("/api/assistant/roundtable", roundtable_job_create)
+    app.router.add_get("/api/assistant/roundtable", roundtable_job_list)
+    app.router.add_get("/api/assistant/roundtable/{job_id}", roundtable_job_status)
+    app.router.add_post("/api/assistant/roundtable/{job_id}/cancel", roundtable_job_cancel)
+    app.router.add_post("/api/assistant/roundtable/{job_id}/retry", roundtable_job_retry)
     app.router.add_post("/api/assistant/chat", chat)

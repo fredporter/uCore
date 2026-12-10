@@ -485,6 +485,8 @@ def create_app() -> web.Application:
     app.cleanup_ctx.append(model_inventory_ctx)
     from app.services.model_download_jobs import model_download_queue_ctx
     app.cleanup_ctx.append(model_download_queue_ctx)
+    from app.services.roundtable_jobs import roundtable_queue_ctx
+    app.cleanup_ctx.append(roundtable_queue_ctx)
     app.cleanup_ctx.append(maintenance_scheduler_ctx)
     app.cleanup_ctx.append(health_monitor_ctx)
 

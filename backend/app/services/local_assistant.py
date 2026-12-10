@@ -688,6 +688,8 @@ def validate_roundtable_inputs(goal: str, purpose: str, *, sources: list | None 
         for key in ("url", "uid", "source_revision", "licence"):
             if raw.get(key):
                 item[key] = str(raw[key])[:500]
+        if raw.get("truncated"):
+            item["truncated"] = True
         normalised.append(item)
     if len(normalised) > SOURCE_MAX_COUNT:
         raise ValueError("Choose at most ten source documents")
