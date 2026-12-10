@@ -241,6 +241,7 @@ def _record_attempt(
     exc: BaseException,
     *,
     now: str,
+    mission_id: str | None = None,
 ) -> None:
     """Record the failing step; the active pointer is left exactly as it was."""
     attempt = {
@@ -251,6 +252,10 @@ def _record_attempt(
         "error": str(exc),
         "steps": list(steps),
     }
+    # Explicit Mission link on the attempt receipt only — never on
+    # active.json, so historical installs stay mission-free.
+    if mission_id:
+        attempt["mission_id"] = mission_id
     try:
         write_json_atomic(root / LAST_ATTEMPT_NAME, attempt)
     except OSError:
@@ -260,6 +265,7 @@ def install(
     *,
     depot_root: str | Path | None = None,
     now: str | None = None,
+    mission_id: str | None = None,
 ) -> dict[str, Any]:
     """Stage, verify and activate one release artifact.
 
@@ -387,7 +393,7 @@ def install(
         write_json_atomic(root / ACTIVE_POINTER_NAME, active)
         _step(steps, "activate", f"{app_id} {version} is {state}")
     except Exception as exc:
-        _record_attempt(root, record, steps, exc, now=moment)
+        _record_attempt(root, record, steps, exc, now=moment, mission_id=mission_id)
         raise
     finally:
         for reservation in decision.reservations:
@@ -402,6 +408,7 @@ def install(
         "steps": steps,
         "active": active,
         "stage_dir": str(stage_dir),
+        **({"mission_id": mission_id} if mission_id else {}),
     }
 
 def status(entry: dict[str, Any]) -> dict[str, Any]:

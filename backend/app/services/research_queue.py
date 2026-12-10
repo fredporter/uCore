@@ -425,13 +425,19 @@ class ResearchQueue:
         safe = safe.strip().replace(" ", "-") or "untitled"
         fp = vault_dir / f"{safe}-{job.id}.md"
         temporary = fp.with_suffix(".md.tmp")
+        metadata: dict[str, Any] = {
+            "title": title, "uid": job.id, "tags": job.tags, "binder": binder,
+            "requested_url": job.url,
+        }
+        # Explicit Mission -> result link, recorded only when the job carried
+        # one at enqueue; a shared Binder never attributes a result to a Mission.
+        mission_id = getattr(job, "mission_id", None)
+        if mission_id:
+            metadata["mission_id"] = mission_id
         temporary.write_text(
             render_intake_markdown(
                 f"# {title}\n\n> Source: [{job.url}]({job.url})\n\n{summary}",
-                {
-                    "title": title, "uid": job.id, "tags": job.tags, "binder": binder,
-                    "requested_url": job.url,
-                },
+                metadata,
                 source=final_url or job.url,
                 source_kind="web",
                 captured_at=captured_at or datetime.now(UTC).isoformat(),
@@ -451,7 +457,10 @@ class ResearchQueue:
         if cit not in existing:
             with cp.open("a", encoding="utf-8") as stream:
                 stream.write(("# Citations\n\n" if not existing else "") + cit)
-        return {"file": str(fp), "title": title, "binder": binder}
+        result: dict[str, Any] = {"file": str(fp), "title": title, "binder": binder}
+        if mission_id:
+            result["mission_id"] = mission_id
+        return result
 
     def _refetch(self, job_id):
         row = self._conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()

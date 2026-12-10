@@ -747,7 +747,15 @@ async def handle_run_workflow(request: web.Request) -> web.Response:
             mission_id = str(request.query.get("mission_id") or "").strip()
         except Exception:
             mission_id = ""
-    return web.json_response(await _start_run(manager, workflow, workflow_id, owner, mission_id=mission_id))
+    if mission_id:
+        # Research parity: an explicit Mission link must be a real UUID;
+        # never persist an inferred or malformed attribution.
+        try:
+            uuid.UUID(mission_id)
+        except ValueError:
+            return web.json_response({"error": "Invalid mission ID"}, status=400)
+    return web.json_response(await _start_run(
+        manager, workflow, workflow_id, owner, mission_id=mission_id or None))
 
 
 async def handle_resume_run(request: web.Request) -> web.Response:

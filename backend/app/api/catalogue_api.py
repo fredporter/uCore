@@ -135,11 +135,28 @@ async def handle_catalogue_install(request: web.Request) -> web.Response:
     if not _has_capability():
         return _forbidden()
     app_id = request.match_info.get("id", "").strip()
+    # Optional explicit Mission link for the attempt/install receipt (A07).
+    mission_id = None
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001 - bodyless installs remain valid
+        body = None
+    if isinstance(body, dict) and body.get("mission_id") is not None:
+        raw_mission = body["mission_id"]
+        if not isinstance(raw_mission, str) or not raw_mission.strip():
+            return web.json_response({"error": "Invalid mission ID"}, status=400)
+        mission_id = raw_mission.strip()
+        try:
+            import uuid
+
+            uuid.UUID(mission_id)
+        except ValueError:
+            return web.json_response({"error": "Invalid mission ID"}, status=400)
     try:
         entry = _entry(app_id)
         if entry is None:
             return _unknown(app_id)
-        result = await asyncio.to_thread(installer.install, entry)
+        result = await asyncio.to_thread(installer.install, entry, mission_id=mission_id)
     except Exception as exc:  # noqa: BLE001 - mapped to a status by _error
         return _error(exc)
     return web.json_response({"success": True, **result})

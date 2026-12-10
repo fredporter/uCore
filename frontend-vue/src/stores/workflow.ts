@@ -176,6 +176,7 @@ export interface WorkflowRun {
   started_at: string;
   finished_at: string;
   status: string;
+  mission_id?: string | null;
   steps: Array<{
     index: number;
     type: string;

@@ -242,3 +242,28 @@ async def test_cancel_endpoint_reports_state(tmp_path, monkeypatch):
 
     missing = await workflow_api.handle_cancel_run(_request("run-absent"))
     assert missing.status == 404
+
+
+@pytest.mark.asyncio
+async def test_run_rejects_invalid_mission_id(tmp_path, monkeypatch):
+    manager = _setup(tmp_path, monkeypatch, [])
+    request = _request()
+    request.json = AsyncMock(return_value={"mission_id": "not-a-uuid"})
+    response = await workflow_api.handle_run_workflow(request)
+    assert response.status == 400
+    assert json.loads(response.text)["error"] == "Invalid mission ID"
+    assert manager.get_all_runs(owner="alice") == []
+
+
+@pytest.mark.asyncio
+async def test_run_round_trips_valid_mission_id(tmp_path, monkeypatch):
+    import uuid as _uuid
+
+    manager = _setup(tmp_path, monkeypatch, [])
+    mission_id = str(_uuid.uuid4())
+    request = _request()
+    request.json = AsyncMock(return_value={"mission_id": mission_id})
+    response = await workflow_api.handle_run_workflow(request)
+    payload = json.loads(response.text)
+    assert payload["mission_id"] == mission_id
+    assert manager.get_run(payload["run_id"], owner="alice")["mission_id"] == mission_id

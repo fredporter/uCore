@@ -418,3 +418,39 @@ async def test_catalogue_api_rejects_an_unknown_type_and_an_unknown_id(client):
     missing = await client.get("/api/catalogue/not-an-app")
     assert missing.status == 404
 
+
+
+def test_failed_attempt_records_explicit_mission_never_active(
+    tmp_path: Path, udos_home: Path, monkeypatch: pytest.MonkeyPatch
+):
+    mission_id = "b03bbc72-3588-413c-a398-4d2da1efaa2c"
+    depot = _depot(tmp_path, V1)
+    real = installer._verify_tree
+
+    def tamper(directory: Path, files: list[dict], *, app_id: str) -> None:
+        for item in files:
+            (directory / item["path"]).write_bytes(b"tampered after the manifest")
+        return real(directory, files, app_id=app_id)
+
+    monkeypatch.setattr(installer, "_verify_tree", tamper)
+    with pytest.raises(installer.AppVerificationFailed):
+        installer.install(_entry(V1), depot_root=depot, mission_id=mission_id)
+
+    root = udos_home / "apps" / "demo-app"
+    assert not (root / "active.json").exists()
+    attempt = json.loads((root / "last-attempt.json").read_text(encoding="utf-8"))
+    assert attempt["mission_id"] == mission_id
+    assert attempt["failed_step"] == "manifest"
+
+
+def test_successful_install_result_carries_mission_but_active_stays_clean(
+    tmp_path: Path, udos_home: Path
+):
+    mission_id = "b03bbc72-3588-413c-a398-4d2da1efaa2c"
+    depot = _depot(tmp_path, V1)
+    result = installer.install(_entry(V1), depot_root=depot, mission_id=mission_id)
+    assert result["mission_id"] == mission_id
+    active = json.loads(
+        (udos_home / "apps" / "demo-app" / "active.json").read_text(encoding="utf-8")
+    )
+    assert "mission_id" not in active

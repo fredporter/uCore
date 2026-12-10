@@ -127,3 +127,56 @@ class TestResearchQueue:
         )
         response = await research_api.handle_research_start(request)
         assert response.status == 400
+
+    def test_save_document_records_explicit_mission_link(self, tmp_path, monkeypatch):
+        from types import SimpleNamespace
+
+        from app.core.settings import settings
+        from app.flow import binder_engine
+        from app.services.workflow_manager import WorkflowManager
+
+        vault = tmp_path / "Vault"
+        vault.mkdir(parents=True, exist_ok=True)
+        monkeypatch.setattr(settings, "data_dir", tmp_path)
+        monkeypatch.setattr(settings, "vault_root", vault)
+        monkeypatch.setattr(binder_engine, "VAULT_ROOT", vault)
+        monkeypatch.setattr(binder_engine, "BINDERS_ROOT", vault / "Binders")
+
+        manager = WorkflowManager()
+        binder_name = "mission-" + uuid.uuid4().hex[:8]
+        mission = manager.create_mission("alice", "Garden plan", binder_name)
+        # Discovery before a result Binder is chosen: no binder on the job,
+        # destination resolved from the explicit mission at save time.
+        job = SimpleNamespace(
+            id="job-mission-link", url="https://example.com",
+            binder=None, tags=[], mission_id=mission["id"],
+        )
+        result = ResearchQueue._save_document(job, "Garden note", "Desc", "Summary")
+        assert result["binder"] == binder_name
+        assert result["mission_id"] == mission["id"]
+        saved = (vault / binder_name / "Garden-note-job-mission-link.md").read_text()
+        assert f"mission_id: {mission['id']}" in saved
+
+    def test_save_document_without_mission_never_infers_one(self, tmp_path, monkeypatch):
+        from types import SimpleNamespace
+
+        from app.core.settings import settings
+        from app.flow import binder_engine
+
+        vault = tmp_path / "Vault"
+        vault.mkdir(parents=True, exist_ok=True)
+        monkeypatch.setattr(settings, "data_dir", tmp_path)
+        monkeypatch.setattr(settings, "vault_root", vault)
+        monkeypatch.setattr(binder_engine, "VAULT_ROOT", vault)
+        monkeypatch.setattr(binder_engine, "BINDERS_ROOT", vault / "Binders")
+
+        shared = "shared-binder-" + uuid.uuid4().hex[:8]
+        job = SimpleNamespace(
+            id="job-no-mission", url="https://example.com",
+            binder=shared, tags=[], mission_id=None,
+        )
+        result = ResearchQueue._save_document(job, "Shared note", "Desc", "Summary")
+        assert result["binder"] == shared
+        assert "mission_id" not in result
+        saved = (vault / shared / "Shared-note-job-no-mission.md").read_text()
+        assert "mission_id:" not in saved
