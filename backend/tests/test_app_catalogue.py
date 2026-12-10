@@ -146,7 +146,11 @@ def test_model_entry_validates_and_resolves_against_ollama(sandbox_home: Path):
     absent = evaluate(entry, installed_models=[], **host)
     assert absent["state"] == "available"
 
-    no_ollama = evaluate(entry, installed_models=None)
+    # No installed-model evidence is Ollama's absence; pin the platform so
+    # the macos/arm64 declaration does not mask it with ``unavailable``.
+    no_ollama = evaluate(
+        entry, installed_models=None, platform_prefix=("macos", "arm64")
+    )
     assert no_ollama["state"] == "missing-runtime"
 
 
