@@ -138,6 +138,17 @@ parallel). `3f392` K13 consumes K04's Advanced labelling for direct-cloud Google
 Apple-local pilot. `791b3` durable uFlow runs is hard-before any unattended scheduled
 claim, not before manual fixture proof.
 
+Amendment 2026-12-10 (K05 round): `ae2f0` K05 shipped as verification-and-gap-closure
+over the existing engine (no new store/scheduler/provider/schema): the four
+execution-order prerequisites `d3379`/`01915`/`3deba`/`cee97` are dispositioned
+evidenced-by-code+test on `main` in
+`docs/handovers/K05_RECONCILIATION_2026-12-10.md`, with named gaps pinned by tests
+(link/relink, vanished-remote per kind, unsupported-field retention, task/note
+duplicate+merge follow-through, flag-routine opt-in scope, editor-during-sync task
+conflict). `1d243` K06 stays parallel-safe; bulk delete remains outside K05
+acceptance pending its own reviewed acceptance; the live pilot still pending means
+the global `qualified` flag stays `False`.
+
 Amendment 2026-12-10 (A05 round): `60784` A05 shipped as one bounded durable
 job (Research → Create → Review, single-flight `RoundtableQueue`, 202 job API,
 Unified Queue `kind="roundtable"`, panel create→poll→Stop/resume). `1683f` A06

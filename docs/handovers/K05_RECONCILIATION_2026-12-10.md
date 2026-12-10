@@ -1,0 +1,85 @@
+# K05 / C09 — Contact/task/note reconciliation handover (2026-12-10)
+
+Card: `ae2f0` K05 (import key `17ed94a226cf8c730347`). Scope: prove contact/task/note
+reconciliation semantics — stable IDs and relink, three-way merge with conflict review,
+duplicate suggestions with explicit merges, provider deletions and unsupported fields
+never silently inferred, flags driving opted-in routines while source groups/lists
+define sync scope. VIP/stars stay identifiable source semantics. This round is
+verification-and-gap-closure over the existing `SyncEngine`/`CollectionStore`/
+adapters; it adds no store, scheduler, provider, or merge engine.
+
+Board position (delivery-order amendment 2026-12-10, K04 round): K05 sits in Wave 5
+immediately after `6efca` K04, which it consumes (stable-ID/conflict semantics);
+`1d243` K06 stays parallel-safe. The four execution-order prerequisites below were
+taken in order `d3379` → `01915` → `3deba` → `cee97`.
+
+## Decision gate (subtask 0, recorded 2026-12-10)
+
+No operator answers were attached to this round, so the plan's recommended defaults
+are recorded explicitly here (the K04 handover sets the precedent).
+
+1. **Prerequisite disposition** — accept snapshot code+tests on `main` as landed
+   evidence for `d3379`/`01915`/`3deba`/`cee97`; subtask 0 records the per-card
+   evidence below and settles each card by evidence, not by re-implementation.
+2. **Vanished remote, pull-only/unedited** — keep K04 semantics: retain the local
+   record and its replica quietly, never recreate, never delete locally. A locally
+   edited `both` record whose mapped remote vanished fails closed (existing engine
+   behaviour, pinned by subtask 2). No new "missing at source" state.
+3. **Title-only duplicates** — keep both surfaces as shipped: `SnackbarContactsPanel`
+   refuses merge on weak (title-only) evidence, while `ConnectionsPanel` allows an
+   explicit combine after side-by-side review. The human review is the safeguard;
+   this round records the divergence rather than aligning it away.
+4. **Flag routines** — the whole routine set for this pass is "create one linked
+   task per flagged/starred/VIP source, opt-in per scope" (`flag_action=create-task`),
+   once per source. No completion/update/delete side-effects when a flag is removed.
+5. **Pilot scope** — fixture-only pass, mirroring K04 decisions 1–2. No live Mac or
+   Google round trip in this round; the global `qualified` flag stays `False` and
+   `capabilities.py` limitation text is unchanged.
+6. **Schema latitude** — no new tables/columns (no deletion-marker table). If a
+   subtask test exposes a schema need, it returns for operator approval first.
+
+**Bulk delete is explicitly outside K05 acceptance.** It already exists
+(`contacts_actions.bulk_delete`, Snackbar panel section) behind archive + sha256 +
+`confirm`; subtask 0 records its disposition under `cee97` only. It requires its own
+reviewed acceptance and this round neither expands nor re-accepts it.
+
+
+## Prerequisite evidence disposition (subtask 0)
+
+The four prerequisites appear in `docs/plans/UCORE_BACKLOG_DELIVERY_ORDER_2026-12-02.md`
+(Wave 1) as Review cards holding *no result recorded*. Against committed `main`
+(`8d7af54`) each card's contract is already implemented with test evidence, so each
+is dispositioned **evidenced-by-code+test**; no re-implementation. Genuine coverage
+gaps found during disposition are carried as named subtasks 1–6 below.
+
+| Card | Contract (as K05 consumes it) | Landed evidence on `main` | Disposition |
+| --- | --- | --- | --- |
+| `d3379` Identity and relink | Stable local IDs; link/relink a local record to an existing remote after an uncertain export; merges redirect replicas onto the survivor | `store.replicas/replica/acknowledge`, `engine.link()` (refuses already-linked remote; uncertain export → `review_required` + conflict), `engine.merge()` replica/conflict redirect, `pending_exports` gate in `store.begin_export` | Evidenced. Tests: `test_connection_collection.py::test_uncertain_create_is_not_retried_as_another_creation`, `test_merge_keeps_replicas_and_alternative_values`, `test_disconnect_retains_records_replicas_and_pending_exports`. Gap → subtask 1 pins `link()` directly (no test called it). |
+| `01915` Timeline and rebuildable index | Contact timeline/index with id-first attribution; merged identities keep one history | `contact_taxonomy.timeline/rebuild_index` (id-first, ambiguous-name refusal, hashed summary, no Vault bodies in index) | Evidenced. Tests: `test_contact_taxonomy.py` (5 tests: id-then-name attribution, ambiguous refusal, linked tasks/binders, rebuild receipt, unknown refusal). No K05 gap. |
+| `3deba` Provider-owned flags and groups | Flag routines opt-in per scope; source groups/lists define sync scope; VIP/stars kept as distinct source semantics | `store.configure` validates `flag_action`/`filter`/`vip_group`; `selected()` scope precedes `flag_task()` routine (once per source via `flag-rule:<cid>` replica); Apple `vip` = explicit `vip_group` membership only; Google `starred` = `contactGroups/starred` | Evidenced. Tests: `test_filters_do_not_equate_vip_flags_and_stars`, `test_explicit_flag_rule_creates_one_linked_task_per_source`, `test_selected_scope_isolation_and_idempotent_pull` (K04). Gaps → subtask 5 pins opt-out, notes-kind routine, and unselected-scope non-firing. |
+| `cee97` Contacts UI | Snackbar contacts surface: search, duplicate proposals, explicit merge, link, index, bulk delete | `SnackbarContactsPanel.vue` + `stores/snackbarOps.ts` + `/api/connections/contacts/*` routes; title-only merge refused in UI | Evidenced. Tests: `SnackbarContactsPanel.test.ts` (strong-evidence merge, title-only refusal), `test_contacts_actions.py` (duplicates, merge receipt, link, index, bulk delete behind confirm+archive). Bulk delete disposition recorded here only; own reviewed acceptance still required. |
+
+Also evidenced and consumed by K05 (K04 round): three-way reconciliation and conflict
+review (`reconcile.merge_fields/combine_records`, `engine._sync/resolve`;
+`test_independent_edits_merge_but_competing_edits_are_reviewed`,
+`test_competing_edit_produces_reviewable_conflict`); unsupported fields never silently
+dropped (`capabilities.WRITABLE` single write map, both adapters'
+`representation()` filter through it; `test_native_workflow_status_remains_local_detail`,
+`test_capability_matrix_matches_adapter_declarations`); provider deletions never
+inferred (all capabilities `delete: False`; `test_missing_mapped_remote_is_an_error_not_a_recreate`,
+`test_vanished_unedited_remote_stays_quiet` — tasks only, extended by subtask 2).
+
+## Subtask results
+
+_Pending subtasks 1–6; filled in at their checkpoints and completed in subtask 7._
+
+## Follow-ons (not this card)
+
+- Live disposable-Mac pilot and any live Google round trip (operator-assisted,
+  coordinate with `55528` AV-03); global `qualified` stays `False`.
+- Cross-provider fan-out (Apple↔Google bridging), provider delete propagation,
+  auto-complete/update of flag-created tasks when a flag is removed, native Apple
+  Contacts dedupe execution (`contacts_dedupe` stays snapshot-gated tooling).
+- Bulk delete reviewed acceptance (its own card/decision, per above).
+- Rollback for this round: disconnect the connection (local records retained); all
+  test additions are additive. No new store, scheduler, provider or schema.
