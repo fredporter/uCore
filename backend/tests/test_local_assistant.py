@@ -30,6 +30,9 @@ async def test_roundtable_is_sequential_local_preview_without_saving(monkeypatch
         assert data['stream'] is False
         assert data['options']['num_predict'] == 512
         assert 'tools' not in data
+        # Mock model omits sources/uncertainties/tokens: server must still
+        # assemble the footer, record an honest citation check, and report
+        # explicit null token counts rather than inventing numbers.
         return httpx.Response(200, json={'message': {'content': f'Draft {len(requests)}'}})
     original = httpx.AsyncClient
     monkeypatch.setattr(service.httpx, 'AsyncClient', lambda **kwargs: original(transport=httpx.MockTransport(respond), **kwargs))
@@ -43,9 +46,79 @@ async def test_roundtable_is_sequential_local_preview_without_saving(monkeypatch
     assert [r['role'] for r in result['outputs']] == ['research', 'create', 'review']
     assert result['saved'] is False
     assert result['knowledge_layer'] == 'personal-proposal'
+    assert result['deprecated'] is True
     assert len([r for r in requests if r.url.path == '/api/chat']) == 3
+    # Server-assembled footer present even though the mock model omitted it.
+    assert '## Sources' in result['content'] and 'Selected material' in result['content']
+    assert '## Uncertainties and gaps' in result['content']
+    assert result['citation_check'] == {
+        'cited': [], 'unknown': [], 'uncited_sources': ['Selected material'],
+    }
+    assert result['tokens'] == [
+        {'prompt_eval_count': None, 'eval_count': None},
+    ] * 3
+    assert result['sources'] == [{'label': 'Selected material', 'kind': 'material'}]
     with pytest.raises(ValueError):
         await service.roundtable('Goal', '', 'uninstalled:small')
+
+
+@pytest.mark.asyncio
+async def test_roundtable_runner_records_tokens_and_resumes(monkeypatch):
+    """A05 subtask 1: run_passes records Ollama tokens, reports truncation,
+    and resumes at the first missing pass from existing outputs."""
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        if request.url.path == '/api/tags':
+            return httpx.Response(200, json={'models': [{'name': 'local:small', 'size': 1}]})
+        return httpx.Response(200, json={
+            'message': {'content': 'Pass output [Garden Notes] and [Invented Source]'},
+            'prompt_eval_count': 41, 'eval_count': 7,
+        })
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(service.httpx, 'AsyncClient', lambda **kwargs: original(transport=httpx.MockTransport(respond), **kwargs))
+    monkeypatch.setattr(service, 'reviewed_packs', lambda: [])
+    sources = service.validate_roundtable_inputs(
+        'Plan', 'project', sources=[{'label': 'Garden Notes', 'text': 'soil notes'}],
+    )
+    persisted = []
+    async def on_pass(output):
+        persisted.append(output['role'])
+
+    outputs, receipt = await service.run_passes(
+        goal='Plan', purpose='project', model='local:small', sources=sources,
+        on_pass=on_pass,
+        existing_outputs=[{'role': 'research', 'name': 'Researcher',
+                           'content': 'Evidence gap: rain timing unknown'}],
+    )
+    assert [o['role'] for o in outputs] == ['research', 'create', 'review']
+    # Resume: only the two missing passes called the model.
+    assert len([c for c in calls if c.url.path == '/api/chat']) == 2
+    assert persisted == ['create', 'review']
+    assert receipt['tokens'][1] == {'prompt_eval_count': 41, 'eval_count': 7}
+    assert receipt['citation_check']['cited'] == ['Garden Notes']
+    assert receipt['citation_check']['unknown'] == ['Invented Source']
+    assert '## Sources' in receipt['final_content']
+    assert 'Evidence gap: rain timing unknown' in receipt['final_content']
+
+
+def test_ucode_grounding_caps_and_surfaces_inventory(monkeypatch):
+    """Subtask 0: no validator exists; payload is capped and the companion
+    inventory (bridges/unavailable) is surfaced honestly."""
+    import app.extensions.adapters.ucode_runtime_adapter as adapter
+
+    big = {'capability_inventory': {'registered_bridges': [], 'unavailable_integrations': ['vault', 'workflow']},
+           'blob': 'x' * (service.UCODE_REFERENCE_MAX_CHARS + 100)}
+    monkeypatch.setattr(adapter, '_resolve_callable', lambda _p: (lambda: big))
+    fragment, receipt = service.ucode_grounding()
+    assert receipt['truncated'] is True
+    assert receipt['injected_chars'] <= service.UCODE_REFERENCE_MAX_CHARS
+    assert receipt['registered_bridges'] == []
+    assert receipt['unavailable_integrations'] == ['vault', 'workflow']
+    assert receipt['validation'] == 'not-run' and receipt['validator'] is None
+    assert 'draft only' in fragment and 'truncated for this bounded pass' in fragment
 
 
 @pytest.mark.asyncio
