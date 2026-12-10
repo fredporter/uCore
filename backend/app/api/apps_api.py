@@ -18,15 +18,49 @@ async def apps(request):
     return web.json_response(catalog())
 
 
+def _sync_status_payload(profile):
+    """Snackbar status with the same plan/capability view Connections already has.
+
+    Additive over the previous payload: plans come from ``sync_plan`` (local state
+    only, no adapter constructed), capabilities from the declared contract, and
+    counts/conflicts/pending mirror ``connections_api.state``.
+    """
+    import platform
+
+    from app.services.connections.capabilities import provider_capabilities
+    from app.services.connections.engine import sync_plan
+
+    store = CollectionStore()
+    connections = store.connections(profile)
+    host = platform.system()
+    # One capability summary per provider present, computed once per request.
+    capabilities = {
+        provider: provider_capabilities(provider, host_platform=host)
+        for provider in sorted({c["provider"] for c in connections})
+    }
+    conf = [c for c in store.conflicts(profile)]
+    pending = [
+        p for p in store.pending_exports(profile)
+        if any(c["id"] == p["connection"] for c in connections)
+    ]
+    return {
+        "coordinator": "snackbar",
+        "connections": connections,
+        "browser_mode": "manual-file-exchange",
+        "plans": {c["id"]: sync_plan(store, c) for c in connections},
+        "capabilities": capabilities,
+        "counts": {
+            kind: sum(1 for r in store.records(profile, kind) if not r["data"].get("merged_into"))
+            for kind in ("tasks", "contacts", "notes", "calendar", "mail")
+        },
+        "conflicts": len(conf),
+        "pending_exports": len(pending),
+    }
+
+
 async def sync_status(request):
     profile = owner(request)
-    return web.json_response(
-        {
-            "coordinator": "snackbar",
-            "connections": CollectionStore().connections(profile),
-            "browser_mode": "manual-file-exchange",
-        }
-    )
+    return web.json_response(_sync_status_payload(profile))
 
 
 async def sync_run(request):
