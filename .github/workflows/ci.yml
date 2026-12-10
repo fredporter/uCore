@@ -94,7 +94,7 @@ jobs:
           repository: fredporter/uCode
           # Must be a commit whose gridcore source contract the frontend compiles
           # against; the two checkouts in this file always name the same ref.
-          ref: 5dbba7365e886040418dfc3cd820b5281d76e73a
+          ref: 154a9c1c7399bfe7a70ecfbc13e1446889343b67
           path: external/uCode
 
       - name: Install locked backend dependencies
@@ -139,7 +139,7 @@ jobs:
         with:
           repository: fredporter/uCode
           # Must match the backend runtime checkout above.
-          ref: 5dbba7365e886040418dfc3cd820b5281d76e73a
+          ref: 154a9c1c7399bfe7a70ecfbc13e1446889343b67
           path: external/uCode
 
       - name: Expose sibling uCode source contract

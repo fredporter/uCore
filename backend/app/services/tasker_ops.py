@@ -5,7 +5,6 @@ from typing import Any
 
 from app.flow.task_store import (
     default_tasker_dir,
-    is_development_task,
     is_development_task_file,
     render_task_markdown,
     scan_tasker_boards,
@@ -43,8 +42,6 @@ def read_task_markdown(
 ) -> dict[str, Any]:
     base = resolve_tasker_dir(tasker_dir)
     board_name = _validate_segment(board, "board")
-    if is_development_task({**(metadata or {}), "source": source, "board": board_name, "title": title}):
-        raise ValueError("Development work belongs in uEngineering")
     task_name = _validate_segment(task, "task")
     if not task_name.endswith(".md"):
         task_name = f"{task_name}.md"
@@ -52,7 +49,9 @@ def read_task_markdown(
     path = (base / board_name / task_name).resolve()
     if not path.is_relative_to(base.resolve()):
         raise ValueError("Task path escapes tasker directory")
-    if not path.exists() or not path.is_file():
+    # Mirror the canonical uFlow read: development tasks are invisible here,
+    # so a dev-board file reads as missing rather than leaking into the inbox.
+    if not path.exists() or not path.is_file() or is_development_task_file(path):
         raise FileNotFoundError(task_name)
 
     content = path.read_text(encoding="utf-8")
