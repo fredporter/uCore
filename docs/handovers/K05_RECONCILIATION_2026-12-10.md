@@ -88,6 +88,21 @@ recreated). K04's task cases unchanged. No production change; `qualified` stays
 
 ### Subtask 3 — unsupported-field retention
 
+New `backend/tests/test_k05_reconciliation.py` (5 tests): Apple contacts
+`representation()` exports only `{title, body, emails, phones}` locally
+(`company/firstname/lastname/groups/flags` local-only; `vip` appears only with an
+explicit `vip_group` scope); Google contacts exports its declared
+`{title, body, emails, phones, starred}`. In both cases the local record keeps
+every field — only the payload is filtered. `merge_fields` retains local-only
+fields and independent local edits across a remote echo
+(`test_unsupported_fields_survive_merge_fields_local_only`). A rich Apple Notes
+push (attachments/styled HTML) is refused by the adapter's guard and propagates
+as an error rather than a silent drop; a plain note under the same guard is
+accepted (`NotesFake` applies the same rich-note rule to the script payload).
+No production change; `capabilities.py` matrix untouched.
+
+### Subtask 4 — duplicate suggestions for tasks/notes + explicit merge follow-through
+
 _Pending._
 
 ## Follow-ons (not this card)
