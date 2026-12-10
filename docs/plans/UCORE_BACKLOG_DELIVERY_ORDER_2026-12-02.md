@@ -126,6 +126,24 @@ capability rather than a proposed one.
 
 `f4b65` and `780ec` are reviewed for historical disposition before either is dispatched.
 
+Amendment 2026-12-10 (780ec verification round): `780ec` UI simplification and background
+reliability was re-verified on `main` (`e8fc677`) and is dispositioned as historical,
+delivered 2026-11-09 — not re-implemented. Evidence: `npm run audit:actions` exits 0
+with 1,191 controls, `missing: 0`, `unresolvedHandlers: []` (810 at delivery; delta is
+frontend growth, see `UI_SIMPLIFICATION_IMPLEMENTATION.md` amendment); `vue-tsc` exits 0;
+`workflow.test.ts` + `snackbarOps.test.ts` 23 passed; backend
+`test_background_recovery.py` + `test_maintenance_scheduler.py` +
+`test_research_binder.py` + `test_workflow_persistence.py` 51 passed; ruff clean on
+`research_queue.py`, `maintenance_scheduler.py`, `research_api.py`. Limits confirmed in
+code: attempts cap 3, 30/60 s backoff + jitter, queue bound 100, timeouts 15 s/120 s/180 s,
+maintenance `_run_lock`/`retry_safe`/`needs_approval`. No live restart was performed in
+this round (isolated-test evidence only, per the card's verification limits). Board edges
+recorded: `60784` A05 and `1683f` A06 are **After `780ec`** (satisfied by code on `main`,
+alongside existing `3290c`/`a80a9` entry conditions); `791b3` Round 1 is
+**After `780ec` + `09aea`**. `780ec` moves to Review→Done as historical disposition;
+the §6 surface state/caching rollout in `UI_SIMPLIFICATION_AND_AUTONOMY.md` post-dates
+delivery and needs its own card(s). `f4b65` remains pending historical review.
+
 ## References, not work
 
 These stay in backlog as evidence and must not be dispatched until a current source gap is
