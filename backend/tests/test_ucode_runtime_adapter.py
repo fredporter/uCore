@@ -83,11 +83,16 @@ def test_terminal_websocket_protocol_contract(monkeypatch):
     """Verify the terminal runtime WebSocket protocol contract:
     ready, output, submit, prompt, error messages are well-formed."""
     import asyncio
+    import os
     import sys
     from pathlib import Path
 
-    # Ensure uCode path is available for imports (same as adapter does)
-    ucode_path = Path.home() / "Code" / "uCode"
+    # Ensure uCode path is available for imports (same convention as the
+    # adapter and smoke_split_repo_imports: UCORE_UCODE_PATH wins, ~/Code/uCode
+    # is only the local-dev fallback — CI sets the env var to its checkout).
+    ucode_path = Path(
+        os.environ.get("UCORE_UCODE_PATH", str(Path.home() / "Code" / "uCode"))
+    ).expanduser()
     if str(ucode_path) not in sys.path:
         sys.path.insert(0, str(ucode_path))
 
