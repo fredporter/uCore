@@ -77,6 +77,17 @@ inferred (all capabilities `delete: False`; `test_missing_mapped_remote_is_an_er
 
 ### Subtask 2 — deletion non-inference across kinds
 
+`test_k04_snackbar_sync_proof.py` extended: `FakeNativeApps` gained a Notes
+folder store (`_pull_notes`/`_push_note`, faithful to the adapter's JXA) and a
+`notes_pilot` fixture. New tests: `test_vanished_unedited_contact_stays_quiet_and_is_retained` (pull-only contact: record + replica retained, never recreated, sync stays `connected`),
+`test_vanished_note_retained_quiet_unedited_and_fails_closed_when_edited` (notes
+folder `both`: unedited vanished → quiet retention; locally edited → engine fails
+closed with `Remote notes record missing`, edit kept, replica retained, nothing
+recreated). K04's task cases unchanged. No production change; `qualified` stays
+`False` everywhere.
+
+### Subtask 3 — unsupported-field retention
+
 _Pending._
 
 ## Follow-ons (not this card)

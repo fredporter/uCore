@@ -25,6 +25,8 @@ PILOT_LIST = "pilot-list-1"
 OTHER_LIST = "family-list-9"
 PILOT_GROUP = "pilot-group-1"
 OTHER_GROUP = "vip-group-9"
+PILOT_FOLDER = "pilot-folder-1"
+OTHER_FOLDER = "other-folder-9"
 
 
 def _payload(script: str) -> dict:
@@ -48,6 +50,10 @@ def _reminder(rid, name, body, completed=False, due="", modified="2026-12-10T08:
         "id": rid, "name": name, "body": body, "completed": completed,
         "due": due, "modified": modified,
     }
+
+
+def _note(nid, name, body, modified="2026-12-10T08:00:00Z"):
+    return {"id": nid, "name": name, "body": body, "modified": modified}
 
 
 def _person(pid, name, first, last, note, emails, phones, modified="2026-12-10T08:00:00Z"):
@@ -102,6 +108,16 @@ class FakeNativeApps:
         for group in self.groups.values():
             for person in group["people"]:
                 self.people[person["id"]] = person
+        self.folders = {
+            PILOT_FOLDER: {
+                "name": "pilot notes",
+                "notes": [_note("note-1", "Pilot note", "Pilot note\nDisposable note body")],
+            },
+            OTHER_FOLDER: {
+                "name": "other notes",
+                "notes": [_note("note-x", "Unselected note", "Unselected note\nMust never enter the store")],
+            },
+        }
         self.scripts: list[str] = []
 
     def runner(self, script: str):
@@ -110,10 +126,14 @@ class FakeNativeApps:
             return self._pull_contacts(script)
         if 'Application("Reminders")' in script and "rows.push" in script:
             return self._pull_tasks(script)
+        if 'Application("Notes")' in script and "rows.push" in script:
+            return self._pull_notes(script)
         if "Reminder changed remotely" in script:
             return self._push_task(script)
         if "Contact changed remotely" in script:
             return self._push_contact(script)
+        if "Note changed remotely" in script:
+            return self._push_note(script)
         raise AssertionError(f"Unexpected JXA script: {script[:160]}")
 
     def _pull_tasks(self, script):
@@ -170,6 +190,44 @@ class FakeNativeApps:
             if config.get("page") and len(rows) >= config["page"]:
                 break
         return rows
+
+    def _pull_notes(self, script):
+        config = _config(script)
+        rows = []
+        for folder_id in config["lists"]:
+            entry = self.folders[folder_id]
+            for n in entry["notes"]:
+                rows.append({
+                    "id": n["id"], "version": n["modified"],
+                    "data": {"title": n["name"] or "Note",
+                             "body": _strip_marker(n["body"])},
+                })
+        return rows
+
+    def _push_note(self, script):
+        payload = _payload(script)
+        data, remote = payload["data"], payload["remote"]
+        marker = "uCore record: " + payload["record"]
+        item, folder = None, None
+        for entry in self.folders.values():
+            for n in entry["notes"]:
+                if (remote and n["id"] == remote) or (not remote and marker in n["body"]):
+                    item, folder = n, entry
+        if remote and not item:
+            raise RuntimeError("Note missing")
+        if item and payload["version"] and item["modified"] != payload["version"]:
+            raise RuntimeError("Note changed remotely")
+        if not item:
+            entry = self.folders.get(payload["target"])
+            assert entry, "Folder unavailable"
+            item = _note("note-new-" + uuid.uuid4().hex[:8], data["title"],
+                         data["title"] + "\n\n" + (data.get("body") or "") + "\n\n" + marker)
+            entry["notes"].append(item)
+        item["name"] = data["title"]
+        item["body"] = (data["title"] + "\n\n" + (data.get("body") or "").strip()
+                        + "\n\n" + marker)
+        item["modified"] = "2026-12-10T09:00:00Z"
+        return {"id": item["id"], "version": item["modified"]}
 
     def _push_task(self, script):
         payload = _payload(script)
@@ -436,3 +494,78 @@ def test_vanished_unedited_remote_stays_quiet(pilot):
     task = next(r for r in store.records("default", "tasks"))
     assert task["data"]["title"] == "Pilot reminder"
     assert store.replica(connection["id"], "tasks:rem-1") is not None
+
+
+@pytest.fixture
+def notes_pilot(tmp_path, monkeypatch):
+    """Apple connection scoped to one Notes folder (both) + the pilot Contacts group."""
+    monkeypatch.setenv("UFLOW_TASKS_DIR", str(tmp_path / "flow"))
+    monkeypatch.setattr(
+        "app.services.connections.engine.platform.system", lambda: "Darwin"
+    )
+    native = FakeNativeApps()
+    store = CollectionStore(tmp_path / "k05-notes.sqlite3")
+    adapter = AppleAdapter(native.runner)
+    connection = store.configure(
+        "default", "apple",
+        {
+            "enabled": True,
+            "interval": 300,
+            "collections": {
+                "notes": {
+                    "lists": [PILOT_FOLDER], "direction": "both", "target": PILOT_FOLDER,
+                },
+                "contacts": {"lists": [PILOT_GROUP], "direction": "pull"},
+            },
+        },
+    )
+    engine = SyncEngine(store, {"apple": adapter})
+    monkeypatch.setattr(engine, "project_feed", lambda *a: None)
+    monkeypatch.setattr(engine, "refresh_tasks", lambda *a: None)
+    monkeypatch.setattr(engine, "refresh_notes", lambda *a: None)
+    return store, native, adapter, connection, engine
+
+
+def sync_notes(notes_pilot, **kwargs):
+    _, _, _, connection, engine = notes_pilot
+    return asyncio.run(engine.sync("default", connection["id"], **kwargs))
+
+
+def test_vanished_unedited_contact_stays_quiet_and_is_retained(pilot):
+    """K05 subtask 2: a pull-only contact whose remote vanished is retained, never recreated."""
+    store, native, _, connection, _ = pilot
+    assert sync(pilot)["state"] == "connected"
+    contact = next(r for r in store.records("default", "contacts"))
+    assert store.replica(connection["id"], "contacts:person-1") is not None
+    native.people.pop("person-1")
+    native.groups[PILOT_GROUP]["people"] = []
+    result = sync(pilot)
+    assert result["state"] == "connected" and result["pushed"] == 0
+    assert "person-1" not in native.people
+    kept = store.record("default", contact["id"])
+    assert kept is not None and kept["data"]["title"] == "Pilot Person"
+    assert store.replica(connection["id"], "contacts:person-1")["record"] == contact["id"]
+
+
+def test_vanished_note_retained_quiet_unedited_and_fails_closed_when_edited(notes_pilot):
+    """K05 subtask 2: notes follow the same rule — quiet when unedited, fail-closed when edited."""
+    store, native, _, connection, _ = notes_pilot
+    assert sync_notes(notes_pilot)["state"] == "connected"
+    note = next(r for r in store.records("default", "notes"))
+    assert note["data"]["body"] == "Disposable note body"
+    assert store.replica(connection["id"], "notes:note-1")["record"] == note["id"]
+    # Unedited vanished remote: quiet, record + replica retained, nothing recreated.
+    native.folders[PILOT_FOLDER]["notes"] = []
+    result = sync_notes(notes_pilot)
+    assert result["state"] == "connected" and result["pushed"] == 0
+    assert native.folders[PILOT_FOLDER]["notes"] == []
+    assert store.record("default", note["id"])["data"]["title"] == "Pilot note"
+    assert store.replica(connection["id"], "notes:note-1") is not None
+    # Edited `both` record with the remote gone: fail closed, edit kept for review.
+    store.save("default", "notes",
+               {**note["data"], "body": "Local edit after native delete"}, note["id"])
+    result = sync_notes(notes_pilot)
+    assert result["state"] == "error" and "missing" in result["error"]
+    assert native.folders[PILOT_FOLDER]["notes"] == []
+    assert store.record("default", note["id"])["data"]["body"] == "Local edit after native delete"
+    assert store.replica(connection["id"], "notes:note-1")["record"] == note["id"]
