@@ -121,6 +121,8 @@ def register_routes(app: web.Application) -> None:
         handle_sync_github,
     )
     from .skills import (
+        handle_disable_skill,
+        handle_enable_skill,
         handle_list_skills,
         handle_run_named_skill,
         handle_run_skill,
@@ -334,6 +336,8 @@ def register_routes(app: web.Application) -> None:
     app.router.add_get("/api/skills/usage", handle_skill_usage)
     app.router.add_post("/api/skills/{skill_id}/run", handle_run_skill)
     app.router.add_post("/api/skills/run", handle_run_named_skill)
+    app.router.add_post("/api/skills/{skill_id}/enable", handle_enable_skill)
+    app.router.add_post("/api/skills/{skill_id}/disable", handle_disable_skill)
     # Health and skill state endpoints
     from .skills import handle_health, handle_skill_source, handle_skill_state
 

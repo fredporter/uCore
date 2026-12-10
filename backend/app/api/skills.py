@@ -22,6 +22,12 @@ from app.skills.state import read_state
 
 log = logging.getLogger("ucore.skills")
 
+#: Gate for enable/disable toggles, mirroring the catalogue API (A06 D3).
+SKILL_TOGGLE_CAPABILITY = "manage_applications"
+SKILL_TOGGLE_FORBIDDEN = (
+    "Enabling or disabling skills requires an administrator profile."
+)
+
 async def handle_run_skill(request: web.Request) -> web.Response:
     """POST /api/skills/{skill_id}/run — execute a skill by ID.
 
@@ -188,3 +194,77 @@ async def handle_skill_usage(_request: web.Request) -> web.Response:
     from app.skills.usage import report
 
     return web.json_response({"days": 30, "skills": report()})
+
+
+def _has_toggle_capability() -> bool:
+    """Read the capability lazily so profile switches and tests take effect."""
+    from app.services.identity import has_publishing_capability
+
+    return has_publishing_capability(SKILL_TOGGLE_CAPABILITY)
+
+
+async def _set_skill_enabled(request: web.Request, enabled: bool) -> web.Response:
+    """POST /api/skills/{skill_id}/enable|disable — install-wide toggle (D3).
+
+    Reads stay open; the toggle itself needs ``manage_applications`` exactly
+    like the app catalogue's mutating routes. A non-optional (core) skill
+    refuses with 409 and names its ``uninstall_effects``; a write failure is
+    surfaced, never swallowed.
+    """
+    if not _has_toggle_capability():
+        return web.json_response({"error": SKILL_TOGGLE_FORBIDDEN}, status=403)
+
+    skill_id = request.match_info.get("skill_id", "").strip()
+    skill = get_skill(skill_id)
+    if skill is None:
+        return web.json_response(
+            {"error": f"Skill '{skill_id}' not found"}, status=404
+        )
+
+    from app.skills.state import set_skill_enabled
+
+    catalogue = getattr(skill, "_catalogue_entry", {}) or {}
+    optional = bool(catalogue.get("optional", getattr(skill.meta, "optional", True)))
+    if not enabled and not optional:
+        from app.skills.registry import _manifest_fields
+
+        return web.json_response(
+            {
+                "error": (
+                    f"Skill '{skill_id}' is a core skill and cannot be disabled"
+                ),
+                "skill_id": skill_id,
+                "enabled": True,
+                "optional": False,
+                "uninstall_effects": _manifest_fields(skill, catalogue)[
+                    "uninstall_effects"
+                ],
+            },
+            status=409,
+        )
+
+    try:
+        record = set_skill_enabled(skill_id, enabled)
+    except OSError as exc:
+        log.error("Skill toggle could not be persisted: %s", exc)
+        return web.json_response(
+            {"error": f"Could not persist the skill toggle: {exc}"}, status=500
+        )
+    return web.json_response(
+        {
+            "success": True,
+            "skill_id": skill_id,
+            "enabled": bool(record.get("enabled", enabled)),
+            "optional": optional,
+        }
+    )
+
+
+async def handle_enable_skill(request: web.Request) -> web.Response:
+    """POST /api/skills/{skill_id}/enable — re-enable a disabled skill."""
+    return await _set_skill_enabled(request, True)
+
+
+async def handle_disable_skill(request: web.Request) -> web.Response:
+    """POST /api/skills/{skill_id}/disable — hide an optional skill from runs."""
+    return await _set_skill_enabled(request, False)

@@ -2,15 +2,18 @@ from __future__ import annotations
 
 import json
 import time
+from pathlib import Path
 
 from app.core.settings import settings
 
-_STATE_DIR = settings.udos_home
-_STATE_FILE = _STATE_DIR / "skill-state.json"
+
+def _state_file() -> Path:
+    """Resolve the state file per call, so a changed ``UDOS_HOME`` takes effect."""
+    return Path(settings.udos_home) / "skill-state.json"
 
 
 def _ensure_dir() -> None:
-    _STATE_DIR.mkdir(parents=True, exist_ok=True)
+    _state_file().parent.mkdir(parents=True, exist_ok=True)
 
 
 #: Reserved top-level key holding per-skill enable/disable records. Additive:
@@ -40,26 +43,40 @@ def is_skill_enabled(skill_id: str) -> bool:
 
 def read_state() -> dict:
     _ensure_dir()
-    if not _STATE_FILE.exists():
+    state_file = _state_file()
+    if not state_file.exists():
         return {}
     try:
-        with open(_STATE_FILE, encoding="utf-8") as f:
-            return json.load(f)
+        with open(state_file, encoding="utf-8") as f:
+            data = json.load(f)
     except Exception:
         return {}
+    return data if isinstance(data, dict) else {}
 
 
-def update_skill_state(skill_key: str, data: dict) -> None:
-    """Merge `data` into the stored state for `skill_key` and persist."""
+def update_skill_state(skill_key: str, data: dict) -> dict:
+    """Merge `data` into the stored state for `skill_key` and persist.
+
+    Writes go through the shared atomic JSON writer now (A06): a reader never
+    sees half a file, and a failed write raises instead of being swallowed —
+    an enable/disable toggle the operator was told succeeded must have stuck.
+    Returns the merged record.
+    """
+    from app.core.artifact_store import write_json_atomic
+
     _ensure_dir()
-    s = read_state()
-    cur = s.get(skill_key, {})
+    state = read_state()
+    current = state.get(skill_key)
+    cur: dict = dict(current) if isinstance(current, dict) else {}
     cur.update(data)
     cur["last_updated_ts"] = int(time.time())
-    s[skill_key] = cur
-    try:
-        with open(_STATE_FILE, "w", encoding="utf-8") as f:
-            json.dump(s, f, indent=2, sort_keys=True)
-    except Exception:
-        # Best-effort persistence; don't raise in production flows
-        pass
+    state[skill_key] = cur
+    write_json_atomic(_state_file(), state)
+    return cur
+
+
+def set_skill_enabled(skill_id: str, enabled: bool) -> dict:
+    """Persist one skill's enabled flag under the reserved key (D3)."""
+    return update_skill_state(
+        ENABLED_KEY, {skill_id: {"enabled": bool(enabled)}}
+    )[skill_id]
