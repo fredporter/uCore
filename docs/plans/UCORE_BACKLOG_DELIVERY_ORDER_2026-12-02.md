@@ -392,3 +392,36 @@ Q4 SnackMachine record-only; Q5 capability proxy; Q6 dated addendum;
 Q7 close on this repo's evidence with `98110` sibling reads recorded in
 S0) — final closure standard remains the board operator's. No board rows
 were moved by this amendment; the edges above are the record the board takes.
+
+Amendment 2026-12-11 (F10 round): `202a4` F10/A07 shipped as a bounded
+verification-and-gap-closure audit over the `dc595` unified Queue already on
+`main` (handover:
+`docs/handovers/F10_MISSION_ID_QUEUE_AUDIT_2026-12-11.md`). Placement:
+`202a4` is treated as a **later audit, not a blocker** — it is already listed
+in "References, not work" above and remains there as source evidence; this
+round does not dispatch it as fresh Act-9 implementation between `a80a9` C04
+and `a10c2`. Edges recorded: `202a4` **After `dc595`** (A07 owns Queue
+delivery and these Mission ID acceptance checks; satisfied-by-code on `main`
+— the board operator should confirm `dc595`'s current column) and **After
+`1683f`** (A06, recorded "before `dc595` A07" in Wave 4). `a80a9` C04 stays
+ahead of the A series as its entry condition, unchanged. Nothing in Act
+10–13 depends on F10 (`a10c2`, `ec4f6`, `2c647`, `90aa6` are independent);
+`791b3` (durable uFlow runs) is soft-After this audit's findings only if it
+changes run persistence. Operator decisions adopted from the plan:
+Q1 later-audit placement; Q2 UUID-format-only mission validation (current
+everywhere); Q3 explicit route `?mission=` prop with no guessed/active
+default; Q4 failed-attempt-only app Queue receipts (`active.json` stays
+mission-free; successful-install linkage belongs to `22c21` A02 / `40b08`
+A03); Q5 mission-free sync receipts close the sync part (no per-run sync
+job exists). Gaps closed in this round: research exact-duplicate results
+carry the job's `mission_id`; roundtable research sources snapshot
+`research_job_id`; the three frontend producers (model pull, Roundtable,
+catalogue install) send `mission_id` only when the route names one;
+`QueueReceipt.kind` gains `"roundtable"`; BrowserUI research no longer
+forces the literal `"research"` Binder past mission-based resolution.
+Preflight dispositioned CI run `48321201945` (head `9a0d6cf9`, ancestor of
+current `main`): its four failures (UCodeSurface `TS2339`, knowledge
+routes, settings vault roots, tasker metadata) are outside this card's
+files and the backend trio passes locally on `main`; `vue-tsc` exits 0.
+No board rows were moved by this amendment; the edges above are the record
+the board takes.
