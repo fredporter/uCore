@@ -182,6 +182,22 @@ rehearsal and S4 release record — see
 `docs/plans/KNOWLEDGE_K5_RELEASE_RECORD_2026-12-11.md`. No board rows were
 moved by this amendment; the edges above are the record the board takes.
 
+Amendment 2026-12-11 (K08 round): `a05d6` K08 shipped as a docs-only
+consolidation — QUICKSTART hub + status legend, new `INSTALL_MACOS.md` /
+`OFFLINE_MODELS_APPS_AND_SKILLS.md` / `RECOVERY.md` guides, neighbour
+reconciliation, three-audience indexes, and a guard extension requiring the
+environment guides in the canonical index (handover:
+`docs/handovers/K08_SETUP_RECOVERY_QUICKSTARTS_2026-12-11.md`). Its
+**After `ec4f6`, `6579c` and `6efca`** edges are satisfied by shipped code in
+this snapshot: the K03 edition install contract plus the K5
+disposable-Public rehearsal record (`613cac8`, bounded with named skips —
+feed re-import owed by `98110`, K1–K5 gate still open), the K07 first-pass
+handover, and the K04 fixture proof with global `qualified: False` unchanged.
+`6579c` must leave Review when K08 closes; that disposition is a board action.
+No live pilot or clean-machine evidence is claimed by K08; A02/A03 wording is
+a second K08 pass after `22c21`/`40b08`. No board rows were moved by this
+amendment; the edges above are the record the board takes.
+
 are soft follow-ons consuming the disposition register.
 
 Amendment 2026-12-10 (A05 round): `60784` A05 shipped as one bounded durable
