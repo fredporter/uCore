@@ -764,6 +764,15 @@ def register_routes(app: web.Application) -> None:
     except ImportError as e:
         log.debug("Unified Queue API routes not available: %s", e)
 
+    # ── Curation API (K10 pass 1: bounded dry-run review pipeline) ──
+    try:
+        from .curation_api import register_curation_routes
+
+        register_curation_routes(app)
+        log.debug("Curation API routes registered")
+    except ImportError as e:
+        log.debug("Curation API routes not available: %s", e)
+
     # ── Snackbar Inbox API (ac963 S1: durable staging + Binder attach) ──
     try:
         from .inbox_api import register_inbox_routes

@@ -489,6 +489,8 @@ def create_app() -> web.Application:
     app.cleanup_ctx.append(roundtable_queue_ctx)
     from app.services.app_catalogue.runs import app_run_queue_ctx
     app.cleanup_ctx.append(app_run_queue_ctx)
+    from app.services.curation_pipeline import curation_queue_ctx
+    app.cleanup_ctx.append(curation_queue_ctx)
     app.cleanup_ctx.append(maintenance_scheduler_ctx)
     app.cleanup_ctx.append(health_monitor_ctx)
 

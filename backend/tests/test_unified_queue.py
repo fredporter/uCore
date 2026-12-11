@@ -294,3 +294,43 @@ async def test_app_run_mission_filter_is_explicit_only():
     assert {r["kind"] for r in mine} == {"app-run", "app"}
     by_kind = await queue.collect(kind="app-run")
     assert {r["source_id"] for r in by_kind} == {"run-mine", "run-other"}
+
+
+@pytest.mark.parametrize("raw,bucket", [
+    ("queued", "queued"), ("inventoring", "executing"), ("normalizing", "executing"),
+    ("classifying", "executing"), ("reconciling", "executing"), ("validating", "executing"),
+    ("completed", "completed"), ("cancelled", "cancelled"), ("failed", "needs_attention"),
+])
+def test_curation_bucket_mapping(raw, bucket):
+    receipt = uq.normalize_curation({
+        "id": "cur-1", "title": "Curation: 2 item(s)", "state": raw,
+        "attempts": 1, "mission_id": M1, "dry_run": True, "items": 2,
+        "stages_completed": ["inventory"], "report": {"digest": "d" * 64},
+        "created": "2026-01-01T00:00:00+00:00",
+    })
+    assert receipt["bucket"] == bucket and receipt["raw_state"] == raw
+    assert receipt["kind"] == "curation" and receipt["source_id"] == "cur-1"
+    assert receipt["mission_id"] == M1 and receipt["auto_retry"] is False
+    assert receipt["result_ref"]["dry_run"] is True
+    assert receipt["result_ref"]["stages_completed"] == 1
+    assert receipt["result_ref"]["digest"] == "d" * 64
+    assert "curation" in uq.KINDS
+
+
+def test_curation_retry_safe_respects_attempts_cap():
+    capped = uq.normalize_curation({"id": "cur-2", "state": "failed", "attempts": 3, "mission_id": None})
+    assert capped["retry_safe"] is False
+    retryable = uq.normalize_curation({"id": "cur-3", "state": "cancelled", "attempts": 1, "mission_id": None})
+    assert retryable["retry_safe"] is True and retryable["auto_retry"] is False
+
+
+@pytest.mark.asyncio
+async def test_curation_mission_filter_is_explicit_only():
+    queue = uq.UnifiedQueue(curation_provider=lambda limit: [
+        {"id": "cur-mine", "state": "validating", "attempts": 1, "mission_id": M1},
+        {"id": "cur-other", "state": "failed", "attempts": 1, "mission_id": None},
+    ])
+    mine = await queue.collect(mission_id=M1)
+    assert [r["source_id"] for r in mine] == ["cur-mine"]
+    by_kind = await queue.collect(kind="curation")
+    assert {r["source_id"] for r in by_kind} == {"cur-mine", "cur-other"}
