@@ -181,4 +181,3 @@ git diff --check
 
 Results recorded at the S4 checkpoint in the Delivery order amendment
 of this date.
-
