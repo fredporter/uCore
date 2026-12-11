@@ -42,6 +42,9 @@ class BookmarkParser(HTMLParser):
         self.text = []
         self.attrs = {}
         self.rows = []
+        # Anchors dropped as unusable (non-http(s), userinfo, missing href).
+        # K06/Q3: counted and reported, never silently swallowed.
+        self.skipped = 0
 
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
@@ -67,6 +70,8 @@ class BookmarkParser(HTMLParser):
                 self.pending = {"title": title, **self.attrs}
             elif tag == "a":
                 url = clean_url(self.attrs.get("href", ""))
+                if not url:
+                    self.skipped += 1
                 if url:
                     folders = [f for f in self.stack if f]
                     reading = any(
@@ -160,6 +165,9 @@ def import_html(store, profile, html, source="browser", selection="all"):
         "imported": imported,
         "updated": updated,
         "matched": len(parser.rows),
+        # Usable http(s) anchors dropped by the parser (unsafe/missing href).
+        # Selection-filtered rows are valid rows in ``matched``, not skipped.
+        "skipped": parser.skipped,
         "mode": "manual-file-exchange",
     }
 
@@ -182,7 +190,9 @@ def export_html(records):
             data = record["data"]
             url = clean_url(data.get("url", ""))
             matches = (record["kind"] == "bookmarks" and bool(data.get("favourite"))) if kind == "favourites" else (record["kind"] == kind and (kind != "bookmarks" or not data.get("favourite")))
-            if matches and url:
+            # K06: a merged-away loser must not reappear in an export (the
+            # API layer and project_feed already filter merged_into).
+            if matches and url and not data.get("merged_into"):
                 lines.append(f'<DT><A HREF="{escape(url, quote=True)}">{escape(data["title"])}</A>')
         lines.append("</DL><p>")
     lines.append("</DL><p>")
