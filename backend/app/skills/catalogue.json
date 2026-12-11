@@ -148,6 +148,31 @@
       }
     },
     {
+      "module": "curation.py",
+      "owner": "uKnowledge",
+      "lifecycle": "active",
+      "risk": "read",
+      "lane": "knowledge",
+      "allowed_roots": [
+        "Vault",
+        "Shared"
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": true,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [
+          "knowledge.search"
+        ],
+        "host_tools": []
+      }
+    },
+    {
       "module": "device_research.py",
       "owner": "uKnowledge",
       "lifecycle": "active",

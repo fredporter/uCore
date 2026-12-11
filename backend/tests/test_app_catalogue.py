@@ -613,7 +613,8 @@ def test_every_committed_skill_entry_publishes_a_registry_skill():
     catalogue = load_catalogue(COMMITTED)
     skill_entries = [e for e in catalogue["entries"] if e["type"] == "skill"]
 
-    assert len(skill_entries) == 38  # every non-developer-lane builtin skill
+    # 38 A06 entries + 5 K10 curation stage skills (skill-curate_*).
+    assert len(skill_entries) == 43  # every non-developer-lane builtin skill
     for entry in skill_entries:
         assert entry["release"]["source"] == "host-tool"
         assert entry["skill"]["skill_id"]

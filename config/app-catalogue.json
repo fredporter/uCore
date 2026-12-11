@@ -749,6 +749,246 @@
       }
     },
     {
+      "id": "skill-curate_inventory",
+      "name": "Curate Inventory",
+      "type": "skill",
+      "owner": "uKnowledge",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-11",
+      "licence": "Apache-2.0",
+      "description": "Dry-run inventory of an explicit curation batch (hash, size, UID, intake digest)",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by K10 as host-provided through the skills registry; dry-run only, nothing is staged or written.",
+      "skill": {
+        "skill_id": "curate_inventory",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": [
+            "knowledge.search"
+          ]
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-curate_normalize",
+      "name": "Curate Normalize",
+      "type": "skill",
+      "owner": "uKnowledge",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-11",
+      "licence": "Apache-2.0",
+      "description": "Dry-run intake normalization of an explicit curation batch (unified diff per item)",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by K10 as host-provided through the skills registry; dry-run only, nothing is staged or written.",
+      "skill": {
+        "skill_id": "curate_normalize",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": [
+            "knowledge.search"
+          ]
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-curate_classify",
+      "name": "Curate Classify",
+      "type": "skill",
+      "owner": "uKnowledge",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-11",
+      "licence": "Apache-2.0",
+      "description": "Deterministic licence/layer classification of an explicit curation batch",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by K10 as host-provided through the skills registry; dry-run only, nothing is staged or written.",
+      "skill": {
+        "skill_id": "curate_classify",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": [
+            "knowledge.search"
+          ]
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-curate_reconcile",
+      "name": "Curate Reconcile",
+      "type": "skill",
+      "owner": "uKnowledge",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-11",
+      "licence": "Apache-2.0",
+      "description": "Dry-run dedupe/reconciliation of an explicit curation batch by hash and UID",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by K10 as host-provided through the skills registry; dry-run only, nothing is staged or written.",
+      "skill": {
+        "skill_id": "curate_reconcile",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": [
+            "knowledge.search"
+          ]
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
+      "id": "skill-curate_validate",
+      "name": "Curate Validate",
+      "type": "skill",
+      "owner": "uKnowledge",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-11",
+      "licence": "Apache-2.0",
+      "description": "Dry-run intake/preflight validation of an explicit curation batch",
+      "provenance": {
+        "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
+        "attribution": "Host-provided builtin skill; licence from the uCore repository."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCore/backend/app/skills",
+        "version": "1.0.0",
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "python-package",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Published by K10 as host-provided through the skills registry; dry-run only, nothing is staged or written.",
+      "skill": {
+        "skill_id": "curate_validate",
+        "requires": {
+          "extensions": [],
+          "apps": [],
+          "capabilities": [
+            "knowledge.search"
+          ]
+        },
+        "uninstall_effects": "Disabling hides this builtin skill from the run paths; its source stays in the checkout and stored preferences are retained. Packaged skills are not removed here: data-preserving uninstall is A03/C06."
+      }
+    },
+    {
       "id": "skill-diagnose_system",
       "name": "Diagnose System",
       "type": "skill",
