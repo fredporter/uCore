@@ -60,6 +60,12 @@ Connected records are read-only snapshots until a collection is marked writable.
 records** shows an account's snapshots; legacy Snackbar collection links open the corresponding
 Vault view.
 
+## If it looks broken
+
+Start at [Recovery](RECOVERY.md) (connection health row), then return here.
+Disconnected connections keep their local records. A `qualified: False` ceiling
+above is the expected state today, not a fault to reinstall over.
+
 ## Where the contract lives
 
 - Provider and collection capability matrix: `backend/app/services/connections/capabilities.py`,

@@ -17,8 +17,10 @@ itself imports; export stays with the apps that own the data.
 
 Evolution and Thunderbird keep managing their own accounts. uCore does not become the mail
 store, and it does not import a client's account database. A live Linux adapter
-(CardDAV/CalDAV/IMAP or app-database access) is a named follow-on after AV-03/AV-04 on a
-real Linux host; it is not available today.
+(CardDAV/CalDAV/IMAP or app-database access) is deferred after AV-03 (`55528`) and
+AV-04 (`a7e78`) on a real Linux host; the `.vcf`/`.ics` file import below is the
+current boundary. The live adapter is not available today and is not qualified
+on any host yet.
 
 ## Contacts and calendar file import
 

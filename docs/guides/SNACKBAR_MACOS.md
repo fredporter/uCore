@@ -1,9 +1,11 @@
 # Install Snackbar on macOS
 
-Use the uCore checkout and its own backend environment. If uCore is still being
-set up, run `bash scripts/setup.sh` from the checkout, then follow the
-[quickstart](QUICKSTART.md). See the [backend environment guide](BACKEND_ENVIRONMENT.md)
-for environment recovery.
+Use the uCore checkout and its own backend environment. If uCore is not
+installed yet, follow [Install uCore on macOS](INSTALL_MACOS.md) first (it owns
+the supported install path and what `scripts/setup.sh` does), then follow the
+[quickstart](QUICKSTART.md). See [Recovery](RECOVERY.md) for symptom-led fixes
+and the [backend environment guide](BACKEND_ENVIRONMENT.md) for maintainer
+environment repair.
 
 ## Popcorn menu bar
 

@@ -1,5 +1,9 @@
 # Backend environment ownership and recovery
 
+Audience: **maintainer / installation administrator** — this guide stays in
+`docs/guides/` for discoverability but is separate from beginner learning; most
+readers who hit a backend problem should start at [Recovery](RECOVERY.md).
+
 uCore owns `backend/.venv`, a real Python 3.12 environment ignored by Git. The root `.venv` compatibility link may point to that owned environment. It must never lead to `Code/.venv` or another product. `backend/pyproject.toml` declares runtime requirements, including encryption and the minimal macOS Cocoa bindings; committed `backend/uv.lock` pins dependency artifacts. The root workspace lock is unrelated.
 
 From the uCore repository:

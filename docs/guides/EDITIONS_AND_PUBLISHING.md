@@ -28,8 +28,33 @@ Local export and preparation are not cloud deployment. The retired docs-publish 
 generic Git/shell execution endpoints stay retired. Role-aware cloud publishing requires the
 adapter, the preview, backend permission checks and an auditable result — all four.
 
+## What is actually shipped (honest ceiling)
+
+Aligned with the K07 record (`docs/handovers/K07_REPOSITORY_PUBLISHING_ALIGNMENT_2026-12-11.md`);
+nothing below claims more than it states:
+
+- **Fixture compile only.** The in-repo Binder/Tomb compile path is
+  fixture-scoped and Wizard/owner-gated (`POST /api/publish/binder`). It
+  proves compilation, not deployment.
+- **Edition install contract shipped; K5 record partial.** Stage/verify/
+  activate/rollback for knowledge editions is shipped code with tests. A
+  disposable-Public rehearsal record exists
+  (`docs/plans/KNOWLEDGE_K5_RELEASE_RECORD_2026-12-11.md`: source revisions,
+  package digest, staging results, tested rollback, browser offline-read
+  walkthrough) — but the K1–K5 production gate stays open: feed re-import and
+  browser Binder intake are still owed by `98110` (uCorePub codec), overlay
+  precedence is only partially evidenced, and the reader consuming
+  `active.json` is not implemented.
+- **Runtime docs deploy: Unavailable (410).** The retired docs-publish
+  endpoints stay retired; there is no in-app deployment path.
+- **No branch protection.** uCore `main` currently has no branch-protection
+  rule or ruleset (K07 GitHub API inventory: 404 / `[]`). “Protected release”
+  is an operator decision, not a shipped gate — nothing here may claim it.
+
 ## Where the contract lives
 
 - Edition compiler and publisher implementation: `uCorePub` (extension `ucore-publish`).
+- Knowledge-edition install contract: `backend/app/knowledge/editions.py` +
+  `backend/app/api/knowledge_editions_api.py`.
 - Spatial destinations and URL mapping: [uDos documentation](../UDOS_DOCUMENTATION.md).
 - Who owns which document: [Documentation ownership](../DOCUMENTATION_OWNERSHIP.md).

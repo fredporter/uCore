@@ -12,8 +12,18 @@ describes the same task.
 - **Connect an account.** Choose Google or Apple in Settings → Apps. Select the lists and sync direction in Connection settings. Use **Browse synced records** for an account's read-only snapshots. Legacy Snackbar collection links open the corresponding Vault view. Full guide: [Connect an account and sync](guides/CONNECT_ACCOUNTS_AND_SYNC.md).
 - **Exchange files on Linux.** Use Apps to import or export bookmark HTML. Evolution and Thunderbird manage their own accounts. Check the workspace's adapter status before configuring sync. Full guide: [Exchange files on Linux](guides/FILES_ON_LINUX.md).
 - **Prepare an edition.** Gather the selected material in a Binder and export locally. Review the audience, provenance and permissions before releasing it. uCore-Publish has an opt-in WordPress post transport for reviewed editions. Staging qualification and runtime integration remain open. Full guide: [Prepare and publish an edition](guides/EDITIONS_AND_PUBLISHING.md).
+- **Install uCore.** On macOS, clone the repository and run `scripts/setup.sh` (the one supported beginner path); prerequisites and what the script writes are stated plainly, and the other installer scripts are labelled maintainer/unverified with their hazards. Full guide: [Install uCore on macOS](guides/INSTALL_MACOS.md).
+- **Set up a fresh installation.** Start — or revisit from Settings → User Setup Story — at the beginner hub, which defines the shared status labels (Installed / Supported / Manual / Proposed / Unavailable) and links the sync steps to their single source. Full guide: [First-time setup and quickstart](guides/QUICKSTART.md).
+- **Use local models, apps and skills.** Ollama is host-provided (uCore never installs a second copy); model downloads are durable jobs in the unified Queue; most catalogue apps are discovered-unqualified and never installable; removal answers 501. Full guide: [Offline models, apps and skills](guides/OFFLINE_MODELS_APPS_AND_SKILLS.md).
+- **Recover a broken installation.** Symptom → read-only check → fix, without deleting data or secrets. Full guide: [Recovery](guides/RECOVERY.md).
+- **Administrator setup (maintainer).** Creating the Google OAuth credentials a connection needs is an installation-administrator step, separate from beginner learning. Full guide: [Google OAuth app setup](guides/GOOGLE_OAUTH_SETUP.md).
 
 ## Target role permission matrix
+
+> **Target matrix — not current grants.** The table below describes target
+> permissions (K09 `a46e5` open), not what every surface enforces today. Do not
+> read a “Yes” here as a shipped grant; check the owning surface's capability
+> response. This warning was added by K08 so beginners are not misled.
 
 This matrix describes the target permissions. Google Workspace enforces direct Google access and local Drone task grants through backend checks. The wider role migration and authorization across other product surfaces remain open.
 
