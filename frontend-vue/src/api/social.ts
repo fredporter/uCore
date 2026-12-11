@@ -80,6 +80,34 @@ export async function getSocialFeed(name: string): Promise<{
   return request(`${WORKSPACES}/${encodeURIComponent(name)}/feed`);
 }
 
+export interface SocialConnection {
+  id: string;
+  platform?: string;
+  handle?: string;
+  status?: string;
+}
+
+export async function getSocialConnections(name: string): Promise<SocialConnection[]> {
+  const report = await request<{ connections?: SocialConnection[] }>(
+    `${WORKSPACES}/${encodeURIComponent(name)}/connections`,
+  );
+  return report.connections || [];
+}
+
+export async function queueCogsendSchedule(body: {
+  workspace: string;
+  feed_id: string;
+  run_at: string;
+  connection_ids: string[];
+  task_id?: string;
+}): Promise<{ id: string }> {
+  return request(`${UCORE_BASE}/api/snacks/cogsend`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ snack: "cogsend.schedule", ...body }),
+  });
+}
+
 export async function socialAction<T = SocialWorkspace>(
   name: string,
   action: string,

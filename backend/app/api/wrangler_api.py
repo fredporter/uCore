@@ -990,6 +990,53 @@ async def manage_workspace(request: web.Request) -> web.Response:
                 [f"cogsend:draft:{draft_id}"],
             )
             return web.json_response(payload, headers={"Cache-Control": "no-store"})
+        elif action == "feed-task":
+            vault = _vault_path(name, _read(directory / "desktop.json"))
+            feed_id = str(body.get("feed_id") or body.get("feedId") or "").strip()
+            item = next((row for row in _feed_items(vault) if row["id"] == feed_id), None)
+            if item is None:
+                raise web.HTTPBadRequest(text="feed_id does not match a vault feed item.")
+            run_at = _iso_run_at(body)
+            connection_ids = _connection_ids(body)
+            from app.flow.task_store import write_task_markdown
+            from app.services.social_task_template import render_social_task
+
+            rendered = render_social_task(
+                title=item["title"],
+                workspace=name,
+                feed_id=feed_id,
+                run_at=run_at,
+                connection_ids=connection_ids,
+            )
+            # write_task_markdown re-renders frontmatter; pass the same fields
+            # so the durable task carries workspace/feed/run_at metadata.
+            written = write_task_markdown(
+                title=item["title"],
+                board=str(body.get("board") or "inbox"),
+                status="todo",
+                body=rendered.split("---\n", 2)[-1].strip(),
+                source="usocial",
+                source_id=feed_id,
+                metadata={
+                    "workspace": name,
+                    "feed_id": feed_id,
+                    "run_at": run_at,
+                    "connection_ids": ", ".join(connection_ids),
+                    "due": run_at,
+                    "tags": ["social", name],
+                    "capability": "social.schedule",
+                },
+            )
+            _record_evidence(
+                written.get("source_id") or feed_id,
+                f"Created uFlow task for feed {feed_id}",
+                f"Task {written.get('task')} scheduled for {run_at}.",
+                [f"feed:{feed_id}", f"workspace:{name}"],
+            )
+            return web.json_response(
+                {"task": written, "feed_id": feed_id, "run_at": run_at},
+                headers={"Cache-Control": "no-store"},
+            )
         elif action == "feed-schedule":
             vault = _vault_path(name, _read(directory / "desktop.json"))
             record = await _schedule_feed_item(workspace, vault, body)

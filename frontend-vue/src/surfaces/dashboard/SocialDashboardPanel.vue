@@ -156,6 +156,21 @@
             <a v-if="item.cta.url" class="usx-btn" :href="item.cta.url" target="_blank" rel="noopener noreferrer">
               {{ item.cta.label || "Open call to action" }} <UIcon name="arrow_forward" />
             </a>
+            <form class="social-dashboard__schedule" @submit.prevent="scheduleItem(item)">
+              <label>Schedule for<input v-model="scheduleRunAt[item.id]" type="datetime-local" required /></label>
+              <fieldset class="social-dashboard__accounts">
+                <legend>Accounts</legend>
+                <label v-for="account in connections" :key="account.id">
+                  <input v-model="scheduleAccounts[item.id]" type="checkbox" :value="account.id" />
+                  <span>{{ account.handle || account.id }}</span>
+                  <small>{{ account.platform }}</small>
+                </label>
+                <p v-if="!connections.length">Save a CogSend API key to list accounts.</p>
+              </fieldset>
+              <button class="usx-btn usx-btn--primary" type="submit" :disabled="busy">
+                <UIcon name="schedule" /> Schedule via CogSend
+              </button>
+            </form>
           </div>
           <code>{{ item.id }}</code>
         </article>
@@ -169,10 +184,13 @@
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { UCORE_BASE } from "../../api/base";
 import {
+  getSocialConnections,
   getSocialFeed,
   getSocialMedia,
   listSocialWorkspaces,
+  queueCogsendSchedule,
   socialAction,
+  type SocialConnection,
   type SocialFeedItem,
   type SocialFeedSettings,
   type SocialMediaItem,
@@ -206,6 +224,9 @@ const draft = reactive({
   status: "draft" as SocialFeedItem["status"],
   media: [] as string[],
 });
+const connections = ref<SocialConnection[]>([]);
+const scheduleRunAt = reactive<Record<string, string>>({});
+const scheduleAccounts = reactive<Record<string, string[]>>({});
 const unsyncedLocalCount = computed(() => media.value.filter((item) => item.source === "local" && !item.synced).length);
 const setupRemaining = computed(() => selected.value ? [
   selected.value.url,
@@ -239,12 +260,17 @@ async function refreshContent() {
   if (!name) return;
   loading.value = true;
   try {
-    const [mediaReport, feedReport] = await Promise.all([getSocialMedia(name), getSocialFeed(name)]);
+    const [mediaReport, feedReport, accountList] = await Promise.all([
+      getSocialMedia(name),
+      getSocialFeed(name),
+      getSocialConnections(name).catch(() => [] as SocialConnection[]),
+    ]);
     if (name !== selectedName.value) return;
     media.value = mediaReport.items;
     warning.value = mediaReport.warning;
     feedItems.value = feedReport.items;
     feedSettings.value = feedReport.feed;
+    connections.value = accountList;
   } catch (failure) {
     error.value = message(failure);
   } finally {
@@ -298,6 +324,43 @@ async function createFeedItem() {
     showComposer.value = false;
     await refreshContent();
     notice.value = "Feed item saved as Markdown and added to JSON Feed.";
+  } catch (failure) {
+    notice.value = "";
+    error.value = message(failure);
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function scheduleItem(item: SocialFeedItem) {
+  if (!selected.value || busy.value) return;
+  const runAt = scheduleRunAt[item.id];
+  const accounts = scheduleAccounts[item.id] || [];
+  if (!runAt || !accounts.length) {
+    error.value = "Choose a date/time and at least one account.";
+    return;
+  }
+  busy.value = true;
+  error.value = "";
+  notice.value = "Creating uFlow task and queueing CogSend schedule…";
+  try {
+    const task = await socialAction<{ task: { source_id?: string } }>(
+      selected.value.name,
+      "feed-task",
+      {
+        feed_id: item.id,
+        run_at: new Date(runAt).toISOString(),
+        connection_ids: accounts,
+      },
+    );
+    const snack = await queueCogsendSchedule({
+      workspace: selected.value.name,
+      feed_id: item.id,
+      run_at: new Date(runAt).toISOString(),
+      connection_ids: accounts,
+      task_id: task.task.source_id || item.id,
+    });
+    notice.value = `Queued ${snack.id} for ${item.title}. Deliver it from Snackbar to create the CogSend draft.`;
   } catch (failure) {
     notice.value = "";
     error.value = message(failure);
@@ -398,6 +461,12 @@ onMounted(refresh);
 .social-dashboard__media-picks small { grid-column: 2; color: var(--usx-color-on-surface-muted); }
 .social-dashboard__feed-item { display: flex; justify-content: space-between; gap: var(--usx-spacing-md); background: var(--usx-color-surface); }
 .social-dashboard__feed-copy { display: grid; justify-items: start; gap: var(--usx-spacing-sm); min-width: 0; }
+.social-dashboard__schedule { display: grid; gap: var(--usx-spacing-sm); width: 100%; padding-top: var(--usx-spacing-sm); border-top: 1px solid var(--usx-color-border); }
+.social-dashboard__schedule label { display: grid; gap: 0.35rem; }
+.social-dashboard__accounts { display: flex; flex-wrap: wrap; gap: var(--usx-spacing-sm); margin: 0; padding: var(--usx-spacing-sm); border: 1px solid var(--usx-color-border); border-radius: var(--usx-radius-sm); }
+.social-dashboard__accounts label { display: inline-flex; align-items: center; gap: 0.4rem; }
+.social-dashboard__accounts input { min-height: auto; }
+.social-dashboard__accounts small, .social-dashboard__accounts p { color: var(--usx-color-on-surface-muted); margin: 0; }
 .social-dashboard__feed-item code { color: var(--usx-color-on-surface-muted); overflow-wrap: anywhere; }
 .social-dashboard__tags span { color: var(--usx-color-primary); font-size: var(--usx-font-size-sm); }
 .social-dashboard__notice, .social-dashboard__warning, .social-dashboard__error, .social-dashboard__empty { margin: 0; }
