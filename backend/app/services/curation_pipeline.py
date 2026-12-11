@@ -25,12 +25,19 @@ unknown licence is never guessed -- the item is ``needs-attention``.
 """
 from __future__ import annotations
 
+import asyncio
 import difflib
 import hashlib
 import json
+import logging
 import re
+import sqlite3
+import time
+import uuid
+from contextlib import contextmanager, suppress
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Awaitable
 
 import yaml
 
@@ -433,3 +440,352 @@ def run_pipeline(
     """Run all five pure stages over ``refs`` and return the report."""
     stage_outputs = {stage: _STAGE_FUNCS[stage](refs, roots=roots) for stage in STAGES}
     return build_report(stage_outputs, adviser=adviser)
+
+
+# ===========================================================================
+# Durable bounded job queue (S2) -- modelled on ``RoundtableQueue``.
+#
+# SQLite under ``$UDOS_HOME/runtime/curation/curation.db`` (removal = delete
+# that visible file), single-flight, per-stage incremental persistence,
+# restart resumes at the first missing stage, cooperative cancel between
+# stages, attempts 3 / depth 20 / per-job deadline, ``auto_retry`` false.
+# Pass 1 is dry-run only: ``dry_run=False`` is refused at enqueue.
+# ===========================================================================
+
+log = logging.getLogger("ucore.curation_jobs")
+
+MAX_ATTEMPTS = 3
+QUEUE_DEPTH_CAP = 20
+JOB_TIMEOUT_SECONDS = 120
+TERMINAL = ("completed", "failed", "cancelled")
+ACTIVE_STATES = ("queued", "inventoring", "normalizing", "classifying", "reconciling", "validating")
+STAGE_STATE = {"inventory": "inventoring", "normalize": "normalizing", "classify": "classifying", "reconcile": "reconciling", "validate": "validating"}
+STAGE_PROGRESS = {"inventoring": 20, "normalizing": 40, "classifying": 60, "reconciling": 80, "validating": 95}
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS curation_jobs (
+    id TEXT PRIMARY KEY,
+    refs TEXT DEFAULT '[]',
+    title TEXT DEFAULT '',
+    dry_run INTEGER DEFAULT 1,
+    state TEXT DEFAULT 'queued',
+    progress INTEGER DEFAULT 0,
+    stage_outputs TEXT DEFAULT '{}',
+    report TEXT,
+    diff TEXT DEFAULT '',
+    error TEXT,
+    attempts INTEGER DEFAULT 0,
+    mission_id TEXT,
+    created TEXT NOT NULL,
+    started TEXT,
+    updated TEXT,
+    completed TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_cur_jobs_state ON curation_jobs(state);
+CREATE INDEX IF NOT EXISTS idx_cur_jobs_mission ON curation_jobs(mission_id);
+"""
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def curation_db_path() -> Path:
+    return Path(settings.udos_home) / "runtime" / "curation" / "curation.db"
+
+
+def _loads(value: Any, fallback: Any) -> Any:
+    try:
+        parsed = json.loads(value) if value else fallback
+    except (TypeError, ValueError):
+        return fallback
+    return parsed
+
+
+def job_dict(row: sqlite3.Row) -> dict[str, Any]:
+    """Full job record for the API/Queue projection (never source bodies)."""
+    report = _loads(row["report"], None)
+    if not isinstance(report, dict):
+        report = None
+    outputs = _loads(row["stage_outputs"], {})
+    stages_done = [s for s in STAGES if isinstance(outputs, dict) and s in outputs]
+    ref_count = len(_loads(row["refs"], []))
+    return {
+        "id": row["id"], "source_id": row["id"], "kind": "curation",
+        "title": row["title"] or f"Curation: {ref_count} item(s)",
+        "state": row["state"], "progress": row["progress"],
+        "progress_pct": row["progress"], "dry_run": bool(row["dry_run"]),
+        "items": ref_count, "stages_completed": stages_done,
+        "report": report, "diff": row["diff"] or "",
+        "error": row["error"], "attempts": row["attempts"],
+        "saved": False, "knowledge_layer": "personal-proposal",
+        "mission_id": row["mission_id"] if "mission_id" in row.keys() else None,
+        "created": row["created"], "started": row["started"],
+        "updated": row["updated"], "completed": row["completed"],
+    }
+
+
+class CurationQueue:
+    """Single-flight durable dry-run curation jobs over the pure core."""
+
+    def __init__(self, db_path: Path | None = None, *, roots: dict[str, Path] | None = None,
+                 stage_delay: float = 0.0,
+                 stage_hook: Callable[[str, str], Awaitable[None] | None] | None = None) -> None:
+        db_path = db_path or curation_db_path()
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.db_path = db_path
+        self._roots = roots
+        self.roots = roots  # public seam for tests/diagnostics
+        self._stage_delay = float(stage_delay or 0.0)
+        self._stage_hook = stage_hook
+        self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn.executescript(_SCHEMA)
+        self._conn.commit()
+        self._wake = asyncio.Event()
+        self._worker: asyncio.Task | None = None
+        self._active_task: asyncio.Task | None = None
+        self._active_job: str | None = None
+
+    @contextmanager
+    def _write_lock(self):
+        yield
+
+    async def start(self):
+        if self._worker and not self._worker.done():
+            return
+        # Restart recovery: interrupted jobs requeue at their first missing
+        # stage (persisted stage outputs stand); attempts cap bounds the loop.
+        active = "','".join(ACTIVE_STATES)
+        self._conn.execute(
+            f"UPDATE curation_jobs SET state='queued', error='Interrupted by service restart', updated=? "
+            f"WHERE state IN ('{active}') AND attempts < ?", (_now(), MAX_ATTEMPTS))
+        self._conn.execute(
+            f"UPDATE curation_jobs SET state='failed', error='Interrupted by service restart', completed=?, updated=? "
+            f"WHERE state IN ('{active}') AND attempts >= ?", (_now(), _now(), MAX_ATTEMPTS))
+        self._conn.commit()
+        self._worker = asyncio.create_task(self._run(), name="curation-worker")
+
+    async def stop(self):
+        if self._worker:
+            self._worker.cancel()
+            with suppress(asyncio.CancelledError):
+                await self._worker
+            self._worker = None
+        if self._active_task:
+            self._active_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await self._active_task
+            self._active_task = None
+        self._conn.close()
+
+    async def _run(self):
+        while True:
+            self._wake.clear()
+            try:
+                if await self.process_next() is not None:
+                    continue
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("Curation worker cycle failed")
+            try:
+                await asyncio.wait_for(self._wake.wait(), timeout=30)
+            except TimeoutError:
+                pass
+
+    async def enqueue(self, refs: Any, *, mission_id: str | None = None,
+                      dry_run: bool = True, title: str = "") -> dict:
+        """Validate refs against the roots and queue a dry-run job."""
+        if dry_run is not True:
+            raise CurationRefused(
+                "Curation pass 1 is dry-run only; refusing a non-dry-run enqueue. "
+                "Apply/write legs are deferred (K03/K09)."
+            )
+        if mission_id is not None:
+            mission_id = str(mission_id).strip()
+            try:
+                uuid.UUID(mission_id)
+            except ValueError:
+                raise ValueError("Invalid mission ID") from None
+        # Fail fast on unsafe refs before anything is persisted.
+        resolve_refs(refs, roots=self._roots)
+        placeholders = ",".join("?" for _ in ACTIVE_STATES)
+        active = self._conn.execute(
+            f"SELECT count(*) FROM curation_jobs WHERE state IN ({placeholders})",
+            ACTIVE_STATES).fetchone()[0]
+        if active >= QUEUE_DEPTH_CAP:
+            raise ValueError(
+                f"Curation queue is full ({QUEUE_DEPTH_CAP} active jobs). "
+                "Wait for existing jobs to finish.")
+        job_id = str(uuid.uuid4())
+        now = _now()
+        safe_title = str(title or "")[:200]
+        self._conn.execute(
+            "INSERT INTO curation_jobs (id,refs,title,dry_run,mission_id,created,updated) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (job_id, json.dumps(refs), safe_title, 1, mission_id, now, now))
+        self._conn.commit()
+        self._wake.set()
+        return self.get(job_id)
+
+    def get(self, job_id: str) -> dict | None:
+        row = self._conn.execute("SELECT * FROM curation_jobs WHERE id=?", (job_id,)).fetchone()
+        return job_dict(row) if row else None
+
+    def list_jobs(self, *, active_only: bool = False, limit: int = 50,
+                  mission_id: str | None = None) -> list[dict]:
+        states = ACTIVE_STATES if active_only else (*ACTIVE_STATES, *TERMINAL)
+        placeholders = ",".join("?" for _ in states)
+        query = f"SELECT * FROM curation_jobs WHERE state IN ({placeholders})"
+        params: list[Any] = list(states)
+        if mission_id:
+            query += " AND mission_id = ?"
+            params.append(mission_id)
+        query += " ORDER BY created DESC LIMIT ?"
+        params.append(limit)
+        rows = self._conn.execute(query, params).fetchall()
+        return [job_dict(r) for r in rows]
+
+    def _set(self, job_id: str, **fields: Any) -> None:
+        if not fields:
+            return
+        fields["updated"] = _now()
+        assignments = ", ".join(f"{k}=?" for k in fields)
+        self._conn.execute(f"UPDATE curation_jobs SET {assignments} WHERE id=?", (*fields.values(), job_id))
+        self._conn.commit()
+
+    async def cancel(self, job_id: str) -> dict:
+        job = self.get(job_id)
+        if job is None:
+            raise KeyError(job_id)
+        if job["state"] in TERMINAL:
+            return job
+        self._set(job_id, state="cancelled", error="Cancelled", completed=_now())
+        if self._active_job == job_id and self._active_task:
+            self._active_task.cancel()
+        self._wake.set()
+        return self.get(job_id)
+
+    async def retry(self, job_id: str) -> dict:
+        job = self.get(job_id)
+        if job is None:
+            raise KeyError(job_id)
+        if job["state"] not in ("failed", "cancelled"):
+            raise ValueError("Only failed or cancelled curation jobs can be retried")
+        if job["attempts"] >= MAX_ATTEMPTS:
+            raise ValueError("Curation job has reached the attempts cap")
+        self._set(job_id, state="queued", error=None, completed=None)
+        self._wake.set()
+        return self.get(job_id)
+
+    async def process_next(self) -> dict | None:
+        row = self._conn.execute(
+            "SELECT * FROM curation_jobs WHERE state='queued' ORDER BY created ASC LIMIT 1").fetchone()
+        if row is None:
+            return None
+        return await self.process_job(row["id"])
+
+    async def process_job(self, job_id: str) -> dict | None:
+        self._active_job = job_id
+        claim = self._conn.execute(
+            "UPDATE curation_jobs SET attempts=attempts+1, started=COALESCE(started,?), "
+            "updated=? WHERE id=? AND state='queued' AND attempts < ?",
+            (_now(), _now(), job_id, MAX_ATTEMPTS))
+        self._conn.commit()
+        if not claim.rowcount:
+            current = self._conn.execute("SELECT state, attempts FROM curation_jobs WHERE id=?", (job_id,)).fetchone()
+            if current and current[0] == "queued" and current[1] >= MAX_ATTEMPTS:
+                self._set(job_id, state="failed", error="Curation attempts cap reached", completed=_now())
+            self._active_job = None
+            return self.get(job_id)
+        self._active_task = asyncio.current_task()
+        try:
+            await self._execute(job_id)
+        except asyncio.CancelledError:
+            current = self.get(job_id)
+            if current and current["state"] == "cancelled":
+                return current
+            if not asyncio.current_task().cancelling():
+                raise
+            return self.get(job_id)
+        finally:
+            self._active_job = None
+            self._active_task = None
+        return self.get(job_id)
+
+    async def _execute(self, job_id: str) -> None:
+        row = self._conn.execute("SELECT * FROM curation_jobs WHERE id=?", (job_id,)).fetchone()
+        if row is None:
+            return
+        job = job_dict(row)
+        if job["state"] == "cancelled":
+            return
+        refs = _loads(row["refs"], [])
+        outputs: dict[str, Any] = _loads(row["stage_outputs"], {})
+        if not isinstance(outputs, dict):
+            outputs = {}
+        deadline = time.monotonic() + JOB_TIMEOUT_SECONDS
+        try:
+            # Re-validate refs at execution: roots may have moved since enqueue.
+            resolve_refs(refs, roots=self._roots)
+        except CurationRefused as exc:
+            self._set(job_id, state="failed", error=str(exc), completed=_now())
+            return
+        for stage in STAGES:
+            if stage in outputs:
+                continue  # resume at first missing stage; never redo persisted stages
+            current = self.get(job_id)
+            if current is None or current["state"] == "cancelled":
+                return
+            if time.monotonic() >= deadline:
+                self._set(job_id, state="failed", error="Curation job deadline exceeded", completed=_now())
+                return
+            if self._stage_delay:
+                await asyncio.sleep(self._stage_delay)
+            if self._stage_hook is not None:
+                hooked = self._stage_hook(stage, job_id)
+                if asyncio.iscoroutine(hooked):
+                    await hooked
+            current = self.get(job_id)
+            if current is None or current["state"] == "cancelled":
+                return  # cooperative cancel between stages keeps partials
+            self._set(job_id, state=STAGE_STATE[stage], progress=STAGE_PROGRESS[STAGE_STATE[stage]])
+            try:
+                outputs[stage] = _STAGE_FUNCS[stage](refs, roots=self._roots)
+            except Exception as exc:  # noqa: BLE001 - record honestly, keep partials
+                self._set(job_id, state="failed", error=str(exc), completed=_now())
+                return
+            self._set(job_id, stage_outputs=json.dumps(outputs))
+        current = self.get(job_id)
+        if current is None or current["state"] == "cancelled":
+            return
+        report = build_report(outputs)
+        diff = "\n".join(item.get("diff", "") for item in report["items"] if item.get("diff"))
+        self._set(job_id, state="completed", progress=100, report=json.dumps(report),
+                  diff=diff, error=None, completed=_now())
+
+
+_queue: CurationQueue | None = None
+
+
+def get_curation_queue(db_path: Path | None = None, **kwargs: Any) -> CurationQueue:
+    global _queue
+    if db_path is not None or kwargs:
+        return CurationQueue(db_path, **kwargs)
+    if _queue is None:
+        _queue = CurationQueue()
+    return _queue
+
+
+async def curation_queue_ctx(app):
+    """Own the durable curation worker for the uCore service lifecycle."""
+    global _queue
+    queue = get_curation_queue()
+    await queue.start()
+    try:
+        yield
+    finally:
+        await queue.stop()
+        _queue = None
