@@ -151,8 +151,34 @@
       </template>
 
       <template #footer-center>
-        <span v-if="readiness?.complete">Setup complete for {{ selected?.name }}</span>
-        <span v-else>{{ remaining }} required setup {{ remaining === 1 ? "step" : "steps" }} remaining</span>
+        <div class="social-setup__footer-actions">
+          <button v-if="step === 0" class="usx-btn"
+            type="button" :disabled="busy" @click="refresh">
+            <UIcon name="refresh" /> Refresh workspaces
+          </button>
+          <button v-else-if="step === 1 && setupKind === 'workspace'" class="usx-btn usx-btn--primary"
+            type="button" :disabled="busy" @click="saveFeed">
+            <UIcon name="save" /> Save feed defaults
+          </button>
+          <button v-else-if="step === 1" class="usx-btn usx-btn--primary"
+            type="button" :disabled="busy" @click="saveMediaConnection">
+            <UIcon name="save" /> Save media connection
+          </button>
+          <button v-else-if="step === 2 && setupKind === 'workspace'" class="usx-btn usx-btn--primary"
+            type="button" :disabled="busy" @click="saveConnection">
+            <UIcon name="save" /> Save connection
+          </button>
+          <button v-else-if="step === 2" class="usx-btn usx-btn--primary"
+            type="button" :disabled="busy || !selected" @click="syncMedia">
+            <UIcon name="cloud_upload" /> Sync media to R2
+          </button>
+          <button v-else-if="step === 3" class="usx-btn"
+            type="button" :disabled="busy" @click="refresh">
+            <UIcon name="refresh" /> Re-check setup
+          </button>
+          <span v-if="readiness?.complete">Setup complete for {{ selected?.name }}</span>
+          <span v-else>{{ remaining }} required setup {{ remaining === 1 ? "step" : "steps" }} remaining</span>
+        </div>
       </template>
     </StoryWizard>
   </main>
@@ -342,6 +368,7 @@ onMounted(refresh);
 .social-setup__checks li { display: flex; align-items: center; gap: 0.5rem; }
 .social-setup__restart { display: grid; gap: 0.75rem; margin: 0; padding-inline-start: 1.5rem; }
 .social-setup__actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.social-setup__footer-actions { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; justify-content: center; }
 @media (max-width: 640px) {
   .social-setup__row { grid-template-columns: 1fr; }
   .social-setup__top { padding: 0.5rem 0.75rem; }
