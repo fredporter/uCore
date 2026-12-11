@@ -61,16 +61,20 @@ async def handle_queue(request: web.Request) -> web.Response:
     except Exception:  # noqa: BLE001 - capability denied: drop model receipts
         model_queue = _denied_model_queue()
         roundtable_queue = _denied_model_queue()
+        app_run_queue = _denied_model_queue()
     else:
         roundtable_queue = (
             request.app.get("roundtable_queue") if hasattr(request.app, "get") else None
+        )
+        app_run_queue = (
+            request.app.get("app_run_queue") if hasattr(request.app, "get") else None
         )
 
     queue = request.app.get("unified_queue") if hasattr(request.app, "get") else None
     if queue is None:
         queue = UnifiedQueue(providers=default_providers(
             owner=owner, profile=connection_profile, model_queue=model_queue,
-            roundtable_queue=roundtable_queue,
+            roundtable_queue=roundtable_queue, app_run_queue=app_run_queue,
         ))
     receipts = await queue.collect(
         mission_id=mission_id, kind=kind, bucket=bucket,

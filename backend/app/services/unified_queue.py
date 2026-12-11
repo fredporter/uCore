@@ -26,7 +26,7 @@ from typing import Any
 
 log = logging.getLogger("ucore.unified_queue")
 
-KINDS = ("workflow", "research", "model-download", "app", "sync", "roundtable")
+KINDS = ("workflow", "research", "model-download", "app", "app-run", "sync", "roundtable")
 BUCKETS = ("queued", "executing", "needs_attention", "completed", "cancelled", "blocked")
 
 WORKFLOW_BUCKETS = {
@@ -61,6 +61,13 @@ ROUNDTABLE_BUCKETS = {
 }
 
 APP_ATTEMPT_BUCKETS = {"failed": "needs_attention"}
+
+APP_RUN_BUCKETS = {
+    "queued": "queued",
+    "preparing": "executing", "running": "executing", "cancelling": "executing",
+    "completed": "completed", "cancelled": "cancelled",
+    "failed": "needs_attention", "timed_out": "needs_attention",
+}
 
 CONNECTION_BUCKETS = {
     "running": "executing",
@@ -273,6 +280,49 @@ def normalize_app_attempt(app_id: str, attempt: dict[str, Any] | None, *, instal
     )
 
 
+def normalize_app_run(job: dict[str, Any]) -> dict[str, Any]:
+    """Project one ``AppRunQueue`` job dict (A02/C05).
+
+    ``retry_safe`` mirrors the source bound: failed/cancelled/timed_out jobs
+    below the attempts cap may be retried explicitly. Auto-retry is always
+    False — a container run is a mutating step and is never silently re-run.
+    ``mission_id`` is copied verbatim; it is never inferred.
+    """
+    state = str(job.get("state") or "")
+    bucket = _bucket(APP_RUN_BUCKETS, state)
+    attempts = _attempts(job.get("attempts"))
+    result_ref: dict[str, Any] = {
+        "app_id": job.get("app_id"),
+        "image": job.get("image"),
+        "network": job.get("network"),
+        "credentials": job.get("credentials") or [],
+        "container_name": job.get("container_name"),
+        "exit_code": job.get("exit_code"),
+    }
+    receipt = job.get("receipt") if isinstance(job.get("receipt"), dict) else {}
+    if receipt:
+        result_ref["log_truncated"] = bool(receipt.get("log_truncated"))
+        outputs = receipt.get("outputs") or []
+        if isinstance(outputs, list) and outputs:
+            result_ref["outputs"] = len(outputs)
+    return _receipt(
+        kind="app-run",
+        source_id=str(job.get("id") or job.get("source_id") or ""),
+        mission_id=job.get("mission_id") or None,
+        title=str(job.get("title") or f"Run {job.get('app_id') or ''}"),
+        raw_state=state, bucket=bucket,
+        progress_pct=100 if bucket == "completed" else None,
+        error=job.get("error") or None, attempts=attempts,
+        retry_safe=state in ("failed", "cancelled", "timed_out") and (attempts or 0) < 3,
+        auto_retry=False, result_ref=result_ref,
+        created_at=_clean_timestamp(job.get("created")),
+        started_at=_clean_timestamp(job.get("started")),
+        updated_at=_clean_timestamp(job.get("updated")) or _clean_timestamp(job.get("created")),
+        completed_at=_clean_timestamp(job.get("completed")),
+        detail_url=f"/snackbar?tab=apps" if job.get("app_id") else None,
+    )
+
+
 def normalize_connection(connection: dict[str, Any]) -> dict[str, Any]:
     """Project one ``CollectionStore.connections`` row (sync health snapshot).
 
@@ -355,6 +405,7 @@ _NORMALIZERS: dict[str, Callable[[dict[str, Any]], dict[str, Any] | None]] = {
     "research": normalize_research_job,
     "model-download": normalize_model_download,
     "roundtable": normalize_roundtable,
+    "app-run": normalize_app_run,
 }
 
 Provider = Callable[[int], Iterable[dict[str, Any]] | Awaitable[Iterable[dict[str, Any]]]]
@@ -377,11 +428,13 @@ class UnifiedQueue:
                  app_provider: Provider | None = None,
                  connection_provider: Provider | None = None,
                  maintenance_provider: Provider | None = None,
-                 roundtable_provider: Provider | None = None) -> None:
+                 roundtable_provider: Provider | None = None,
+                 app_run_provider: Provider | None = None) -> None:
         self._providers: dict[str, Provider] = dict(providers or {})
         for key, provider in (
             ("workflow", workflow_provider), ("research", research_provider),
             ("model-download", model_provider), ("app", app_provider),
+            ("app-run", app_run_provider),
             ("sync:connection", connection_provider),
             ("sync:maintenance", maintenance_provider),
             ("roundtable", roundtable_provider),
@@ -447,7 +500,8 @@ class UnifiedQueue:
 
 def default_providers(*, owner: str, profile: str, model_queue: Any = None,
                       research_queue: Any = None, catalogue_path: Any = None,
-                      roundtable_queue: Any = None) -> dict[str, Provider]:
+                      roundtable_queue: Any = None,
+                      app_run_queue: Any = None) -> dict[str, Provider]:
     """Wire the live source stores behind the per-source authority guards.
 
     The caller (``queue_api``) resolves ``owner``/``profile`` through each
@@ -521,11 +575,20 @@ def default_providers(*, owner: str, profile: str, model_queue: Any = None,
             queue = get_queue()
         return queue.list_jobs(limit=limit)
 
+    def app_run_provider(limit: int) -> list[dict[str, Any]]:
+        queue = app_run_queue
+        if queue is None:
+            from app.services.app_catalogue.runs import get_app_run_queue
+
+            queue = get_app_run_queue()
+        return queue.list_jobs(limit=limit)
+
     return {
         "workflow": workflow_provider,
         "research": research_provider,
         "model-download": model_provider,
         "app": app_provider,
+        "app-run": app_run_provider,
         "sync:connection": connection_provider,
         "sync:maintenance": maintenance_provider,
         "roundtable": roundtable_provider,

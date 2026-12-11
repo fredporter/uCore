@@ -252,3 +252,45 @@ async def test_queue_endpoint_mission_fixture(tmp_path, monkeypatch):
         assert bad_mission.status == 400
         everything = await (await client.get("/api/queue")).json()
         assert everything["count"] >= 3
+
+@pytest.mark.parametrize("raw,bucket", [
+    ("queued", "queued"), ("preparing", "executing"), ("running", "executing"),
+    ("cancelling", "executing"), ("completed", "completed"), ("cancelled", "cancelled"),
+    ("failed", "needs_attention"), ("timed_out", "needs_attention"),
+])
+def test_app_run_bucket_mapping(raw, bucket):
+    receipt = uq.normalize_app_run({
+        "id": "run-1", "app_id": "demo-app", "title": "Run Demo App",
+        "state": raw, "attempts": 1, "mission_id": M1, "image": "example.test/demo@sha256:" + "a" * 64,
+        "network": "none", "credentials": ["DEMO_TOKEN"], "container_name": "ucore-apprun-run-1",
+        "created": "2026-01-01T00:00:00+00:00", "receipt": {"log_truncated": False, "outputs": [{"path": "result.txt"}]},
+    })
+    assert receipt["bucket"] == bucket and receipt["raw_state"] == raw
+    assert receipt["kind"] == "app-run" and receipt["source_id"] == "run-1"
+    assert receipt["mission_id"] == M1 and receipt["auto_retry"] is False
+    assert receipt["result_ref"]["app_id"] == "demo-app"
+    assert receipt["result_ref"]["credentials"] == ["DEMO_TOKEN"]
+    assert "app-run" in uq.KINDS
+
+
+def test_app_run_retry_safe_respects_attempts_cap():
+    capped = uq.normalize_app_run({"id": "run-2", "app_id": "demo-app", "state": "failed", "attempts": 3, "mission_id": None})
+    assert capped["retry_safe"] is False
+
+
+@pytest.mark.asyncio
+async def test_app_run_mission_filter_is_explicit_only():
+    queue = uq.UnifiedQueue(providers={
+        "app-run": lambda limit: [
+            {"id": "run-mine", "app_id": "demo-app", "state": "running", "attempts": 1, "mission_id": M1},
+            {"id": "run-other", "app_id": "demo-app", "state": "failed", "attempts": 1, "mission_id": None},
+        ],
+        "app": lambda limit: [
+            {"app_id": "demo-app", "attempt": {"id": "demo-app", "attempted_at": "2026-01-01T00:00:00+00:00", "failed_step": "verify", "error": "digest mismatch", "mission_id": M1}, "install_root": "/tmp/apps/demo-app"},
+        ],
+    })
+    mine = await queue.collect(mission_id=M1)
+    assert {r["source_id"] for r in mine} == {"run-mine", "demo-app"}
+    assert {r["kind"] for r in mine} == {"app-run", "app"}
+    by_kind = await queue.collect(kind="app-run")
+    assert {r["source_id"] for r in by_kind} == {"run-mine", "run-other"}
