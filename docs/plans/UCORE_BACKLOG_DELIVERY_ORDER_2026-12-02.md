@@ -618,3 +618,40 @@ only. `capabilities.py` untouched; global `qualified` stays `False`. No board ro
 were moved by this amendment; the edges above are the record the board takes.
 
 record the board takes.
+
+Amendment 2026-12-11 (K10 round): `8707b` K10 keeps its physical Act-16
+row but ships a bounded dry-run fixture pass now (the K14 precedent — a
+fixture pass may precede its gate, closure may not). Edges recorded
+(board operator creates; no rows moved): `8707b` **After `1683f` A06**
+(hard, satisfied-by-code — the registry lifecycle shipped 2026-12-10;
+`SkillMeta` version/provenance/requires/optional/uninstall_effects plus
+the v2 catalogue roll-up; do not re-implement); `8707b` **After `a46e5`
+K09** (hard for closure only, currently unsatisfied — K09 sits at Act 20
+and must land its direct API matrix, no display-toggle/WordPress
+escalation, owner recovery, grant/revoke and migration rollback before
+any Wizard/canon permission qualification is claimed for K10; pass 1
+reuses only today's predicates: authenticated non-guest, no new
+capability invented); soft/satisfied **After `60784` A05** (job pattern),
+**After `a80a9` C04 / `780ec`** (register + UI reliability, on `main`),
+**After `ec4f6` K03** (Act 10, satisfied — overlay/editions contracts
+exist; soft because pass 1 writes no canon). Explicitly no edge:
+`22c21` A02 (Act 14), `1d243` K06 (Act 15), `791b3` (Act 13) for the
+manual pass (`791b3` becomes hard-before only if unattended scheduled
+curation is ever claimed). Followers (unchanged): `fb070` K11 (Act 17)
+hard-After `8707b` — the report schema + classify labels are its content
+contract; `90aa6` K12 (physical Act 12) hard-After `8707b` + `ec4f6`
+per its card text, semantically after K10's contract subtask;
+`2c647` K14 hard-After `fb070`/`ec4f6`/`a46e5` (transitively K10, no new
+direct edge); `3f392` K13 (Act 21) soft consumer After `8707b` (the
+Wizard catalogue publishes the curation skills) alongside its existing
+hard K09+A06 text. Operator decisions adopted as recommended defaults
+(D1–D8): edges-only at Act 16, no rows moved; dry-run-only pass 1
+(writes deferred to K03/K09); five stage skills in one module; gate =
+authenticated non-guest reusing today's predicates; AI = seam + fake in
+tests only; caps mirror roundtable (depth 20 / attempts 3, batch cap 50,
+5 MiB per file); classify vocabulary `personal|shared|seed|canon|
+needs-attention` with unknown licence -> `needs-attention` (canon never
+assigned in pass 1); state at `$UDOS_HOME/runtime/curation/curation.db`
+(remove = delete that visible file). **K10 is not closed** pending K09.
+No board rows were moved by this amendment; the edges above are the
+record the board takes.
