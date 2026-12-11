@@ -101,6 +101,21 @@ class RuntimeDeviceDeliveryAPITest(AioHTTPTestCase):
         assert assessment["profiles"]["cinnamon-full"]["compatible"] is True
         assert assessment["preferred_profile"] == "cinnamon-full"
 
+    async def test_sonic_paths_resolve_from_settings(self):
+        # K14 S6: no hard-coded home roots; both neighbours derive from
+        # settings.udos_root.
+        import os
+
+        from app.core.settings import settings
+
+        cli = runtime_device_api.get_sonic_cli_path()
+        ucode = runtime_device_api.get_ucode_path()
+        assert cli == Path(settings.udos_root).expanduser() / "SonicScrewdriver" / "cli"
+        assert ucode == Path(settings.udos_root).expanduser() / "uCode"
+        source = Path(runtime_device_api.__file__).read_text(encoding="utf-8")
+        assert "Path.home" not in source
+        assert os.path.basename(str(cli)) == "cli"
+
     async def test_inspect_device_requires_observed_inventory(self):
         resp = await self.client.post("/api/runtime/profiles/inspect", json={})
 

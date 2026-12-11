@@ -18,26 +18,37 @@ from typing import Any, Dict, List, Optional
 
 from aiohttp import web
 
+from app.core.settings import settings
+
 log = logging.getLogger("ucore.runtime_device")
 
+
 def get_udos_home() -> Path:
-    return Path(os.environ.get("UDOS_HOME", Path.home() / "Code" / ".udos")).expanduser()
+    return Path(settings.udos_home).expanduser()
 
 
 def get_ucode_programs_dir() -> Path:
-    # Standard repository location: ~/Code/uCode/programs
-    code_dir = Path.home() / "Code"
-    ucode_programs = code_dir / "uCode" / "programs"
+    # Settings-resolved: <udos_root>/uCode/programs, then UDOS_HOME capsules.
+    ucode_programs = Path(settings.udos_root).expanduser() / "uCode" / "programs"
     if ucode_programs.exists():
         return ucode_programs
-    # Fallback to local capsules under UDOS_HOME
     return get_udos_home() / "capsules"
+
+
+def get_sonic_cli_path() -> Path:
+    """Sonic CLI root resolved from settings (``settings.udos_root``), never a hard-coded home."""  # noqa: E501
+    return Path(settings.udos_root).expanduser() / "SonicScrewdriver" / "cli"
+
+
+def get_ucode_path() -> Path:
+    """uCode repo root resolved from settings (``settings.udos_root``)."""
+    return Path(settings.udos_root).expanduser() / "uCode"
 
 
 def _load_sonic_catalogue():
     from ucode_runtime.depot_status import resolve_depot_root
 
-    sonic_cli_path = Path.home() / "Code" / "SonicScrewdriver" / "cli"
+    sonic_cli_path = get_sonic_cli_path()
     if sonic_cli_path.is_dir() and str(sonic_cli_path) not in sys.path:
         sys.path.insert(0, str(sonic_cli_path))
     from sonic.lib.catalogue import build_snapshot, load_catalogue
@@ -58,7 +69,7 @@ def get_sonic_profiles() -> Dict[str, Any]:
     """Retrieve Linux Mint profile specifications from Sonic or bundled fallback."""
     try:
         # Try import from SonicScrewdriver
-        sonic_cli_path = (Path.home() / "Code" / "SonicScrewdriver" / "cli").resolve()
+        sonic_cli_path = get_sonic_cli_path().resolve()
         if str(sonic_cli_path) not in sys.path and sonic_cli_path.exists():
             sys.path.insert(0, str(sonic_cli_path))
         from sonic.lib.mint_profiler import load_profile_spec
@@ -120,7 +131,7 @@ async def handle_inspect_device(request: web.Request) -> web.Response:
         return web.json_response({"error": "Provide an observed hardware inventory"}, status=400)
 
     try:
-        sonic_cli_path = (Path.home() / "Code" / "SonicScrewdriver" / "cli").resolve()
+        sonic_cli_path = get_sonic_cli_path().resolve()
         if str(sonic_cli_path) not in sys.path and sonic_cli_path.exists():
             sys.path.insert(0, str(sonic_cli_path))
         from sonic.lib.mint_profiler import inspect_hardware_compatibility
@@ -192,7 +203,7 @@ async def handle_authorize_capsule(request: web.Request) -> web.Response:
         return web.json_response({"status": "error", "message": f"Capsule '{capsule_id}' not found"}, status=404)
 
     try:
-        ucode_path = (Path.home() / "Code" / "uCode").resolve()
+        ucode_path = get_ucode_path().resolve()
         if str(ucode_path) not in sys.path and ucode_path.exists():
             sys.path.insert(0, str(ucode_path))
         from ucode_runtime.capsule_package import CapsulePackage
