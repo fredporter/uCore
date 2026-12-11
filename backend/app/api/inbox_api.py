@@ -146,3 +146,39 @@ def register_inbox_routes(app: web.Application) -> None:
     app.router.add_get("/api/inbox/items", handle_list_items)
     app.router.add_get("/api/inbox/items/{item_id}", handle_get_item)
     app.router.add_post("/api/inbox/items/{item_id}/attach", handle_attach_item)
+    app.router.add_get("/api/inbox/triggers", handle_list_triggers)
+    app.router.add_post("/api/inbox/triggers/{trigger_id}/enabled", handle_set_trigger_enabled)
+
+
+async def handle_list_triggers(request: web.Request) -> web.Response:
+    """GET /api/inbox/triggers - this profile's reviewed bindings."""
+    from app.services.inbox_triggers import load_triggers
+
+    owner = _active_owner()
+    triggers = [t for t in load_triggers() if t.owner == owner]
+    return web.json_response({"triggers": [
+        {"trigger_id": t.trigger_id, "owner": t.owner, "workflow_id": t.workflow_id,
+         "recipe_version_hash": t.recipe_version_hash, "enabled": t.enabled}
+        for t in triggers
+    ]})
+
+
+async def handle_set_trigger_enabled(request: web.Request) -> web.Response:
+    """POST /api/inbox/triggers/{trigger_id}/enabled {enabled} - pause/resume."""
+    from app.services.inbox_triggers import load_triggers, save_triggers, set_enabled
+
+    owner = _active_owner()
+    trigger_id = request.match_info.get("trigger_id", "")
+    try:
+        body = await request.json()
+    except Exception:
+        return web.json_response({"error": "JSON body with enabled required"}, status=400)
+    enabled = (body or {}).get("enabled")
+    if not isinstance(enabled, bool):
+        return web.json_response({"error": "enabled must be a boolean"}, status=400)
+    triggers = load_triggers()
+    mine = [t for t in triggers if t.trigger_id == trigger_id and t.owner == owner]
+    if not mine:
+        return web.json_response({"error": "Trigger not found"}, status=404)
+    save_triggers(set_enabled(triggers, trigger_id, enabled))
+    return web.json_response({"trigger_id": trigger_id, "enabled": enabled})

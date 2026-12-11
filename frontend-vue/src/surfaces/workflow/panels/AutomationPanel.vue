@@ -47,6 +47,20 @@
           <UButton v-if="wf.recipeRunId" variant="secondary" :disabled="wf.recipeBusy" @click="() => wf.resumeRun(wf.recipeRunId)">Resume run</UButton>
         </div>
         <p v-if="runStatus" role="status">Run {{ wf.recipeRunId }}: {{ runStatus }}</p>
+        <section class="recipe-trigger" aria-label="On file arrival trigger">
+          <h5>On file arrival</h5>
+          <p v-if="triggerError" role="alert">{{ triggerError }}</p>
+          <p v-else-if="!triggers.length" class="wf-muted">No reviewed trigger configured for this profile.</p>
+          <ul v-else class="wf-list">
+            <li v-for="trigger in triggers" :key="trigger.trigger_id" class="wf-card">
+              <div class="wf-card__body">
+                <strong>On file arrival</strong>
+                <p class="wf-card__detail">Recipe {{ trigger.recipe_version_hash.slice(0, 8) }} · {{ trigger.enabled ? 'enabled' : 'paused' }}</p>
+              </div>
+              <UButton variant="secondary" :disabled="triggerBusy" @click="toggleTrigger(trigger)">{{ trigger.enabled ? 'Pause' : 'Enable' }}</UButton>
+            </li>
+          </ul>
+        </section>
       </template>
     </section>
 
@@ -141,6 +155,40 @@ const runStatus = computed(() => wf.workflowRuns.find(r => r.run_id === wf.recip
 
 watch(draft, (value) => { wf.recipeText = value; });
 
+const triggers = ref<Array<{ trigger_id: string; workflow_id: string; recipe_version_hash: string; enabled: boolean }>>([]);
+const triggerBusy = ref(false);
+const triggerError = ref("");
+
+async function loadTriggers() {
+  try {
+    const res = await fetch(`${SNACKBAR_BASE}/api/inbox/triggers`, { signal: AbortSignal.timeout(8000) });
+    if (res.ok) {
+      const data = await res.json();
+      triggers.value = Array.isArray(data.triggers) ? data.triggers : [];
+    }
+  } catch { /* trigger controls are supplementary until a binding exists */ }
+}
+
+async function toggleTrigger(trigger: { trigger_id: string; enabled: boolean }) {
+  triggerBusy.value = true;
+  triggerError.value = "";
+  try {
+    const res = await fetch(`${SNACKBAR_BASE}/api/inbox/triggers/${encodeURIComponent(trigger.trigger_id)}/enabled`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: !trigger.enabled }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || `HTTP ${res.status}`);
+    }
+    await loadTriggers();
+  } catch (e: any) {
+    triggerError.value = e.message || "Trigger change failed";
+  } finally { triggerBusy.value = false; }
+}
+
 async function refresh() {
   await Promise.all([wf.fetchWorkflowDefinitions(), wf.fetchWorkflowRuns()]);
   try {
@@ -166,7 +214,7 @@ async function saveAndRun() {
   await wf.runRecipeOnce(workflowId, input);
 }
 
-onMounted(refresh);
+onMounted(() => { void refresh(); void loadTriggers(); });
 </script>
 
 <style scoped>
