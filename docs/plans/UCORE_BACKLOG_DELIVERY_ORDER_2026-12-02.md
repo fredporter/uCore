@@ -164,6 +164,24 @@ not a shipped gate. Board edges restated: `6579c` K07 is **After `ec4f6`**
 dependencies recorded on the K07 card: `7e8b4` C02 (global-knowledge) and
 `98110` C01 (uCorePub) own canon/Publish remote truth; `f919b` consumes K07's
 inventory and is not blocked by its read-only pass; `90aa6` K12 / `2c647` K14
+
+Amendment 2026-12-11 (4a28b Global Knowledge and User Vault completion
+sprint, bounded uCore pass): `4a28b` is the umbrella sprint narrative for
+K1–K5 and stays a **reference**, not dispatchable work — it is already
+listed under "Sprint narratives" below. The work it describes is carried by
+its Wave 5 card `ec4f6` K03, preceded by `98110` C01 (uCorePub owns the K2
+compiler and datasets manifest), `7e8b4` C02 (global-knowledge owns the K1
+core-scope inventory disposition) and `fdf6b` K01 (interest selection K03
+consumes). `a05d6` K08 demotes to **After `ec4f6`, `6579c` and `6efca`**;
+`6579c` K07 stays After `ec4f6` (parallel with `6efca` K04) and is
+dispositioned by its 2026-12-11 handover. Closeout rule: `4a28b` closes
+only after `98110` + `7e8b4` + `ec4f6` carry their evidence; K1/K2 cannot
+close from this repository. The bounded first pass in this repo is S1
+migration-preview tests, S2 formatter byte-stability, S3 K5 staging
+rehearsal and S4 release record — see
+`docs/plans/KNOWLEDGE_K5_RELEASE_RECORD_2026-12-11.md`. No board rows were
+moved by this amendment; the edges above are the record the board takes.
+
 are soft follow-ons consuming the disposition register.
 
 Amendment 2026-12-10 (A05 round): `60784` A05 shipped as one bounded durable

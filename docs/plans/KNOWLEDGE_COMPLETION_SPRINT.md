@@ -318,4 +318,47 @@ material held for review. Wizard approval and standards selection remain
 open. The fixture edition evidence
 covers repeatable builds and feed round trips. The approved package still
 needs the staging install, browser acceptance and recovery record required
+
+## Bounded uCore pass, 11 December 2026 (S0–S4)
+
+This round implements the uCore-owned slice of K3/K4/K5 from disposable
+fixtures only. K1 (core-scope inventory disposition, `7e8b4` C02) and K2
+(publisher datasets/standards/feeds, `98110` C01) live in other
+repositories and cannot close from here; the board edges are recorded in
+`UCORE_BACKLOG_DELIVERY_ORDER_2026-12-02.md` (Amendment 2026-12-11, `4a28b`).
+
+- **S1** — `backend/tests/test_user_vault_migration_preview.py` covers the
+  read-only script `scripts/preview_user_vault_migration.py`: retained /
+  move_candidate / conflict / manual_review / sandbox_conversion_review,
+  casefold collisions, loose docs → Sandbox, symlinked directories
+  excluded, and tree hashes identical before and after `preview()`.
+- **S2** — `backend/tests/test_markdown_intake_format.py` pins
+  `format(format(x)) == format(x)` byte-for-byte for local Markdown, text,
+  HTML and feed-entry fixtures; malformed frontmatter is reported by
+  `check_intake_markdown`, not rewritten. One minimal fix in
+  `markdown_import_pipeline.py` if the second pass diverges.
+- **S3** — `backend/tests/knowledge/test_editions_k5_rehearsal.py` stages,
+  verifies, tamper-refuses, activates to a disposable Public root, checks
+  `status`, and rolls back. The JSON dataset rides as an ordinary `.json`
+  payload file (`editions.py` has no `datasets` field). Feed re-import is
+  behind `importorskip("udos_publishing…")`; Literature reads via
+  `UKNOWLEDGE_GLOBAL_ROOT` pointed at the activated root.
+- **S4** — `docs/plans/KNOWLEDGE_K5_RELEASE_RECORD_2026-12-11.md` records
+  source revisions, the package digest, staging results, the rollback
+  procedure and every skip/blocker verbatim. The browser walkthrough runs
+  against disposable environment roots only — no writes to the live
+  Vault/Public.
+
+Deferred, unchanged: K1 disposition and standards selection (`7e8b4`), K2
+publisher work (`98110`), live scheduled feed retrieval, full plate
+rendering, case-sensitive-volume run, SilverBullet Desktop, cloud
+transport, delta packages, Setup editions surface, and live-vault
+migration apply. S5 (reader consuming `active.json` when
+`UKNOWLEDGE_GLOBAL_ROOT` is unset) is conditional on operator approval and
+is not part of this pass.
+
+The K1–K5 production release gate remains open until the approved-package
+staging install, browser acceptance and recovery record are evidenced
+against real (not fixture) inputs.
+
 by K5.
