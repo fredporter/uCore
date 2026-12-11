@@ -112,9 +112,16 @@ focused frontend 15 passed; `npm run type-check` exit 0.
   `test_workflow_api` — green (102 passed at Subtask 2 checkpoint).
 - Focused frontend: `WorkflowQueuePanel`, `LocalAssistantPanel`,
   `SnackbarAppsPanel`, `BrowserUISurface` — green (20 passed at Subtask 3).
-- `ruff check` on touched Python clean; `git diff --check` clean;
-  `bash scripts/validate_planning_governance.sh` passes (Subtask 1);
-  `python3 scripts/check_home_path_policy.py` — see round record.
+- `python3 scripts/check_home_path_policy.py` exit 0; planning-governance
+  script passes; `git diff --check` clean.
+- Full suites at round end: frontend `npm run test` 383 passed (97 files) and
+  `npm run type-check` exit 0; backend `pytest -q backend/tests` 2022 passed,
+  1 skipped, **4 failed — all pre-existing on baseline `02d3ec2`** (verified by
+  re-running the same four at `02d3ec2` in a throwaway worktree: maintenance
+  shadow counts read live `UDOS_HOME` receipts, launcher discovery sees the
+  live `homenook` install, software-library vs sibling GK drift, uCode
+  terminal protocol drift). None touch this card's files; recorded here rather
+  than fixed out of scope.
 - Commits: `50f2278` (docs S1) · `6f24660` (backend S2) · `9b12e7d`
   (frontend S3) · this handover (S4).
 
