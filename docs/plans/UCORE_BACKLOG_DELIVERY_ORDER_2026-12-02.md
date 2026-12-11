@@ -425,3 +425,46 @@ routes, settings vault roots, tasker metadata) are outside this card's
 files and the backend trio passes locally on `main`; `vue-tsc` exits 0.
 No board rows were moved by this amendment; the edges above are the record
 the board takes.
+
+Amendment 2026-12-11 (a10c2 round): `a10c2` Safari review shipped as a
+verification-and-closeout pass over the tab-strip, scheduler-admin and
+PWA/HTTPS work already landed on `main` (PR #75 + successors; handover:
+`docs/handovers/A10C2_SAFARI_GATE_C_CLOSEOUT_2026-12-11.md`). Placement:
+`a10c2` keeps its physical Act-10 slot but is reclassified semantically
+as a **Wave-5 verification lane** card, parallel-safe with `ec4f6` K03
+(Act 11), `2c647` and `90aa6`; it settles via the Wave-1
+review-disposition path (line 82 above). Edges recorded (board operator
+creates; confirm `1506c7d`/`f919b`/`791b3`/`7029f` current columns):
+`a10c2` **After `1506c7d`** (Act 4, hard-disposition — already recorded
+at lines 210–211 above; satisfied-by-code per its handover);
+`a10c2` **After `f919b`** (Act 5, disposition-only — "one mainline truth
+before float evidence", line 338–340 above);
+`a10c2` **After `791b3`** (Act 14, disposition-only, scheduler leg only —
+hard-before any unattended scheduled claim; the tab-strip/PWA legs do
+not depend on it); `a10c2` soft **After the Bangle set** (`15754` →
+`6d418`/`3bb0c` → `1c160` → `9a806`, umbrella `67f9a`) for visual
+hand-checks only — its two named gaps (BrowserUI "open in Bangle",
+`WorkspaceTree` mounting) are excluded from this card's capture claims;
+`a10c2` is explicitly **not After `202a4`** (F10, Act 9) — per the F10
+amendment above, "Nothing in Act 10–13 depends on F10 (`a10c2`, `ec4f6`,
+`2c647`, `90aa6` are independent)"; physical order is queue truth, not a
+dependency. Conversely **`7029f` (Gate C) After `a10c2`** for its
+evidence record only, plus its external prerequisites — closing `a10c2`
+must not be read as unblocking Gate C. Operator decisions adopted
+from the plan: D1 verification-over-landed-code closure (precedent
+`780ec`/`a05d6`/K05); D2 edges as above; D3 placeholder icons kept
+pending design sign-off (owner + deferral in the handover); D4 keep the
+env-gated `devOptions` (`UCORE_PWA_DEV=1`) rather than the Stage-3e
+unconditional form; D5 Gate C stays queued under `7029f` (S5 probes:
+no HA instance advertised or reachable, HomeNook :7890 down,
+`HOMENOOK_ENABLE_HA` unset — no mock substituted); D6 permanent
+mkcert/:5176 HTTPS tooling + local CA trust stays, superseding Stage
+3e's temporary cleanup. Gap closed in this round: the claimed
+`e2e/sprint-verification.spec.ts` narrow tab-strip case never landed in
+this repo — restored as `frontend-vue/e2e/surface-tab-strip.spec.ts`
+(390px reveal on `/ucode`, `/system`, `/workflow`, dashboard; 1280px
+no-fade check), pinned against the live routes because the original
+`/engineering?section=grid-recipes` deep link no longer resolves to a
+tab surface (`/developer` → `/`, `/engineering` → not-found).
+No board rows were moved by this amendment; the edges above are the
+record the board takes.
