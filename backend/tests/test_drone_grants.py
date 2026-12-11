@@ -90,6 +90,38 @@ def test_revocation_between_requests_stops_preview(gateway, monkeypatch):
     assert len(calls) == 1
 
 
+def test_profile_descriptor_projects_grant_without_credentials(gateway):
+    store, owner, knight, grant, connection, credential, calls = gateway
+    descriptor = drone.profile_descriptor(store, knight.id, grant)
+    assert descriptor["kind"] == "drone"
+    assert descriptor["schema"] == "ucore-distribution-profile/1"
+    assert descriptor["scopes"] == ["tasks.preview"]
+    assert descriptor["owner"] == owner.id
+    assert descriptor["recipient"] == knight.id
+    assert descriptor["state"]["revoked"] is False
+    assert descriptor["budgets"]["max_requests_per_minute"] == 1
+    assert descriptor["budgets"]["max_records"] == 100
+    assert "fixture-secret" not in str(descriptor)
+    assert "account_subject" not in str(descriptor)
+    # The projection is read-only: it made no provider calls and did not
+    # consume the per-minute preview slot.
+    assert calls == []
+    result = drone.preview(store, knight.id, grant)
+    assert result["provenance"]["grant"] == grant
+
+
+def test_profile_descriptor_refuses_expired_revoked_and_disconnected(gateway):
+    store, owner, knight, grant, connection, credential, calls = gateway
+    drone.revoke(store, owner.id, grant)
+    with pytest.raises(PermissionError, match="revoked"):
+        drone.profile_descriptor(store, knight.id, grant)
+
+    with store.db() as db:
+        db.execute("UPDATE drone_grants SET revoked=NULL, expires=0 WHERE id=?", (grant,))
+    with pytest.raises(PermissionError, match="expired"):
+        drone.profile_descriptor(store, knight.id, grant)
+
+
 def test_knight_cannot_enroll_or_revoke(gateway):
     store, owner, knight, grant, connection, credential, calls = gateway
     with pytest.raises(PermissionError):

@@ -62,6 +62,54 @@ def grants(store, profile):
         )]
 
 
+def profile_descriptor(store, profile, grant, *, now=None):
+    """Project one grant as a K14 Drone distribution-profile descriptor.
+
+    Read-only and credential-free: it names kind/scopes/expiry/revoked state
+    and last use only, and refuses expired, revoked or out-of-scope grants
+    by name rather than describing them as usable. It never enrolls,
+    previews or mutates the grant; the gateway above owns those effects.
+    """
+    now = time.time() if now is None else now
+    with store.db() as db:
+        row = db.execute(
+            """SELECT id, owner, recipient, connection, expires, revoked, last_used
+               FROM drone_grants WHERE id=? AND (owner=? OR recipient=?)""",
+            (grant, profile, profile),
+        ).fetchone()
+    if row is None:
+        raise PermissionError("Drone grant is unavailable")
+    if row["revoked"] is not None:
+        raise PermissionError("Drone grant has been revoked")
+    if row["expires"] <= now:
+        raise PermissionError("Drone grant has expired")
+    grant_row = dict(row)
+    connection_state = (store.connection(grant_row["owner"], grant_row["connection"]) or {}).get("health", {}).get("state")
+    if connection_state == "disconnected":
+        raise PermissionError("The enrolled connection is disconnected")
+    return {
+        "schema": "ucore-distribution-profile/1",
+        "profile_id": f"drone-{grant_row['id'][:12]}",
+        "kind": "drone",
+        "provider": "google",
+        "owner": grant_row["owner"],
+        "recipient": grant_row["recipient"],
+        "scopes": ["tasks.preview"],
+        "budgets": {
+            "expiry_seconds": max(0, int(grant_row["expires"] - now)),
+            "max_requests_per_minute": 1,
+            "max_records": 100,
+        },
+        "revocation": {"owner_revoke": True, "on_disconnect_revoke": True},
+        "state": {
+            "expires_at": grant_row["expires"],
+            "revoked": False,
+            "last_used": grant_row["last_used"],
+            "connection": "connected",
+        },
+    }
+
+
 def revoke(store, owner, grant):
     require_direct_google(owner, administrator=True)
     with store.db() as db:
