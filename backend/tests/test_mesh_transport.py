@@ -193,9 +193,24 @@ async def test_start_creates_no_tasks_and_sends_nothing(monkeypatch: pytest.Monk
     assert sent == []
 
 
+def _mesh_identity():
+    return {
+        "authenticated": True,
+        "active_profile_id": "alice",
+        "active_profile": {"id": "alice", "name": "Alice", "role": "knight"},
+    }
+
+
 @pytest.fixture
-async def mesh_client(tmp_path: Path):
-    """Create test client for mesh API."""
+async def mesh_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Create test client for mesh API (K15-gated)."""
+    # connections_api imported get_full_identity by-name: patch both seams.
+    monkeypatch.setattr(
+        "app.services.identity.get_full_identity", lambda: _mesh_identity()
+    )
+    monkeypatch.setattr(
+        "app.api.connections_api.get_full_identity", lambda: _mesh_identity()
+    )
     app = web.Application()
     register_bitchat_routes(app)
     async with TestClient(TestServer(app)) as client:
