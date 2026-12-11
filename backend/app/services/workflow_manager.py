@@ -87,6 +87,13 @@ class WorkflowManager:
                     steps TEXT NOT NULL,
                     owner TEXT NOT NULL DEFAULT 'default',
                     mission_id TEXT,
+                    idempotency_key TEXT,
+                    source TEXT NOT NULL DEFAULT 'manual',
+                    correlation_id TEXT,
+                    resumed_from TEXT,
+                    admission TEXT NOT NULL DEFAULT '{}',
+                    cancel_requested INTEGER NOT NULL DEFAULT 0,
+                    cancel_reason TEXT,
                     FOREIGN KEY (workflow_id)
                         REFERENCES workflows(id)
                 )
@@ -103,8 +110,28 @@ class WorkflowManager:
             run_columns = {
                 row["name"] for row in conn.execute("PRAGMA table_info(workflow_runs)").fetchall()
             }
-            if "mission_id" not in run_columns:
-                conn.execute("ALTER TABLE workflow_runs ADD COLUMN mission_id TEXT")
+            # Additive Gate A columns (791b3): an existing store gains them in place
+            # and keeps every row; the idempotency uniqueness is enforced by a
+            # partial index so legacy rows with NULL keys never collide.
+            for column, ddl in (
+                ("mission_id", "ALTER TABLE workflow_runs ADD COLUMN mission_id TEXT"),
+                ("idempotency_key", "ALTER TABLE workflow_runs ADD COLUMN idempotency_key TEXT"),
+                ("source", "ALTER TABLE workflow_runs ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'"),
+                ("correlation_id", "ALTER TABLE workflow_runs ADD COLUMN correlation_id TEXT"),
+                ("resumed_from", "ALTER TABLE workflow_runs ADD COLUMN resumed_from TEXT"),
+                ("admission", "ALTER TABLE workflow_runs ADD COLUMN admission TEXT NOT NULL DEFAULT '{}'"),
+                ("cancel_requested", "ALTER TABLE workflow_runs ADD COLUMN cancel_requested INTEGER NOT NULL DEFAULT 0"),
+                ("cancel_reason", "ALTER TABLE workflow_runs ADD COLUMN cancel_reason TEXT"),
+            ):
+                if column not in run_columns:
+                    conn.execute(ddl)
+            conn.execute(
+                """
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_workflow_runs_idempotency
+                ON workflow_runs(owner, workflow_id, idempotency_key)
+                WHERE idempotency_key IS NOT NULL AND idempotency_key != ''
+                """
+            )
             conn.execute("""CREATE TABLE IF NOT EXISTS missions (
                 id TEXT PRIMARY KEY, profile TEXT NOT NULL, title TEXT NOT NULL,
                 status TEXT NOT NULL DEFAULT 'active', binder TEXT NOT NULL DEFAULT '',
@@ -341,6 +368,40 @@ class WorkflowManager:
         logs.reverse()
         return logs
 
+    @staticmethod
+    def _run_row(row: sqlite3.Row) -> dict[str, Any]:
+        """Project one ``workflow_runs`` row to the public receipt shape.
+
+        Legacy rows (pre-Gate-A schema, or rows written before a column existed)
+        read the same defaults :meth:`_init_db` backfills, so every consumer sees
+        ``idempotency_key``/``source``/``correlation_id``/``resumed_from``/
+        ``admission``/``cancel_requested``/``cancel_reason`` without KeyErrors.
+        """
+        keys = row.keys()
+        admission_raw = row["admission"] if "admission" in keys else "{}"
+        try:
+            admission = json.loads(admission_raw or "{}")
+        except (TypeError, ValueError):
+            admission = {}
+        return {
+            "run_id": row["run_id"],
+            "workflow_id": row["workflow_id"],
+            "workflow_name": row["workflow_name"],
+            "started_at": row["started_at"],
+            "finished_at": row["finished_at"],
+            "status": row["status"],
+            "steps": json.loads(row["steps"] or "[]"),
+            "mission_id": row["mission_id"] if "mission_id" in keys else None,
+            "idempotency_key": row["idempotency_key"] if "idempotency_key" in keys else None,
+            "source": (row["source"] if "source" in keys else None) or "manual",
+            "correlation_id": row["correlation_id"] if "correlation_id" in keys else None,
+            "resumed_from": row["resumed_from"] if "resumed_from" in keys else None,
+            "admission": admission if isinstance(admission, dict) else {},
+            "cancel_requested": bool(row["cancel_requested"]) if "cancel_requested" in keys else False,
+            "cancel_reason": row["cancel_reason"] if "cancel_reason" in keys else None,
+            "owner": row["owner"] if "owner" in keys else "default",
+        }
+
     def checkpoint_run(
         self,
         *,
@@ -371,16 +432,31 @@ class WorkflowManager:
             row = conn.execute(query, tuple(params)).fetchone()
         if row is None:
             return None
-        return {
-            "run_id": row["run_id"],
-            "workflow_id": row["workflow_id"],
-            "workflow_name": row["workflow_name"],
-            "started_at": row["started_at"],
-            "finished_at": row["finished_at"],
-            "status": row["status"],
-            "steps": json.loads(row["steps"] or "[]"),
-            "mission_id": row["mission_id"],
-        }
+        return self._run_row(row)
+
+    def get_run_by_idempotency_key(
+        self, *, owner: str, workflow_id: str, idempotency_key: str
+    ) -> dict[str, Any] | None:
+        """Fetch the one admitted run for (owner, workflow, key), if any."""
+        if not idempotency_key:
+            return None
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM workflow_runs WHERE owner = ? AND workflow_id = ? AND idempotency_key = ?",
+                (owner, workflow_id, idempotency_key),
+            ).fetchone()
+        return self._run_row(row) if row else None
+
+    def get_running_run(
+        self, *, owner: str, workflow_id: str
+    ) -> dict[str, Any] | None:
+        """Fetch the currently-running run for (owner, workflow), if any (single-flight)."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM workflow_runs WHERE owner = ? AND workflow_id = ? AND status = 'running' ORDER BY started_at DESC LIMIT 1",
+                (owner, workflow_id),
+            ).fetchone()
+        return self._run_row(row) if row else None
 
     def start_run(
         self,
@@ -391,32 +467,71 @@ class WorkflowManager:
         started_at: str,
         owner: str = "default",
         mission_id: str | None = None,
-    ) -> dict[str, Any]:
-        """Persist admission before the first step so an interruption leaves a record."""
+        idempotency_key: str | None = None,
+        source: str = "manual",
+        correlation_id: str | None = None,
+        resumed_from: str | None = None,
+        admission: dict[str, Any] | None = None,
+    ) -> tuple[dict[str, Any], bool]:
+        """Durably admit a run before its first step; report created-vs-existing.
+
+        Returns ``(row, created)``. ``INSERT OR IGNORE`` against both the
+        ``run_id`` primary key and the partial ``(owner, workflow_id,
+        idempotency_key)`` unique index makes admission the single-winner
+        point: a replay (same key, or a reused deterministic run id) returns
+        the existing row with ``created=False`` and the caller must not
+        re-execute any step.
+        """
+        key = (idempotency_key or "").strip() or None
+        admission_json = json.dumps(admission or {}, sort_keys=True)
+        created = False
         with self._connect() as conn:
-            conn.execute(
+            cursor = conn.execute(
                 """
                 INSERT OR IGNORE INTO workflow_runs
                 (run_id, workflow_id, workflow_name, started_at,
-                 finished_at, status, steps, owner, mission_id)
-                VALUES (?, ?, ?, ?, '', 'running', '[]', ?, ?)
+                 finished_at, status, steps, owner, mission_id,
+                 idempotency_key, source, correlation_id, resumed_from, admission)
+                VALUES (?, ?, ?, ?, '', 'running', '[]', ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (run_id, workflow_id, workflow_name, started_at, owner, mission_id),
+                (
+                    run_id, workflow_id, workflow_name, started_at, owner, mission_id,
+                    key, source or "manual", correlation_id, resumed_from, admission_json,
+                ),
+            )
+            created = cursor.rowcount == 1
+            conn.commit()
+            if key:
+                row = conn.execute(
+                    "SELECT * FROM workflow_runs WHERE owner = ? AND workflow_id = ? AND idempotency_key = ?",
+                    (owner, workflow_id, key),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    "SELECT * FROM workflow_runs WHERE run_id = ?", (run_id,)
+                ).fetchone()
+        assert row is not None  # INSERT OR IGNORE + unique indexes guarantee a row
+        return self._run_row(row), created
+
+    def request_cancel(self, *, run_id: str, owner: str, reason: str = "user_cancelled") -> bool:
+        """Persist a cooperative cancel request visible to a fresh manager instance."""
+        with self._connect() as conn:
+            cursor = conn.execute(
+                "UPDATE workflow_runs SET cancel_requested = 1, cancel_reason = ? "
+                "WHERE run_id = ? AND owner = ? AND status = 'running'",
+                (reason, run_id, owner),
             )
             conn.commit()
+            return cursor.rowcount == 1
+
+    def is_cancel_requested(self, *, run_id: str, owner: str) -> bool:
+        """Read the durable cancel flag (survives restart, unlike ``run_control``)."""
+        with self._connect() as conn:
             row = conn.execute(
-                "SELECT * FROM workflow_runs WHERE run_id = ?", (run_id,)
+                "SELECT cancel_requested FROM workflow_runs WHERE run_id = ? AND owner = ?",
+                (run_id, owner),
             ).fetchone()
-        return {
-            "run_id": row["run_id"],
-            "workflow_id": row["workflow_id"],
-            "workflow_name": row["workflow_name"],
-            "started_at": row["started_at"],
-            "finished_at": row["finished_at"],
-            "status": row["status"],
-            "steps": json.loads(row["steps"] or "[]"),
-            "mission_id": row["mission_id"],
-        }
+        return bool(row and row["cancel_requested"])
 
     def recover_interrupted_runs(self, now: str | None = None) -> int:
         """Mark runs left in 'running' by a previous process as interrupted."""
@@ -444,8 +559,14 @@ class WorkflowManager:
         steps: list[dict[str, Any]],
         owner: str = "default",
         mission_id: str | None = None,
+        cancel_reason: str | None = None,
     ) -> dict[str, Any]:
-        """Save a completed workflow run."""
+        """Save a completed workflow run.
+
+        An admitted ``running`` row owned by ``owner`` is updated in place;
+        any other existing row is returned unchanged (a finished receipt is
+        idempotent and must never be overwritten by a replay).
+        """
         steps_json = json.dumps(steps)
 
         with self._connect() as conn:
@@ -453,29 +574,20 @@ class WorkflowManager:
                 "SELECT owner, status FROM workflow_runs WHERE run_id = ?",
                 (run_id,),
             ).fetchone()
-            # A completed row is idempotent; an admitted 'running' row is updated.
             if existing and not (
                 existing["status"] == "running" and existing["owner"] == owner
             ):
                 row = conn.execute(
                     "SELECT * FROM workflow_runs WHERE run_id = ?", (run_id,)
                 ).fetchone()
-                return {
-                    "run_id": row["run_id"],
-                    "workflow_id": row["workflow_id"],
-                    "workflow_name": row["workflow_name"],
-                    "started_at": row["started_at"],
-                    "finished_at": row["finished_at"],
-                    "status": row["status"],
-                    "steps": json.loads(row["steps"] or "[]"),
-                    "mission_id": row["mission_id"],
-                }
+                return self._run_row(row)
 
             if existing:
                 conn.execute(
                     """
                     UPDATE workflow_runs
-                    SET finished_at = ?, status = ?, steps = ?, workflow_name = ?
+                    SET finished_at = ?, status = ?, steps = ?, workflow_name = ?,
+                        cancel_reason = COALESCE(?, cancel_reason)
                     WHERE run_id = ? AND owner = ?
                     """,
                     (
@@ -483,6 +595,7 @@ class WorkflowManager:
                         status,
                         steps_json,
                         workflow_name,
+                        cancel_reason,
                         run_id,
                         owner,
                     ),
@@ -490,36 +603,30 @@ class WorkflowManager:
                 conn.commit()
             else:
                 conn.execute(
-                """
-                INSERT INTO workflow_runs
-                (run_id, workflow_id, workflow_name, started_at,
-                 finished_at, status, steps, owner, mission_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    run_id,
-                    workflow_id,
-                    workflow_name,
-                    started_at,
-                    finished_at,
-                    status,
-                    steps_json,
-                    owner,
-                    mission_id,
-                ),
-            )
-            conn.commit()
-
-        return {
-            "run_id": run_id,
-            "workflow_id": workflow_id,
-            "workflow_name": workflow_name,
-            "started_at": started_at,
-            "finished_at": finished_at,
-            "status": status,
-            "steps": steps,
-            "mission_id": mission_id,
-        }
+                    """
+                    INSERT INTO workflow_runs
+                    (run_id, workflow_id, workflow_name, started_at,
+                     finished_at, status, steps, owner, mission_id, cancel_reason)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        run_id,
+                        workflow_id,
+                        workflow_name,
+                        started_at,
+                        finished_at,
+                        status,
+                        steps_json,
+                        owner,
+                        mission_id,
+                        cancel_reason,
+                    ),
+                )
+                conn.commit()
+            row = conn.execute(
+                "SELECT * FROM workflow_runs WHERE run_id = ?", (run_id,)
+            ).fetchone()
+        return self._run_row(row)
 
     def has_binder_summary(
         self, owner: str, workflow_id: str, step_index: int, citation: dict[str, Any], provider: str
@@ -556,12 +663,7 @@ class WorkflowManager:
     ) -> list[dict[str, Any]]:
         """Fetch recent run history within the requested ownership boundary."""
         safe_limit = max(1, min(limit, 500))
-        query = """
-                SELECT run_id, workflow_id, workflow_name, started_at,
-                       finished_at, status, steps, mission_id
-                FROM workflow_runs
-                WHERE workflow_id = ?
-        """
+        query = "SELECT * FROM workflow_runs WHERE workflow_id = ?"
         params: list[Any] = [workflow_id]
         if owner is not None:
             query += " AND owner = ?"
@@ -571,22 +673,7 @@ class WorkflowManager:
         with self._connect() as conn:
             rows = conn.execute(query, tuple(params)).fetchall()
 
-        runs = []
-        for row in rows:
-            steps = json.loads(row["steps"] or "[]")
-            runs.append(
-                {
-                    "run_id": row["run_id"],
-                    "workflow_id": row["workflow_id"],
-                    "workflow_name": row["workflow_name"],
-                    "started_at": row["started_at"],
-                    "finished_at": row["finished_at"],
-                    "status": row["status"],
-                    "steps": steps,
-                    "mission_id": row["mission_id"],
-                },
-            )
-        return runs
+        return [self._run_row(row) for row in rows]
 
     def get_all_runs(
         self,
@@ -595,11 +682,7 @@ class WorkflowManager:
     ) -> list[dict[str, Any]]:
         """Fetch recent runs for one profile, or all for internal maintenance."""
         safe_limit = max(1, min(limit, 500))
-        query = """
-                SELECT run_id, workflow_id, workflow_name, started_at,
-                       finished_at, status, steps, mission_id
-                FROM workflow_runs
-        """
+        query = "SELECT * FROM workflow_runs"
         params: list[Any] = []
         if owner is not None:
             query += " WHERE owner = ?"
@@ -609,19 +692,4 @@ class WorkflowManager:
         with self._connect() as conn:
             rows = conn.execute(query, tuple(params)).fetchall()
 
-        runs = []
-        for row in rows:
-            steps = json.loads(row["steps"] or "[]")
-            runs.append(
-                {
-                    "run_id": row["run_id"],
-                    "workflow_id": row["workflow_id"],
-                    "workflow_name": row["workflow_name"],
-                    "started_at": row["started_at"],
-                    "finished_at": row["finished_at"],
-                    "status": row["status"],
-                    "steps": steps,
-                    "mission_id": row["mission_id"],
-                },
-            )
-        return runs
+        return [self._run_row(row) for row in rows]
