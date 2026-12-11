@@ -773,6 +773,15 @@ def register_routes(app: web.Application) -> None:
     except ImportError as e:
         log.debug("Curation API routes not available: %s", e)
 
+    # ── Interest Digest API (K01/C13: opt-in profile/Binder preferences) ──
+    try:
+        from .interest_api import register as register_interest_routes
+
+        register_interest_routes(app)
+        log.debug("Interest digest API routes registered")
+    except ImportError as e:
+        log.debug("Interest digest API routes not available: %s", e)
+
     # ── Snackbar Inbox API (ac963 S1: durable staging + Binder attach) ──
     try:
         from .inbox_api import register_inbox_routes
