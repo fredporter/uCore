@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from app.core.settings import settings
-from app.services.human_roles import CAPABILITY_MATRIX, capabilities_for, canonical_role
+from app.services.human_roles import CAPABILITY_MATRIX, canonical_role, capabilities_for
 from app.services.identity import get_full_identity
 
 log = logging.getLogger("ucore.identity.rbac")

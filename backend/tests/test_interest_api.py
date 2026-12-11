@@ -5,10 +5,13 @@ curation_api pattern); prefs persist via a tmp IdentityStoryStore and
 the run route enqueues into a tmp ResearchQueue — no network, no crawl.
 """
 from __future__ import annotations
+
 import json
+
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
+
 
 def _identity(role="user", authenticated=True, profile_id="owner-1"):
     return {"authenticated": authenticated, "active_profile_id": profile_id, "active_profile": {"role": role} if profile_id else None}
@@ -23,8 +26,8 @@ def research_queue(tmp_path):
     return ResearchQueue(db_path=tmp_path / "research.db")
 
 def _app(monkeypatch, store_file, queue, identity=None, binders=()):
-    from app.identity.story_store import IdentityStoryStore
     from app.api import interest_api as api
+    from app.identity.story_store import IdentityStoryStore
     from app.services import interest_profile
     monkeypatch.setenv("UDOS_IDENTITY_DATA_FILE", str(store_file))
     monkeypatch.setattr("app.api.connections_api.get_full_identity", lambda: identity if identity is not None else _identity())

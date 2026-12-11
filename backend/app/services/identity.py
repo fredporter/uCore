@@ -30,8 +30,8 @@ from pathlib import Path
 from typing import Any
 
 from app.core.settings import settings
-from app.services.human_roles import capabilities_for as _human_capabilities_for
 from app.services.human_roles import canonical_role, publishing_capabilities_for
+from app.services.human_roles import capabilities_for as _human_capabilities_for
 
 log = logging.getLogger("ucore.identity")
 

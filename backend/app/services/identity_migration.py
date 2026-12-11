@@ -31,8 +31,8 @@ from typing import Any
 
 from app.core.settings import settings
 from app.services.human_roles import (
-    capabilities_for,
     canonical_role,
+    capabilities_for,
     crosswalk_preview,
 )
 

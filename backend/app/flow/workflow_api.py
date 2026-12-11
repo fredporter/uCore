@@ -149,7 +149,8 @@ def _active_owner() -> str:
     return owner
 
 
-from app.services.execution_authority import DEVELOPER_ROLES, scope_for_role as _scope_for_role  # K09: canonical scope
+from app.services.execution_authority import DEVELOPER_ROLES  # K09: canonical scope
+from app.services.execution_authority import scope_for_role as _scope_for_role
 
 
 def _active_role() -> str:

@@ -15,10 +15,12 @@ into the existing ResearchQueue (K02 intake). Nothing crawls or
 schedules in the background; cadence is stored intent only.
 """
 from __future__ import annotations
+
 import re
 from datetime import UTC, datetime
 from typing import Any, Callable
 from urllib.parse import urlparse
+
 from app.identity.story_store import IdentityStoryStore
 
 PREFERENCE_KEY = "interest_digest"

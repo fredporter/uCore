@@ -14,8 +14,11 @@ ResearchQueue (K02 intake owns dedupe/citations/layers). No crawling,
 no scheduler: a run is a user press, bounded by stored budgets.
 """
 from __future__ import annotations
+
 import logging
+
 from aiohttp import web
+
 from app.api.connections_api import profile
 from app.services import interest_profile
 

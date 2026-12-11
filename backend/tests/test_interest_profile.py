@@ -7,13 +7,17 @@ relevance threshold, item/network/storage caps, skipped reasons), and
 profile-scoped round-trips through IdentityStoryStore variables.
 """
 from __future__ import annotations
+
 import pytest
+
 from app.services import interest_profile as ip
+
 
 def _factory_for(tmp_path, owner):
     # Production IdentityStoryStore(profile_id=...) suffixes the file per
     # profile; mirror that so alice/bob isolation is real, not faked.
     import hashlib
+
     from app.identity.story_store import IdentityStoryStore
     suffix = hashlib.sha256(owner.encode()).hexdigest()[:16]
     return lambda: IdentityStoryStore(data_file=tmp_path / f"identity-story-{suffix}.json")

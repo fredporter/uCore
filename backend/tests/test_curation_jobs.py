@@ -101,7 +101,7 @@ async def test_kill_reopen_resumes_at_first_missing_stage(tmp_path, vaults):
     queue = CurationQueue(db, roots=vaults)
     job = await queue.enqueue(REFS, mission_id=MISSION)
     # Simulate a kill after inventory+normalize were persisted.
-    from app.services.curation_pipeline import stage_inventory, stage_normalize, _now
+    from app.services.curation_pipeline import _now, stage_inventory, stage_normalize
     outputs = {"inventory": stage_inventory(REFS, roots=vaults),
                "normalize": stage_normalize(REFS, roots=vaults)}
     queue._set(job["id"], state="normalizing", progress=40, stage_outputs=json.dumps(outputs))
