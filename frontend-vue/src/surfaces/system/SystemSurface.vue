@@ -325,6 +325,9 @@
         <SkillsSettingsPanel />
         <details class="system-skill-tools"><summary>Skill tools</summary><WorkflowSkillsPanel /></details>
       </div>
+      <div v-if="currentTab === 'advanced'" class="system-panel system-tab-shell">
+        <AdvancedToolsPanel />
+      </div>
       <LocalAssistantPanel v-if="currentTab === 'assistant'" />
       <div v-if="currentTab === 'interests'" class="system-panel system-tab-shell">
         <InterestsSettingsPanel />
@@ -531,6 +534,7 @@ export const SYSTEM_TABS: TabDef[] = [
   { id: "interests", label: "Interests", icon: "interests" },
   { id: "connections", label: "Feeds", icon: "rss_feed" },
   { id: "skills", label: "Skills", icon: "extension" },
+  { id: "advanced", label: "Advanced tools", icon: "hub" },
   { id: "assistant", label: "Assistant", icon: "chat" },
   { id: "pages", label: "Pages", icon: "dashboard" },
   { id: "identity", label: "Profiles", icon: "person" },
@@ -541,6 +545,7 @@ export const SYSTEM_TABS: TabDef[] = [
 <script setup lang="ts">
 import { computed, ref, reactive, watch, onMounted } from "vue";
 import SkillsSettingsPanel from "./SkillsSettingsPanel.vue";
+import AdvancedToolsPanel from "./AdvancedToolsPanel.vue";
 import LocalAssistantPanel from "../snackbar/panels/LocalAssistantPanel.vue";
 import WorkflowSkillsPanel from "../workflow/panels/WorkflowSkillsPanel.vue";
 import GitHubCIPanel from "./GitHubCIPanel.vue";
@@ -573,7 +578,10 @@ const preferences = useSettingsStore();
 // ``pages`` (Wizard workspace) tab requires the server-granted
 // manage_applications capability; ``advancedView`` remains a display
 // preference only and grants nothing (a Knight toggling Advanced sees no
-// Wizard tab; a Wizard in calm view loses nothing).
+// Wizard tab; a Wizard in calm view loses nothing). The K13
+// ``advanced`` catalogue tab is visible to every authenticated profile
+// (labels are information; each row's owning action keeps its own
+// server gate), again independent of ``advancedView``.
 const visibleSystemTabs = computed(() => SYSTEM_TABS.filter((tab) => {
   if (tab.id === 'pages') return identityStore.canManageSystem && identityStore.capabilities.manage_applications;
   return true;
