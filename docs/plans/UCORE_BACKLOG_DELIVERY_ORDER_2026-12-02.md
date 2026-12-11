@@ -509,3 +509,26 @@ S5 Beacon resource refs, S6 Sonic settings-resolved consumption,
 S7 docs + handover — fixture/local proof only, no live writes.
 No board rows were moved by this amendment; the edges above are the
 record the board takes.
+
+Amendment 2026-12-11 (1506c7d rework pass): human review re-opened the two
+residual faults (tick/approve surface; preview Social card absent). Live S0
+(backend `:8484` + Vite `:5175` up): `/api/ui-hub/cards` already returns the
+valid installed Social card and `engineering_reconcile` is `completed`
+04:50; the faults were the surviving `window.confirm` run-gates in
+Skills/Snacks, the silent empty UI-hub report on fetch failure, and the
+dead `/engineering` preview capture — fixed in `4afcfc9` (S2) and
+`e24294c` (S3), verified live in S4 (handover addendum:
+`docs/handovers/DAILY_ENGINEERING_ROUND_RECOVERY_2026-12-11.md`, "Rework
+addendum"). Edges unchanged and re-affirmed: `1506c7d` keeps its Act-4
+physical slot, **After `791b3` disposition-only**; `f919b` (Act 5) **After
+`1506c7d`** (hard); `a10c2` **After `1506c7d`** (hard-disposition) and
+**After `f919b`** (disposition) and **After `791b3`** (scheduler leg only),
+explicitly **not After `202a4`**; no edge either way to `202a4` (Act 9),
+`9a836` (Act 6, After `f919b` transitively), or Backlog
+`98110`/`7e8b4`/`94e2c`/`b8c39`. Act-number drift flagged for the operator:
+the 1506c7d amendment above calls `a10c2` Act 11; the a10c2 round's own
+amendment places it at Act-10/Wave-5 — confirm before creating board edges
+(no rows moved by this amendment). `SnackbarSkillsPanel` is currently
+mounted only by its tests (`/snackbar?tab=skills` → Workflow read-only
+skills viewer); re-mounting it as a routed surface is a separate board
+decision. No `ci.yml` change; per-SHA CI remains evidence, not a gate (D6).

@@ -141,3 +141,120 @@ therefore cannot be linked from here; when the operator pushes `main`, the
 per-SHA run on `.github/workflows/ci.yml` (planning-governance,
 backend-tests, frontend-build) is the receipt for `6c748b1`, `2fca0a4`,
 `c7fd916`, `6fdd60c` and this S5 commit. Local parity evidence is above.
+
+## Rework addendum (2026-12-11, second pass — reviewer faults re-opened)
+
+Human review of the first pass returned two faults: *"tick box not working
+to approve; visual preview just shows ui-hub dashboard, no Social card
+appears."* The first pass fixed Routines and named invalid/conflicting
+cards, but left two residual in-repo paths. This addendum records the live
+diagnosis (S0) and the bounded rework (S2/S3). D1 default applied: fix every
+in-repo path regardless of which surface the reviewer used; any external
+defect stays with its owning uEngineering card.
+
+### S0 — live diagnostic (this host, 2026-12-11)
+
+Backend (`:8484`) and Vite (`:5175`) were both listening — the first pass's
+"backend not listening" note (it cited `:3485`; CONTEXT.md says `:8484`) no
+longer holds. Live answers:
+
+- `GET /api/ui-hub/cards` (direct and via the `:5175` proxy) returns the
+  installed `udos-social` card, `invalid: []`, `conflicts: []`.
+- `GET /api/system/maintenance`: `engineering_reconcile` 04:50,
+  `authorized: true`, last result `completed` (2026-12-11T08:53).
+- `GET /api/executables`: `engineering_reconcile` is `kind: skill`,
+  `requires_confirmation: true` — so it reaches the Skills/Snacks run paths,
+  which still gated on `window.confirm` (Skills `:234`, Snacks `:217`).
+- Refusals live: executable run without the header → 409 *"Confirm this
+  action before running"*; maintenance run without it → 409 *"Confirm this
+  one-time run first."* Backend contract healthy; the fault was the
+  frontend's blocking dialog in iframe/preview contexts.
+- Preview plumbing: `capture-surfaces.mjs` captured `/engineering` (no such
+  route; lands on RecoverySurface). When the backend is down the old code
+  returned a silent empty report — indistinguishable from "no cards
+  installed" (see S3).
+- Environment note: `SnackbarSkillsPanel` is currently mounted only by its
+  tests (`/snackbar?tab=skills` redirects to Workflow, whose skills tab
+  renders read-only `SkillsSettingsPanel`). The panel fix is therefore also
+  the re-mount-ready state; re-routing it is a separate board decision
+  (Approvals-surface restoration stays deferred). The live routed run
+  surface is Snacks (`/snackbar?tab=snacks`), probed in S4; Routines (the
+  engineering job's own surface) renders live with scheduler running.
+
+| # | Symptom | Owner | Evidence now |
+| --- | --- | --- | --- |
+| 3′ | Tick not working (Skills/Snacks run paths) | uCore | `window.confirm` still gated every `requires_confirmation` executable run in both panels. Fixed in S2 (`4afcfc9`). |
+| 4′ | Preview shows dashboard, Social card absent | uCore | Silent `EMPTY` report on fetch failure made backend-down indistinguishable from no-install. Fixed in S3 (`e24294c`); dead `/engineering` capture repointed to `/snackbar?tab=automation`. |
+
+### S1 — backend verify-only (no code change)
+
+`test_maintenance_scheduler`, `test_workflow_api`, `test_ui_hub_cards`,
+`test_executable_actions` — 51 passed, incl. engineering-recovery and
+workflow-refusal pins; shape-consistent skip, maintenance-only refusal and
+registry gate confirmed in code and live (409 probes above). No checkpoint
+commit for S1.
+
+### S2 — tick completion (`4afcfc9`)
+
+`SnackbarSkillsPanel.vue` / `SnackbarSnacksPanel.vue`: visible "Confirm run"
+checkbox per `requires_confirmation` row gates Run / Trigger Now (Routines
+pattern); `x-ucore-confirm` sent only when ticked; cleared after every run;
+403/409 surfaced verbatim. `window.confirm` removed from both run paths
+(delete/download/deploy confirms elsewhere explicitly untouched). Tests:
+Skills 1→4, Snacks new suite (3): disabled-until-tick, one POST with header,
+clear-after-run, refusal verbatim, no `window.confirm` call.
+
+### S3 — preview closure (`e24294c`)
+
+`UiHubCardReport.unavailable`: `true` on HTTP failure/timeout/unreachable,
+`false` when the backend answers (successful reports are not cached on
+failure, so recovery is immediate). Dashboard renders *"Installed cards
+unavailable: the uCore backend did not answer the card report
+(GET /api/ui-hub/cards)…"* in the existing attention section; invalid and
+conflict notices unchanged. `capture-surfaces.mjs`: `engineering` capture
+now `/snackbar?tab=automation`. Tests: Dashboard 3→5 (unavailable notice,
+clean empty lane), `uiHubCards.test.ts` +3 fetch-lane tests.
+
+### S4 — live preview verification (this tree)
+
+- Served modules from the running Vite (`:5175`) contain `exe-confirm`
+  checkboxes (no `window.confirm(` call) in both panels, `unavailable`
+  handling in `uiHubCards.ts`, and the named notice in Dashboard.
+- Chromium probes: Dashboard render includes the Social card, no notice;
+  Snacks row with an injected confirmation-required executable shows
+  tick-present, disabled-before-tick, enabled-after-tick (no run clicked,
+  zero executable POSTs). Routines tab renders scheduler-running with all
+  jobs completed, including `engineering_reconcile` 04:50.
+- Captures: `capture-surfaces.mjs --only dashboard,engineering,workflow`
+  (WebKit) and `--engine chromium --only dashboard,engineering` — 10 files,
+  0 failures, under `frontend-vue/test-results/visual/2026-12-11/`
+  (gitignored). The `engineering` capture now shows Routines, not
+  RecoverySurface.
+- No e2e spec added: real-browser probes covered gating/rendering, so jsdom
+  was not the only evidence. No live reconciliation was triggered.
+
+### Board edges / operator decisions (rework)
+
+Unchanged from the first pass and the delivery-order amendment: Act-4
+physical slot kept; After `791b3` disposition-only; `f919b` (Act 5) After
+this card; `a10c2` After this card (hard-disposition), explicitly not After
+`202a4`; no edge to `9a836`/Backlog rows. Act-number drift noted: this
+handover and the 1506c7d amendment say `a10c2` is Act 11; the a10c2 round's
+own amendment says Act-10 slot / Wave-5 lane — operator to confirm before
+creating board edges. Defaults kept: D2 standing grant, D3 maintenance-only
+refusal, D4 bare `/social` local picker, D5 https-only targets, D6 branch
+protection deferred (per-SHA CI is evidence, not a gate); D8 satisfied by
+S3+S4 at current SHA.
+
+### Deferred (unchanged, plus rework notes)
+
+`DeveloperReviewPanel` resurrection/re-route (own card; Dev Mode retired) ·
+re-mounting `SnackbarSkillsPanel` as a routed surface (board decision) ·
+uEngineering-repo fixes (board tick, preview server, `engineering.py
+reconcile` internals) · Cronova repair (`94e2c`) · Approvals-surface
+restoration · authorised-workflow grant (D3 rejected) · branch protection
+(D6) · live Social installation (host state; already valid here) · bare
+`/social` precedence (D4) · Mission-ID audit (`202a4`).
+
+Rework commits: `4afcfc9` (S2), `e24294c` (S3), this docs commit (S5).
+Same no-push posture as the first pass: per-SHA CI on push is the receipt.
