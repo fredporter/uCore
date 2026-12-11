@@ -119,3 +119,43 @@ git diff --check
 `documentationNav.ts` was not touched (no hard-coded list), so the
 frontend type-check gate was not triggered by this round.
 
+## Re-verification addendum (`a59cfaa`, at `9bf77907`)
+
+The card was re-run at pinned revision `9bf77907`, after K09–K15 had landed
+on top of the original K08 commits (`8a441b4`…`4e00245`, all ancestors of
+`main`). The four guides and the status legend were already in place, so
+this pass re-verified them against current code instead of rewriting:
+
+- **Catalogue drift corrected.** `config/app-catalogue.json` now holds
+  **53 entries** (1 reviewed app, 9 `discovered-unqualified` apps, **43**
+  reviewed skills, 0 `model` entries, 0 entries with an `execution` block),
+  after the K10 curation-skill publications (`24294c8`). The offline guide
+  still said 48 entries / 38 skills; counts are corrected in three places.
+- **Executor/model wording confirmed, not changed.** A02 shipped the
+  execution contract (994e3fb) but no reviewed entry declares one yet, so
+  “No reviewed app declares one yet” stands; `reviewed_packs()` returns
+  `[]` because there are no `type: model` entries, so “currently none”
+  stands. Removal still answers 501 (A03 open).
+- **Settings label corrected.** The System tab labelled `connections`
+  renders as **Feeds** (`SystemSurface.vue` `SYSTEM_TABS`), and the panel's
+  add controls are **Connect** / **Add Workspace** / **Add Gmail** under
+  “Add a feed” (`ConnectionsPanel.vue`); “Settings → Connections”,
+  “Settings → Apps” and “Add Google/Apple account” no longer exist in the
+  UI. QUICKSTART, CONNECT, RECOVERY and the canonical index now say
+  Settings → Feeds with the real button names. (The in-app
+  `TasksPanel.vue` string “Settings → Connections” is a UI copy bug left
+  for its owner — docs-only round.)
+- **Drift guard extended.** `test_documentation_guides.py` (now 15 tests)
+  derives total/skill/discovered counts, execution-block presence and
+  model-entry presence from `config/app-catalogue.json` and asserts the
+  offline guide agrees, and pins the Feeds label in the setup guides.
+  Negative checks run in-round: reverting a count to 38 and reverting the
+  label to Connections each fail the new tests as expected.
+
+Verified at `9bf77907` + `a59cfaa`: documentation-guides, app-catalogue,
+home-path and capability-matrix gates exit 0; `test_documentation_guides`
+15 passed; `git diff --check` clean. Still deferred, unchanged: installer
+script fixes, A03 reading-pack/uninstall wording, live sync pilot and
+clean-machine smoke (operator evidence), Linux live adapter, and branch
+protection/signing policy.
+

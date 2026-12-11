@@ -225,6 +225,19 @@ No live pilot or clean-machine evidence is claimed by K08; A02/A03 wording is
 a second K08 pass after `22c21`/`40b08`. No board rows were moved by this
 amendment; the edges above are the record the board takes.
 
+Amendment 2026-12-11 (K08 re-verification, `a59cfaa`): at pinned revision
+`9bf77907` the shipped guide set was re-verified against current code.
+Catalogue counts corrected to 53 entries / 43 skills (K10 publications),
+the Settings tab label corrected to Feeds with the real add-control names
+(Connect / Add Workspace / Add Gmail), and `test_documentation_guides`
+extended to derive counts, execution-block and model-pack presence from
+`config/app-catalogue.json` so the offline guide cannot silently drift
+again (15 passed; documentation-guides, app-catalogue, home-path and
+capability-matrix gates exit 0). No live pilot, clean-machine smoke or
+installer-script fix is claimed; A03 wording, Linux live adapter and
+protection/signing policy stay deferred as recorded in the handover
+addendum. No board rows were moved by this amendment.
+
 are soft follow-ons consuming the disposition register.
 
 Amendment 2026-12-11 (daily Engineering round recovery round):
