@@ -4,11 +4,28 @@
  * No external dependencies — stdlib DOM parsing only.
  */
 
-/** Convert an HTML string to Markdown text */
+/** Placeholder used when a scraped image has no usable src. */
+const MISSING_IMAGE = "![image]()";
+
+/**
+ * Convert an HTML string to Markdown text.
+ * Full documents are reduced to their article/main/body before conversion so
+ * page chrome (head metadata, nav) never leaks into the inserted markdown.
+ * Returns "" for empty or non-string input; callers fall back to plain text.
+ */
 export function htmlToMarkdown(html: string): string {
-  if (typeof window === "undefined") return html;
+  if (!html || typeof html !== "string" || typeof window === "undefined") return "";
   const doc = new DOMParser().parseFromString(html, "text/html");
-  return nodeToMarkdown(doc.body, 0).trim();
+  const root =
+    doc.querySelector("article") ?? doc.querySelector("main") ?? doc.body;
+  if (!root) return "";
+  return cleanup(nodeToMarkdown(root, 0)).trim();
+}
+
+function cleanup(markdown: string): string {
+  return markdown
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n");
 }
 
 function nodeToMarkdown(node: Node, depth: number): string {
@@ -78,7 +95,7 @@ function nodeToMarkdown(node: Node, depth: number): string {
     case "img": {
       const src = el.getAttribute("src") ?? "";
       const alt = el.getAttribute("alt") ?? "";
-      return `![${alt}](${src})`;
+      return src ? `![${alt}](${src})` : MISSING_IMAGE;
     }
     case "ul":
       return `\n\n${listItems(el, "- ")}\n\n`;

@@ -16,6 +16,10 @@ from aiohttp import ClientSession, ClientTimeout, web
 
 log = logging.getLogger("ucore.editor")
 
+#: Upper bound for raw HTML returned by scrape-web (200kB is ample for an
+#: article body and keeps the JSON payload bounded).
+SCRAPE_HTML_LIMIT = 200_000
+
 
 async def handle_workspace(request: web.Request) -> web.Response:
     """GET /api/editor/workspace — return the bounded workspace tree."""
@@ -114,7 +118,11 @@ async def handle_scrape_web(request: web.Request) -> web.Response:
         "title": title,
         "description": description,
         "text": text,
-        "html": html[:4000],  # truncated raw HTML for reference
+        # Bounded raw HTML so the client can convert it to formatted
+        # markdown (htmlToMarkdown); the old 4k truncation cut most pages
+        # before the article body. Convert-and-discard: the raw HTML is
+        # never stored in document frontmatter.
+        "html": html[:SCRAPE_HTML_LIMIT],
     })
 
 

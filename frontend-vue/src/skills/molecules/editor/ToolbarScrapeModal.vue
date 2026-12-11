@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useWorkspaceStore } from "../../../stores/workspace";
-import { buildResearchDocument, fetchScrape, type ScrapedContent } from "../../../utils/webScraper";
+import { buildResearchDocument, fetchScrape, scrapedMarkdown, type ScrapedContent } from "../../../utils/webScraper";
 const emit = defineEmits<{ close: []; insert: [content: string] }>();
 const ws = useWorkspaceStore();
 const url = ref(""); const loading = ref(false); const error = ref(""); const scraped = ref<ScrapedContent | null>(null);
@@ -10,7 +10,7 @@ const validUrl = computed(() => { try { return ["http:", "https:"].includes(new 
 async function preview() { if (!validUrl.value) return; loading.value=true;error.value="";try{scraped.value=await fetchScrape(url.value);if(!scraped.value)error.value="Preview unavailable; the URL can still be captured."}finally{loading.value=false} }
 function card(){return{title:scraped.value?.title||new URL(url.value).hostname,description:scraped.value?.description||"",url:url.value}}
 async function ensureScraped(){if(!scraped.value) scraped.value=await fetchScrape(url.value)}
-async function insert(){loading.value=true;try{await ensureScraped();emit("insert",scraped.value?.text||`[${card().title}](${url.value})`);emit("close")}finally{loading.value=false}}
+async function insert(){loading.value=true;try{await ensureScraped();emit("insert",scrapedMarkdown(scraped.value)||`[${card().title}](${url.value})`);emit("close")}finally{loading.value=false}}
 async function createDocument(){loading.value=true;try{await ensureScraped();const result=buildResearchDocument(card(),scraped.value);const node=await ws.createFile("/research",result.filename);ws.updateFileContent(node.id,result.content);await ws.saveFile(node.path,result.content);emit("close")}catch(exc){error.value=exc instanceof Error?exc.message:"Research document could not be created"}finally{loading.value=false}}
 </script>
 <style scoped>.scrape-overlay{position:fixed;inset:0;z-index:2200;display:grid;place-items:center;padding:var(--usx-spacing-lg);background:color-mix(in srgb, var(--usx-color-scrim) 50%, transparent)}.scrape-modal{display:grid;gap:var(--usx-spacing-md);width:min(36rem,100%);max-height:90vh;overflow:auto;padding:var(--usx-spacing-lg);border:var(--usx-border-width) solid var(--usx-color-border);border-radius:var(--usx-radius-lg);background:var(--usx-color-surface)}h2,h3{margin:0}label{display:grid;gap:var(--usx-spacing-xs)}input{min-height:var(--usx-touch-min)}footer,.scrape-actions{display:flex;justify-content:flex-end;gap:var(--usx-spacing-sm)}.scrape-error{color:var(--usx-color-danger)}</style>

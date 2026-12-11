@@ -3,6 +3,7 @@
  * @description Create research documents from web URLs with auto-populated frontmatter.
  */
 import { SNACKBAR_BASE } from "../api/base";
+import { htmlToMarkdown } from "./htmlToMarkdown";
 
 export interface ScrapedContent {
   title: string;
@@ -54,6 +55,15 @@ export async function fetchScrape(url: string): Promise<ScrapedContent | null> {
   return null;
 }
 
+/**
+ * Formatted markdown for inserted/captured content: convert the scraped
+ * HTML when available, else keep the backend's plain-text extraction.
+ */
+export function scrapedMarkdown(scraped?: ScrapedContent | null): string {
+  const converted = scraped?.html ? htmlToMarkdown(scraped.html) : "";
+  return converted || scraped?.text || "";
+}
+
 /** Build a research document markdown string from card metadata (no scrape needed) */
 export function buildResearchDocument(
   card: { title: string; description: string; url: string; tags?: string[] },
@@ -79,8 +89,9 @@ export function buildResearchDocument(
     .filter(Boolean)
     .join("\n");
 
-  const body = scraped?.text
-    ? `# ${title}\n\n> Source: [${source}](${card.url})\n\n${scraped.text}`
+  const content = scrapedMarkdown(scraped);
+  const body = content
+    ? `# ${title}\n\n> Source: [${source}](${card.url})\n\n${content}`
     : `# ${title}\n\n> Source: [${source}](${card.url})\n\n${description}\n\n---\n\n_Open original for full content._`;
 
   return {
