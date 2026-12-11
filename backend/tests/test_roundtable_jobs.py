@@ -296,3 +296,47 @@ async def test_roundtable_retry_endpoint(queue, monkeypatch):
         retried = await client.post(f"/api/assistant/roundtable/{job_id}/retry")
         assert retried.status == 200
         assert (await retried.json())["state"] == "queued"
+
+
+
+@pytest.mark.asyncio
+async def test_research_source_lineage_survives_normalisation(queue, monkeypatch, tmp_path):
+    """F10: _resolve_research_sources keeps the originating research job_id.
+
+    The snapped source carries ``research_job_id`` (never the research job's
+    mission); it survives ``validate_roundtable_inputs`` normalisation and
+    ``job_dict`` (which strips only ``text``).
+    """
+    from app.services import roundtable_jobs
+
+    capture = tmp_path / "capture.md"
+    capture.write_text("evidence text", encoding="utf-8")
+    result = {
+        "file": str(capture), "title": "Guide", "uid": "web:abc",
+        "source_revision": "rev1", "licence": "CC-BY-4.0",
+    }
+
+    class _FakeResearchQueue:
+        async def status(self, job_id):
+            return {"state": "completed", "url": "https://example.com/guide",
+                    "result": json.dumps(result), "mission_id": "other-mission"}
+
+    monkeypatch.setattr(
+        "app.api.research_api.get_queue", lambda: _FakeResearchQueue())
+    sources = await roundtable_jobs._resolve_research_sources(["job-42"])
+    assert sources[0]["research_job_id"] == "job-42"
+    assert "mission_id" not in sources[0]
+
+    normalised = service.validate_roundtable_inputs(
+        "Plan", "project", sources=sources)
+    assert normalised[0]["research_job_id"] == "job-42"
+    assert "mission_id" not in normalised[0]
+
+    mock_models(monkeypatch)
+    mock_passes(monkeypatch)
+    job = await queue.enqueue(goal="Plan", model="local:small",
+                              research_job_ids=["job-42"])
+    assert job["sources"][0]["research_job_id"] == "job-42"
+    assert "text" not in job["sources"][0]
+    # The roundtable's own explicit mission governs; none was given here.
+    assert job["mission_id"] is None

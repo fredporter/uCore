@@ -662,9 +662,12 @@ def validate_roundtable_inputs(goal: str, purpose: str, *, sources: list | None 
     """Normalise labelled sources; raise ValueError on any unbounded input.
 
     ``sources`` items are ``{label, text, kind?, url?, uid?, source_revision?,
-    licence?}``. ``material`` (legacy pasted text) becomes one labelled source
-    when non-empty and no sources were supplied. No filesystem paths are ever
-    accepted: a source is labelled text or a server-side research receipt.
+    licence?, research_job_id?}``. ``material`` (legacy pasted text) becomes
+    one labelled source when non-empty and no sources were supplied. No
+    filesystem paths are ever accepted: a source is labelled text or a
+    server-side research receipt. ``research_job_id`` is server-side lineage
+    only (set by ``_resolve_research_sources``); it never carries a mission —
+    the roundtable job's own explicit ``mission_id`` governs attribution.
     """
     if not isinstance(goal, str) or not goal.strip() or len(goal) > ROUNDTABLE_LIMITS["goal_max_chars"]:
         raise ValueError("Enter a goal under 1,000 characters and selected material under 12,000 characters")
@@ -685,7 +688,7 @@ def validate_roundtable_inputs(goal: str, purpose: str, *, sources: list | None 
         if total > SOURCE_TEXT_MAX_TOTAL_CHARS:
             raise ValueError("Selected source material exceeds 12,000 characters")
         item = {"label": label, "text": text, "kind": str(raw.get("kind") or "document")}
-        for key in ("url", "uid", "source_revision", "licence"):
+        for key in ("url", "uid", "source_revision", "licence", "research_job_id"):
             if raw.get(key):
                 item[key] = str(raw[key])[:500]
         if raw.get("truncated"):

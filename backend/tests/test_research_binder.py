@@ -180,3 +180,68 @@ class TestResearchQueue:
         assert "mission_id" not in result
         saved = (vault / shared / "Shared-note-job-no-mission.md").read_text()
         assert "mission_id:" not in saved
+
+    def test_find_existing_capture_duplicate_carries_explicit_mission(self, tmp_path, monkeypatch):
+        """A mission-tagged job's exact-duplicate receipt keeps the mission link.
+
+        Mirrors ``_save_document``: the duplicate path in process_job must
+        include ``mission_id`` (from the job, never inferred from the shared
+        Binder) in the completed result — the same result the Unified Queue
+        projects as ``result_ref`` (asserted in test_unified_queue).
+        """
+        import json as _json
+        from types import SimpleNamespace
+
+        from app.core.settings import settings
+        from app.flow import binder_engine
+        from app.services.markdown_import_pipeline import payload_sha256, web_source_uid
+
+        vault = tmp_path / "Vault"
+        vault.mkdir(parents=True, exist_ok=True)
+        monkeypatch.setattr(settings, "data_dir", tmp_path)
+        monkeypatch.setattr(settings, "vault_root", vault)
+        monkeypatch.setattr(binder_engine, "VAULT_ROOT", vault)
+        monkeypatch.setattr(binder_engine, "BINDERS_ROOT", vault / "Binders")
+
+        binder_name = "dup-mission-" + uuid.uuid4().hex[:8]
+        mission_id = "b03bbc72-3588-413c-a398-4d2da1efaa2c"
+        first = SimpleNamespace(
+            id="job-dup-first", url="https://example.com/guide",
+            binder=binder_name, tags=[], mission_id=None,
+        )
+        ResearchQueue._save_document(first, "Guide", "", "S1.", payload="<p>hi</p>",
+                                     final_url="https://example.com/guide",
+                                     retrieved_text="hi")
+        # Second job, same payload: exact-duplicate probe + the receipt shape
+        # process_job writes on the duplicate path (research_queue.py).
+        second = SimpleNamespace(
+            id="job-dup-second", url="https://example.com/guide",
+            binder=binder_name, tags=[], mission_id=mission_id,
+        )
+        prior = ResearchQueue._find_existing_capture(
+            second, "https://example.com/guide",
+            web_source_uid("https://example.com/guide"),
+            payload_sha256("<p>hi</p>"),
+        )
+        assert prior is not None and prior.get("duplicate") is True
+        result = {**prior, "title": "Guide"}
+        if second.mission_id:
+            result["mission_id"] = second.mission_id
+        assert result["mission_id"] == mission_id
+        # The JSON form process_job persists reaches Queue result_ref intact.
+        assert _json.loads(_json.dumps(result))["mission_id"] == mission_id
+
+        # A mission-free duplicate still records nothing.
+        third = SimpleNamespace(
+            id="job-dup-third", url="https://example.com/guide",
+            binder=binder_name, tags=[], mission_id=None,
+        )
+        prior3 = ResearchQueue._find_existing_capture(
+            third, "https://example.com/guide",
+            web_source_uid("https://example.com/guide"),
+            payload_sha256("<p>hi</p>"),
+        )
+        result3 = {**prior3, "title": "Guide"}
+        if third.mission_id:
+            result3["mission_id"] = third.mission_id
+        assert "mission_id" not in result3

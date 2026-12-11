@@ -146,7 +146,7 @@ async def _resolve_research_sources(research_job_ids: list[str]) -> list[dict]:
             "label": label, "text": text, "kind": "research",
             "url": job.get("url") or result.get("source_url"),
             "uid": result.get("uid"), "source_revision": result.get("source_revision"),
-            "licence": result.get("licence"),
+            "licence": result.get("licence"), "research_job_id": job_id,
         }
         if truncated:
             source["truncated"] = True

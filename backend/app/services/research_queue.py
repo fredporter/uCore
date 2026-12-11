@@ -398,6 +398,12 @@ class ResearchQueue:
         )
         if prior and prior.get("duplicate"):
             result = {**prior, "title": title}
+            # Mirror _save_document: the duplicate receipt carries the job's
+            # explicit mission link; a shared-Binder duplicate with no job
+            # mission still records none.
+            mission_id = getattr(job, "mission_id", None)
+            if mission_id:
+                result["mission_id"] = mission_id
             await self.update_state(job.id, "completed", progress=100, result=json.dumps(result))
             return self._refetch(job.id)
 
