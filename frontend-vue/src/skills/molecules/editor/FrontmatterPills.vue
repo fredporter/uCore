@@ -125,8 +125,8 @@ function editRow(row: Row) {
   editTarget.value = row;
   editValue.value = row.rawValue;
   nextTick(() => {
-    editInputEl.value?.focus();
-    editInputEl.value?.select();
+    editInputEl.value?.focus?.();
+    editInputEl.value?.select?.();
   });
 }
 

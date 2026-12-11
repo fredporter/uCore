@@ -25,6 +25,13 @@
         </div>
       </div>
       <div v-if="hasKnowledgeMetadata" class="editor-panel__metadata">
+        <FrontmatterPills
+          v-if="Object.keys(frontmatter).length"
+          :model-value="frontmatter"
+          :can-edit="!readOnly"
+          class="editor-panel__frontmatter-pills"
+          @update:model-value="onFrontmatterChange"
+        />
         <div v-if="readingPills.length || previewDocument.needs.length" class="editor-panel__metadata-row" aria-label="Document metadata">
           <span v-for="pill in readingPills" :key="pill" class="editor-panel__tag">{{ pill }}</span>
           <RouterLink v-for="need in previewDocument.needs" :key="need" class="usx-btn editor-panel__tag"
@@ -147,6 +154,7 @@ import { ref, watch, computed } from "vue";
 import UIcon from "../atoms/UIcon.vue";
 import MarkdownEditor from "../molecules/editor/MarkdownEditor.vue";
 import FrontmatterEditor from "../molecules/editor/FrontmatterEditor.vue";
+import FrontmatterPills from "../molecules/editor/FrontmatterPills.vue";
 import MarkdownPreview from "../molecules/MarkdownPreview.vue";
 import ResearchPanel from "../molecules/editor/ResearchPanel.vue";
 import SummarizeModal from "../molecules/editor/SummarizeModal.vue";
@@ -158,6 +166,12 @@ import { useShellStore } from "../../stores/shell";
 import { useToast } from "../../composables/useToast";
 import { useWorkspaceStore, type FileNode } from "../../stores/workspace";
 import { createVariantDocument } from "../../utils/documentVariant";
+import {
+  ARCHIVE_FOLDER,
+  archiveFolderForPath,
+  copyDocumentToBinder,
+  synthesisFolderForSelection,
+} from "../../utils/editorActions";
 import {
   parseDocument,
   serializeDocument,
@@ -395,7 +409,39 @@ function handleToolbarAction(action: string) {
     void createVariant();
     return;
   }
+  if (action === "copy-binder") {
+    void copyToBinder();
+    return;
+  }
+  if (action === "archive") {
+    void archiveDocument();
+    return;
+  }
   toast(`${action.replaceAll("-", " ")} is available through its governed workflow.`, "info");
+}
+
+async function copyToBinder() {
+  const serialized = serializeDocument(bodyContent.value, frontmatter.value);
+  const result = await copyDocumentToBinder(currentFilename.value, serialized);
+  toast(result.message, result.ok ? "success" : "error");
+}
+
+async function archiveDocument() {
+  const target = workspace.selectedFile;
+  const folder = archiveFolderForPath(target?.path);
+  if (!target || !folder) {
+    toast("Archive needs a saved workspace document.", "info");
+    return;
+  }
+  try {
+    if (!workspace.tree.some((node) => node.path === ARCHIVE_FOLDER)) {
+      await workspace.createFolder("/", "Archive");
+    }
+    await workspace.moveNode(target.id, folder);
+    toast(`"${target.name}" archived`, "success");
+  } catch {
+    toast("Document could not be archived", "error");
+  }
 }
 
 function collectMarkdownFiles(nodes: FileNode[]): Array<{ path: string; name: string; content: string }> {
@@ -435,11 +481,7 @@ const availableResearchSources = computed(() => {
 
 async function handleCreateSynthesis(result: { filename: string; content: string }) {
   combineOpen.value = false;
-  const parentFolder =
-    workspace.selectedFile?.path.slice(
-      0,
-      workspace.selectedFile?.path.lastIndexOf("/"),
-    ) || "/";
+  const parentFolder = synthesisFolderForSelection(workspace.selectedFile?.path);
   const node = await workspace.createFile(parentFolder, result.filename);
   workspace.updateFileContent(node.id, result.content);
   await workspace.saveFile(node.path, result.content);
@@ -647,6 +689,7 @@ function toggleEditMode() {
   opacity: 0;
 }
 .editor-panel__metadata { font-size: var(--usx-font-size-sm); overflow-wrap: anywhere; }
+.editor-panel__frontmatter-pills { margin-bottom: 6px; }
 .editor-panel__metadata-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 6px; }
 .editor-panel__tag { background: var(--usx-color-surface-variant); border: 1px solid var(--usx-color-border); padding: 2px 8px; border-radius: 999px; }
 .editor-panel__metadata summary { cursor: pointer; }

@@ -82,8 +82,12 @@ import { useWorkspaceStore } from "../../../stores/workspace";
 import { getEditorSurface } from "../../../composables/useEditorSurface";
 import { parseDocument } from "../../../utils/frontmatterParser";
 import { useToast } from "../../../composables/useToast";
-import { SNACKBAR_BASE } from "../../../api/base";
 import { syncVariantMetadata } from "../../../utils/documentVariant";
+import {
+  collectResearchFiles,
+  copyDocumentToBinder,
+  synthesisFolderForSelection,
+} from "../../../utils/editorActions";
 
 const ws = useWorkspaceStore();
 const editorSurface = getEditorSurface();
@@ -93,16 +97,8 @@ const showCombine = ref(false);
 const selectedIds = ref<string[]>([]);
 const showVariantDiff = ref(false);
 
-// Files tagged type: research in frontmatter
-const researchFiles = computed(() =>
-  ws.tree
-    .flatMap((n) => [n, ...(n.children ?? [])])
-    .filter((n) => {
-      if (n.type !== "file") return false;
-      const { frontmatter } = parseDocument(n.content ?? "");
-      return frontmatter.type === "research";
-    }),
-);
+// Files tagged type: research in frontmatter, at any tree depth.
+const researchFiles = computed(() => collectResearchFiles(ws.tree));
 
 const selectedIsResearch = computed(() =>
   researchFiles.value.some((f) => f.id === ws.selectedId),
@@ -133,7 +129,8 @@ async function syncMetadata() {
 }
 
 async function createSynthesis(result: { filename: string; content: string }) {
-  const node = await ws.createFile("/research", result.filename);
+  // Single destination (Q7): same rule as EditorPanel.handleCreateSynthesis.
+  const node = await ws.createFile(synthesisFolderForSelection(ws.selectedFile?.path), result.filename);
   ws.updateFileContent(node.id, result.content);
   await ws.saveFile(node.path, result.content);
   showCombine.value = false;
@@ -180,25 +177,8 @@ function onInsertSummary(summary: string) {
 async function copyToBinder() {
   const current = editorSurface.currentFile.value;
   if (!current) return;
-  try {
-    const res = await fetch(`${SNACKBAR_BASE}/api/editor/save-to-binder`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title: current.filename,
-        content: current.content,
-        source: "markdown-editor",
-      }),
-      signal: AbortSignal.timeout(10000),
-    });
-    if (res.ok) {
-      toast(`"${current.filename}" saved to Binder`, "success");
-    } else {
-      toast("Failed to save to Binder", "error");
-    }
-  } catch {
-    toast("Backend unavailable", "error");
-  }
+  const result = await copyDocumentToBinder(current.filename, current.content);
+  toast(result.message, result.ok ? "success" : "error");
 }
 </script>
 

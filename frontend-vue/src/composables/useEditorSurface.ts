@@ -41,13 +41,10 @@ export const useEditorSurface = () => {
     }
   }
 
-  function saveContent(value: string) {
-    if (currentFile.value) {
-      currentFile.value.content = value;
-      // TODO: Wire to backend file-save API
-      console.log("[EditorSurface] File saved:", currentFile.value.path);
-    }
-  }
+  // Persistence is owned by the workspace store (saveFile → PUT
+  // /api/editor/files with version-conflict + offline-queue handling) and by
+  // WorkflowSurface.onEditorSave; this surface only tracks the open file.
+  // The former saveContent() stub had no callers and silently dropped saves.
 
   return {
     open,
@@ -57,7 +54,6 @@ export const useEditorSurface = () => {
     openFile,
     closeEditor,
     updateContent,
-    saveContent,
   };
 };
 
