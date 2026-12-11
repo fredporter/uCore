@@ -1,19 +1,22 @@
 """Preferences and assistant capabilities derived from the active uDOS profile."""
 
 from app.identity.story_store import IdentityStoryStore
+from app.services.human_roles import has_capability
 
 PREFERENCE_KEY = "ok_assistant"
-MODEL_ROLES = {"owner", "wizard", "sorcerer", "sorceror", "knight", "user", "developer"}
+# Kept for import compatibility; the sets are evaluated through the K09
+# matrix (canonical roles), so legacy aliases resolve identically.
+MODEL_ROLES = {"wizard", "sorcerer", "knight"}
 
 
 def assistant_capabilities(identity: dict) -> dict[str, bool]:
     signed_in = bool(identity.get("authenticated") and identity.get("active_profile_id"))
-    role = str((identity.get("active_profile") or {}).get("role", "")).strip().casefold()
+    role = str((identity.get("active_profile") or {}).get("role", ""))
     return {
         "local_input": True,
-        "edit_preferences": signed_in,
-        "local_models": signed_in and role in MODEL_ROLES,
-        "manage_models": signed_in and role in {"owner", "wizard"},
+        "edit_preferences": signed_in and has_capability(role, "edit_preferences", authenticated=True),
+        "local_models": signed_in and has_capability(role, "local_ollama", authenticated=True),
+        "manage_models": signed_in and has_capability(role, "manage_models", authenticated=True),
     }
 
 

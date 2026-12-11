@@ -26,7 +26,11 @@ def owner(monkeypatch):
     monkeypatch.setattr(
         identity_module,
         "get_full_identity",
-        lambda: {"active_profile_id": "default", "active_profile": {"role": "owner"}},
+        lambda: {
+            "authenticated": True,
+            "active_profile_id": "default",
+            "active_profile": {"role": "owner"},
+        },
     )
     monkeypatch.setattr("app.api.connections_api.profile", lambda request: "default")
 

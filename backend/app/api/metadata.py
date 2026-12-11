@@ -500,8 +500,9 @@ async def maintenance_run_handler(request: web.Request) -> web.Response:
 
     owner = profile(request)
     identity = get_full_identity()
-    role = str((identity.get("active_profile") or {}).get("role", "")).casefold()
-    if identity.get("active_profile_id") != owner or role not in {"owner", "wizard"}:
+    role = str((identity.get("active_profile") or {}).get("role", ""))
+    from app.services.human_roles import is_wizard
+    if identity.get("active_profile_id") != owner or not is_wizard(role, authenticated=bool(identity.get("authenticated"))):
         raise web.HTTPForbidden(text="Only a local administrator can run maintenance routines.")
     if request.headers.get("x-ucore-confirm") != "true":
         return web.json_response({"error": "Confirm this one-time run first."}, status=409)

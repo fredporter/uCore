@@ -310,6 +310,11 @@ class WordPressUserStore:
             # Guest check
             return capability in ROLE_CAPABILITIES["guest"]
         role = str(user.get("human_role") or user.get("role") or "subscriber").strip().casefold()
+        # A synthesised guest record (id ``guest``) is never authenticated:
+        # human-role capabilities all deny, whatever the header claimed.
+        if str(user.get("id") or "") == "guest" and role == "knight":
+            if capability in CAPABILITY_MATRIX.get("knight", {}):
+                return False
         # Human-role capabilities (K09 matrix) take precedence when the
         # capability is one; WordPress capabilities fall back to the
         # stored role's set so legacy WP checks keep working.

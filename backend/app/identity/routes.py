@@ -160,9 +160,22 @@ async def handle_wordpress_map_outbound(request: web.Request) -> web.Response:
 
 
 async def handle_wordpress_map_inbound(request: web.Request) -> web.Response:
-    """POST /api/identity/wordpress/map-inbound."""
+    """POST /api/identity/wordpress/map-inbound.
+
+    K09 boundary (D4): mapping only. The response carries the mapped
+    profile data plus the crosswalk suggestion (``suggested_human_role``)
+    as *data* — it persists nothing and grants nothing. Applying a mapped
+    role locally requires a Wizard grant through the profile endpoints.
+    A remote ``administrator`` never auto-becomes a local Wizard here.
+    """
     payload = await _json_object(request)
     mapping = map_from_wordpress(payload)
+    from app.services.human_roles import canonical_role
+
+    raw_role = str(payload.get("role") or (payload.get("user") or {}).get("role") or "")
+    suggested, _needs, _reason = canonical_role(raw_role) if raw_role else ("knight", True, "absent")
+    mapping["suggested_human_role"] = suggested
+    mapping["grants_local_role"] = False
     return web.json_response({"identity": mapping})
 
 
@@ -271,6 +284,29 @@ async def handle_user_update(request: web.Request) -> web.Response:
     role = payload.get("role")
     if role is not None and not is_admin:
         raise web.HTTPForbidden(reason="Changing role requires manage_users capability")
+    if role is not None and is_admin:
+        # K09 S3: a Wizard grant/revoke only. ``manage_users`` alone (the
+        # WordPress administrator capability) is not sufficient to change a
+        # *human* role locally — the active local profile must be Wizard,
+        # and the transition is audited in the identity store meta.
+        from app.services.human_roles import canonical_role, is_wizard
+
+        full = get_full_identity()
+        active_role = str((full.get("active_profile") or {}).get("role", ""))
+        if not is_wizard(active_role, authenticated=bool(full.get("authenticated"))):
+            raise web.HTTPForbidden(reason="Changing a human role requires a local Wizard profile")
+        from app.services.identity import record_role_audit
+
+        before = store.get_user(target_id) or {}
+        before_role = str(before.get("human_role") or before.get("role") or "knight")
+        new_role = canonical_role(str(role))[0]
+        if canonical_role(before_role)[0] != new_role:
+            record_role_audit(
+                target_id,
+                canonical_role(before_role)[0],
+                new_role,
+                actor=str(full.get("active_profile_id") or "wizard"),
+            )
 
     display_name = payload.get("display_name")
     email = payload.get("email")

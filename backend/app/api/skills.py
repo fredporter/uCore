@@ -15,6 +15,7 @@ from app.services.execution_authority import (
     active_identity,
     active_profile,
     build_context,
+    is_guest_role,
 )
 from app.services.health import get_health_summary
 from app.skills.registry import SERVER_RUN_FIELDS, get_skill, run_skill_by_id
@@ -98,7 +99,7 @@ async def _run_skill_by_id(
         if (isinstance(body, dict) and body.get("confirm") is True) or request.headers.get("X-User-Confirm", "").lower() == "true":
             confirmed = True
 
-        if requires_confirm and role in GUEST_ROLES:
+        if requires_confirm and is_guest_role(role):
             return web.json_response(
                 {
                     "error": "Guest profiles cannot authorise mutating skills",

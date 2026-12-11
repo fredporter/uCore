@@ -142,8 +142,9 @@ def _require_schedule_admin(request: web.Request):
 
     owner = profile(request)
     identity = get_full_identity()
-    role = str((identity.get("active_profile") or {}).get("role", "")).casefold()
-    if identity.get("active_profile_id") != owner or role not in {"owner", "wizard"}:
+    role = str((identity.get("active_profile") or {}).get("role", ""))
+    from app.services.human_roles import is_wizard
+    if identity.get("active_profile_id") != owner or not is_wizard(role, authenticated=bool(identity.get("authenticated"))):
         return None, web.json_response(
             {"error": "Only a local administrator can change schedules"}, status=403
         )

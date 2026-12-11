@@ -309,7 +309,10 @@ async def roundtable_job_retry(request):
 
 
 async def chat(request):
-    owner, capabilities = active_assistant_profile(request)
+    # Chat itself needs only local input (K09): guests/signed-out callers
+    # may use offline input, but model use still requires local_models
+    # below. Preference *edits* stay gated on edit_preferences.
+    owner, capabilities = active_assistant_profile(request, "local_input")
     value = await read_body(request)
     preferences = assistant_profile.preferences(owner)
     specialist = str(value.get("specialist") or "").strip().lower()

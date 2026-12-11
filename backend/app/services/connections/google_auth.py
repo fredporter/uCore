@@ -116,13 +116,21 @@ def client(purpose="workspace"):
 
 
 def require_direct_google(profile_id, *, administrator=False):
-    """Use the stored local role for every new provider operation."""
+    """Use the stored local role for every new provider operation.
+
+    K09: resolved through the canonical matrix — direct Google needs the
+    ``direct_google`` capability; the administrator variant additionally
+    needs ``grant_revoke`` (Wizard-only). Aliases (``owner``/``sorceror``)
+    resolve via the crosswalk, so a stored legacy string grants exactly
+    what its canonical role grants, and nothing more.
+    """
+    from app.services.human_roles import has_capability
     from app.services.identity import load_identity
 
     profile = next((item for item in load_identity().profiles if item.id == profile_id), None)
-    role = str(profile.role).casefold() if profile else ""
-    allowed = {"wizard", "owner"} if administrator else {"wizard", "owner", "sorcerer", "sorceror"}
-    if role not in allowed:
+    role = str(profile.role) if profile else ""
+    capability = "grant_revoke" if administrator else "direct_google"
+    if not has_capability(role, capability):
         raise PermissionError("Direct Google access requires an authorized local role.")
 
 

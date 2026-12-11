@@ -61,7 +61,7 @@ _ALIAS_REASONS: dict[str, str] = {
 # The enforced matrix, derived row-for-row from UDOS_DOCUMENTATION.md.
 _WIZARD_ONLY = ("manage_models", "system_admin", "open_hood", "curate_canon", "manage_domains", "manage_knowledge_canon", "manage_applications", "grant_revoke")
 _CLOUD = ("direct_web_cloud", "direct_cloud_apis", "cloud_models_agents_apis", "publish_cloud", "direct_google")
-_EVERYONE = ("missions_binders_personal", "local_ollama", "bitchat_local", "read_global_knowledge", "read_public_tombs", "publish_local", "submit_canon_proposals")
+_EVERYONE = ("missions_binders_personal", "local_ollama", "bitchat_local", "read_global_knowledge", "read_public_tombs", "publish_local", "submit_canon_proposals", "edit_preferences")
 
 def _row(cloud: bool, wizard: bool) -> dict[str, bool]:
     row = {name: True for name in _EVERYONE}
@@ -69,11 +69,19 @@ def _row(cloud: bool, wizard: bool) -> dict[str, bool]:
     row.update({name: wizard for name in _WIZARD_ONLY})
     return row
 
+# ``guest`` is not a fourth human role: it is the unauthenticated/denied
+# residue of the legacy ``guest`` string. Authenticated guests get local
+# reading only (no models, no preference edits beyond offline input);
+# unauthenticated callers get nothing at all.
 CAPABILITY_MATRIX: dict[str, dict[str, bool]] = {
     "wizard": _row(cloud=True, wizard=True),
     "sorcerer": _row(cloud=True, wizard=False),
     "knight": _row(cloud=False, wizard=False),
+    "guest": _row(cloud=False, wizard=False),
 }
+CAPABILITY_MATRIX["guest"]["local_ollama"] = False
+CAPABILITY_MATRIX["guest"]["publish_local"] = False
+CAPABILITY_MATRIX["guest"]["edit_preferences"] = False
 CAPABILITY_NAMES = tuple(CAPABILITY_MATRIX["knight"].keys())
 PUBLISHING_CAPABILITIES = ("manage_domains", "manage_knowledge_canon", "manage_applications", "publish_cloud", "publish_local")
 
@@ -99,6 +107,12 @@ def canonical_role(raw: object) -> tuple[str, bool, str]:
 
 
 def capabilities_for(role: object, *, authenticated: bool = True) -> dict[str, bool]:
+    raw = normalize_raw_role(role)
+    if raw == "guest":
+        base = dict(CAPABILITY_MATRIX["guest"])
+        if not authenticated:
+            return {name: False for name in CAPABILITY_NAMES}
+        return base
     canonical, _needs, _reason = canonical_role(role)
     if not authenticated:
         return {name: False for name in CAPABILITY_NAMES}

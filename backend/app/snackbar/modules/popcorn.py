@@ -52,8 +52,9 @@ async def popcorn_menu_handler(request: web.Request) -> web.Response:
         raise web.HTTPForbidden(text="Popcorn settings are local to this Mac.")
     identity = get_full_identity()
     profile(request, identity=identity)
-    role = str((identity.get("active_profile") or {}).get("role", "")).casefold()
-    if role not in {"owner", "wizard"}:
+    role = str((identity.get("active_profile") or {}).get("role", ""))
+    from app.services.human_roles import is_wizard
+    if not is_wizard(role, authenticated=bool(identity.get("authenticated"))):
         raise web.HTTPForbidden(text="The Mac’s owner or wizard can edit the Popcorn menu.")
     try:
         items = popcorn_menu.save((await request.json())["items"]) if request.method == "PUT" else popcorn_menu.load()

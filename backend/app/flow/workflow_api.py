@@ -149,7 +149,7 @@ def _active_owner() -> str:
     return owner
 
 
-DEVELOPER_ROLES = {"developer", "owner", "wizard"}
+from app.services.execution_authority import DEVELOPER_ROLES, scope_for_role as _scope_for_role  # K09: canonical scope
 
 
 def _active_role() -> str:
@@ -182,7 +182,7 @@ def _execution_context(owner: str):
     from app.core.execution_context import ExecutionContext
 
     role = _active_role()
-    scope = "developer" if role in DEVELOPER_ROLES else "user"
+    scope = _scope_for_role(role)
     return ExecutionContext(
         task_id=f"workflow-run:{owner}",
         scope=scope,
@@ -830,7 +830,7 @@ def _admission_snapshot(owner: str, *, source: str, run_input: dict[str, Any] | 
         "profile": owner,
         "active_profile": profile_id,
         "role": role,
-        "scope": "developer" if role in DEVELOPER_ROLES else "user",
+        "scope": _scope_for_role(role),
         "source": source,
         "admitted_at": datetime.now(UTC).isoformat(),
         "input": run_input or {},

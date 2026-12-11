@@ -209,8 +209,10 @@ async def setup(request):
     save_profile = body.get("save_profile") is True
     device_name = None
     if "device_name" in body:
-        active_role = str((get_full_identity().get("active_profile") or {}).get("role", "")).casefold()
-        if not save_profile or active_role not in {"owner", "wizard"}:
+        _full = get_full_identity()
+        active_role = str((_full.get("active_profile") or {}).get("role", ""))
+        from app.services.human_roles import is_wizard
+        if not save_profile or not is_wizard(active_role, authenticated=bool(_full.get("authenticated"))):
             raise web.HTTPForbidden(text="Only a local administrator can change the device name")
         if not isinstance(body["device_name"], str) or len(body["device_name"].strip()) > 100:
             raise web.HTTPBadRequest(text="Use a device name up to 100 characters")
