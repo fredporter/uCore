@@ -3,7 +3,7 @@ import { socialReadiness, type SocialWorkspace } from "../api/social";
 
 function workspace(overrides: Partial<SocialWorkspace> = {}): SocialWorkspace {
   return {
-    name: "fred-porter",
+    name: "fredporter",
     account_id: "e3fed086f7fc46f2c5b4907aec90cf87",
     worker: "usocial",
     url: "https://usocial.fredporter.workers.dev",
@@ -18,7 +18,7 @@ function workspace(overrides: Partial<SocialWorkspace> = {}): SocialWorkspace {
       tags: [],
       cta: { label: "", url: "" },
     },
-    feed_url: "/api/system/social/workspaces/fred-porter/feed.json",
+    feed_url: "/api/system/social/workspaces/fredporter/feed.json",
     ...overrides,
   };
 }
@@ -28,10 +28,10 @@ describe("socialReadiness", () => {
     const fred = socialReadiness(workspace());
     const fitzroy = socialReadiness(
       workspace({
-        name: "fitzroy-st-theatre",
+        name: "fitzroysttheatre",
         url: "https://usocial.fitzroysttheatre.workers.dev",
         has_key: true,
-        vault: "/Users/fredbook/Documents/Shared/fitzroy-st-theatre-social",
+        vault: "/Users/fredbook/Documents/Shared/fitzroysttheatre-social",
         feed: {
           title: "Fitzroy St Theatre",
           description: "",

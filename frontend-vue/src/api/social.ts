@@ -59,7 +59,7 @@ export interface SocialReadiness {
 
 /**
  * The single readiness model for every workspace. Dashboard, Settings and
- * the Setup Story all read from here so fred-porter and fitzroy-st-theatre
+ * the Setup Story all read from here so fredporter and fitzroysttheatre
  * behave identically.
  */
 export function socialReadiness(

@@ -114,7 +114,7 @@ def _vault_path(name: str, details: dict) -> Path:
         if not any(candidate == root or root in candidate.parents for root in roots):
             raise web.HTTPBadRequest(text="Use a social vault under the user Vault or Shared documents.")
         return candidate
-    folder = "social-feed-vault" if name == "fred-porter" else f"{name}-social"
+    folder = "social-feed-vault" if name == "fredporter" else f"{name}-social"
     return (settings.shared_vault_root / folder).resolve()
 
 
