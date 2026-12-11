@@ -237,8 +237,6 @@ def test_merge_note_hides_loser_without_deleting_its_vault_file(tmp_path, monkey
 
 from types import SimpleNamespace
 
-import pytest
-
 from app.services.connections.engine import SyncEngine as _Engine
 
 
