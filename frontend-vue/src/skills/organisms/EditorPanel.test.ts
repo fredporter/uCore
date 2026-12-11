@@ -34,6 +34,21 @@ describe("EditorPanel Bangle wiring", () => {
     useToast().dismissAll();
   });
 
+  it("keeps the task Editor and Reader open together", async () => {
+    const wrapper = mountPanel({ paired: true });
+    expect(wrapper.findAll('[role="region"][aria-label="Editor"]')).toHaveLength(1);
+    expect(wrapper.findAll('[role="region"][aria-label="Reader"]')).toHaveLength(1);
+    expect(wrapper.get('[aria-label="Reader"]').text()).toContain("Body text.");
+    expect(wrapper.find('button[aria-label="Read document"]').exists()).toBe(false);
+    expect(wrapper.find('button[aria-label="Collapse prose"]').exists()).toBe(false);
+
+    await wrapper.get('[aria-label="Editor"] textarea').setValue("Updated task body.");
+    expect(wrapper.get('[aria-label="Reader"]').text()).toContain("Updated task body.");
+
+    await wrapper.setProps({ paired: false });
+    expect(wrapper.find('button[aria-label="Show code"]').exists()).toBe(true);
+  });
+
   it("shows editable frontmatter pills in the header", () => {
     const wrapper = mountPanel();
     const pills = wrapper.findComponent(FrontmatterPills);

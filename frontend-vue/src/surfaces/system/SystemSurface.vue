@@ -18,9 +18,9 @@
           <div class="system-settings-form">
             <fieldset class="preferences-fields">
               <legend>Appearance</legend>
-              <label class="settings-row settings-row--stacked">
-                <span>Show Advanced <code class="variable-code">$ADVANCED_VIEW</code></span>
+              <label class="settings-row settings-row--stacked settings-row--checkbox">
                 <input type="checkbox" :checked="preferences.advancedView" @change="preferences.setAdvancedView(($event.target as HTMLInputElement).checked)" />
+                <span>Show Advanced <code class="variable-code">$ADVANCED_VIEW</code></span>
                 <small>Show advanced settings, diagnostics, configuration and administration options.</small>
               </label>
               <label class="settings-row settings-row--stacked">
@@ -1521,6 +1521,18 @@ watch(() => identityStore.authenticated, authenticated => {
   gap: 4px;
   padding: 0;
 }
+.preferences-fields > .settings-row--checkbox {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--usx-spacing-sm);
+}
+.settings-row--checkbox > input[type="checkbox"] {
+  inline-size: 1rem;
+  block-size: 1rem;
+  min-height: 0;
+  margin: 0;
+}
+.settings-row--checkbox > small { grid-column: 2; }
 :is(.preferences-fields, .ollama-model-field) > .settings-row--stacked > :is(select, input[type="number"]) {
   box-sizing: border-box;
   width: 100%;

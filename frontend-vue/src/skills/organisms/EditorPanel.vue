@@ -4,13 +4,13 @@
       <div class="editor-panel__reading-header">
         <h1 class="editor-panel__reading-title" tabindex="0">{{ previewDocument.title }}</h1>
         <div class="editor-panel__pane-actions">
-          <button v-if="viewMode === 'preview'" type="button" :title="canEditCopy ? 'Edit a copy' : 'Show code'" :aria-label="canEditCopy ? 'Edit a copy' : 'Show code'" @click="openCodePane">
+          <button v-if="!paired && viewMode === 'preview'" type="button" :title="canEditCopy ? 'Edit a copy' : 'Show code'" :aria-label="canEditCopy ? 'Edit a copy' : 'Show code'" @click="openCodePane">
             <UIcon name="edit_note" :size="20" />
           </button>
-          <button v-else-if="viewMode === 'split'" type="button" title="Collapse prose" aria-label="Collapse prose" @click="viewMode = 'edit'">
+          <button v-else-if="!paired && viewMode === 'split'" type="button" title="Collapse prose" aria-label="Collapse prose" @click="documentViewMode = 'edit'">
             <UIcon name="right_panel_close" :size="20" />
           </button>
-          <button v-if="viewMode !== 'preview'" type="button" title="Read document" aria-label="Read document" @click="viewMode = 'preview'">
+          <button v-if="!paired && viewMode !== 'preview'" type="button" title="Read document" aria-label="Read document" @click="documentViewMode = 'preview'">
             <UIcon name="visibility" :size="20" />
           </button>
           <button v-if="viewMode !== 'preview' && !readOnly" type="button" title="Save" aria-label="Save" @click="handleSave">
@@ -65,6 +65,8 @@
           :preview="false"
           :read-only="readOnly"
           :edit-mode="localEditMode"
+          :role="paired ? 'region' : undefined"
+          :aria-label="paired ? 'Editor' : undefined"
           class="editor-panel__markdown"
           :class="{ 'editor-panel__markdown--split': viewMode === 'split' }"
           @save="handleSave"
@@ -74,10 +76,10 @@
         >
           <template v-if="hideHeader" #toolbar-actions>
             <div class="editor-panel__pane-actions">
-              <button v-if="viewMode === 'split'" type="button" title="Collapse code" aria-label="Collapse code" @click="viewMode = 'preview'">
+              <button v-if="viewMode === 'split'" type="button" title="Collapse code" aria-label="Collapse code" @click="documentViewMode = 'preview'">
                 <UIcon name="left_panel_close" :size="20" />
               </button>
-              <button v-if="viewMode === 'edit'" type="button" title="Show prose" aria-label="Show prose" @click="viewMode = 'split'">
+              <button v-if="!paired && viewMode === 'edit'" type="button" title="Show prose" aria-label="Show prose" @click="documentViewMode = 'split'">
                 <UIcon name="visibility" :size="20" />
               </button>
               <button type="button" title="Save" aria-label="Save" :disabled="readOnly" @click="handleSave">
@@ -93,6 +95,8 @@
         <!-- Prose panel: view-research-close toolbar + rendered document -->
         <div
           v-if="viewMode === 'split' || viewMode === 'preview'"
+          :role="paired ? 'region' : undefined"
+          :aria-label="paired ? 'Reader' : undefined"
           class="editor-panel__prose"
         >
           <MarkdownPreview
@@ -186,6 +190,7 @@ interface Props {
   readOnly?: boolean;
   canEditCopy?: boolean;
   startInEdit?: boolean;
+  paired?: boolean;
   editMode?: "prose" | "code";
   /** Hide the title + frontmatter doc header (e.g. compact slide-in panel). */
   hideHeader?: boolean;
@@ -222,9 +227,10 @@ const workspace = useWorkspaceStore();
 const initialDocument = parseDocument(props.content || "");
 const bodyContent = ref(initialDocument.body);
 const localEditMode = ref<"prose" | "code">(props.editMode);
-const viewMode = ref<"edit" | "preview" | "split">(
+const documentViewMode = ref<"edit" | "preview" | "split">(
   props.singlePane || props.startInEdit ? "edit" : "preview",
 );
+const viewMode = computed(() => props.paired ? "split" : documentViewMode.value);
 const researchOpen = ref(false);
 const frontmatterEditorOpen = ref(false);
 const summarizeOpen = ref(false);
@@ -251,17 +257,17 @@ function onViewModeChange(mode: "edit" | "preview" | "split") {
       emit("openSplit");
       return;
     }
-    viewMode.value = mode; // "edit" or "preview"
+    documentViewMode.value = mode; // "edit" or "preview"
     return;
   }
-  viewMode.value = mode;
+  documentViewMode.value = mode;
 }
 
 function openCodePane() {
   if (props.canEditCopy) emit("editCopy");
   localEditMode.value = "code";
   emit("update:editMode", "code");
-  viewMode.value = props.singlePane ? "edit" : "split";
+  documentViewMode.value = props.singlePane ? "edit" : "split";
 }
 
 function onEditorModeChange(mode: "prose" | "code") {
@@ -371,7 +377,7 @@ watch(
 );
 
 watch(() => props.documentPath, () => {
-  if (props.readOnly && !props.singlePane) viewMode.value = "preview";
+  if (props.readOnly && !props.singlePane) documentViewMode.value = "preview";
 });
 
 // ─── Handlers ────────────────────────────────────────────────────────

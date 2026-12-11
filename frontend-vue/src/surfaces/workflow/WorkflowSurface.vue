@@ -28,16 +28,22 @@
           @click="shell.setSidebarMode('vault'); shell.setSidebarOpen(true)"><UIcon name="folder_open" aria-hidden="true" /></button>
         <button v-if="wf.activeBinderId" class="usx-btn" aria-label="Open Binder" title="Open Binder" @click="wf.binders.some(binder => binder.id === wf.activeBinderId) ? wf.showBinder(wf.activeBinderId) : wf.showList('', wf.activeBinderId)"><UIcon name="book" aria-hidden="true" /><span class="workflow-context__label">{{ wf.binders.find(b => b.id === wf.activeBinderId)?.title || wf.activeBinderId }}</span></button>
         <button class="usx-btn" aria-label="Tasks" title="Tasks" @click="wf.showList(wf.activeList, wf.activeBinderId)"><UIcon name="list" aria-hidden="true" /><span class="workflow-context__label">Tasks</span></button>
-        <strong v-if="activeEditorTask" :title="editorTitle">{{ editorTitle }}</strong><small v-if="wf.hasEditorDraft">Unsaved</small>
+        <small v-if="wf.hasEditorDraft">Unsaved</small>
         <span class="workflow-context__actions" v-if="activeEditorTask">
-          <span>{{ contextPosition + 1 }} of {{ wf.relatedTasks.length }} · {{ wf.relatedTasks.filter(task => task.status === 'completed').length }} done</span>
-          <button class="usx-btn" aria-label="Previous task" :disabled="contextPosition <= 0" @click="navigateTask(-1)"><UIcon name="chevron_left" /></button>
-          <button class="usx-btn" aria-label="Next task" :disabled="contextPosition < 0 || contextPosition >= wf.relatedTasks.length - 1" @click="navigateTask(1)"><UIcon name="chevron_right" /></button>
+          <button v-if="wf.relatedTasks.length > 1" class="usx-btn" aria-label="Previous task" title="Previous task" :disabled="contextPosition <= 0" @click="navigateTask(-1)"><UIcon name="chevron_left" /></button>
+          <button v-if="wf.relatedTasks.length > 1" class="usx-btn" aria-label="Next task" title="Next task" :disabled="contextPosition < 0 || contextPosition >= wf.relatedTasks.length - 1" @click="navigateTask(1)"><UIcon name="chevron_right" /></button>
           <button class="usx-btn" :disabled="saving" :title="activeEditorTask.status === 'completed' ? 'Reopen' : 'Mark done'"
-            :aria-label="activeEditorTask.status === 'completed' ? 'Reopen' : 'Mark done'" @click="completeTask()">
+            :aria-label="activeEditorTask.status === 'completed' ? 'Reopen' : 'Mark done'" @click="completeTask">
             <UIcon :name="activeEditorTask.status === 'completed' ? 'undo' : 'check'" aria-hidden="true" />
           </button>
-          <button class="usx-btn" :disabled="saving" title="Done and next" aria-label="Done and next" @click="completeTask(true)"><UIcon name="double_arrow" aria-hidden="true" /></button>
+          <button type="button" class="usx-btn" aria-label="Evidence" title="Evidence"
+            :aria-pressed="wf.deskPane === 'evidence'" @click="wf.setDeskPane(wf.deskPane === 'evidence' ? 'artifact' : 'evidence')">
+            <UIcon name="history" aria-hidden="true" />
+          </button>
+          <button type="button" class="usx-btn" aria-label="Delegator" title="Delegator"
+            :aria-pressed="wf.deskThreadOpen" @click="wf.toggleDeskThread()">
+            <UIcon name="forum" aria-hidden="true" />
+          </button>
         </span>
       </div>
       </Teleport>
@@ -80,28 +86,16 @@
           <NotebookBinderPanel v-else-if="wf.activeTab === 'binder'" />
         </div>
 
-        <!-- Editor tab: task desk (rail | draft/evidence | delegator) -->
+        <!-- Editor tab -->
         <div
           v-if="wf.activeTab === 'editor'"
           class="workflow-panel workflow-panel--editor"
         >
-          <div class="task-desk" :class="{ 'task-desk--active': Boolean(wf.selectedTask) }">
-            <TaskRail v-if="wf.selectedTask" class="task-desk__rail" />
+          <div class="task-desk">
             <div class="task-desk__artifact" @click="openBinderNotebookLink">
-              <nav v-if="wf.selectedTask" class="task-desk__panes" aria-label="Task pane">
-                <button type="button" class="usx-btn" :aria-pressed="wf.deskPane === 'artifact'" @click="wf.setDeskPane('artifact')">
-                  <UIcon name="description" aria-hidden="true" /> Draft
-                </button>
-                <button type="button" class="usx-btn" :aria-pressed="wf.deskPane === 'evidence'" @click="wf.setDeskPane('evidence')">
-                  <UIcon name="history" aria-hidden="true" /> Evidence
-                </button>
-                <button type="button" class="usx-btn" :aria-pressed="wf.deskThreadOpen" @click="wf.toggleDeskThread()">
-                  <UIcon name="forum" aria-hidden="true" /> Delegator
-                </button>
-              </nav>
               <TaskEvidencePanel
-                v-if="wf.selectedTask && wf.deskPane === 'evidence'"
-                :task="wf.selectedTask"
+                v-if="activeEditorTask && wf.deskPane === 'evidence'"
+                :task="activeEditorTask"
                 class="task-desk__evidence"
               />
               <template v-else>
@@ -113,6 +107,7 @@
             v-if="activeEditorItem"
             :content="editorContent"
             :title="editorTitle"
+            :paired="Boolean(activeEditorTask)"
             :document-path="activeWorkflowFile?.path"
             :read-only="editorReadOnly"
             :can-edit-copy="Boolean(editorReadOnly && activeWorkflowFile?.extension === 'md' && !wf.binderDocument)"
@@ -141,8 +136,8 @@
               </template>
             </div>
             <TaskDelegatorPanel
-              v-if="wf.selectedTask && wf.deskThreadOpen"
-              :task="wf.selectedTask"
+              v-if="activeEditorTask && wf.deskThreadOpen"
+              :task="activeEditorTask"
               class="task-desk__thread"
             />
           </div>
@@ -183,7 +178,6 @@ import { getEditorSurface } from "../../composables/useEditorSurface";
 import SurfaceTabNav from "../../skills/molecules/SurfaceTabNav.vue";
 import CapabilityRepairPanel from "../../skills/molecules/CapabilityRepairPanel.vue";
 import WorkflowDashboardPanel from "./panels/WorkflowDashboardPanel.vue";
-import TaskRail from "./panels/TaskRail.vue";
 import TaskEvidencePanel from "./panels/TaskEvidencePanel.vue";
 import TaskDelegatorPanel from "./panels/TaskDelegatorPanel.vue";
 import WorkflowTaskList from "./panels/WorkflowTaskList.vue";
@@ -574,15 +568,12 @@ function returnToContext() {
   if (binderDocument) wf.showBinder(binder);
   else wf.showList(wf.activeList, binder);
 }
-async function completeTask(advance = false) {
+async function completeTask() {
   if (!activeEditorTask.value || saving.value) return;
   const current = activeEditorTask.value;
-  const next = wf.relatedTasks.find(task => task.id !== current.id && ["todo", "in-progress", "review"].includes(task.status));
   saving.value = true;
   try {
-    await wf.patchTask(current.id, { status: advance || current.status !== "completed" ? "completed" : "todo", ...(wf.hasEditorDraft ? { body: editorContent.value } : {}) });
-    if (advance && next) wf.openTask(next);
-    else if (advance) wf.showList(wf.activeList, wf.activeBinderId);
+    await wf.patchTask(current.id, { status: current.status !== "completed" ? "completed" : "todo", ...(wf.hasEditorDraft ? { body: editorContent.value } : {}) });
     saveMessage.value = "Task updated";
   } catch (error) { saveFailed.value = true; saveMessage.value = error instanceof Error ? error.message : "Could not update task"; }
   finally { saving.value = false; }
@@ -671,7 +662,6 @@ function onRetryPreflight() {
 }
 
 .workflow-context { display: flex; flex-wrap: wrap; align-items: center; gap: var(--usx-spacing-xs); padding: var(--usx-spacing-sm); border-bottom: 1px solid var(--usx-color-border); }
-.workflow-context strong { min-width: 0; overflow-wrap: anywhere; }
 .workflow-context--compact .workflow-context__label { display: none; }
 .workflow-context .usx-btn { margin: 0; min-height: 32px; padding: 4px 6px; }
 .workflow-context__actions { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--usx-spacing-xs); }
@@ -719,9 +709,8 @@ function onRetryPreflight() {
 
 .workflow-panel--editor { position: relative; overflow: hidden; }
 
-/* ─── Task desk: rail | draft-or-evidence | delegator ─────────────── */
+/* Task editor, evidence and delegator */
 .task-desk { display: flex; flex: 1; min-width: 0; min-height: 0; }
-.task-desk__rail { flex: 0 0 clamp(13rem, 22vw, 17rem); min-width: 0; min-height: 0; }
 .task-desk__artifact {
   position: relative;
   display: flex;
@@ -731,25 +720,14 @@ function onRetryPreflight() {
   min-height: 0;
   overflow: hidden;
 }
-.task-desk__artifact > :not(.task-desk__panes):not(.workflow-publish-drawer) {
+.task-desk__artifact > :not(.workflow-publish-drawer) {
   flex: 1;
   min-width: 0;
   min-height: 0;
 }
 .task-desk__thread { flex: 0 0 clamp(18rem, 28vw, 24rem); min-width: 0; min-height: 0; }
-.task-desk__panes {
-  display: flex;
-  flex: 0 0 auto;
-  gap: var(--usx-spacing-xs);
-  padding: var(--usx-spacing-xs) var(--usx-spacing-sm);
-  border-bottom: var(--usx-border-width) solid var(--usx-color-border);
-}
-.task-desk__panes .usx-btn { min-height: 30px; margin: 0; padding: 2px 8px; border: 0; background: transparent; font-size: var(--usx-font-size-xs); }
-.task-desk__panes [aria-pressed="true"] { background: var(--usx-color-surface-hover); color: var(--usx-color-primary); }
-
 @media (max-width: 900px) {
   .task-desk { flex-direction: column; }
-  .task-desk__rail { flex: 0 0 auto; max-height: 34vh; border-right: 0; border-bottom: var(--usx-border-width) solid var(--usx-color-border); }
   .task-desk__thread { flex: 0 0 auto; max-height: 60vh; border-left: 0; border-top: var(--usx-border-width) solid var(--usx-color-border); }
 }
 .workflow-publish-drawer__header { display: flex; align-items: center; justify-content: space-between; gap: var(--usx-spacing-sm); padding: var(--usx-spacing-md); border-bottom: var(--usx-border-width) solid var(--usx-color-border); }
@@ -813,10 +791,10 @@ function onRetryPreflight() {
 
 <style scoped>
 .workflow-context { flex-wrap: nowrap; min-height: 44px; box-sizing: border-box; padding: 4px 8px; overflow: hidden; white-space: nowrap; font-size: var(--usx-font-size-sm); }
-.workflow-context strong { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .workflow-context__label, .workflow-context__actions > span { display: none; }
 .workflow-context__actions { flex: 0 0 auto; flex-wrap: nowrap; gap: 4px; }
 .workflow-context button.usx-btn { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; gap: 4px; box-sizing: border-box; height: 32px; min-height: 32px; margin: 0; padding: 0 8px; border: 0; box-shadow: none; background: transparent; font-size: inherit; line-height: 1; }
+.workflow-context button.usx-btn[aria-pressed="true"] { color: var(--usx-color-primary); background: var(--usx-color-surface-variant); }
 .workflow-context button.usx-btn:hover { background: var(--usx-color-surface-variant); }
 .workflow-context :deep(.u-icon) { width: 20px; height: 20px; font-size: 20px; line-height: 1; }
 </style>
