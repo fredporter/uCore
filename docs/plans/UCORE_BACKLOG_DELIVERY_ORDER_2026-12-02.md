@@ -259,9 +259,34 @@ is why the launcher skips them and why `kanban_round_settings.py --apply` (witho
   `3f392` K13, `2c647` K14, `2bff7` K15.
 - Broad umbrella plans `79cd1`, `5bf4a`, `119a9`, `c843c`, `233d0`, `9d9fe`.
 - The Bangle editor phases `15754`, `6d418`, `3bb0c`, `1c160`, `9a806`, `b4a80` and their
-  umbrella `67f9a` are references for the same reason: no current source gap names them.
+  umbrella `67f9a` were references for the same reason: no current source gap named them.
+  Amendment 2026-12-11 (Bangle round) below dispositions them with named evidence.
 - Sprint narratives `09aea`, `4a28b`, `60bc8`, `38478`, `c66c3`, `01a69`, `d37f8`,
   `e62b9` describe programmes; the cards that carry their work are the ones above.
+
+Amendment 2026-12-11 (Bangle round): `67f9a` Bangle Editor Upgrade Sprint shipped
+as a bounded verification/gap-closure pass over code already on `main`
+(handover: `docs/handovers/BANGLE_DISPOSITION_2026-12-11.md`). The umbrella sat
+ahead of its own phase cards in exact reverse sprint order, contradicting both
+the sprint's dependencies and the "references, not work" classification above.
+Edges recorded: `6d418` **After `15754`**; `3bb0c` **After `15754`** (serialized
+in-lane: every phase touches `EditorPanel.vue`); `1c160` **After `15754` +
+`6d418`**; `9a806` **After `1c160`**; `b4a80` **After `15754` + `6d418` +
+`1c160`** (soft After `9a806`); **`67f9a` After all six**. Most edges are
+satisfied-by-code on `main` (as with `780ec`/`a05d6`); the remaining named gaps
+are BrowserUI "open in Bangle" (`1c160`) and `WorkspaceTree` mounting vs the
+global `FilepickerSidebar` (`15754`, Q3). `b4a80` is recorded as the Phase 6
+card per this document's own list above; the Backlog list supplied with the
+plan round showed only P5–P1 at #5–9, so the board operator should confirm
+before creating its After edge. `15754` verification is soft-After `9a836` N01
+(Vault remapping may change workspace paths); `f919b` should land first to keep
+one mainline truth; `a10c2` Safari review is After this work for visual
+hand-checks only. Gaps closed in this round: editable `FrontmatterPills`
+wired (P2), toolbar Copy-to-Binder + Archive (P3), formatted web import via
+`htmlToMarkdown` (P5), recursive research flatten + single synthesis
+destination (P6), dead `saveContent` TODO removed (Q2). Workflow-store/
+`EditorPanel`-props is the canonical open/save path. No board rows were moved
+by this amendment; the edges above are the record the board takes.
 
 ## Blocked, with the blocking card named
 

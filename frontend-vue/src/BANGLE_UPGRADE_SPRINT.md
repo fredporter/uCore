@@ -1,5 +1,16 @@
 # Bangle Editor Upgrade Sprint — Complete Implementation Plan
 
+> **Status update, 2026-12-11 (card `67f9a`):** this sprint was dispositioned
+> as verification/gap-closure over code already on `main` — most files named
+> below as "NEW" already existed and were wired. Bounded pass shipped:
+> editable frontmatter pills wired, toolbar Copy-to-Binder + Archive wired,
+> formatted web import via `htmlToMarkdown`, recursive research flatten +
+> single synthesis destination, dead `saveContent` removed. Remaining gaps
+> stay with phase cards `15754` (WorkspaceTree mounting) and `1c160`
+> (BrowserUI open-in-Bangle). Evidence:
+> `docs/handovers/BANGLE_DISPOSITION_2026-12-11.md`. The checkboxes below are
+> the original plan and are not retro-ticked.
+
 ## Overview
 
 Comprehensive upgrade to Bangle markdown editor with web research integration, workspace management, and enhanced tooling.
