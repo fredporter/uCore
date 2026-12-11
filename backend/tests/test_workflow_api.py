@@ -136,6 +136,60 @@ async def test_run_derives_user_scope_from_profile_role(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_workflow_step_refuses_engineering_reconcile(tmp_path, monkeypatch):
+    """Engineering recovery is maintenance-scheduled only (S2).
+
+    A workflow step naming `engineering_reconcile` fails fast with a named,
+    checkpointed refusal and never spawns the subprocess — the registry's
+    generic `requires_confirmation` refusal stays available to direct calls.
+    """
+    from app.skills import registry as skill_registry
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    manager = WorkflowManager()
+    manager.create_workflow(
+        "wf-recovery",
+        "Recovery",
+        [{"type": "skill", "skill_id": "engineering_reconcile", "params": {}}],
+        owner="dev",
+    )
+    monkeypatch.setattr(workflow_api, "_manager", manager)
+    monkeypatch.setattr(
+        identity,
+        "get_full_identity",
+        lambda: {
+            "authenticated": True,
+            "active_profile_id": "dev",
+            "active_profile": {"id": "dev", "role": "developer"},
+        },
+    )
+
+    calls: list[str] = []
+
+    async def fake_run(skill_id, **kwargs):
+        calls.append(skill_id)
+        return {"success": True}
+
+    monkeypatch.setattr(skill_registry, "run_skill_by_id", fake_run)
+    request = make_mocked_request(
+        "POST", "/api/workflows/wf-recovery/run", match_info={"workflow_id": "wf-recovery"}
+    )
+
+    response = await workflow_api.handle_run_workflow(request)
+
+    assert response.status == 200
+    assert calls == []
+    payload = json.loads(response.text)
+    assert payload["status"] == "failed"
+    step = payload["steps"][0]
+    assert step["success"] is False
+    assert "maintenance-scheduled only" in step["result"]["error"]
+    assert step["result"]["reason"] == "maintenance_scheduled_only"
+    persisted = manager.get_run(payload["run_id"], owner="dev")
+    assert persisted["steps"][0]["result"]["reason"] == "maintenance_scheduled_only"
+
+
+@pytest.mark.asyncio
 async def test_run_grants_developer_scope_only_from_role(tmp_path, monkeypatch):
     """A developer profile receives developer scope; the step cannot ask for it."""
     from app.skills import registry as skill_registry

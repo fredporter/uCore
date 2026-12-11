@@ -570,6 +570,18 @@ async def _execute_steps(
         try:
             if not isinstance(params, dict) or SERVER_RUN_FIELDS.intersection(params):
                 result = {"success": False, "error": "Invalid workflow skill parameters"}
+            elif skill_id == "engineering_reconcile":
+                # Maintained only by the daily scheduler's standing grant (or an
+                # administrator's one-off run in Routines). A workflow step must
+                # never spawn recovery unattended: refuse by name, spawn nothing.
+                result = {
+                    "success": False,
+                    "error": (
+                        "engineering_reconcile is maintenance-scheduled only; "
+                        "use Routines approve & run once"
+                    ),
+                    "reason": "maintenance_scheduled_only",
+                }
             else:
                 step_context = replace(
                     context, metadata={**context.metadata, "workflow_id": workflow_id, "step_index": idx}
