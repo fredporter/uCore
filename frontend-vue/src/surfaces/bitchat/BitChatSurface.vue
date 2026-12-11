@@ -196,11 +196,13 @@
         <footer class="bitchat-composer">
           <div class="bitchat-composer-sender">
             <label class="bitchat-muted" for="bitchat-sender">From</label>
+            <!-- K15 S2: sender identity is your active profile, set by the server. -->
             <input
               type="text"
               id="bitchat-sender"
-              v-model="senderName"
-              placeholder="Your identity..."
+              :value="senderName"
+              readonly
+              title="Sent as your active profile"
               class="bitchat-input-sender"
             />
           </div>
@@ -305,6 +307,17 @@
             class="bitchat-input"
           />
 
+          <label class="bitchat-modal-label" for="bitchat-task-mission">Mission (optional)</label>
+          <select id="bitchat-task-mission" v-model="taskMission" class="bitchat-input">
+            <option value="">No mission</option>
+            <option v-for="mission in missions" :key="mission.id" :value="mission.id">
+              {{ mission.title }}
+            </option>
+          </select>
+          <p class="bitchat-muted">
+            A mission is attached only when you choose one here — and only when it belongs to the Binder above.
+          </p>
+
           <label class="bitchat-checkbox-row">
             <input type="checkbox" v-model="syncAppleReminders" />
             <span>Bi-directional Sync to Apple Reminders (via Host PIM)</span>
@@ -362,6 +375,8 @@ const activeTaskMsg = ref<any | null>(null)
 const taskBoard = ref('inbox')
 const taskPriority = ref('medium')
 const taskBinder = ref('')
+const taskMission = ref('')
+const missions = ref<any[]>([])
 const syncAppleReminders = ref(false)
 
 let ws: WebSocket | null = null
@@ -396,7 +411,11 @@ async function loadPeers() {
       localPeerId.value = data.local_peer_id || ''
       localNodeName.value = data.local_node_name || ''
       peers.value = data.peers || []
-      if (!senderName.value || senderName.value === 'Host Node') {
+      // K15 S2: display the server-derived profile name when the API sends one.
+      const profileName = data.sender_name || data.active_profile_name
+      if (profileName) {
+        senderName.value = profileName
+      } else if (!senderName.value || senderName.value === 'Host Node') {
         senderName.value = data.local_node_name || 'uDos Host'
       }
     }
@@ -449,7 +468,9 @@ function connectWebSocket() {
     ws.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data)
-        if (data.type === 'chat_message') {
+        if (data.type === 'handshake' && data.sender_name) {
+          senderName.value = data.sender_name
+        } else if (data.type === 'chat_message') {
           if (data.channel === currentChannel.value) {
             messages.value.push(data.message)
             scrollToBottom()
@@ -582,8 +603,22 @@ async function executeSaveToBinder() {
 
 // ── Convert to Task Action ──────────────────────────────────────────
 
+async function loadMissions() {
+  try {
+    const res = await fetch('/api/workflow/missions')
+    if (res.ok) {
+      const data = await res.json()
+      missions.value = data.missions || []
+    }
+  } catch (err) {
+    console.debug('Failed to fetch missions:', err)
+  }
+}
+
 function openConvertTaskModal(msg: any) {
   activeTaskMsg.value = msg
+  taskMission.value = ''
+  loadMissions()
   showConvertTaskModal.value = true
 }
 
@@ -599,6 +634,7 @@ async function executeConvertToTask() {
         board: taskBoard.value,
         priority: taskPriority.value,
         binder: taskBinder.value,
+        ...(taskMission.value ? { mission: taskMission.value } : {}),
         sync_apple_reminders: syncAppleReminders.value,
       }),
     })

@@ -87,7 +87,7 @@ async def broadcast_ws(event: Dict[str, Any]) -> None:
 
 async def handle_get_peers(request: web.Request) -> web.Response:
     """GET /api/network/mesh/peers — Get discovered mesh peers."""
-    _gate(request)
+    profile_id, sender_name, _peer = _gate(request)
     service_type = request.query.get("service_type")
     include_stale = request.query.get("include_stale", "false").lower() in ("true", "1")
     registry = get_mesh_registry()
@@ -96,6 +96,8 @@ async def handle_get_peers(request: web.Request) -> web.Response:
         "status": "ok",
         "local_peer_id": registry.local_peer_id,
         "local_node_name": registry.local_node_name,
+        "profile_id": profile_id,
+        "sender_name": sender_name,
         "peers": peers,
     })
 

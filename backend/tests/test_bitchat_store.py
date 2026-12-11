@@ -170,6 +170,7 @@ async def bitchat_api_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     app = web.Application()
     register_bitchat_routes(app)
     async with TestClient(TestServer(app)) as client:
+        client._vault_root = vault_root  # type: ignore[attr-defined]
         yield client
     store.close()
 
@@ -294,6 +295,10 @@ async def test_bitchat_convert_mission_intake(bitchat_api_client, monkeypatch: p
     """K15 S3: valid mission passes through; cross-profile and binder-mismatch → 400."""
     from app.services.workflow_manager import WorkflowManager
 
+    # Task files land under the real default tasker dir (settings-driven);
+    # pin it into this test's tmp tree so feed dedupe cannot match a task
+    # written by an earlier test in the same session.
+    monkeypatch.setenv("UFLOW_TASKS_DIR", str(bitchat_api_client._vault_root / "flow" / "tasks"))
     sent = await (await bitchat_api_client.post("/api/network/bitchat/send", json={
         "content": "Write the mesh guide", "channel": "#lab",
     })).json()

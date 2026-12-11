@@ -549,6 +549,35 @@ mounted only by its tests (`/snackbar?tab=skills` → Workflow read-only
 skills viewer); re-mounting it as a routed surface is a separate board
 decision. No `ci.yml` change; per-SHA CI remains evidence, not a gate (D6).
 
+Amendment 2026-12-11 (K15 round): `2bff7` K15 keeps its physical Act-21 row
+as queue truth but is reclassified semantically into the Wave-5 K-cluster
+(`a46e5` K09 → `8707b` K10 / `fb070` K11 / `2c647` K14 → `2bff7` K15) and
+moves from the "References, not work" list below to a dispatchable bounded
+pass — the local leg only (handover:
+`docs/handovers/K15_BITCHAT_NORMAL_MESSAGING_2026-12-11.md`). Edges recorded
+(board operator creates; no rows moved): `2bff7` **After `a46e5` K09**
+(hard for closure, satisfied-by-code — send/read/WS/save/convert gate on the
+authenticated profile + `bitchat_local`, server-derived sender; K09 shipped
+2026-12-11, `a46e5` stays in Review until its own disposition); **After
+`202a4` F10/A07** (hard for the mission-intake subtask, satisfied-by-code —
+explicit `mission_id` validated with the feed_api binder-match rule);
+soft **After `2c647` K14** (satisfied — opt-in bounded Beacon `resources[]`,
+default off, discovery grants nothing) and soft **After `a80a9` C04**
+(satisfied — disposition register records local BitChat ≠ upstream app as
+two rows). Upstream leg **After `6d717` Depot + `b1ecd` Phase 4** (hard,
+deferred leg only — provenance under Depot before any launch/interop claim;
+blocks nothing in the local pass). Explicitly **no edge** to `791b3`,
+`22c21`/`40b08`, `1d243`, `ec4f6`, `90aa6`, `fb070`, `fdf6b` or Act 22+;
+`3f392` K13 (physically before) is a soft consumer of BitChat labelling —
+no move, no hard edge. Operator decisions adopted as recommended defaults
+(Q1–Q7): close the local leg with the upstream leg deferred; mirror the
+feed_api mission↔binder rule; profile name authoritative; additive
+`profile_id` column; honest "Connected (this server)" copy; `6d717`/`b1ecd`
+own the upstream record; reuse `profile()` semantics for WS auth. No board
+rows were moved by this amendment; the edges above are the record the
+board takes.
+
+
 ## ac963 amendment (2026-12-11) — uFlow Inbox & recipe authoring edges
 
 - **Hard predecessor** `791b3` (Act 13, Gate A) — satisfied-by-code (admission,
