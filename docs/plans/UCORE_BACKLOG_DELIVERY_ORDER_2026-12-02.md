@@ -714,3 +714,25 @@ K08, `6579c` K07) key off `ec4f6`/`7e8b4`/`98110`, not `4a28b`. The
 `docs/plans/KNOWLEDGE_K5_RELEASE_RECORD_2026-12-11.md`. No board rows
 were moved by this amendment; the edges above are the record the board
 takes.
+
+Amendment 2026-12-11 (K09 round): `a46e5` K09 ships the bounded first
+pass at its physical Act-20 row (edges only, no rows moved — D7).
+Edges recorded (board operator creates): **After `a05d6` K08**
+(satisfied-by-code — K09 flips the target-matrix warning to enforced);
+**After `f919b`** (disposition only); **After `1683f` A06**
+(satisfied-by-code); soft **After `ec4f6` K03** (satisfied-by-code).
+Explicitly no edge to `791b3`, `22c21`, `1d243`, `9a836`, `ae2f0`,
+`f10`. Followers hard-for-closure After `a46e5`: `8707b` K10, `fb070`
+K11, `2c647` K14, `3f392` K13 — their recorded "pending K09" gates are
+now satisfied-by-code by this pass (closure of those cards remains
+their own operators' calls); `90aa6` K12 indirect via K10, `2bff7` K15
+soft consumer, no direct edges. Operator decisions adopted as
+recommended defaults (D1–D7): crosswalk editor→sorcerer,
+author/contributor→knight, owner→wizard bootstrap alias; first-boot
+seeds wizard only, later profiles default knight; owner recovery by
+`install_id` match; WordPress inbound stays mapping-only; stored
+device-profile strings preview to knight + needs-attention; edges-only
+at Act-20. Handover:
+`docs/handovers/K09_ENFORCE_ROLES_IDENTITY_2026-12-11.md`. No board
+rows were moved by this amendment; the edges above are the record the
+board takes.

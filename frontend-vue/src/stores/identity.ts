@@ -8,10 +8,62 @@ export interface Profile {
   role: string;
 }
 
-// Role selector options (Wizard, Sorceror, Knight, Crypt, Drone, Tomb, Ghost)
-export const ROLE_OPTIONS = ["Wizard", "Sorceror", "Knight", "Crypt", "Drone", "Tomb", "Ghost"] as const;
+// Human role selector options (K09). Crypt/Drone/Tomb are device profiles
+// (K14) and Ghost is retired — neither belongs in a human role selector.
+// ``Sorceror`` is a migration alias only; the canonical spelling is Sorcerer.
+export const ROLE_OPTIONS = ["Wizard", "Sorcerer", "Knight"] as const;
 
 export type Role = typeof ROLE_OPTIONS[number];
+
+/** K09 capability block from GET /api/identity/me (``human_roles``). */
+export interface HumanCapabilities {
+  missions_binders_personal: boolean;
+  local_ollama: boolean;
+  bitchat_local: boolean;
+  read_global_knowledge: boolean;
+  read_public_tombs: boolean;
+  publish_local: boolean;
+  submit_canon_proposals: boolean;
+  edit_preferences: boolean;
+  direct_web_cloud: boolean;
+  direct_cloud_apis: boolean;
+  cloud_models_agents_apis: boolean;
+  publish_cloud: boolean;
+  direct_google: boolean;
+  manage_models: boolean;
+  system_admin: boolean;
+  open_hood: boolean;
+  curate_canon: boolean;
+  manage_domains: boolean;
+  manage_knowledge_canon: boolean;
+  manage_applications: boolean;
+  grant_revoke: boolean;
+}
+
+/** Deny-by-default block used before the server capability block loads. */
+export const NO_CAPABILITIES: HumanCapabilities = {
+  missions_binders_personal: false,
+  local_ollama: false,
+  bitchat_local: false,
+  read_global_knowledge: false,
+  read_public_tombs: false,
+  publish_local: false,
+  submit_canon_proposals: false,
+  edit_preferences: false,
+  direct_web_cloud: false,
+  direct_cloud_apis: false,
+  cloud_models_agents_apis: false,
+  publish_cloud: false,
+  direct_google: false,
+  manage_models: false,
+  system_admin: false,
+  open_hood: false,
+  curate_canon: false,
+  manage_domains: false,
+  manage_knowledge_canon: false,
+  manage_applications: false,
+  grant_revoke: false,
+};
 
 export interface UserIdentity {
   user_id: string;
@@ -24,13 +76,15 @@ export interface UserIdentity {
   active_profile?: Profile | null;
   profiles?: Profile[];
   publishing_capabilities?: { manage_domains: boolean; publish_cloud: boolean; publish_local: boolean };
+  human_roles?: HumanCapabilities;
 }
 
-// Default profile with role selector
+// Ordinary new profiles default to Knight (K09 D2). A Wizard is retained
+// only for the verified bootstrap owner, seeded server-side on first run.
 export const DEFAULT_PROFILE: Profile = {
   id: "default",
   name: "Local User",
-  role: "Wizard" as Role,
+  role: "Knight" as Role,
 };
 
 export const useIdentityStore = defineStore("identity", () => {
@@ -48,6 +102,12 @@ export const useIdentityStore = defineStore("identity", () => {
     () => identity.value?.active_profile?.name || identity.value?.codeword || identity.value?.user_id || "Local user",
   );
   const initials = computed(() => displayName.value.slice(0, 2).toUpperCase());
+  // Server-authoritative K09 capabilities. Falls back to deny-all until
+  // GET /api/identity/me loads; the Advanced display toggle never feeds
+  // this (presentation compat data only, not authority).
+  const capabilities = computed<HumanCapabilities>(() => identity.value?.human_roles ?? NO_CAPABILITIES);
+  const canManageSystem = computed(() => capabilities.value.system_admin);
+  const canGrantRevoke = computed(() => capabilities.value.grant_revoke);
 
   async function load() {
     loading.value = true;
@@ -139,6 +199,9 @@ export const useIdentityStore = defineStore("identity", () => {
     profiles,
     displayName,
     initials,
+    capabilities,
+    canManageSystem,
+    canGrantRevoke,
     load,
     switchProfile,
     logout,

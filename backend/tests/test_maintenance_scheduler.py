@@ -485,7 +485,11 @@ async def test_routine_route_requires_admin_and_confirmation(monkeypatch):
     from app.services import identity, maintenance_scheduler
 
     monkeypatch.setattr(connections_api, "profile", lambda request: "local")
-    current = {"active_profile_id": "local", "active_profile": {"role": "knight"}}
+    current = {
+        "authenticated": True,
+        "active_profile_id": "local",
+        "active_profile": {"role": "knight"},
+    }
     monkeypatch.setattr(identity, "get_full_identity", lambda: current)
     scheduler = AsyncMock()
     scheduler.run_once.return_value = {"result": {"success": True}}

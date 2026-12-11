@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useIdentityStore } from "./identity";
+import { ROLE_OPTIONS, useIdentityStore } from "./identity";
 
 describe("identity store", () => {
   beforeEach(() => setActivePinia(createPinia()));
@@ -117,5 +117,40 @@ describe("identity store", () => {
     expect(store.authenticated).toBe(true);
     expect(store.activeProfileId).toBe("default");
     expect(store.displayName).toBe("Fred");
+  });
+
+  it("renders the human role selector only (K09)", () => {
+    expect([...ROLE_OPTIONS]).toEqual(["Wizard", "Sorcerer", "Knight"]);
+  });
+
+  it("exposes server capabilities and denies by default before load (K09)", () => {
+    const store = useIdentityStore();
+    expect(store.capabilities.grant_revoke).toBe(false);
+    expect(store.canManageSystem).toBe(false);
+    expect(store.canGrantRevoke).toBe(false);
+  });
+
+  it("maps the human_roles capability block from /api/identity/me (K09)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          user_id: "user-1",
+          codeword: "Fred",
+          install_id: "i",
+          session_id: "s",
+          authenticated: true,
+          active_profile_id: "default",
+          active_profile: { id: "default", name: "Fred", role: "knight" },
+          profiles: [{ id: "default", name: "Fred", role: "knight" }],
+          human_roles: { publish_cloud: false, grant_revoke: false, system_admin: false },
+        }),
+      }),
+    );
+    const store = useIdentityStore();
+    await store.load();
+    expect(store.capabilities.publish_cloud).toBe(false);
+    expect(store.canGrantRevoke).toBe(false);
   });
 });

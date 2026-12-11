@@ -393,7 +393,7 @@
             <div v-if="canRenameDevice" class="settings-row"><label for="profile-device-name">Device name</label><input id="profile-device-name" type="text" v-model="userSettings.deviceName" :placeholder="installationName" maxlength="100" /></div>
             <div class="settings-row">
               <label for="profile-role">Role</label>
-              <select id="profile-role" v-model="userSettings.publishingRole" :disabled="!identityStore.authenticated">
+              <select id="profile-role" v-model="userSettings.publishingRole" :disabled="!identityStore.canGrantRevoke">
                 <option v-for="role in ROLE_OPTIONS" :key="role" :value="role.toLowerCase()">{{ role }}</option>
               </select>
             </div>
@@ -569,7 +569,15 @@ const router = useRouter();
 const shell = useShellStore();
 const identityStore = useIdentityStore();
 const preferences = useSettingsStore();
-const visibleSystemTabs = computed(() => SYSTEM_TABS.filter(tab => preferences.advancedView || ['preferences', 'interests', 'connections', 'skills', 'assistant', 'identity', 'social-connect'].includes(tab.id)));
+// K09: admin surfaces are capability-gated, never display-gated. The
+// ``pages`` (Wizard workspace) tab requires the server-granted
+// manage_applications capability; ``advancedView`` remains a display
+// preference only and grants nothing (a Knight toggling Advanced sees no
+// Wizard tab; a Wizard in calm view loses nothing).
+const visibleSystemTabs = computed(() => SYSTEM_TABS.filter((tab) => {
+  if (tab.id === 'pages') return identityStore.canManageSystem && identityStore.capabilities.manage_applications;
+  return true;
+}));
 
 const LEGACY_SYSTEM_TABS: Record<string, string> = {
   "user-settings": "identity",
@@ -579,12 +587,19 @@ const currentTab = computed(() => {
   const tab = LEGACY_SYSTEM_TABS[routeTab] || routeTab;
   return visibleSystemTabs.value.some(item => item.id === tab) ? tab : "preferences";
 });
+// Advanced *detail* (diagnostics/configuration display) still follows the
+// display preference; no authority derives from it. Real actions inside
+// remain server-enforced regardless of what is displayed.
 const showAdvancedSettings = computed(() => currentTab.value === "preferences" && preferences.advancedView);
 const showLocalModels = computed(() =>
   route.query.section === "ollama-models" || route.hash === "#ollama-model-library",
 );
+// Secret Store display follows the Advanced preference, but the section is
+// only mounted for system-capable (Wizard) profiles (K09): a Knight with
+// Advanced on sees detail, never the admin secret surface.
 const showSecretStore = computed(() =>
   currentTab.value === "preferences" && !showLocalModels.value &&
+  identityStore.canManageSystem &&
   (preferences.advancedView || route.hash === "#secret-store"),
 );
 function openOllamaModel(model: string) {
@@ -652,8 +667,8 @@ function goTo(path: string) {
 const installVariables = ref<Record<string, string>>({});
 const installationName = computed(() => identityStore.identity?.device_name ||
   installVariables.value.hostname?.trim().replace(/\.local$/i, ""));
-const canRenameDevice = computed(() => identityStore.authenticated &&
-  ["owner", "wizard"].includes(identityStore.activeProfile?.role?.toLowerCase() || ""));
+// K09: device administration follows the server capability, not a raw role string.
+const canRenameDevice = computed(() => identityStore.canManageSystem);
 interface MachineHealth {
   platform?: string;
   machine?: string;
@@ -790,7 +805,7 @@ const userSettings = reactive({
   displayName: "",
   deviceName: "",
   email: "",
-  publishingRole: "wizard",
+  publishingRole: "knight",
 });
 
 const savingProfile = ref(false);
@@ -802,9 +817,11 @@ const profileRole = computed(() => {
   const role = identityStore.activeProfile?.role.toLowerCase();
   if (!identityStore.authenticated || !role) return "—";
   if (role === "wizard" || role === "owner") return "Wizard";
-  if (role === "sorcerer" || role === "sorceror") return "Sorceror";
+  if (role === "sorcerer" || role === "sorceror") return "Sorcerer";
   if (["knight", "user", "guest", "developer"].includes(role)) return "Knight";
-  if (["crypt", "drone", "tomb", "ghost"].includes(role)) return role.charAt(0).toUpperCase() + role.slice(1);
+  // Device-profile strings (crypt/drone/tomb) and retired ghost preview
+  // to Knight for display (K09 D5); they are never human-role labels.
+  if (["crypt", "drone", "tomb", "ghost"].includes(role)) return "Knight";
   return role;
 });
 
@@ -812,10 +829,10 @@ const profileRole = computed(() => {
 const ROLE_VALUES = ROLE_OPTIONS.map((role) => role.toLowerCase());
 function normalizeRole(value: string): string {
   const role = String(value || "").toLowerCase();
-  if (role === "sorcerer") return "sorceror";
+  if (role === "sorceror") return "sorcerer";
   if (role === "owner") return "wizard";
   if (["user", "guest", "developer"].includes(role)) return "knight";
-  return ROLE_VALUES.includes(role) ? role : "wizard";
+  return ROLE_VALUES.includes(role) ? role : "knight";
 }
 
 const editorAccount = ref("");

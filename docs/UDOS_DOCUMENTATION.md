@@ -18,14 +18,17 @@ describes the same task.
 - **Recover a broken installation.** Symptom → read-only check → fix, without deleting data or secrets. Full guide: [Recovery](guides/RECOVERY.md).
 - **Administrator setup (maintainer).** Creating the Google OAuth credentials a connection needs is an installation-administrator step, separate from beginner learning. Full guide: [Google OAuth app setup](guides/GOOGLE_OAUTH_SETUP.md).
 
-## Target role permission matrix
+## Role permission matrix (enforced — K09)
 
-> **Target matrix — not current grants.** The table below describes target
-> permissions (K09 `a46e5` open), not what every surface enforces today. Do not
-> read a “Yes” here as a shipped grant; check the owning surface's capability
-> response. This warning was added by K08 so beginners are not misled.
+> **Enforced matrix.** K09 (`a46e5`, 2026-12-11) shipped this matrix as the
+> single server authority in `backend/app/services/human_roles.py`: every
+> surface resolves capabilities through it (`GET /api/identity/me` returns
+> the `human_roles` block beside `publishing_capabilities`). The earlier
+> K08 "target — not current grants" warning is retired because the grants
+> below are now what the backend enforces; check the capability response
+> for your own profile before relying on a row.
 
-This matrix describes the target permissions. Google Workspace enforces direct Google access and local Drone task grants through backend checks. The wider role migration and authorization across other product surfaces remain open.
+This matrix is enforced server-side. Google Workspace enforces direct Google access and local Drone task grants through backend checks; publishing, canon, applications, model management, execution scope and grant/revoke resolve through the same matrix. The `advancedView` display toggle is presentation only — it never grants authority (see `docs/handovers/K09_ENFORCE_ROLES_IDENTITY_2026-12-11.md`).
 
 | Capability | Knight — regular user | Sorcerer — advanced user | Wizard — administrator |
 | --- | --- | --- | --- |
@@ -89,7 +92,7 @@ The edition build resolves Vault links against its manifest. Use relative links 
 
 GridSmith converts coordinates locally through `POST /api/gridsmith/location/latlon-to-ucode` and `POST /api/gridsmith/location/ucode-to-latlon`. The publishing contract names the external destinations. Public path templates, DNS, TLS and hosting must be configured before those destinations can resolve a published resource.
 
-Wizard manages the domain, route mapping and approved publishing origins. Sorcerer can cloud-publish a reviewed edition to an approved origin. Knight can publish local editions. The identity response exposes these capabilities separately. The Binder publish endpoint enforces local access. Cloud delivery and DNS mutations require their own authorized integrations.
+Wizard manages the domain, route mapping and approved publishing origins. Sorcerer can cloud-publish a reviewed edition to an approved origin. Knight can publish local editions. The identity response (`GET /api/identity/me`) exposes `publishing_capabilities` and the full K09 `human_roles` block separately. The Binder publish endpoint enforces local access. Cloud delivery and DNS mutations require their own authorized integrations.
 
 ## Consolidation register
 
