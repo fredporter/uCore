@@ -92,15 +92,23 @@ def render_intake_markdown(
     for key in ("binder", "vault_layer"):
         if key in metadata:
             frontmatter[key] = metadata[key]
-    if "intake" in authored:
-        frontmatter["previous_intake"] = authored["intake"]
-    frontmatter["intake"] = {
+    stamped = {
         "schema_version": 1,
         "source_kind": source_kind,
         "source": source,
         "captured_at": captured_at,
         "payload_sha256": hashlib.sha256(payload.encode("utf-8")).hexdigest(),
     }
+    if authored.get("intake") != stamped:
+        # Re-rendering our own output must be byte-stable (K4 exit evidence):
+        # restamping identical provenance is not a new revision, so the
+        # existing history stands. A changed payload, source, kind or
+        # capture time supersedes the old block under previous_intake.
+        if "intake" in authored or "previous_intake" in authored:
+            frontmatter["previous_intake"] = authored.get("intake", authored.get("previous_intake"))
+    elif "previous_intake" in authored:
+        frontmatter["previous_intake"] = authored["previous_intake"]
+    frontmatter["intake"] = stamped
     front = yaml.safe_dump(frontmatter, sort_keys=False, allow_unicode=True).rstrip()
     body = markdown.rstrip("\n") or "Imported document has no body."
     return f"---\n{front}\n---\n\n{body}\n"
