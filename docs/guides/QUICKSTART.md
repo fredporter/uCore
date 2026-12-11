@@ -23,7 +23,7 @@ Every guide in this set labels what it describes with one of these statuses. The
 3. Confirm the device timezone and choose a date format. Your operating system remains responsible for time and timezone.
 4. Choose appearance and text size.
 5. Choose a starting workspace and, optionally, a calmer-day, focus or learning starter. Starters add four editable tasks; they do not schedule automations.
-6. Choose an installed local Ollama model, or continue without AI. Configure connections later in Settings → Connections.
+6. Choose an installed local Ollama model, or continue without AI. Configure connections later in Settings → Feeds.
 7. Review and finish. Continue saves story progress; Do this later lets you return without completing the profile.
 
 Profiles and drafts are local. Selected connected data is exchanged only after you configure and run/enable its connection.
@@ -36,7 +36,7 @@ A fresh User Vault starts with a small, offline seed: `Sandbox/README.md` (your 
 
 The steps live in one place — [Connect an account and sync](CONNECT_ACCOUNTS_AND_SYNC.md) — which is the single source for connection setup, the round-trip check, and the current qualification limits. This hub links there instead of restating the steps, so the two cannot drift apart.
 
-The short version: for Google, complete [OAuth app setup](GOOGLE_OAUTH_SETUP.md) first (an installation-administrator step). Then, in Settings → Connections, add the account with collection types chosen **before** sign-in, select one small disposable test list/group, pull it, and verify titles, dates and source links before broadening anything. Do not test with an important contact, calendar event or note.
+The short version: for Google, complete [OAuth app setup](GOOGLE_OAUTH_SETUP.md) first (an installation-administrator step). Then, in Settings → Feeds, add the account with collection types chosen **before** sign-in, select one small disposable test list/group, pull it, and verify titles, dates and source links before broadening anything. Do not test with an important contact, calendar event or note.
 
 Qualification, stated once here and in detail in the connect guide: selected-scope sync is **fixture-proven only** (one Reminders list push+pull, one Contacts group pull-only, against fakes of the native apps), the live disposable-Mac pilot is still operator-pending, and every provider therefore keeps `qualified: False`. Nothing in this quickstart claims qualified live sync.
 

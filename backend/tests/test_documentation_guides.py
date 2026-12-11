@@ -1,5 +1,7 @@
 """Canonical guides and redirects are checked against each other, not trusted by name."""
 import importlib.util
+import json
+import re
 import sys
 from pathlib import Path
 
@@ -164,3 +166,71 @@ def test_canonical_index_guide_outside_guides_is_reported(tmp_path):
     )
     findings = check.check_canonical_index(index_path=index)
     assert any("outside the guides directory" in finding for finding in findings)
+
+
+# --- K08 re-verification: the offline guide must not drift from the catalogue ---
+
+OFFLINE_GUIDE = ROOT / "docs" / "guides" / "OFFLINE_MODELS_APPS_AND_SKILLS.md"
+CATALOGUE = ROOT / "config" / "app-catalogue.json"
+
+
+def _catalogue_truth() -> dict:
+    entries = json.loads(CATALOGUE.read_text(encoding="utf-8"))["entries"]
+    return {
+        "total": len(entries),
+        "skills": sum(1 for e in entries if e.get("type") == "skill"),
+        "reviewed_apps": sum(
+            1 for e in entries
+            if e.get("type") == "application" and e.get("review_status") == "reviewed"
+        ),
+        "discovered": sum(
+            1 for e in entries
+            if e.get("type") == "application"
+            and e.get("review_status") == "discovered-unqualified"
+        ),
+        "with_execution": sum(1 for e in entries if "execution" in e),
+        "models": sum(1 for e in entries if e.get("type") == "model"),
+    }
+
+
+def test_offline_guide_catalogue_counts_match_catalogue():
+    """Guide counts are checked against config/app-catalogue.json, not trusted."""
+    truth = _catalogue_truth()
+    text = OFFLINE_GUIDE.read_text(encoding="utf-8")
+
+    def numbers(pattern):
+        return [int(n) for n in re.findall(pattern, text)]
+
+    assert numbers(r"\((\d+) entries\)") == [truth["total"]]
+    assert numbers(r"holds \*\*(\d+) entries\*\*") == [truth["total"]]
+    assert numbers(r"Skills \((\d+) in the catalogue\)") == [truth["skills"]]
+    assert numbers(r"The (\d+) catalogue skills") == [truth["skills"]]
+    assert numbers(r"and (\d+) reviewed\nskills") == [truth["skills"]]
+    assert numbers(r"\*\*(\d+) `discovered-unqualified`") == [truth["discovered"]]
+    assert numbers(r"Those (\d+) entries exist") == [truth["discovered"]]
+
+
+def test_offline_guide_execution_and_model_claims_match_catalogue():
+    """Execution availability follows the catalogue, not a remembered count."""
+    truth = _catalogue_truth()
+    text = OFFLINE_GUIDE.read_text(encoding="utf-8")
+    if truth["with_execution"]:
+        assert "No reviewed app declares one yet" not in text
+    else:
+        assert "No reviewed app declares one yet" in text
+    if truth["models"]:
+        assert "empty (`[]`)" not in text
+    else:
+        assert "empty (`[]`)" in text
+
+
+def test_setup_guides_use_current_feeds_label():
+    """Beginner guides name the tab the UI shows (Feeds), never the retired ones."""
+    for name in ("QUICKSTART.md", "CONNECT_ACCOUNTS_AND_SYNC.md", "RECOVERY.md"):
+        text = (ROOT / "docs" / "guides" / name).read_text(encoding="utf-8")
+        assert "Settings → Connections" not in text, name
+        assert "Settings → Apps" not in text, name
+        assert "Add Google account" not in text, name
+        assert "Add Apple account" not in text, name
+    canonical = (ROOT / "docs" / "UDOS_DOCUMENTATION.md").read_text(encoding="utf-8")
+    assert "Choose Google or Apple in Settings → Apps" not in canonical

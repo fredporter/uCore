@@ -11,7 +11,7 @@ Apple access depends on host permission for the apps you select.
 
 ## Connect
 
-1. Settings → Connections → **Add Google account** or **Add Apple account**.
+1. Settings → Feeds → expand **Add a feed**, then choose **Connect** (Apple on this Mac), **Add Workspace** (Google Workspace) or **Add Gmail**.
 2. Choose the collection types **before** signing in. Adding types afterwards can require
    signing in again so the new scopes are granted.
 3. For Google, finish sign-in in your system browser and return. For Apple, choose lists and

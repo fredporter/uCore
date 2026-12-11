@@ -9,8 +9,8 @@ There are three different things on this page, and they behave differently:
 | Thing | Who owns the bytes | Status |
 | --- | --- | --- |
 | Ollama and its models | The host — Ollama installed on your machine | **Installed / provided by host** |
-| Applications (in the catalogue) | uCore stages a verified copy under `UDOS_HOME/apps/<id>` | **Installed** as a catalogue (48 entries); execution **Supported** for reviewed apps that declare it (A02, Docker) |
-| Skills (38 in the catalogue) | Host-provided builtin skills | **Installed / provided by host**, enable/disable gated |
+| Applications (in the catalogue) | uCore stages a verified copy under `UDOS_HOME/apps/<id>` | **Installed** as a catalogue (53 entries); execution **Supported** for reviewed apps that declare it (A02, Docker) |
+| Skills (43 in the catalogue) | Host-provided builtin skills | **Installed / provided by host**, enable/disable gated |
 
 ## Local models: Ollama is host-provided
 
@@ -44,10 +44,10 @@ There are three different things on this page, and they behave differently:
 ## Applications: a reviewed catalogue, most of it not installable
 
 The catalogue (`config/app-catalogue.json`, checked by
-`scripts/check_app_catalogue.py`) holds **48 entries**: 1 reviewed
+`scripts/check_app_catalogue.py`) holds **53 entries**: 1 reviewed
 application (Ollama, host-provided as above), **9 `discovered-unqualified`
 applications** (uCode Studio, uCore Publish, HomeNook, uCode+ Studio,
-Groovebox, Sonic Screwdriver, uCoreGoo Bridge, SnackMachine, uCode2), and 38 reviewed
+Groovebox, Sonic Screwdriver, uCoreGoo Bridge, SnackMachine, uCode2), and 43 reviewed
 skills (below).
 
 - **Discovered-unqualified means never installable.** Those 9 entries exist so
@@ -82,7 +82,7 @@ skills (below).
 
 ## Skills: host-provided, enable/disable gated
 
-- **Installed (host-provided).** The 38 catalogue skills are builtin skills
+- **Installed (host-provided).** The 43 catalogue skills are builtin skills
   published through the skills registry, with version and provenance shown in
   Settings. They are not staged by the app installer, and externally packaged
   Python/shell skill bundles stay refused — the A02 executor runs reviewed
