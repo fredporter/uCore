@@ -147,12 +147,14 @@ def _refuse_uninstallable(record: dict[str, Any]) -> None:
     if record["type"] == "skill":
         # A06/D1: builtin skills publish as host-provided and externally
         # packaged Python/shell bundles may be catalogued, but neither is
-        # staged here. Executing externally packaged code is A02's executor.
+        # staged here. The A02 executor runs reviewed applications in
+        # containers only; packaged skill bundles stay refused.
         raise AppInstallError(
             f"{app_id}: a skill entry is published through the skills registry, "
             "not staged by the app installer; installing or executing externally "
-            "packaged Python/shell bundles is refused until the A02 executor "
-            "lands (published / staged-later, executed never in-host yet)"
+            "packaged Python/shell bundles is refused — the A02 executor runs "
+            "reviewed applications only (published, never staged or executed "
+            "as a skill bundle)"
         )
     if release["source"] == "ollama":
         raise AppInstallError(

@@ -14,6 +14,13 @@ refused until a trust root exists (operator decision D4).
 Entries whose bytes come from the host (``release.source: host-tool``) are never
 installable: the resolver reports them as provided by the host instead. Nothing in
 this module writes to disk.
+
+A reviewed ``type: application`` entry may also carry an optional ``execution``
+block (A02/C05): the contract the server-owned container executor runs under —
+a digest-pinned image, an argv entrypoint, named mounts, a network mode,
+secret *names* and resource limits. Validation here is structural only; the
+executor (``runner``/``runs``) owns preflight and lifecycle, and it never
+pulls an image the catalogue did not pin.
 """
 
 from __future__ import annotations
@@ -62,6 +69,43 @@ REVIEW_STATUSES = frozenset({"reviewed", "discovered-unqualified"})
 REVIEWED_LICENCES = frozenset(
     {"MIT", "Apache-2.0", "BSD-3-Clause", "ISC", "CC0-1.0", "public-domain"}
 )
+
+# --- A02/C05 execution contract (first pass) ---------------------------------
+# ``kind: container`` is the only first-pass kind. The image must be pinned by
+# digest (``name@sha256:<64hex>``); a tag-only or floating reference is refused.
+# Mounts are named and unique; inputs are always read-only, only outputs may be
+# read-write. Networking is ``none`` or ``loopback`` only. Credentials are secret
+# *names* in the SecretStore's vocabulary — never values. Limits are bounded by
+# in-code ceilings so a catalogue typo cannot mint an unbounded run.
+EXECUTION_KINDS = frozenset({"container"})
+EXECUTION_NETWORKS = frozenset({"none", "loopback"})
+EXECUTION_MOUNT_ACCESS = frozenset({"ro", "rw"})
+_MOUNT_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+_SECRET_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_IMAGE_RE = re.compile(r"^.+@sha256:[0-9a-f]{64}$")
+# Ceilings mirror the ROUNDTABLE_LIMITS style: a reviewed entry declares its
+# needs, but never beyond what one bounded manual run may consume.
+EXECUTION_LIMIT_CEILINGS = {
+    "cpus": 8,
+    "memory_bytes": 8 * 1024**3,
+    "pids": 512,
+    "timeout_seconds": 3600,
+    "output_bytes": 2 * 1024**3,
+    "log_bytes": 16 * 1024**2,
+}
+EXECUTION_LIMIT_DEFAULTS = {
+    "cpus": 2,
+    "memory_bytes": 2 * 1024**3,
+    "pids": 128,
+    "timeout_seconds": 600,
+    "output_bytes": 256 * 1024**2,
+    "log_bytes": 4 * 1024**2,
+}
+EXECUTION_BLOCK_KEYS = frozenset(
+    {"kind", "image", "entrypoint", "mounts", "network", "credentials", "limits"}
+)
+EXECUTION_MOUNT_KEYS = frozenset({"name", "kind", "target", "access"})
+EXECUTION_LIMIT_KEYS = frozenset(EXECUTION_LIMIT_CEILINGS)
 
 
 class AppCatalogueError(ValueError):
@@ -276,8 +320,9 @@ def _validate_skill_block(raw: Any, field: str) -> dict[str, Any]:
 
     Publishing a reviewed skill manifest is not executing it: the block names
     the registry skill, its declared dependencies and what disabling does.
-    External Python/shell bundles may be catalogued here; installation and
-    execution stay refused until A02 lands the executor.
+    External Python/shell bundles may be catalogued here; this installer never
+    stages them, and the A02 executor runs reviewed *applications* only —
+    packaged skill-bundle execution stays refused.
     """
     block = _require_mapping(raw, field)
     requires_raw = _require_mapping(block.get("requires"), f"{field}.requires")
@@ -302,6 +347,151 @@ def _validate_skill_block(raw: Any, field: str) -> dict[str, Any]:
         "uninstall_effects": _require_text(
             block.get("uninstall_effects"), f"{field}.uninstall_effects"
         ),
+    }
+
+
+def _validate_execution_target(target: Any, field: str) -> str:
+    """One in-container mount target: absolute POSIX path, no escape tricks."""
+    text = _require_text(target, field)
+    if not text.startswith("/") or text == "/":
+        _fail(field, "must be an absolute in-container path other than '/'")
+    if any(part in ("..", ".", "") for part in text.split("/")[1:]):
+        _fail(field, "must not contain '.' or '..' segments")
+    return text
+
+
+def _validate_execution_limits(raw: Any, field: str) -> dict[str, Any]:
+    limits: dict[str, Any] = dict(EXECUTION_LIMIT_DEFAULTS)
+    if raw is None:
+        return limits
+    raw_limits = _require_mapping(raw, field)
+    for key in sorted(raw_limits):
+        if key not in EXECUTION_LIMIT_KEYS:
+            _fail(f"{field}.{key}", "unknown limit key; refused rather than ignored")
+    for key, ceiling in EXECUTION_LIMIT_CEILINGS.items():
+        if key not in raw_limits:
+            continue
+        lfield = f"{field}.{key}"
+        value = raw_limits[key]
+        if key == "cpus":
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                _fail(lfield, "must be a number")
+            if value <= 0:
+                _fail(lfield, "must be greater than 0")
+            if value > ceiling:
+                _fail(lfield, f"must not exceed the ceiling of {ceiling}")
+            limits[key] = value
+        else:
+            ivalue = _require_int(value, lfield, minimum=1)
+            if ivalue > ceiling:
+                _fail(lfield, f"must not exceed the ceiling of {ceiling}")
+            limits[key] = ivalue
+    return limits
+
+
+def _validate_execution_mounts(raw: Any, field: str) -> list[dict[str, Any]]:
+    if raw is None:
+        return []
+    raw_mounts = _require_list(raw, field)
+    mounts: list[dict[str, Any]] = []
+    seen_names: set[str] = set()
+    seen_targets: set[str] = set()
+    for index, value in enumerate(raw_mounts):
+        mfield = f"{field}.mounts[{index}]"
+        mount = _require_mapping(value, mfield)
+        for key in sorted(mount):
+            if key not in EXECUTION_MOUNT_KEYS:
+                _fail(f"{mfield}.{key}", "unknown mount key; refused rather than ignored")
+        name = _require_text(mount.get("name"), f"{mfield}.name")
+        if not _MOUNT_NAME_RE.match(name):
+            _fail(f"{mfield}.name", "must be a lowercase identifier of letters, digits, dash or underscore")
+        if name in seen_names:
+            _fail(f"{mfield}.name", f"duplicate mount name '{name}'")
+        seen_names.add(name)
+        mkind = _require_text(mount.get("kind"), f"{mfield}.kind")
+        if mkind not in ("input", "output"):
+            _fail(f"{mfield}.kind", "must be 'input' or 'output'")
+        target = _validate_execution_target(mount.get("target"), f"{mfield}.target")
+        if target in seen_targets:
+            _fail(f"{mfield}.target", f"duplicate mount target '{target}'")
+        seen_targets.add(target)
+        access = _require_text(mount.get("access"), f"{mfield}.access")
+        if access not in EXECUTION_MOUNT_ACCESS:
+            _fail(f"{mfield}.access", "must be 'ro' or 'rw'")
+        if mkind == "input" and access != "ro":
+            _fail(f"{mfield}.access", "an input mount must be read-only ('ro'); only outputs may be 'rw'")
+        if mkind == "output" and access != "rw":
+            _fail(f"{mfield}.access", "an output mount must be read-write ('rw') so the run can write results")
+        mounts.append({"name": name, "kind": mkind, "target": target, "access": access})
+    return mounts
+
+
+def _validate_execution_block(raw: Any, field: str) -> dict[str, Any]:
+    """Validate the optional ``execution`` block of a reviewed application (A02).
+
+    Structural only: digest-pinned image, argv entrypoint (never a shell
+    string), named mounts (inputs ``ro``, outputs ``rw``), ``none``/``loopback``
+    networking, secret *names* and ceiling-bounded limits. Unknown keys are
+    refused so a typo cannot silently widen the executor's authority.
+    """
+    block = _require_mapping(raw, field)
+    for key in sorted(block):
+        if key not in EXECUTION_BLOCK_KEYS:
+            _fail(f"{field}.{key}", "unknown execution key; refused rather than ignored")
+    kind = _require_text(block.get("kind"), f"{field}.kind")
+    if kind not in EXECUTION_KINDS:
+        _fail(f"{field}.kind", f"must be one of {', '.join(sorted(EXECUTION_KINDS))}")
+    image = _require_text(block.get("image"), f"{field}.image")
+    if not _IMAGE_RE.match(image):
+        _fail(
+            f"{field}.image",
+            "must be pinned by digest as '<image>@sha256:<64 hexadecimal characters>'; "
+            "tag-only and floating references are refused, and the executor never pulls",
+        )
+    if isinstance(block.get("entrypoint"), str):
+        _fail(
+            f"{field}.entrypoint",
+            "must be an argv list, never a shell string",
+        )
+    argv_raw = _require_list(block.get("entrypoint"), f"{field}.entrypoint")
+    if not argv_raw:
+        _fail(f"{field}.entrypoint", "must be a non-empty argv list, never a shell string")
+    entrypoint: list[str] = []
+    for index, value in enumerate(argv_raw):
+        entrypoint.append(_require_text(value, f"{field}.entrypoint[{index}]"))
+    if not entrypoint[0].startswith("/"):
+        _fail(
+            f"{field}.entrypoint[0]",
+            "must be an absolute in-container executable path; PATH lookup is refused",
+        )
+    credentials: list[str] = []
+    if block.get("credentials") is not None:
+        raw_credentials = _require_list(block["credentials"], f"{field}.credentials")
+        for index, value in enumerate(raw_credentials):
+            name = _require_text(value, f"{field}.credentials[{index}]")
+            if not _SECRET_NAME_RE.match(name):
+                _fail(
+                    f"{field}.credentials[{index}]",
+                    "must be a secret name, never a value",
+                )
+            if name in credentials:
+                _fail(f"{field}.credentials[{index}]", f"duplicate credential '{name}'")
+            credentials.append(name)
+    network = block.get("network")
+    if network is None:
+        network = "none"
+    else:
+        network = _require_text(network, f"{field}.network")
+        if network not in EXECUTION_NETWORKS:
+            _fail(f"{field}.network", f"must be one of {', '.join(sorted(EXECUTION_NETWORKS))}")
+    return {
+        "kind": kind,
+        "image": image,
+        "entrypoint": entrypoint,
+        "mounts": _validate_execution_mounts(block.get("mounts"), field),
+        "network": network,
+        "credentials": credentials,
+        "limits": _validate_execution_limits(block.get("limits"), f"{field}.limits"),
     }
 
 
@@ -400,6 +590,23 @@ def validate_entry(entry: Any, *, field: str = "entry") -> dict[str, Any]:
         pass
     elif entry.get("skill") is not None:
         _fail(f"{field}.skill", "a 'skill' block is only valid on a type 'skill' entry")
+
+    if entry.get("execution") is not None:
+        if app_type != "application":
+            _fail(
+                f"{field}.execution",
+                "an 'execution' block is only valid on a type 'application' entry; "
+                "skill and model execution stay refused until their own cards land",
+            )
+        if review_status != "reviewed":
+            _fail(
+                f"{field}.execution",
+                "an 'execution' block requires a reviewed entry; discovered-unqualified "
+                "rows never declare a runnable contract",
+            )
+        normalized["execution"] = _validate_execution_block(
+            entry.get("execution"), f"{field}.execution"
+        )
 
     for key in ("description", "homepage", "note"):
         if entry.get(key) is not None:
