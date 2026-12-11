@@ -11,7 +11,7 @@
         <div class="social-picker">
           <select id="social-workspace" v-model="selectedName" :disabled="busy || loading">
             <option v-if="!legacyUrl && !workspaces.length" value="">No workspaces yet</option>
-            <option v-if="legacyUrl" value="">fredporter</option>
+            <option v-if="legacyUrl && !workspaces.some((workspace) => workspace.name === 'fredporter')" value="">fredporter</option>
             <option v-for="workspace in workspaces" :key="workspace.name" :value="workspace.name">
               {{ workspace.name }}
             </option>

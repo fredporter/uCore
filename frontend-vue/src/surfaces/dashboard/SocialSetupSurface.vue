@@ -344,13 +344,16 @@ onMounted(refresh);
 </script>
 
 <style scoped>
-.social-setup { min-height: 100dvh; display: grid; grid-template-rows: auto auto 1fr; color: var(--usx-color-on-surface); background: var(--usx-color-background); }
+.social-setup { height: 100dvh; display: grid; grid-template-rows: auto 1fr; color: var(--usx-color-on-surface); background: var(--usx-color-background); }
 .social-setup__top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 1.25rem; }
 .social-setup__error, .social-setup__loading { margin: 1rem; }
 .social-setup__error { color: var(--usx-color-danger); }
-.social-setup :deep(.story-wizard) { width: min(100%, 60rem); min-height: 0; margin: auto; }
-/* One item per screen: the wizard slide scrolls only when its content overflows. */
-.social-setup :deep(.story-wizard__slide) { padding: var(--usx-spacing-md); }
+.social-setup :deep(.story-wizard) { width: min(100%, 60rem); height: 100%; min-height: 0; margin: auto; }
+/* One item per screen: the stage takes the remaining height and the slide
+   scrolls only when its content overflows. The slide must be in normal flow
+   (not absolute) so the stage sizes to it instead of collapsing. */
+.social-setup :deep(.story-wizard__stage) { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.social-setup :deep(.story-wizard__slide) { position: relative; inset: auto; padding: var(--usx-spacing-md); }
 .social-setup__question { display: grid; justify-items: start; gap: 1rem; max-width: 46rem; margin: auto; }
 .social-setup__question h3, .social-setup__question p { margin: 0; }
 .social-setup__question label { display: grid; gap: 0.35rem; min-width: min(22rem, 100%); }

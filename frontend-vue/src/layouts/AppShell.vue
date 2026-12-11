@@ -332,6 +332,12 @@ async function handleNewFile(binderId: string) {
   padding: 0;
 }
 
+.app-shell--standalone {
+  height: 100dvh;
+  width: 100vw;
+  overflow: hidden;
+}
+
 .app-body {
   display: flex;
   flex: 1;

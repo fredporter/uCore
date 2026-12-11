@@ -81,11 +81,11 @@ def _save(path: Path, data: dict) -> None:
 
 
 def _secret_name(name: str) -> str:
-    return f"USOCIAL_{name.replace('-', '_')}_APP_ENCRYPTION_KEY"
+    return f"USOCIAL_{name.upper().replace('-', '_')}_APP_ENCRYPTION_KEY"
 
 
 def _api_key_name(name: str) -> str:
-    return f"USOCIAL_{name.replace('-', '_')}_COGSEND_API_KEY"
+    return f"USOCIAL_{name.upper().replace('-', '_')}_COGSEND_API_KEY"
 
 
 def _url(value: object) -> str:
