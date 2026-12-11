@@ -243,3 +243,10 @@ qualification with the selected production Binder and schedule.
 Use the [scheduled workflow seed demo](VAULT_SEED_TEMPLATE_NOTES.md#scheduled-workflow-seed-demo)
 to reproduce catalogue refresh, scheduled proposals and unchanged revision
 handling with either provider on synthetic data.
+
+- **ac963 Inbox recipes (2026-12-11):** the same registered-Skill/server-
+  authority/checkpoint contract now admits the audited `inbox_validate` /
+  `inbox_preview` pair for manual runs (declared params only, `$ref` values);
+  reviewed On-file-arrival bindings admit `source="inbox"` runs through the
+  Gate A path with deterministic idempotency keys. See
+  `docs/handovers/AC963_UFLOW_INBOX_RECIPES_2026-12-11.md`.

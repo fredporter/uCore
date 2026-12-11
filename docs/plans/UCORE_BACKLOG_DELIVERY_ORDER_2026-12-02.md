@@ -548,3 +548,19 @@ amendment places it at Act-10/Wave-5 — confirm before creating board edges
 mounted only by its tests (`/snackbar?tab=skills` → Workflow read-only
 skills viewer); re-mounting it as a routed surface is a separate board
 decision. No `ci.yml` change; per-SHA CI remains evidence, not a gate (D6).
+
+## ac963 amendment (2026-12-11) — uFlow Inbox & recipe authoring edges
+
+- **Hard predecessor** `791b3` (Act 13, Gate A) — satisfied-by-code (admission,
+  checkpoints, cancel/resume, revocation); disposition-only, no re-implementation.
+- **Manual dispatch hold (cross-board)** `5dd99` (uCode board, Library
+  closeout): operator confirms Done on the uCode board before closing `ac963`;
+  this repo cannot verify it (see handover AC963_UFLOW_INBOX_RECIPES_2026-12-11.md).
+- **Consults (soft)** `69a7d` AV-02 (pins/provenance; Binder intake attach path,
+  shipped 29 Nov). **Coordinates (parallel)** `a7e78` AV-04: soft-After `ac963`
+  for governed-scheduled-sync reuse; recurring Inbox sweeps deferred there.
+- **No edge:** `ec4f6` K03, `2c647` K14, `90aa6` K12, `202a4` F10, `22c21` A02.
+- **Consumers (soft After `ac963`):** `3f392` K13 (recipe catalogue consumes the
+  first editable example), `4f52c` F06 (recipe layouts into working features).
+- **Physical order unchanged:** `ac963` stays Act 14 (after hard predecessor
+  791b3 at 13); serialising behind `a7e78`/`55528` rejected as unnecessary.

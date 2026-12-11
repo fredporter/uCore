@@ -64,3 +64,12 @@ Use stable intake and admission identifiers and idempotent preview writes. Recon
 ## Cline kickoff
 
 Confirm the current uCode sprint has closed, read workspace and repository instructions, and create the follow-on card through the native board. Inventory the live intake, recipe, trigger and Queue APIs before editing. Record the first reviewed slice, its repository owner and verification commands. Work through the four milestones in order and use the exit checks as the release gate.
+
+## Delivered (ac963, 2026-12-11)
+
+Milestones 1–4 implemented on primary `main` (commits f68cb08, 6263b98,
+a300ea6, 3057eed, 38ae310): durable Inbox store/API, `inbox_validate`/
+`inbox_preview` skills, recipe compiler + `$` execution, Snackbar Inbox
+panel, Workflow → Automation authoring, reviewed On-file-arrival trigger.
+Evidence + Q2–Q8 records: `docs/handovers/AC963_UFLOW_INBOX_RECIPES_2026-12-11.md`.
+Cross-board prerequisite `5dd99` = Done remains an operator confirmation.
