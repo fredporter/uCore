@@ -765,3 +765,34 @@ at Act-20. Handover:
 `docs/handovers/K09_ENFORCE_ROLES_IDENTITY_2026-12-11.md`. No board
 rows were moved by this amendment; the edges above are the record the
 board takes.
+
+Amendment 2026-12-11 (K13 round): `3f392` K13 ships the bounded first
+pass at its physical Act-21 row (edges only, no rows moved — the
+precedent of every 2026-12-11 amendment). Edges recorded (board
+operator creates; confirm current columns first): `3f392` **After
+`a46e5` K09** (hard, satisfied-by-code — the catalogue's capability
+labels and availability flags are projections of the shipped
+`human_roles` matrix; `advancedView` stays display-only);
+**After `1683f` A06** (satisfied-by-code — skill rows are the
+registry's own manifest projection, developer-lane excluded, no
+second registry); soft/satisfied **After `ac963`** (the first
+editable recipe example the catalogue links to),
+**After `8707b` K10** (curation stage skills published in the
+catalogue), **After `6efca` K04** (direct-cloud Google labelling
+consumed by the Google rows) and **After `2c647`/`2bff7`** (profile
+labelling; BitChat normal-visibility pin). Explicitly no new edge
+to `22c21`/`40b08` (catalogue entries for unqualified apps stay
+unqualified; execution qualification is theirs) or to `791b3`
+(manual labelled catalogue only). Operator decisions adopted as
+recommended defaults (D1–D5): projection-not-registry (no new
+store/scheduler/executor); authenticated-non-guest read gate with
+per-row K09 availability (not a wizard-only tab — labels are
+information, owning surfaces keep their gates); Google Studio
+rows `unsupported` until a backend route exists (no invented
+simulation); retired execution listed as `retired`, never
+re-offered; Sonic/BitChat pinned visible in normal mode.
+Handover: `docs/handovers/K13_ADVANCED_TOOLS_CATALOGUE_2026-12-11.md`.
+**K13 is not closed** by this pass (closure standard remains the
+board operator's: Google Studio backend, catalogue promotions and
+live-account qualification are deferred). No board rows were moved
+by this amendment; the edges above are the record the board takes.

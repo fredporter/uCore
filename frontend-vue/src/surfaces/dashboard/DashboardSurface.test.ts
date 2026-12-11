@@ -149,3 +149,23 @@ it("shows no unavailable notice when the backend answered with an empty lane", a
   expect(wrapper.text()).not.toContain("Cards that need attention");
   expect(wrapper.text()).not.toContain("Installed cards unavailable");
 });
+
+it("keeps Sonic and BitChat visible in normal (non-advanced) mode", async () => {
+  // K13: Sonic Screwdriver and BitChat are ordinary user surfaces. With
+  // advancedView off (the settings default) their cards must still
+  // appear; only snackbar/banana sit behind the display preference.
+  vi.mocked(fetchUiHubCards).mockResolvedValue({
+    cards: [],
+    invalid: [],
+    conflicts: [],
+    unavailable: false,
+  });
+  mockFetch({ setup: { completed: true } });
+
+  const wrapper = await mountDashboard();
+  const text = wrapper.text();
+  expect(text).toContain("Sonic");
+  expect(text).toContain("BitChat");
+  expect(text).toContain("Prepare bootable USB drives");
+  expect(text).toContain("Nearby messaging");
+});
