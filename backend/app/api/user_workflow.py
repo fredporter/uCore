@@ -245,6 +245,14 @@ def _clear_workflow_db() -> dict[str, Any]:
 
 
 def _seed_user_tasks(tasker_dir: Path) -> dict[str, Any]:
+    """Seed the four technical Sandbox tasks -- demo/maintainer-only (K11 S4).
+
+    Retained for ``scripts/demo_seed_workflow.py``, ``scripts/flow_prune.py``
+    (via reset with explicit ``seed_tasks: true``) and tests. The seed
+    endpoint no longer calls this: automatic technical-task reseeding is
+    retired. Existence-guarded: a file that already exists (seeded or
+    user-edited) is skipped, never overwritten.
+    """
     seed_rows = [
         {
             "board": "sandbox",
@@ -291,6 +299,7 @@ def _seed_user_tasks(tasker_dir: Path) -> dict[str, Any]:
     ]
 
     created: list[str] = []
+    skipped_existing = 0
     tasker_dir.mkdir(parents=True, exist_ok=True)
 
     for row in seed_rows:
@@ -319,13 +328,20 @@ def _seed_user_tasks(tasker_dir: Path) -> dict[str, Any]:
                 "tags": normalize_tags(row.get("tags") or []),
             },
         )
-        file_path.write_text(content, encoding="utf-8")
+        # Existence-guarded (K11 S4): never overwrite a seeded or edited task.
+        try:
+            with file_path.open("x", encoding="utf-8") as stream:
+                stream.write(content)
+        except FileExistsError:
+            skipped_existing += 1
+            continue
         created.append(str(file_path))
 
     return {
         "tasker_dir": str(tasker_dir),
         "created_count": len(created),
         "created": created,
+        "skipped_existing": skipped_existing,
     }
 
 
@@ -407,38 +423,46 @@ def _preview_legacy_sandbox(
 
 
 def _seed_plain_user_vault(vault: Path) -> dict[str, Any]:
-    plate_path = Path(__file__).resolve().parents[3] / "plates/vault/user_vault_seed.yaml"
-    with plate_path.open(encoding="utf-8") as stream:
-        plate = yaml.safe_load(stream)["plate"]
+    """Install the K11 seed package into ``vault`` (receipt-recorded, D3).
+
+    Delegates to ``app.services.seed_vault``: create-only on fresh files,
+    upgrade only where the installed bytes still equal the receipt, and
+    ``conflict``/``foreign`` rows are never overwritten. The return shape is
+    preserved for ``scripts/user_vault_recovery.py`` and
+    ``scripts/demo_seed_workflow.py`` (fresh plain install still reports
+    ``created_count == 2``).
+    """
+    from app.services import seed_vault
+
+    package, contents = seed_vault.load_package()
     vault.mkdir(parents=True, exist_ok=True)
-    created: list[str] = []
-    existing: list[str] = []
+    result = seed_vault.apply_install(vault, package, contents)
+    created = [str(vault / rel_path) for rel_path in result["created"]]
+    upgraded = [str(vault / rel_path) for rel_path in result["upgraded"]]
+    existing = [str(vault / rel_path) for rel_path in result["unchanged"]]
     conflicts: list[dict[str, str]] = []
-    for entry in plate["seed_files"]:
-        relative = Path(entry["path"])
-        path = vault / relative
-        parent = path.parent
-        matches = [item for item in vault.iterdir() if item.name.casefold() == parent.name.casefold()]
-        if matches and (matches != [parent] or parent.is_symlink() or not parent.is_dir()):
-            conflicts.append({"source": str(matches[0]), "target": str(parent), "status": "conflict"})
-            continue
-        parent.mkdir(exist_ok=True)
-        matches = [item for item in parent.iterdir() if item.name.casefold() == path.name.casefold()]
-        if matches:
-            existing.extend(map(str, matches))
-            if matches != [path] or path.is_symlink() or not path.is_file():
-                conflicts.append({"source": str(matches[0]), "target": str(path), "status": "conflict"})
-            continue
-        try:
-            with path.open("x", encoding="utf-8") as stream:
-                stream.write(entry["content"])
-        except FileExistsError:
-            existing.append(str(path))
-        else:
-            created.append(str(path))
+    for row in result["conflicts"]:
+        conflicts.append(
+            {
+                "source": str(row["target"]),
+                "target": str(row["target"]),
+                "status": row["status"],
+                "path": row["path"],
+            }
+        )
     return {
         "vault_path": str(vault), "binder": "", "created_count": len(created),
         "created": created, "existing": existing, "legacy_review": conflicts,
+        "upgraded": upgraded, "upgraded_count": len(upgraded),
+        "seed": {
+            "seed_id": package["seed_id"],
+            "version": package["version"],
+            "licence": package["licence"],
+            "digest": package["digest"],
+            "receipt_path": result["receipt_path"],
+            "receipt_written": result["receipt_written"],
+        },
+        "plan": result,
     }
 
 
@@ -587,16 +611,25 @@ def _seed_workflows() -> dict[str, Any]:
     }
 
 
-def _reset_and_seed_user_workflow(reason: str) -> dict[str, Any]:
+def _reset_and_seed_user_workflow(
+    reason: str, *, seed_tasks: bool = False
+) -> dict[str, Any]:
+    """Archive, clear, and seed fresh vault docs (K11 S4).
+
+    Technical tasks and the Daily Review workflow are seeded ONLY behind
+    explicit ``seed_tasks: true`` (the reset endpoint's opt-in, and
+    ``scripts/flow_prune.py --reset-seed``); by default a reset installs the
+    vault seed and leaves the task store empty.
+    """
     archive = _create_archive_snapshot(reason=reason)
     tasker_dir = default_tasker_dir()
 
     cleared_tasker = _clear_tasker_files(tasker_dir)
     cleared_workflows = _clear_workflow_db()
 
-    seeded_tasks = _seed_user_tasks(tasker_dir)
+    seeded_tasks = _seed_user_tasks(tasker_dir) if seed_tasks else None
     seeded_vault_docs = _seed_user_vault_docs()
-    seeded_workflows = _seed_workflows()
+    seeded_workflows = _seed_workflows() if seed_tasks else None
 
     return {
         "archive": archive,
@@ -667,14 +700,22 @@ async def handle_user_workflow_archive(request: web.Request) -> web.Response:
 
 
 async def handle_user_workflow_reset(request: web.Request) -> web.Response:
-    """POST /api/user/workflow/reset — archive, clear state, and seed fresh."""
+    """POST /api/user/workflow/reset — archive, clear state, and seed fresh.
+
+    Vault docs are always reseeded; technical tasks/workflows only behind
+    explicit ``{"seed_tasks": true}`` (K11 S4 decoupling).
+    """
     try:
         body = await request.json() if request.body_exists else {}
     except Exception:
         body = {}
+    if not isinstance(body, dict):
+        body = {}
 
     reason = str(body.get("reason") or "reset").strip() or "reset"
-    result = _reset_and_seed_user_workflow(reason=reason)
+    result = _reset_and_seed_user_workflow(
+        reason=reason, seed_tasks=body.get("seed_tasks") is True
+    )
     return web.json_response(
         {
             "status": "ok",
@@ -684,21 +725,108 @@ async def handle_user_workflow_reset(request: web.Request) -> web.Response:
     )
 
 
-async def handle_user_workflow_seed(request: web.Request) -> web.Response:
-    """POST /api/user/workflow/seed.
+def _require_seed_authenticated() -> None:
+    """Authenticated non-guest gate for the seed endpoint (K11 S3, D5).
 
-    Seed user tasks/workflows without clearing existing data.
+    Reuses the K10 D4 predicates verbatim (``curation_api``): unauthenticated,
+    empty-profile and guest-role identities are refused. No new capability
+    is invented -- K09 (``a46e5``) owns the closure permission matrix.
     """
+    from app.services.identity import get_full_identity
+
+    identity = get_full_identity()
+    profile = identity.get("active_profile") or {}
+    role = str(profile.get("role") or "").strip().casefold()
+    if (not identity.get("authenticated")
+            or not str(identity.get("active_profile_id") or "").strip()
+            or role in ("", "guest")):
+        raise web.HTTPForbidden(
+            text="Your active profile does not have this capability."
+        )
+
+
+def _legacy_binder_present(vault: Path) -> bool:
+    """True when the legacy Sandbox-Binder lane owns this vault (no writes)."""
+    try:
+        binder_engine.get_binder_documents_dir(DEFAULT_USER_BINDER)
+    except (FileNotFoundError, ValueError):
+        pass
+    else:
+        return True
+    binders_root = Path(binder_engine.BINDERS_ROOT).expanduser()
+    legacy = binders_root / DEFAULT_USER_BINDER
+    if legacy.exists() or legacy.is_symlink():
+        return True
+    legacy_root = vault / "binders" / "active" / DEFAULT_USER_BINDER
+    return legacy_root.exists() or legacy_root.is_symlink()
+
+
+def _preview_seed_vault(vault: Path) -> dict[str, Any]:
+    """Plan-only preview of the K11 seed package (zero writes).
+
+    The legacy Sandbox-Binder lane is reported, never planned over: its
+    ``_preview_legacy_sandbox`` inventory stays the authority there.
+    """
+    from app.services import seed_vault
+
+    if _legacy_binder_present(vault):
+        return {
+            "mode": "legacy-binder",
+            "vault_path": str(vault),
+            "rows": [],
+            "counts": {"create": 0, "unchanged": 0, "upgrade": 0,
+                       "conflict": 0, "foreign": 0},
+            "note": (
+                "A legacy Sandbox Binder owns this vault; run the seed "
+                "endpoint without preview for the legacy review inventory."
+            ),
+        }
+    package, _contents = seed_vault.load_package()
+    receipt = seed_vault.load_receipt(vault)
+    plan = seed_vault.plan_install(vault, package, receipt=receipt)
+    return {"mode": "plain", "plan": plan}
+
+
+async def handle_user_workflow_seed(request: web.Request) -> web.Response:
+    """POST /api/user/workflow/seed -- K11 vault-docs seed (S3+S4).
+
+    Authenticated non-guest only (K10 D4 predicates). ``{"preview": true}``
+    returns the install plan with zero writes. Otherwise installs the
+    digest-pinned seed package into the user vault (legacy Sandbox-Binder
+    vaults keep their pinned legacy lane). Technical tasks and the Daily
+    Review workflow are NOT reseeded here (K11 S4): the reset endpoint owns
+    them behind explicit ``seed_tasks: true``.
+    """
+    _require_seed_authenticated()
     try:
         body = await request.json() if request.body_exists else {}
     except Exception:
         body = {}
+    if not isinstance(body, dict):
+        body = {}
 
     reason = str(body.get("reason") or "seed-only").strip() or "seed-only"
-    tasker_dir = default_tasker_dir()
-    seeded_tasks = _seed_user_tasks(tasker_dir)
-    seeded_vault_docs = _seed_user_vault_docs()
-    seeded_workflows = _seed_workflows()
+    vault = settings.vault_root.resolve()
+
+    if body.get("preview") is True:
+        try:
+            preview = _preview_seed_vault(vault)
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        return web.json_response(
+            {
+                "status": "ok",
+                "operation": "seed",
+                "preview": True,
+                "reason": reason,
+                **preview,
+            },
+        )
+
+    try:
+        seeded_vault_docs = _seed_user_vault_docs()
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
 
     return web.json_response(
         {
@@ -706,9 +834,7 @@ async def handle_user_workflow_seed(request: web.Request) -> web.Response:
             "operation": "seed",
             "reason": reason,
             "seed": {
-                "tasks": seeded_tasks,
                 "vault_docs": seeded_vault_docs,
-                "workflows": seeded_workflows,
             },
         },
     )

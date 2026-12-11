@@ -9,9 +9,11 @@ per file) and ``receipt.json`` (``ucore.flow.prune/1``).
 
 ``--reset-seed`` then runs the product's own reset — archive, clear the task
 store, clear ``workflows.db``, seed the four Sandbox tasks and the Daily Review
-workflow — and restores the genuine non-feed tasks (for example
-``after-hours-teletext``) from the pre-reset store. The reset keeps its own
-archive snapshot, so nothing is unrecoverable.
+workflow (K11: behind the reset's explicit ``seed_tasks: true``, which this
+script passes because a maintainer asked for the seed) — and restores the
+genuine non-feed tasks (for example ``after-hours-teletext``) from the
+pre-reset store. The reset keeps its own archive snapshot, so nothing is
+unrecoverable.
 
 Usage:
     python3 scripts/flow_prune.py --check                  # report duplicates
@@ -166,7 +168,9 @@ def main() -> int:
             keepers = [] if args.drop_non_feed else _read_keepers(base)
             from app.api.user_workflow import _reset_and_seed_user_workflow
 
-            reset = _reset_and_seed_user_workflow(reason=args.reason)
+            # Explicit maintainer opt-in (K11 S4): --reset-seed means "restore
+            # the technical seed", so pass seed_tasks=True on purpose.
+            reset = _reset_and_seed_user_workflow(reason=args.reason, seed_tasks=True)
             restored = _restore_keepers(base, keepers)
             archive_dir = Path(reset["archive"]["manifest"]).parent
             (archive_dir / "restored.json").write_text(

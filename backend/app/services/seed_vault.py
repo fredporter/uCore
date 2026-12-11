@@ -375,7 +375,9 @@ def load_package(plate_path: Path | None = None) -> tuple[dict[str, Any], dict[s
 def receipt_path(data_dir: Path | None = None) -> Path:
     if data_dir is not None:
         return Path(data_dir) / "seed_install.json"
-    return settings.data_dir / "seed_install.json"
+    # Read settings.data_dir live (not a captured default) so tests and the
+    # demo script can point the store at a disposable runtime home.
+    return Path(settings.data_dir) / "seed_install.json"
 
 
 def _read_receipts(path: Path) -> dict[str, Any]:
@@ -405,3 +407,262 @@ def load_receipt(vault: Path, receipt_file: Path | None = None) -> dict[str, Any
     path = receipt_file or receipt_path()
     key = str(Path(vault).resolve())
     return _receipt_for(_read_receipts(path), key)
+
+
+# ---------------------------------------------------------------------------
+# S2 -- installer core (preview/apply, conflict-safe)
+# ---------------------------------------------------------------------------
+
+def _receipt_files(receipt: dict[str, Any] | None) -> dict[str, str]:
+    """Map receipt file path -> installed sha256 (empty when untrusted)."""
+    if not receipt or receipt.get("schema") != RECEIPT_SCHEMA:
+        return {}
+    files = receipt.get("files")
+    if not isinstance(files, list):
+        return {}
+    out: dict[str, str] = {}
+    for entry in files:
+        if isinstance(entry, dict):
+            rel_path = str(entry.get("path") or "")
+            sha = str(entry.get("sha256") or "")
+            if rel_path and _SHA256_RE.match(sha):
+                out[rel_path] = sha
+    return out
+
+
+def _walk_target(vault: Path, rel_path: str) -> tuple[str, Path, str | None]:
+    """Walk ``rel_path`` component-by-component under ``vault``.
+
+    Returns ``(status, path, detail)`` where status is ``missing`` (no
+    case-insensitive match), ``ok`` (single exact match to the leaf) or
+    ``conflict`` (case-variant, multiple matches, a non-directory
+    intermediate, or a symlink at any component) -- mirroring the
+    ``_preview_legacy_sandbox`` walk, generalised to every component.
+    """
+    parts = [part for part in Path(rel_path).parts if part not in ("", ".")]
+    if not parts or any(part == ".." for part in parts):
+        return "conflict", vault / rel_path, "unsafe path"
+    if vault.is_symlink():
+        return "conflict", vault / rel_path, "vault is a symbolic link"
+    current = vault
+    for index, part in enumerate(parts):
+        is_leaf = index == len(parts) - 1
+        if not current.exists():
+            return "missing", vault / rel_path, None
+        if not current.is_dir():
+            return "conflict", vault / rel_path, "parent is not a directory"
+        matches = [
+            entry for entry in current.iterdir()
+            if entry.name.casefold() == part.casefold()
+        ]
+        if not matches:
+            return "missing", vault / rel_path, None
+        if len(matches) != 1:
+            return "conflict", matches[0], "case-insensitive collision"
+        match = matches[0]
+        if match.is_symlink():
+            return "conflict", match, "symbolic link"
+        if match.name != part:
+            return "conflict", match, "case-variant name"
+        if not is_leaf and not match.is_dir():
+            return "conflict", match, "parent is not a directory"
+        current = match
+    return "ok", current, None
+
+
+def plan_install(
+    vault: Path,
+    package: dict[str, Any],
+    receipt: dict[str, Any] | None = None,
+    contents: dict[str, bytes] | None = None,
+) -> dict[str, Any]:
+    """Preview an install: per-file ``create|unchanged|upgrade|conflict|foreign``.
+
+    - ``create``: no file at the target (parents may be created).
+    - ``unchanged``: installed bytes already equal the seed bytes.
+    - ``upgrade``: file differs from the seed but exactly equals the receipt
+      (the user never edited it since we installed it) -- writable.
+    - ``conflict``: file differs from both seed and receipt (user edit, or a
+      missing/tampered receipt) -- never overwritten.
+    - ``foreign``: a case-variant, symlink, directory-in-place-of-file or
+      other non-regular target blocks the path -- never touched.
+
+    A downgrade (receipt version > package version for the same seed_id) is
+    refused by name before any row is produced.
+    """
+    validate_manifest(package)
+    vault = Path(vault)
+    receipt_files = _receipt_files(receipt)
+    if receipt and receipt.get("schema") == RECEIPT_SCHEMA:
+        if str(receipt.get("seed_id") or "") != str(package.get("seed_id") or ""):
+            raise SeedRefused(
+                "Receipt belongs to a different seed "
+                f"({receipt.get('seed_id')!r} != {package.get('seed_id')!r}); refusing."
+            )
+        receipt_version = str(receipt.get("version") or "")
+        if receipt_version and _VERSION_RE.match(receipt_version):
+            if _compare_versions(receipt_version, str(package["version"])) > 0:
+                raise SeedRefused(
+                    f"Downgrade refused: receipt version {receipt_version} is newer "
+                    f"than package version {package['version']}."
+                )
+
+    rows: list[dict[str, Any]] = []
+    for entry in package["files"]:
+        rel_path = entry["path"]
+        seed_sha = entry["sha256"]
+        status, target, detail = _walk_target(vault, rel_path)
+        row: dict[str, Any] = {
+            "path": rel_path,
+            "target": str(target),
+            "seed_sha256": seed_sha,
+            "size": entry["size"],
+        }
+        if detail:
+            row["detail"] = detail
+        if status == "missing":
+            row["action"] = "create"
+        elif status == "conflict":
+            row["action"] = "foreign"
+        elif not target.is_file():
+            row["action"] = "foreign"
+            row["detail"] = row.get("detail") or "target is not a regular file"
+        else:
+            installed_sha = _sha256_bytes(target.read_bytes())
+            row["installed_sha256"] = installed_sha
+            receipt_sha = receipt_files.get(rel_path)
+            if installed_sha == seed_sha:
+                row["action"] = "unchanged"
+            elif receipt_sha is not None and installed_sha == receipt_sha:
+                row["action"] = "upgrade"
+            else:
+                row["action"] = "conflict"
+        rows.append(row)
+
+    counts = {"create": 0, "unchanged": 0, "upgrade": 0, "conflict": 0, "foreign": 0}
+    for row in rows:
+        counts[row["action"]] += 1
+    return {
+        "seed_id": package["seed_id"],
+        "version": package["version"],
+        "licence": package["licence"],
+        "digest": package["digest"],
+        "vault_path": str(vault),
+        "rows": rows,
+        "counts": counts,
+        "writable": counts["create"] + counts["upgrade"],
+        "receipt_present": (
+            receipt is not None and receipt.get("schema") == RECEIPT_SCHEMA
+        ),
+    }
+
+
+def _write_file(path: Path, data: bytes) -> None:
+    """Atomic same-directory write (temp + replace), parents created."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{hashlib.sha256(data).hexdigest()[:12]}.tmp")
+    temporary.write_bytes(data)
+    temporary.replace(path)
+
+
+def _merged_receipt(
+    vault: Path,
+    package: dict[str, Any],
+    plan: dict[str, Any],
+    existing: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Receipt after a successful apply (only trusted rows advance it)."""
+    prior = _receipt_files(existing)
+    files: list[dict[str, Any]] = []
+    for row in plan["rows"]:
+        rel_path = row["path"]
+        if row["action"] in ("create", "unchanged", "upgrade"):
+            files.append({"path": rel_path, "sha256": row["seed_sha256"],
+                          "size": row["size"]})
+        elif row["action"] == "conflict" and rel_path in prior:
+            files.append({"path": rel_path, "sha256": prior[rel_path],
+                          "size": row["size"]})
+    return {
+        "schema": RECEIPT_SCHEMA,
+        "seed_id": package["seed_id"],
+        "version": package["version"],
+        "digest": package["digest"],
+        "licence": package["licence"],
+        "vault_path": str(Path(vault).resolve()),
+        "installed_at": _now(),
+        "files": sorted(files, key=lambda entry: entry["path"]),
+    }
+
+
+def apply_install(
+    vault: Path,
+    package: dict[str, Any],
+    contents: dict[str, bytes] | None = None,
+    *,
+    receipt_file: Path | None = None,
+    plan: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Apply an install plan: write ``create`` + unedited ``upgrade`` rows only.
+
+    ``conflict`` and ``foreign`` rows are never written. The receipt is
+    rewritten atomically (D3 location) whenever this call wrote anything,
+    first-installed an unchanged file, or an existing receipt names this
+    seed -- a vault that was seeded by hand stays receipt-less until a real
+    install/repair touches it. Downgrade refusal comes from
+    :func:`plan_install` (recomputed here unless a fresh plan is supplied).
+    """
+    if contents is None:
+        _manifest, contents = load_package()
+        package = _manifest
+    vault = Path(vault)
+    path = receipt_file or receipt_path()
+    key = str(vault.resolve())
+    receipts = _read_receipts(path)
+    existing = _receipt_for(receipts, key)
+    if plan is None:
+        plan = plan_install(vault, package, receipt=existing, contents=contents)
+
+    created: list[str] = []
+    upgraded: list[str] = []
+    unchanged: list[str] = []
+    conflicts: list[dict[str, Any]] = []
+    wrote = False
+    for row in plan["rows"]:
+        rel_path = row["path"]
+        action = row["action"]
+        if action == "unchanged":
+            unchanged.append(rel_path)
+            continue
+        if action in ("conflict", "foreign"):
+            conflicts.append({**row, "status": action})
+            continue
+        data = contents.get(rel_path)
+        if data is None or _sha256_bytes(data) != row["seed_sha256"]:
+            raise SeedRefused(
+                f"Package bytes for {rel_path} do not match the manifest digest; refusing."
+            )
+        target = vault / rel_path
+        # Parents were walk-checked by the plan; re-check the leaf only.
+        _write_file(target, data)
+        wrote = True
+        (created if action == "create" else upgraded).append(rel_path)
+
+    merged = _merged_receipt(vault, package, plan, existing)
+    receipt_written = False
+    if wrote or unchanged or (existing and merged["files"]):
+        receipts[key] = merged
+        _write_receipts(path, receipts)
+        receipt_written = True
+
+    return {
+        **plan,
+        "created": created,
+        "upgraded": upgraded,
+        "unchanged": unchanged,
+        "conflicts": conflicts,
+        "created_count": len(created),
+        "upgraded_count": len(upgraded),
+        "receipt_path": str(path),
+        "receipt_written": receipt_written,
+        "receipt": merged if receipt_written else existing,
+    }

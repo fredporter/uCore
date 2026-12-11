@@ -87,6 +87,8 @@ class UserWorkflowApiTest(AioHTTPTestCase):
             assert "appflowy_sidecar" not in archive
 
     async def test_reset_succeeds_and_seeds_without_appflowy(self):
+        # K11 S4: technical tasks/workflows reseed only behind explicit
+        # {"seed_tasks": true}; a plain reset seeds vault docs only.
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             logs_dir = root / "logs"
@@ -117,7 +119,7 @@ class UserWorkflowApiTest(AioHTTPTestCase):
             ):
                 resp = await self.client.post(
                     "/api/user/workflow/reset",
-                    json={"reason": "test-reset"},
+                    json={"reason": "test-reset", "seed_tasks": True},
                 )
 
             assert resp.status == 200
