@@ -756,3 +756,12 @@ def register_routes(app: web.Application) -> None:
         log.debug("Unified Queue API routes registered")
     except ImportError as e:
         log.debug("Unified Queue API routes not available: %s", e)
+
+    # ── Snackbar Inbox API (ac963 S1: durable staging + Binder attach) ──
+    try:
+        from .inbox_api import register_inbox_routes
+
+        register_inbox_routes(app)
+        log.debug("Inbox API routes registered")
+    except ImportError as e:
+        log.debug("Inbox API routes not available: %s", e)
