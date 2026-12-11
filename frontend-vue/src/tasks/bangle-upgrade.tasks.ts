@@ -2,6 +2,13 @@
  * Task Definitions for Bangle Editor Upgrade Sprint
  * Generated: 2026-08-08
  *
+ * SUPERSEDED 2026-12-11 (card `67f9a`): historical reference only — do not
+ * import or dispatch from this file. The sprint was dispositioned as
+ * verification/gap-closure over code already on `main`; see
+ * `docs/handovers/BANGLE_DISPOSITION_2026-12-11.md`. Several tasks name
+ * files that were never created (e.g. `BangleEditor.vue`, `fileOperations.ts`).
+ * Retained un-deleted for provenance.
+ *
  * Import into TasksPanel.vue and KanbanPanel.vue
  * Status: BACKLOG → TODO → IN_PROGRESS → REVIEW → DONE
  */

@@ -6,7 +6,7 @@ The Bangle Editor is uCore's sovereign, local-first markdown authoring environme
 
 ## 1. Workspace Tree & Navigation
 
-The workspace tree sidebar provides direct access to your local notes, documents, and research folders.
+Open files from the global file sidebar (`FilepickerSidebar`) in the app shell; files open in the Markdown editor (`EditorPanel`) via the workflow surface. The `WorkspaceTree` sidebar component exists in the editor molecule folder but is not mounted in the live layout — wiring it in is deferred to phase card `15754` (see `docs/handovers/BANGLE_DISPOSITION_2026-12-11.md`).
 
 - **Browsing & Expansion**: Click any folder chevron to expand or collapse subdirectories.
 - **File Selection**: Click a document to load it into the editor. Active files are highlighted with a distinct indicator.
@@ -29,10 +29,10 @@ date: "2026-09-09"
 ---
 ```
 
-- **Pill Display**: Metadata fields appear as interactive pills above the editor content.
-- **Field Editing**: Click any property to edit its key or value inline.
-- **Tag Management**: Add, remove, or reorder tags. Tags are synchronized across the workspace filter.
-- **Validation**: Schema validation guarantees that frontmatter roundtrips safely through `parseDocument` and `serializeDocument` without stripping markdown content or comments.
+- **Pill Display**: Frontmatter fields appear as editable cells (`FrontmatterPills`) in the document header above the editor.
+- **Field Editing**: Click a cell's edit action to edit its value inline (Enter confirms, Esc cancels); the remove action deletes the field. Full edits (including YAML tab and presets) remain available from the **Edit document properties** (tune) button.
+- **Tag Management**: Edit the `tags` field inline (comma-separated). Drag-reordering pills is not implemented.
+- **Validation**: `validateYaml` reports malformed, duplicate, and incomplete fields with line numbers; edits roundtrip through `parseDocument`/`serializeDocument` without body loss.
 
 ---
 
@@ -41,10 +41,10 @@ date: "2026-09-09"
 The authoring toolbar floats or docks above the editor pane, adapting responsively across desktop, tablet, and mobile displays.
 
 ### Formatting Controls
-- **Headers**: Toggle H1, H2, and H3 headers (`Ctrl+Alt+1..3` or `Cmd+Opt+1..3`).
-- **Inline Styling**: Bold (`Cmd+B` / `Ctrl+B`), Italic (`Cmd+I` / `Ctrl+I`), Code (`Cmd+\`` / `Ctrl+\``), Strikethrough.
-- **Lists**: Bullet lists, numbered lists, and task checklists with interactive checkboxes.
-- **Blocks**: Blockquotes, code blocks with syntax highlighting, horizontal rules, and table insertion.
+- **Headers**: Choose a heading level (H1–H6) from the toolbar dropdown. There is no `Ctrl+Alt+1..3` heading shortcut.
+- **Inline Styling**: Bold (`Cmd+B` / `Ctrl+B`), Italic (`Cmd+I` / `Ctrl+I`), Underline (`Cmd+U` / `Ctrl+U`), Link (`Cmd+K` / `Ctrl+K`), Strikethrough, inline code (toolbar button).
+- **Lists**: Bullet lists and numbered lists from the toolbar.
+- **Blocks**: Blockquotes, code blocks, horizontal rules, tables, callouts, and footnotes from the toolbar.
 - **Responsive Collapse**: On compact viewports, auxiliary tools tuck into an overflow menu (`...`) to preserve vertical screen real estate.
 
 ---
@@ -55,11 +55,8 @@ Bangle connects directly to uCore's governed scraper service to ingest research 
 
 1. **Trigger Scraping**: Click the **Scrape / Research** button in the toolbar or open the scraper drawer.
 2. **Enter URL**: Provide any target article, blog post, or documentation URL.
-3. **Structured Ingestion**: The system fetches the source and extracts:
-   - Clean markdown conversion (via `htmlToMarkdown`).
-   - Publication type detection (`article`, `blog`, `documentation`, `video`, `webpage`).
-   - Page title, author, domain host, and publication timestamp.
-4. **Draft Insertion**: Content is inserted directly into the current document or saved as a new research note in your workspace.
+3. **Structured Ingestion**: The backend scraper returns the page title, meta description, plain-text extraction, and bounded raw HTML. The client converts the HTML to formatted markdown via `htmlToMarkdown` (headings, emphasis, links, lists, tables, images, code blocks; nav/header/footer/ads stripped), falling back to the plain-text extraction when conversion yields nothing. Raw HTML is not stored in the document.
+4. **Draft Insertion**: Choose **Insert here** to insert the formatted content into the current document, or **Create document** to save a new research note (`type: research` frontmatter) under `/research`. If the scrape fails, the link and description are captured instead.
 
 ---
 
@@ -68,16 +65,15 @@ Bangle connects directly to uCore's governed scraper service to ingest research 
 When working across multiple research sources or drafting multi-audience versions, use Bangle's synthesis tools.
 
 ### Combining Research Notes
-- Open the **Combine Research Modal** from the toolbar or workspace context menu.
-- Select two or more source notes.
-- Choose a synthesis mode: **Append**, **Thematic Merge**, or **Executive Summary**.
-- The synthesized result retains backlinks and citations to the original source notes.
+- Open **Combine research** from the toolbar, or select two or more research docs in the Research panel and choose **Combine Research**.
+- Choose a synthesis format: **Report**, **Evidence list**, or **Venn comparison**.
+- The synthesis is created in the selected file's folder from either entry point.
 
 ### Managing Document Variants
 Create specialized versions (e.g. executive summary, technical specification, slide deck) without duplicating core content:
-- Use `<!-- variant: <variant-id> -->` delimiters to scope sections.
-- Use `createVariantDocument()` to spin off an isolated variant file.
-- Use `syncVariantMetadata()` to propagate shared title, author, and tag updates across all related document variants.
+- Variants are separate files linked by frontmatter (`id`, `parent`, `variant_of`, `variant_created`, `status: draft`) — there are no `<!-- variant -->` delimiters.
+- Use **Create variant** in the toolbar (or `createVariantDocument()`) to spin off an isolated variant file.
+- Use `syncVariantMetadata()` to propagate shared metadata from the parent back into a variant (identity/relationship fields are preserved).
 
 ---
 
@@ -98,32 +94,30 @@ Bangle provides citation formatting conforming to academic and sovereign documen
   ```
 
 ### Adding a Citation
-1. Click **Insert Citation** (`Cmd+Shift+C` / `Ctrl+Shift+C`) or select **Citation Modal**.
-2. Enter the source URL or fill in author, title, and date fields.
+1. Click **Insert citation** in the toolbar (Research section). There is no `Cmd+Shift+C` shortcut.
+2. The citation is generated from the document's frontmatter source metadata.
 3. Select your desired citation format from the dropdown.
-4. Click **Insert** to paste the formatted citation footnote or callout at your cursor position.
+4. Click **Insert** to append the formatted citation to the document.
 
 ---
 
 ## 7. Exporting to Binder & Presentations
 
-- **Binder Export**: Export the active document and its content directly into the user's Binder workspace as a Markdown file under `~/Vault/<binder>` via the backend Binder API (`POST /api/editor/save-to-binder`).
+- **Binder Export**: **Copy to Binder** in the toolbar's Document section (or **Copy to Binder** in the Research panel) posts the serialized document to the backend Binder API (`POST /api/editor/save-to-binder`, payload `{ title, content, source: "markdown-editor" }`).
+- **Archive**: **Archive** in the same section moves the selected workspace file into `/Archive` (created on first use).
 - **Slide Presentation (Marp)**: Delimit slides with `---` dividers. Bangle renders slides in real time using the Marp renderer for instant full-screen presentations.
 
 ---
 
 ## 8. Keyboard Shortcuts Reference
 
-| Command | macOS Shortcut | Windows / Linux Shortcut |
-| :--- | :--- | :--- |
-| **Save Document** | `Cmd + S` | `Ctrl + S` |
-| **Toggle Global Chat** | `Cmd + J` | `Ctrl + J` |
-| **Bold Text** | `Cmd + B` | `Ctrl + B` |
-| **Italic Text** | `Cmd + I` | `Ctrl + I` |
-| **Inline Code** | `Cmd + \`` | `Ctrl + \`` |
-| **Heading 1** | `Cmd + Opt + 1` | `Ctrl + Alt + 1` |
-| **Heading 2** | `Cmd + Opt + 2` | `Ctrl + Alt + 2` |
-| **Heading 3** | `Cmd + Opt + 3` | `Ctrl + Alt + 3` |
-| **Insert Citation** | `Cmd + Shift + C` | `Ctrl + Shift + C` |
-| **Combine Research** | `Cmd + Shift + M` | `Ctrl + Shift + M` |
-| **Close Modal / Drawer** | `Escape` | `Escape` |
+Handled inside the editor pane (`MarkdownEditor.onEditorKeydown`); `Cmd` on macOS, `Ctrl` elsewhere. Headings are chosen from the toolbar dropdown — there are no heading digit shortcuts, and no citation/combine shortcuts.
+
+| Command | Shortcut |
+| :--- | :--- |
+| **Bold Text** | `Cmd/Ctrl + B` |
+| **Italic Text** | `Cmd/Ctrl + I` |
+| **Underline** | `Cmd/Ctrl + U` |
+| **Insert Link** | `Cmd/Ctrl + K` |
+| **Toggle prose/code mode** | `Cmd/Ctrl + Shift + M` |
+| **Undo / Redo** | `Cmd/Ctrl + Z` / `Cmd/Ctrl + Shift + Z` |

@@ -64,6 +64,27 @@ selection-based summarize; citation-at-cursor; pill drag-reorder;
 hardening of `handle_scrape_web`; virtualized tree rendering. No edit to
 `UCodeSurface.vue`.
 
-## Verification
+## Verification (S6, run in this session)
 
-Filled in at S6 (see final section below after the gates run).
+- `cd frontend-vue && npm run type-check` — `vue-tsc --noEmit` exits 0.
+- `cd frontend-vue && npm run test` — 96 files / 375 tests passed (includes the
+  new `editorActions`, `FrontmatterPills`, `EditorPanel`, `ResearchPanel`,
+  `htmlToMarkdown`, `webScraper` suites). Targeted editor suites also green.
+- `cd frontend-vue && npm run audit:actions` — 1,237 controls, `missing: 0`,
+  `unresolvedHandlers: []` (inventory regenerated and committed with C4).
+- Backend: `pytest backend/tests/test_editor_api.py
+  backend/tests/test_workspace_files.py backend/tests/test_health.py` —
+  18 passed (`test_health` asserts `/api/editor/workspace` + `/files` routes;
+  `test_editor_api` covers `_extract_article` and the HTML bound).
+- Manual hand-check (scripted equivalents via component tests; no live
+  browser session in this round): pill edit → `update:content` serialization;
+  toolbar Copy-to-Binder posts the serialized document; Archive moves the
+  selected file to `/Archive`; scrape fixtures (news/docs with table, images,
+  code) convert with formatting intact and fall back to link+description;
+  Combine creates in the selected folder from both entry points. Live
+  visual checks (scrape a real news article in `/workflow`) remain for
+  `a10c2`/operator hand-check.
+
+Checkpoints: C1 `2352552` (disposition) · C2 `f772615` (pills + toolbar +
+research consistency) · C3 `47ec7c3` (formatted web import) · C4 this commit
+(docs reconciliation + verification record).
