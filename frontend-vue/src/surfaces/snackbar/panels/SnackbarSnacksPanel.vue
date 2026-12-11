@@ -46,11 +46,20 @@
             </td>
             <td class="server-muted-text-sm">{{ exe.description }}</td>
             <td>
+              <label v-if="exe.requires_confirmation" class="exe-confirm">
+                <input
+                  type="checkbox"
+                  :checked="confirmedExes.has(exe.id)"
+                  :disabled="!!runLoading"
+                  @change="toggleConfirm(exe.id, $event)"
+                />
+                Confirm run
+              </label>
               <UButton
                 variant="secondary"
                 size="sm"
                 icon="schedule"
-                :disabled="!!runLoading"
+                :disabled="!!runLoading || (exe.requires_confirmation && !confirmedExes.has(exe.id))"
                 @click="runExe(exe)"
               >
                 {{ runLoading === exe.id ? "Triggering..." : "Trigger Now" }}
@@ -109,7 +118,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
+import { reactive, ref, computed, onMounted } from "vue";
 import { useSnackbarOpsStore } from "../../../stores/snackbarOps";
 import UIcon from "../../../skills/atoms/UIcon.vue";
 import UBadge from "../../../skills/atoms/UBadge.vue";
@@ -120,6 +129,17 @@ const runLoading = ref<string | null>(null);
 const runResult = ref<unknown>(null);
 const runSnackId = ref("");
 const runError = ref<string | null>(null);
+// In-panel confirmation replaces the blocking `window.confirm` dialog (the
+// reported "tick box not working" surface): like Routines, the tick gates
+// the run button and the header is sent only when it is set. Cleared after
+// every run so no stale approval can be replayed.
+const confirmedExes = reactive(new Set<string>());
+
+function toggleConfirm(exeId: string, event: Event) {
+  const checked = (event.target as HTMLInputElement).checked;
+  if (checked) confirmedExes.add(exeId);
+  else confirmedExes.delete(exeId);
+}
 
 const modelNames = ref("");
 const modelBusy = ref(false);
@@ -214,7 +234,7 @@ async function runExe(exe: {
   requires_confirmation: boolean;
 }) {
   if (runLoading.value) return;
-  if (exe.requires_confirmation && !window.confirm(`Run ${exe.name}? This action may change files or system state.`)) return;
+  if (exe.requires_confirmation && !confirmedExes.has(exe.id)) return;
   runLoading.value = exe.id;
   runError.value = null;
   runSnackId.value = exe.name;
@@ -237,6 +257,7 @@ async function runExe(exe: {
     runError.value = e?.message || String(e);
     runResult.value = null;
   } finally {
+    confirmedExes.delete(exe.id);
     runLoading.value = null;
   }
 }
@@ -302,6 +323,14 @@ onMounted(() => {
 .skills-error {
   color: var(--usx-color-danger);
   font-size: var(--usx-font-size-sm);
+}
+.exe-confirm {
+  display: flex;
+  align-items: center;
+  gap: var(--usx-spacing-xs);
+  color: var(--usx-color-on-surface-muted);
+  font-size: var(--usx-font-size-sm);
+  margin-bottom: var(--usx-spacing-xs);
 }
 </style>
 

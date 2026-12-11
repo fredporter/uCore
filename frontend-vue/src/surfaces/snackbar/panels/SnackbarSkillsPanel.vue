@@ -71,11 +71,20 @@
             </td>
             <td class="server-muted-text-sm">{{ exe.description }}</td>
             <td>
+              <label v-if="exe.requires_confirmation" class="exe-confirm">
+                <input
+                  type="checkbox"
+                  :checked="confirmedExes.has(exe.id)"
+                  :disabled="!!runLoading"
+                  @change="toggleConfirm(exe.id, $event)"
+                />
+                Confirm run
+              </label>
               <div class="usx-hstack usx-gap-xs">
                 <UButton
                   variant="secondary"
                   size="sm"
-                  :disabled="!!runLoading || exe.enabled === false"
+                  :disabled="!!runLoading || exe.enabled === false || (exe.requires_confirmation && !confirmedExes.has(exe.id))"
                   @click="runExe(exe)"
                 >
                   {{ runLoading === exe.id ? "Running..." : "Run" }}
@@ -126,7 +135,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from "vue";
+import { reactive, ref, computed, onMounted, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useSnackbarOpsStore } from "../../../stores/snackbarOps";
 import UIcon from "../../../skills/atoms/UIcon.vue";
@@ -145,6 +154,17 @@ const runLoading = ref<string | null>(null);
 const runResult = ref<unknown>(null);
 const runSkillId = ref("");
 const runError = ref<string | null>(null);
+// In-panel confirmation replaces the blocking `window.confirm` dialog (the
+// reported "tick box not working" surface): like Routines, the tick gates
+// the Run button and the header is sent only when it is set. Cleared after
+// every run so no stale approval can be replayed.
+const confirmedExes = reactive(new Set<string>());
+
+function toggleConfirm(exeId: string, event: Event) {
+  const checked = (event.target as HTMLInputElement).checked;
+  if (checked) confirmedExes.add(exeId);
+  else confirmedExes.delete(exeId);
+}
 
 // Skills = executables of kind "skill" — on-demand, may be composed into
 // automations. (Snacks live under the Snacks tab for the scheduler.)
@@ -231,7 +251,7 @@ async function runExe(exe: {
     runError.value = `${exe.name} is disabled.`;
     return;
   }
-  if (exe.requires_confirmation && !window.confirm(`Run ${exe.name}? This action may change files or system state.`)) return;
+  if (exe.requires_confirmation && !confirmedExes.has(exe.id)) return;
   runLoading.value = exe.id;
   runError.value = null;
   runSkillId.value = exe.name;
@@ -254,6 +274,7 @@ async function runExe(exe: {
     runError.value = e.message || "Failed to run executable";
     runResult.value = null;
   } finally {
+    confirmedExes.delete(exe.id);
     runLoading.value = null;
   }
 }
@@ -303,6 +324,14 @@ onMounted(() => {
   align-items: center;
   gap: var(--usx-spacing-xs);
   font-weight: var(--usx-font-weight-medium);
+}
+.exe-confirm {
+  display: flex;
+  align-items: center;
+  gap: var(--usx-spacing-xs);
+  color: var(--usx-color-on-surface-muted);
+  font-size: var(--usx-font-size-sm);
+  margin-bottom: var(--usx-spacing-xs);
 }
 .skills-search-input {
   width: 220px;
