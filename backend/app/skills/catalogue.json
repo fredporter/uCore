@@ -650,6 +650,72 @@
         ],
         "host_tools": []
       }
+    },
+    {
+      "module": "inbox_common.py",
+      "owner": "uCore",
+      "lifecycle": "active",
+      "risk": "write",
+      "lane": "workflow",
+      "allowed_roots": [
+        "UDOS_HOME"
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": true,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [],
+        "host_tools": []
+      }
+    },
+    {
+      "module": "inbox_preview.py",
+      "owner": "uCore",
+      "lifecycle": "active",
+      "risk": "write",
+      "lane": "workflow",
+      "allowed_roots": [
+        "UDOS_HOME"
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": true,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [],
+        "host_tools": []
+      }
+    },
+    {
+      "module": "inbox_validate.py",
+      "owner": "uCore",
+      "lifecycle": "active",
+      "risk": "write",
+      "lane": "workflow",
+      "allowed_roots": [
+        "UDOS_HOME"
+      ],
+      "version": "1.0.0",
+      "provenance": "builtin",
+      "licence": "Apache-2.0",
+      "review_status": "reviewed",
+      "reviewed_at": "2026-12-10",
+      "optional": true,
+      "requires": {
+        "extensions": [],
+        "apps": [],
+        "capabilities": [],
+        "host_tools": []
+      }
     }
   ]
 }
