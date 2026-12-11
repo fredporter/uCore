@@ -165,6 +165,17 @@ conflict). `1d243` K06 stays parallel-safe; bulk delete remains outside K05
 acceptance pending its own reviewed acceptance; the live pilot still pending means
 the global `qualified` flag stays `False`.
 
+Amendment 2026-12-11 (K05 re-verification round): `ae2f0` K05/C09 was re-verified
+against pinned `032fc96b` (handover addendum in
+`docs/handovers/K05_RECONCILIATION_2026-12-10.md`): backend acceptance set 67
+passed, capability-matrix check exit 0, `vue-tsc` exit 0, frontend suite
+103 files / 427 tests passed. No production or test change was required; every
+named clause was already pinned. Edges unchanged: `ae2f0` keeps its physical
+row after `6efca` K04 in Wave 5, `1d243` K06 remains parallel-safe, bulk delete
+remains outside K05 acceptance, title-only divergence stays as shipped, and the
+live pilot remains an operator-assisted follow-on with `55528` AV-03. No board
+rows were moved by this amendment; the edges above are the record the board takes.
+
 Amendment 2026-12-11 (K07 round): `6579c` K07 shipped as a bounded first pass —
 live read-only inventory of the ten panel repos plus retained/remote-only
 repos, remnant classification under the one-branch rule, source- and

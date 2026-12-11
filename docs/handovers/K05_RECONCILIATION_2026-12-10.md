@@ -173,3 +173,31 @@ AV-03); per-collection qualification unchanged (`qualified` stays `False`).
 - Bulk delete reviewed acceptance (its own card/decision, per above).
 - Rollback for this round: disconnect the connection (local records retained); all
   test additions are additive. No new store, scheduler, provider or schema.
+
+## Re-verification addendum (2026-12-11, pinned `032fc96b`)
+
+This round re-ran the plan's verification-and-gap-closure subtasks S1–S6 against
+`032fc96bfa5590a9297777462492313b95c2cab1` without re-implementing landed code.
+All named clauses were already pinned, so no production or test change was
+required:
+
+- S1 stable-ID/relink, S2 deletion non-inference, S3 unsupported-field
+  retention, S4 duplicate suggestions/explicit merges, S5 flag-routine scope,
+  and S6 editor-during-sync conflict review: the backend acceptance set
+  (`test_k05_reconciliation.py`, `test_connection_collection.py`,
+  `test_k04_snackbar_sync_proof.py`, `test_contact_taxonomy.py`,
+  `test_contacts_actions.py`) passed locally (67 passed);
+  `scripts/check_connection_capability_matrix.py --check` exited 0 and both
+  global `qualified` flags in `capabilities.py` remain `False`.
+- Contacts UI: `vue-tsc` exited 0 and the full frontend suite passed
+  (103 files / 427 tests), including `SnackbarContactsPanel.test.ts` and
+  `snackbarOps.test.ts`.
+
+Board disposition is unchanged from the 2026-12-10 amendment in the delivery
+order: `ae2f0`
+keeps its physical row, sits after `6efca` K04 in Wave 5, `1d243` K06 remains
+parallel-safe, bulk delete stays outside K05 acceptance pending its own
+reviewed acceptance, the title-only divergence stays as shipped, and the live
+disposable-Mac/Google pilot remains an operator-assisted follow-on coordinated
+with `55528` AV-03. No schema, capability-matrix, provider, scheduler, or merge
+engine change was made.
