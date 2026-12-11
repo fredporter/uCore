@@ -140,6 +140,23 @@
           <RouterLink class="usx-btn" to="/ucode"><UIcon name="grid" aria-hidden="true" />uCode</RouterLink>
         </nav>
 
+        <section
+          v-if="activeHubTab === 'dashboard' && cardReportIssues.length"
+          class="dashboard-surface__section dashboard-surface__card-issues"
+          aria-label="Installed cards that need attention"
+        >
+          <h2 class="dashboard-surface__section-title">Cards that need attention</h2>
+          <p class="dashboard-surface__card-issues-note">
+            These installed cards are not shown on the dashboard because uCore cannot honour them as declared:
+          </p>
+          <ul class="dashboard-surface__card-issues-list">
+            <li v-for="issue in cardReportIssues" :key="issue.text">
+              <UIcon name="warning" aria-hidden="true" />
+              <span>{{ issue.text }}</span>
+            </li>
+          </ul>
+        </section>
+
         <template v-if="activeHubTab === 'dashboard' && showSurfaceCards">
           <CardMatrixRecipeView :recipe="cardMatrixRecipe" />
         </template>
@@ -164,7 +181,11 @@ import { useSettingsStore } from "../../stores/settings";
 import { useShellStore } from "../../stores/shell";
 import { useExtensionStore } from "../../stores/extensions";
 import { useWorkflowStore } from "../../stores/workflow";
-import { fetchUiHubCards, type UiHubCard } from "../../api/uiHubCards";
+import {
+  fetchUiHubCards,
+  type UiHubCard,
+  type UiHubCardReport,
+} from "../../api/uiHubCards";
 import { ucoreApi } from "../../api/client";
 import SurfaceCard from "../../skills/molecules/SurfaceCard.vue";
 import SurfaceTabNav from "../../skills/molecules/SurfaceTabNav.vue";
@@ -464,9 +485,35 @@ const visibleSurfaces = computed(() => {
  */
 const declaredCards = ref<UiHubCard[]>([]);
 
+const cardReport = ref<UiHubCardReport>({ cards: [], invalid: [], conflicts: [] });
+
+/**
+ * Why an installed card is not on the dashboard, in the operator's words.
+ *
+ * The API reports invalid cards and route conflicts precisely so they are
+ * never a silent absence ("the Social card just does not appear"); the
+ * dashboard surfaces each one by file/id with its problems instead of
+ * discarding the report.
+ */
+const cardReportIssues = computed(() => {
+  const issues: Array<{ text: string }> = [];
+  for (const entry of cardReport.value.invalid) {
+    issues.push({
+      text: `${entry.file}: ${entry.problems.join("; ") || "invalid card"}`,
+    });
+  }
+  for (const conflict of cardReport.value.conflicts) {
+    issues.push({
+      text: `${conflict.id} (${conflict.route}) is held by ${conflict.held_by}`,
+    });
+  }
+  return issues;
+});
+
 onMounted(() => {
-  void fetchUiHubCards().then(({ cards }) => {
-    declaredCards.value = cards;
+  void fetchUiHubCards().then((report) => {
+    cardReport.value = report;
+    declaredCards.value = report.cards;
   });
   void listResearchGaps().then((gaps) => {
     researchGapCount.value = gaps.length;
@@ -995,4 +1042,8 @@ function navigate(route: string) {
 
 .dashboard-setup { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin:12px; padding:12px; border:1px solid var(--usx-color-border); border-radius:var(--usx-radius-sm); font-size:var(--usx-font-size-sm); }
 .dashboard-setup .usx-btn { min-height:32px; margin:0; padding:4px 8px; }
+
+.dashboard-surface__card-issues-note { color: var(--usx-color-on-surface-muted); margin: var(--usx-spacing-xs) 0 var(--usx-spacing-sm); }
+.dashboard-surface__card-issues-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--usx-spacing-xs); }
+.dashboard-surface__card-issues-list li { display: flex; align-items: flex-start; gap: var(--usx-spacing-xs); overflow-wrap: anywhere; }
 </style>
