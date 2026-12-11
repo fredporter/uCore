@@ -87,6 +87,26 @@ def run_dir(run_id: str) -> Path:
     return runs_root() / run_id
 
 
+def _ensure_container_writable(directory: Path, *, writable: bool = True) -> None:
+    """Ensure a bind-mounted run dir is accessible to the container user.
+
+    Containers run as the host uid (``runner.host_user``) on Linux; on
+    restrictive-umask hosts (``umask 077``) the staged dirs get no group/
+    other bits by default, so grant them explicitly (and traverse up to the
+    runs root). Input mounts stay ``readonly`` at the Docker layer
+    regardless of host mode.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    root = runs_root()
+    for path in (directory, *directory.parents):
+        try:
+            path.chmod(0o777 if writable and path == directory else 0o755)
+        except OSError:
+            pass
+        if path == root:
+            break
+
+
 def _loads(value: Any, fallback: Any) -> Any:
     try:
         parsed = json.loads(value) if value else fallback
@@ -179,14 +199,14 @@ def validate_input_path(raw: Any, *, app_id: str) -> Path:
 def _stage_inputs(run_id: str, inputs: list[dict[str, Any]]) -> Path:
     """Copy inputs into <run>/input/<mount>, hashing what was staged."""
     staging = run_dir(run_id) / "input"
-    staging.mkdir(parents=True, exist_ok=True)
+    _ensure_container_writable(staging, writable=False)
     # Every declared mount gets its host dir even with no files, so Docker
     # never sees a missing bind source (Docker would create one as root).
     for item in inputs:
         source = Path(item["source"])
         mount_name = str(item["mount"])
         target_dir = staging / mount_name
-        target_dir.mkdir(parents=True, exist_ok=True)
+        _ensure_container_writable(target_dir, writable=False)
         destination = target_dir / source.name
         data = source.read_bytes()
         destination.write_bytes(data)
@@ -576,8 +596,8 @@ class AppRunQueue:
         secret_values = list(secrets.values())
         try:
             _stage_inputs(run_id, job["inputs"])
-            (run_dir(run_id) / "input").mkdir(parents=True, exist_ok=True)
-            (run_dir(run_id) / "output").mkdir(parents=True, exist_ok=True)
+            _ensure_container_writable(run_dir(run_id) / "input", writable=False)
+            _ensure_container_writable(run_dir(run_id) / "output", writable=True)
             self._set(run_id, state="running", started=_now())
             if secrets:
                 env_file = run_dir(run_id) / "env.list"
@@ -587,7 +607,7 @@ class AppRunQueue:
             for mount in job["mounts"]:
                 base = run_dir(run_id) / "output" if mount["kind"] == "output" else run_dir(run_id) / "input" / str(mount["name"])
                 host_dir = base
-                host_dir.mkdir(parents=True, exist_ok=True)
+                _ensure_container_writable(host_dir, writable=mount["kind"] == "output")
                 mount_specs.append({"name": mount["name"], "kind": mount["kind"], "target": mount["target"], "access": mount["access"], "host": str(host_dir)})
             spec = RunSpec(run_id=run_id, app_id=job["app_id"], image=job["image"], entrypoint=list(job["entrypoint"]), mounts=mount_specs, network=job["network"], limits=limits, env_file=env_file)
             container_id = await runner.create(spec)

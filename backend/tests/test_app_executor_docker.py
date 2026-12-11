@@ -101,7 +101,11 @@ async def test_real_container_transform_scrubs_secret_and_cleans_up(home: Path, 
     source = _input_file(home)
     job = await queue.enqueue("demo-app", inputs=[{"mount": "input", "path": str(source)}])
     done = await queue.process_next()
-    assert done["state"] == "completed", done["error"]
+    # Include the scrubbed container logs on failure: without them a Linux
+    # bind-mount/permission exit is undebuggable from CI output alone.
+    assert done["state"] == "completed", (
+        f"{done['error']} logs={queue.read_logs(job['id'])['lines']!r}"
+    )
     assert done["exit_code"] == 0
     assert [o["path"] for o in done["outputs"]] == ["note.md"]
     output = (home / "runtime" / "apps" / "runs" / job["id"] / "output" / "note.md").read_text(encoding="utf-8")

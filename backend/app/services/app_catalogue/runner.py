@@ -12,6 +12,7 @@ images fail-closed. There is no shell string anywhere in this module.
 from __future__ import annotations
 
 import asyncio
+import os
 import shutil
 import subprocess
 from dataclasses import dataclass, field
@@ -47,10 +48,20 @@ class RunSpec:
     limits: dict[str, Any] = field(default_factory=dict)
     env_file: Path | None = None
     tmpfs_bytes: int = 64 * 1024**2
+    # ``uid:gid`` running the container user. Defaults to the host process
+    # identity so bind-mounted run dirs (staged inputs, outputs) stay
+    # readable/writable on Linux; on macOS/Colima the VM shares the tree and
+    # identity-mapped runs behave as before. ``"0"`` = image default user.
+    user: str | None = None
 
 
 def container_name(run_id: str) -> str:
     return f"ucore-apprun-{run_id}"
+
+
+def host_user() -> str:
+    """Host ``uid:gid`` for ``--user`` (see :attr:`RunSpec.user`)."""
+    return f"{os.getuid()}:{os.getgid()}"
 
 
 def scrub_secrets(text: str, secret_values: list[str]) -> str:
@@ -81,6 +92,7 @@ def build_create_argv(spec: RunSpec, docker: str = "docker") -> list[str]:
         "--cap-drop", "ALL",
         "--security-opt", "no-new-privileges:true",
         "-i=false",
+        "--user", spec.user if spec.user is not None else host_user(),
     ]
     if limits.get("cpus") is not None:
         argv += ["--cpus", _format_cpus(limits["cpus"])]

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from app.services.app_catalogue.runner import RunSpec, build_create_argv
+from app.services.app_catalogue.runner import RunSpec, build_create_argv, host_user
 
 
 def _spec(**overrides: object) -> RunSpec:
@@ -37,6 +37,10 @@ def test_create_argv_is_hardened_and_exact():
     assert "--cap-drop ALL" in joined
     assert "--security-opt no-new-privileges:true" in joined
     assert "-i=false" in joined
+    # Containers run as the host uid so Linux bind mounts stay accessible;
+    # an explicit user overrides, "0" keeps the image default.
+    assert f"--user {host_user()}" in joined
+    assert "--privileged" not in argv
     assert "--cpus 1.5" in joined
     assert f"--memory {512 * 1024**2}" in joined
     assert f"--memory-swap {512 * 1024**2}" in joined
@@ -67,3 +71,8 @@ def test_no_shell_socket_or_env_flags_ever_appear():
 def test_integer_cpus_render_without_trailing_zero():
     argv = build_create_argv(_spec(limits={"cpus": 2}))
     assert argv[argv.index("--cpus") + 1] == "2"
+
+
+def test_explicit_user_overrides_host_default():
+    argv = build_create_argv(_spec(user="0"))
+    assert argv[argv.index("--user") + 1] == "0"

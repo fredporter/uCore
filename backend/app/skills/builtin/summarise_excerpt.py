@@ -14,6 +14,7 @@ from app.services import (
     local_assistant,
     reference_catalogue,
 )
+from app.services.human_roles import canonical_role, has_capability, normalize_raw_role
 from app.services.vault_history import VaultHistoryError
 from app.services.workflow_manager import WorkflowManager
 from app.skills.base import BaseSkill, SkillMeta, SkillParam
@@ -56,18 +57,33 @@ class SummariseExcerpt(BaseSkill):
             return {"success": False, "error": "Supply an excerpt of 1 to 8,000 characters."}
         metadata = context.metadata if context else {}
         owner = metadata.get("profile")
-        if not owner or metadata.get("role") not in assistant_profile.MODEL_ROLES:
+        raw_role = metadata.get("role")
+        # K09: eligibility goes through the matrix, so legacy strings
+        # canonicalise identically everywhere (user→knight, owner→wizard).
+        # ``guest``/unknown keep their raw needs-attention residue and stay
+        # ineligible — a canonical-knight fallback alone would grant them.
+        authenticated = metadata.get("authenticated", True)
+        if (
+            not owner
+            or not has_capability(raw_role, "local_ollama", authenticated=authenticated)
+            or (
+                normalize_raw_role(raw_role) == "guest"
+                or canonical_role(raw_role)[1]
+            )
+        ):
             return {"success": False, "error": "Local model access requires an eligible profile."}
         if provider not in ("ollama", "apple_on_device"):
             return {"success": False, "error": "Select a supported local summary provider."}
         # The personal Vault catalogue is currently host-scoped, not profile-scoped.
+        # K09: "active host owner" is the canonical Wizard (owner is its
+        # bootstrap alias) — raw strings are never compared directly.
         if pinned or provider == "apple_on_device":
             active = identity.get_full_identity()
             active_role = (active.get("active_profile") or {}).get("role")
             if (
-                metadata.get("role") != "owner"
+                canonical_role(raw_role)[0] != "wizard"
                 or active.get("active_profile_id") != owner
-                or str(active_role or "").lower() != "owner"
+                or canonical_role(active_role)[0] != "wizard"
             ):
                 return {
                     "success": False,
