@@ -1,0 +1,26 @@
+{
+  "built_at": "2026-12-11T11:02:04.713730+00:00",
+  "digest": "0ae3353c9bd1e6f2fa36a3ea754a9407002ce0d5b24de1d218da78587bce0838",
+  "files": [
+    {
+      "label": "seed",
+      "path": "Memory/README.md",
+      "sha256": "505e1926f6f39b15c11441f5b7309371c25de8037a002b2cea0b0a399bc46350",
+      "size": 295
+    },
+    {
+      "label": "seed",
+      "path": "Sandbox/README.md",
+      "sha256": "e138ae789318f119e5c4432a5c3ea276d307977737464803c041e9c4f5f2cd31",
+      "size": 1662
+    }
+  ],
+  "licence": "CC0-1.0",
+  "provenance": {
+    "source": "builtin",
+    "upstream": "uCore"
+  },
+  "schema": "ucore-seed-vault/1",
+  "seed_id": "vault.user_vault_seed",
+  "version": "3.1.0"
+}
