@@ -216,6 +216,41 @@ evidence, not a gate, until the operator enables it), stand as recorded above.
 No board rows were moved by this amendment; the edges above are the record
 the board takes.
 
+Amendment 2026-12-11 (7e8b4 C02 tracking round): `7e8b4` shipped as a
+bounded first pass — live read-only GK verification (2026-12-11T06:15Z:
+GK `main` clean at `3c4e54622fd050246b23f850271dfe2010cabcb4`, local =
+remote, sole remote branch; proposal `1b19557` is an ancestor of the
+archived-tag tip `5ef7c6b09bae522000424a12457ae42ae50e1e7a` and was
+**not merged to `main`** — merge base `c69c46c…`; still no common
+ancestor with the local line) plus the tracking handover
+(`docs/handovers/C02_GLOBAL_KNOWLEDGE_TRACKING_2026-12-11.md`) and dated
+addenda correcting the stale "remain local / review open" lines in
+`GLOBAL_KNOWLEDGE_RECONCILIATION_2026-11-10.md` and
+`CONSOLIDATION_SPRINT_2026-11-10.md`. Placement: `7e8b4` keeps its
+physical Act-7 slot as a parallel-safe Wave 3 cross-board evidence gate
+(it is the evidence predecessor of Wave 5's knowledge chain, **not**
+sequential Act work after `9a836` N01); no Act 1–6 card depends on it.
+`98110` C01 is parallel cross-board (consolidation table order C01→C02
+is sequence, not a stated dependency — **confirm**). Edges recorded:
+`ec4f6` K03 (Act 11) already recorded **After `98110` + `7e8b4` +
+`fdf6b`**; `4a28b` closes only after `98110` + `7e8b4` + `ec4f6` carry
+evidence (unchanged); **`90aa6` K12 gains an explicit After `7e8b4`**
+(C02 precedes corpus cleanup); **`fb070` K11 gains a soft After
+`7e8b4`** alongside its hard `8707b` edge (seed content needs the K1
+disposition — K1 core-scope selection, GK-owned, is linked to C02, not
+identical to it); `6579c` K07 **consumed** C02's inventory —
+satisfied-by-consumption, not re-blocked; downstream closeout
+`6d43c` N06 → `f1185` C08 remains After C02 evidence + `2a4bc` C03.
+Operator decisions still required (not taken here): closure standard
+for `7e8b4` (close now on GK-board evidence vs stay open pending Wizard
+content/edition approval and 518-file provenance review — determines
+Done vs Review), `98110` parallelism and the new `90aa6`/`fb070`
+edges, record-edges-only vs physically moving the Act-7 row (recorded
+here per precedent), and who owns revising the three held specs
+(Tomb/Crypt, layering, host reference) in GK. No board rows were moved
+by this amendment; the edges above are the record the board takes.
+No GK edit, installed-canon write, or K1–K5 gate closure is claimed.
+
 Amendment 2026-12-11 (N01 round): `9a836` N01 shipped as the vault-remapping
 closeout — settings-compatible script resolver (`scripts/vault_roots.py`),
 settings-derived backend discovery/Doc Library defaults, skill/catalogue

@@ -58,3 +58,38 @@ Full Git object inventory: `GLOBAL_KNOWLEDGE_COMPARISON_2026-11-10.json`. Compar
 - Keep recovered topical material, contributor references and GIF assets in recovery pending distribution-rights/provenance checks. No corpus files approved for a release in this pass.
 
 The JSON inventory belongs to uCore maintainer planning, contains only paths and Git object IDs, and follows the sprint document lifecycle. It introduces no runtime cache or service. C02 preservation/comparison is complete; selective content revision and delivery review remain open.
+
+## Addendum, 11 December 2026 (C02 tracking pass `7e8b4`)
+
+This addendum corrects the stale footing above; it does not rewrite the
+2026-11-10 record, and the content holds in the section above are
+unchanged. Evidence: `docs/handovers/C02_GLOBAL_KNOWLEDGE_TRACKING_2026-12-11.md`
+(live read-only verification, 2026-12-11T06:15Z).
+
+- The recovery history is no longer "local branch only" (`:38`): K07's
+  2026-12-11 live inventory
+  (`docs/handovers/K07_REPOSITORY_PUBLISHING_ALIGNMENT_2026-12-11.md:114-124`)
+  and S0 above confirm the preservation/archive tags are present
+  locally **and remotely** — `preserve/canon-local-main-2026-11-24`
+  (→ `1a64f69613d7d8eec379816c3f4fddf7f5a44e96`),
+  `preserve/contributor-corpus-2026-11-26`
+  (→ `5bb1c457dc9f21c61b5f231f6b3437946b4b3297`), and
+  `archive/branches/2026-12-02/{preserve/local-2026-11-10,
+  preserved/installed-baseline-2026-11-09,
+  recovery/consolidation-2026-11-10,
+  plan/selective-canon-reconciliation,
+  plan/c02-divergence-record-2026-11-24, canon/curation-tranche-1-2026-11-26,
+  canon/tranche-2-2026-11-27, candidate/contributor-corpus-2026-11-26}`.
+  GK `main` is clean at `3c4e54622fd050246b23f850271dfe2010cabcb4`
+  (local = remote). There is still no common ancestor to merge.
+- The selective proposal's recorded tip moved: `1b19557` is an ancestor
+  of the archived-tag tip
+  `5ef7c6b09bae522000424a12457ae42ae50e1e7a` and was **not merged to
+  `main`** (merge base with `main` is the fetched-upstream tip
+  `c69c46c…`). "Selective content revision and delivery review remain
+  open" therefore stands for the content, not for the preservation
+  record.
+- Current-tree drift is recorded in the handover (three Markdown files
+  edited since 2026-11-10; the GIF absent from the current tree,
+  preserved in recovery commit `f45573ca…`). No GK file was edited, and
+  no installed-canon write was made, in this pass.

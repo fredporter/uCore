@@ -326,6 +326,9 @@ fixtures only. K1 (core-scope inventory disposition, `7e8b4` C02) and K2
 (publisher datasets/standards/feeds, `98110` C01) live in other
 repositories and cannot close from here; the board edges are recorded in
 `UCORE_BACKLOG_DELIVERY_ORDER_2026-12-02.md` (Amendment 2026-12-11, `4a28b`).
+K1 (core-scope selection, GK-owned, `fdf6b`) is linked to consolidation
+C02 (`7e8b4`), not identical to it — see
+`docs/handovers/C02_GLOBAL_KNOWLEDGE_TRACKING_2026-12-11.md`.
 
 - **S1** — `backend/tests/test_user_vault_migration_preview.py` covers the
   read-only script `scripts/preview_user_vault_migration.py`: retained /
