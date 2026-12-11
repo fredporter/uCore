@@ -323,6 +323,8 @@ onMounted(refresh);
 .social-setup__error, .social-setup__loading { margin: 1rem; }
 .social-setup__error { color: var(--usx-color-danger); }
 .social-setup :deep(.story-wizard) { width: min(100%, 60rem); min-height: 0; margin: auto; }
+/* One item per screen: the wizard slide scrolls only when its content overflows. */
+.social-setup :deep(.story-wizard__slide) { padding: var(--usx-spacing-md); }
 .social-setup__question { display: grid; justify-items: start; gap: 1rem; max-width: 46rem; margin: auto; }
 .social-setup__question h3, .social-setup__question p { margin: 0; }
 .social-setup__question label { display: grid; gap: 0.35rem; min-width: min(22rem, 100%); }
@@ -340,5 +342,20 @@ onMounted(refresh);
 .social-setup__checks li { display: flex; align-items: center; gap: 0.5rem; }
 .social-setup__restart { display: grid; gap: 0.75rem; margin: 0; padding-inline-start: 1.5rem; }
 .social-setup__actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-@media (max-width: 640px) { .social-setup__row { grid-template-columns: 1fr; } }
+@media (max-width: 640px) {
+  .social-setup__row { grid-template-columns: 1fr; }
+  .social-setup__top { padding: 0.5rem 0.75rem; }
+  .social-setup :deep(.story-wizard__header) { padding: var(--usx-spacing-md) var(--usx-spacing-md) var(--usx-spacing-sm); }
+  .social-setup :deep(.story-wizard__title) { font-size: var(--usx-font-size-lg); }
+  .social-setup :deep(.story-wizard__subtitle) { font-size: var(--usx-font-size-xs); }
+  .social-setup :deep(.story-wizard__dots) { padding: var(--usx-spacing-xs) var(--usx-spacing-md); }
+  .social-setup :deep(.story-wizard__slide) { padding: var(--usx-spacing-sm); }
+  .social-setup :deep(.story-wizard__nav) { padding: var(--usx-spacing-sm); gap: var(--usx-spacing-sm); }
+  .social-setup :deep(.story-wizard__nav-btn) { padding: var(--usx-spacing-xs) var(--usx-spacing-md); font-size: var(--usx-font-size-xs); }
+  .social-setup :deep(.story-wizard__nav-center) { font-size: var(--usx-font-size-xs); text-align: center; }
+  .social-setup__question { gap: 0.75rem; }
+  .social-setup__question label { min-width: 0; width: 100%; }
+  .social-setup__question :is(input, select, textarea) { min-height: 2.25rem; font-size: var(--usx-font-size-sm); }
+  .social-setup__facts { grid-template-columns: 1fr; gap: 0.25rem; }
+}
 </style>
