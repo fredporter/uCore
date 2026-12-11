@@ -134,3 +134,151 @@ apply.
 Close the K1–K5 gate only when the approved package passes the staging
 install, the full browser acceptance (including feed re-import and
 Binder intake), and the recovery record against real inputs.
+
+## S5 addendum — verification closure (2026-12-11, second pass)
+
+Status: S0–S4 re-verified on the pinned revision; the two uCore-owned
+verification lanes closed in this pass (overlay precedence against the
+activated root; disposable browser Binder intake). **The K1–K5
+production release gate remains open.** No release claim is made; the
+feed-codec lane and the `active.json` reader stay open exactly as above.
+Board edges unchanged (Amendment 2026-12-11, `4a28b`): `4a28b` stays a
+reference umbrella at its Act-1 slot, closing only after `98110` +
+`7e8b4` + `ec4f6` carry evidence; no board rows were moved.
+
+### Source revisions
+
+| Item | Value |
+| --- | --- |
+| Pinned base | `cc5e9d422b031ce4bb8406360af4cb738a1b49c9` (uCore `main`, clean) |
+| S5.1 | `8f2cfd7` — overlay precedence pinned against the activated canon |
+| S5.2 | `bfd8424` — disposable browser walkthrough spec + k5 Playwright config |
+| Fixture edition | `core-k5-walkthrough` v1.0.0 (same bytes as S3) |
+| Package (manifest) digest | `8be44d8fc63a8d5c681f2e3b3cea564e619dd23c17cea023199f3731a6039f63` (identical to S3 — recomputed from the same fixture bytes) |
+| Payload | 2 articles (`survival/water-purification.md`, `survival/fire.md`) + 1 JSON dataset (`datasets/length-conversion.json`, ordinary `.json` payload; `editions.py` has no `datasets` field) |
+
+### S5.0 — S0–S4 re-verification
+
+Same seven suites as the original pass, on the pinned revision:
+
+```
+backend: tests/test_user_vault_migration_preview.py
+         tests/test_markdown_intake_format.py
+         tests/knowledge/
+         tests/test_shared_markdown_intake.py
+         tests/test_intake_service.py
+         tests/test_research_intake_contract.py
+         tests/test_knowledge_overlay.py
+  → at pinned base (before S5.1): 124 passed, 2 skipped
+  → after S5.1 (one new rehearsal test): 125 passed, 2 skipped
+python3 scripts/check_home_path_policy.py → OK
+```
+
+The +12 over the original record's 112 are lanes landed since S4
+(e.g. K11 seed installer); the 2 skips are unchanged (next subsection).
+No regression was found, so no S5.0 fix commit was needed.
+
+### S5.1 — Overlay precedence against the activated root
+
+`backend/tests/knowledge/test_editions_k5_rehearsal.py`:
+
+- `test_k5_overlay_precedence_against_activated_canon` activates the
+  fixture edition onto a disposable Public root, then resolves through
+  the production `KnowledgeOverlayResolver` defaults (env roots
+  `UDOS_PUBLIC_ROOT`/`UDOS_SHARED_ROOT`/`UDOS_VAULT_ROOT`/
+  `UKNOWLEDGE_GLOBAL_ROOT` only): canon = activated root, Layer 1 =
+  `<Shared>/knowledge`, Layer 2 = `<Vault>/Memory/Reference/knowledge`.
+- Asserts Vault (personal) > Shared (community) > activated canon,
+  `prefer_canon=True` returns the pristine activated bytes, reverting
+  Layer 2 falls back to Layer 1 then to canon, and the canon bytes on
+  disk (and `active.json`/`status`) are byte-identical throughout —
+  overlays live outside the Public export and never mutate canon.
+  This replaces the original record's "partially evidenced" overlay
+  line with a pinned backend assertion; `config.py` needed no change.
+
+### S5.2 — Disposable browser walkthrough (extended)
+
+New committed spec `frontend-vue/e2e/knowledge-k5-walkthrough.spec.ts`
+(+ `frontend-vue/playwright.k5.config.ts`, mirroring the AV02 config
+pattern). Gated on `K5_WALKTHROUGH=1` so the shared dev server on :5175
+(which proxies to the live backend) can never serve it; it targets the
+disposable Vite on :5184 proxying to a loopback backend on :18484 with
+disposable env roots only (`UDOS_HOME`, `UDOS_VAULT_ROOT`,
+`UDOS_SHARED_ROOT`, `UDOS_PUBLIC_ROOT`, `UKNOWLEDGE_GLOBAL_ROOT`,
+`UDOS_CANON_ROOT`). Result: **1 passed**, no page errors recorded.
+
+- Literature: Knowledge index shows "1 topic / 2 documents" (Survival),
+  "Layer 0 canon" chip; topic → "Water Purification" article — body
+  "Boil water." rendered, provenance path
+  `global-knowledge/survival/water-purification.md`, "100% Offline" and
+  "Base Canon" chips — **offline reading verified** (canon bytes on disk
+  `cmp`-identical to the staged payload).
+- Workflow: Queue heading + Feeds link, then Feeds heading on the
+  disposable Vault.
+- Binder intake (now exercised): disposable Binder `k5-walkthrough`
+  created through `POST /api/binder/create`; the Sources stage file
+  input uploaded `k5-walkthrough-note.md` through the existing
+  `POST /api/binder/{id}/intake` contract. The panel showed
+  "Attached Sources Ledger (1)"; the backend recorded source
+  `src_666bc463da46` (SHA-256 `666bc463…b7c3`) under the disposable
+  Vault only. Backend intake/revision coverage in
+  `test_shared_markdown_intake.py` stands unchanged.
+- Honest note: two early runs of this spec were mistakenly aimed at the
+  shared :5175 dev server (config `baseURL` is hard-pinned there) and
+  created an unused empty `k5-walkthrough` Binder in the live Vault
+  (no sources attached, no canon touched). It was immediately trashed
+  through `DELETE /api/binder/k5-walkthrough` (recoverable under
+  `Vault/Trash/Binders/`, listed in `trashed_ids`, absent from the live
+  list). The passing run used `playwright.k5.config.ts` against the
+  disposable roots; no live writes were made by the passing run.
+
+Re-run recipe (disposable roots under a fresh `$W`):
+
+```bash
+# 1. stage+activate the fixture edition (allow_canon=True: the disposable
+#    Public root IS the canon root here, as in the S3 rehearsal)
+#    -> active.json digest 8be44d8f…9f63, status verified
+# 2. backend:  UDOS_HOME=$W/home UDOS_VAULT_ROOT=$W/vault \
+#    UDOS_SHARED_ROOT=$W/shared UDOS_PUBLIC_ROOT=$W/public \
+#    UKNOWLEDGE_GLOBAL_ROOT=$W/public/global-knowledge \
+#    UDOS_CANON_ROOT=$W/public/global-knowledge \
+#    UCORE_PORT=18484 UCORE_HOST=127.0.0.1 python -m app --port 18484
+# 3. frontend: VITE_API_ORIGIN=http://127.0.0.1:18484 VITE_PORT=5184 npm run dev
+# 4. cd frontend-vue && K5_WALKTHROUGH=1 npx playwright test \
+#      e2e/knowledge-k5-walkthrough.spec.ts --config playwright.k5.config.ts
+```
+
+### Skips and blockers (verbatim, unchanged)
+
+- **Feed re-import (K5) — skipped, evidence owed by `98110` C01.**
+  `test_k5_feed_reimport_needs_ucorepub_codec` and
+  `test_saved_feed_retry_and_revision` skip with:
+  "feed re-import evidence owed by 98110 C01 (uCorePub codec absent)".
+  `udos_publishing.src.feed_codec` is not present in this environment;
+  RSS/Atom/JSON Feed re-import of the activated edition is **not**
+  evidenced here.
+- **Overlay precedence (Vault → Shared → canon) — now pinned** by S5.1
+  (above); the original "partially evidenced / full three-layer browser
+  walkthrough not claimed" caveat is superseded for the backend lane.
+  A three-layer *browser* overlay walkthrough is still not claimed.
+- **Reader consuming `active.json` (S5) — not implemented.** Approved
+  only on operator decision D3; `global_knowledge_root()` still resolves
+  `UKNOWLEDGE_GLOBAL_ROOT` or `<public>/global-knowledge`. The
+  walkthrough aligned `UKNOWLEDGE_GLOBAL_ROOT` with the activated root
+  instead.
+- **Approvals/standards (D2):** the fixture dataset (2 articles + 4
+  verified factors) is rehearsal evidence only. Wizard standards
+  approval and the K1 inventory disposition (`7e8b4`) remain open; no
+  release claim is made from fixture values.
+
+### Deferred (unchanged)
+
+K1 disposition and standards selection (`7e8b4`); K2 publisher
+datasets/standards/feeds (`98110`); live scheduled feed retrieval; full
+plate rendering; case-sensitive-volume run; SilverBullet Desktop; cloud
+transport; delta packages; Setup editions surface; live-vault migration
+apply.
+
+Close the K1–K5 gate only when the approved package passes the staging
+install, the full browser acceptance (including feed re-import), and
+the recovery record against real inputs.

@@ -690,3 +690,27 @@ Note: the delivery-order "References, not work" list still names `fb070`
 (dispatching this card is the board operator's call, recorded here as
 the bounded-pass precedent). No board rows were moved by this amendment;
 the edges above are the record the board takes.
+
+Amendment 2026-12-11 (4a28b S5 verification closure): the bounded
+uCore pass above (S1–S4) was re-verified on the pinned revision
+`cc5e9d42` (backend suites 124 passed / 2 skipped at base; home-path
+policy OK) and the two remaining uCore-owned verification lanes were
+closed against disposable roots only — S5.1 pins three-layer overlay
+precedence (Vault > Shared > activated canon) against the activated
+root in the K5 rehearsal harness (`8f2cfd7`), superseding the release
+record's "partially evidenced" overlay caveat for the backend lane;
+S5.2 exercises Binder Markdown intake in the disposable browser
+walkthrough (`bfd8424`, Literature offline read + Workflow queue +
+Binder intake, no page errors; feed re-import explicitly left open).
+Edges unchanged: `4a28b` stays a reference umbrella at its Act-1 slot,
+**After `98110` C01, `7e8b4` C02, `ec4f6` K03, `fdf6b` K01**, closing
+only after `98110` + `7e8b4` + `ec4f6` carry evidence; `ec4f6` K03
+unchanged; followers (`90aa6` K12, `fb070` K11, `2c647` K14, `a05d6`
+K08, `6579c` K07) key off `ec4f6`/`7e8b4`/`98110`, not `4a28b`. The
+`active.json` reader (S5) stays gated on operator decision D3;
+`global_knowledge_root()` still resolves `UKNOWLEDGE_GLOBAL_ROOT` or
+`<public>/global-knowledge`. **The K1–K5 production gate remains open**
+— see the dated S5 addendum in
+`docs/plans/KNOWLEDGE_K5_RELEASE_RECORD_2026-12-11.md`. No board rows
+were moved by this amendment; the edges above are the record the board
+takes.
