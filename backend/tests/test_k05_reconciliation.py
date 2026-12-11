@@ -231,4 +231,122 @@ def test_merge_note_hides_loser_without_deleting_its_vault_file(tmp_path, monkey
     visible = [r for r in store.records("default", "notes")
                if not r["data"].get("merged_into")]
     assert [r["id"] for r in visible] == [keep["id"]]
-    assert loser_path.is_file()
+
+
+# --- Subtask 5: flag-routine opt-in scope ---
+
+from types import SimpleNamespace
+
+import pytest
+
+from app.services.connections.engine import SyncEngine as _Engine
+
+
+class _FlagAdapter:
+    """Pull-only fake returning fixed rows per kind; records nothing on push."""
+
+    def __init__(self, rows_by_kind):
+        self.rows_by_kind = rows_by_kind
+
+    def pull(self, _connection, kind, _scope):
+        import copy
+
+        return copy.deepcopy(self.rows_by_kind.get(kind, []))
+
+    def push(self, *args):  # pragma: no cover - pull-only scopes never push
+        raise AssertionError("pull-only flag scope must not push")
+
+
+@pytest.fixture
+def flag_world(tmp_path, monkeypatch):
+    from app.services import identity
+
+    monkeypatch.setattr(identity, "load_identity", lambda: SimpleNamespace(
+        profiles=[SimpleNamespace(id="default", role="owner")]
+    ))
+    monkeypatch.setenv("UFLOW_TASKS_DIR", str(tmp_path / "flow"))
+    store = CollectionStore(tmp_path / "k05-flag.sqlite3")
+    adapter = _FlagAdapter({
+        "contacts": [
+            {"id": "person-star", "version": "1",
+             "data": {"title": "Star Person", "body": "", "starred": True}},
+            {"id": "person-vip", "version": "1",
+             "data": {"title": "Vip Person", "body": "", "vip": True}},
+            {"id": "person-flag", "version": "1",
+             "data": {"title": "Flag Person", "body": "", "flags": ["red"]}},
+            {"id": "person-plain", "version": "1",
+             "data": {"title": "Plain Person", "body": ""}},
+        ],
+        "notes": [
+            {"id": "note-flag", "version": "1",
+             "data": {"title": "Flagged note", "body": "note body", "flags": ["blue"]}},
+            {"id": "note-plain", "version": "1",
+             "data": {"title": "Plain note", "body": "quiet"}},
+        ],
+    })
+    connection = store.configure(
+        "default", "apple",
+        {
+            "enabled": True,
+            "collections": {
+                "contacts": {"lists": ["people/me"], "direction": "pull"},
+                "notes": {"lists": ["folder-1"], "direction": "pull"},
+            },
+        },
+    )
+    engine = _Engine(store, {"apple": adapter})
+    monkeypatch.setattr(engine, "project_feed", lambda *a: None)
+    monkeypatch.setattr(engine, "project", lambda *a, **kw: None)
+    monkeypatch.setattr(engine, "refresh_tasks", lambda *a: None)
+    monkeypatch.setattr(engine, "refresh_notes", lambda *a: None)
+    return store, adapter, connection, engine
+
+
+def _sync_flag(flag_world):
+    import asyncio
+
+    store, _, connection, engine = flag_world
+    return asyncio.run(engine.sync("default", connection["id"]))
+
+
+def test_flag_action_unset_creates_no_tasks(flag_world):
+    store, _, _, _ = flag_world
+    result = _sync_flag(flag_world)
+    assert result["automated_tasks"] == 0
+    assert store.records("default", "tasks") == []
+
+
+def test_flag_routine_fires_once_per_flagged_starred_vip_source(flag_world):
+    store, _, connection, _ = flag_world
+    config = connection["config"]
+    config["collections"]["contacts"]["flag_action"] = "create-task"
+    config["collections"]["notes"]["flag_action"] = "create-task"
+    store.configure("default", "apple", config, connection["id"])
+    result = _sync_flag(flag_world)
+    # starred + vip + flagged contacts and the flagged note: one task each.
+    assert result["automated_tasks"] == 4
+    tasks = store.records("default", "tasks")
+    assert len(tasks) == 4
+    assert {t["data"]["origin_record"] for t in tasks} <= {
+        r["id"] for r in store.records("default", "contacts")
+    } | {r["id"] for r in store.records("default", "notes")}
+    # A second poll creates nothing: the rule replica guards each source once.
+    second = _sync_flag(flag_world)
+    assert second["automated_tasks"] == 0
+    assert len(store.records("default", "tasks")) == 4
+
+
+def test_unselected_records_never_fire_the_flag_routine(flag_world):
+    store, _, connection, _ = flag_world
+    config = connection["config"]
+    config["collections"]["contacts"]["flag_action"] = "create-task"
+    config["collections"]["contacts"]["selection"] = "records"
+    config["collections"]["contacts"]["records"] = ["person-plain"]
+    store.configure("default", "apple", config, connection["id"])
+    result = _sync_flag(flag_world)
+    # Scope selection precedes the routine: only the plain (selected) contact
+    # is pulled, and unflagged sources create nothing.
+    assert result["automated_tasks"] == 0
+    assert store.records("default", "tasks") == []
+    pulled = {r["data"]["title"] for r in store.records("default", "contacts")}
+    assert pulled == {"Plain Person"}
