@@ -64,10 +64,12 @@ Lanes Replaced: Former Portal / Beacon / MeshCore research
 BitChat provides private, real-time messaging between household members or co-located teams without relying on third-party servers, telephone numbers, or cloud accounts.
 
 ### Protocol & Discovery
-1. **Discovery**: Devices on the same subnet discover the uCore BitChat endpoint via **mDNS / Bonjour** service advertisement (`_bitchat._tcp.local.`) and standard library UDP broadcast beacons on port `53535` (`backend/app/services/mesh_transport.py`).
-2. **Transport**: Lightweight WebSocket connection (`/api/network/bitchat/ws`) and fallback REST endpoints (`/api/network/bitchat/send`, `/api/network/bitchat/messages`).
-3. **Identity**: Ephemeral or profile-based public-key identity (derived from `app.identity`).
-4. **Encryption**: End-to-end encrypted message frames using standardlibs (NaCl / TweetNaCl / AES-GCM).
+1. **Discovery**: An explicit, on-demand UDP broadcast beacon on port `53535` (`backend/app/services/mesh_transport.py`). There is **no mDNS/Bonjour advertiser or listener** in the code — `_bitchat._tcp.local.` is a label carried in the beacon payload only. `MeshDiscoveryService.start()` creates no tasks and sends nothing; a beacon fires only via the UI "Announce Beacon" button, `POST /api/network/mesh/announce`, or a WS `announce` frame (K15 contract, pinned by test).
+2. **Transport**: Lightweight WebSocket connection (`/api/network/bitchat/ws`) and fallback REST endpoints (`/api/network/bitchat/send`, `/api/network/bitchat/messages`). This is same-server fan-out to browser clients of the one host — not peer-to-peer, and there is no BLE/LoRa/relay transport or offline outbox.
+3. **Identity**: The authenticated local profile (server-derived sender identity, `bitchat_local` capability — K09/K15). Client-supplied sender names are untrusted metadata only.
+4. **Encryption**: **None.** Message frames are plaintext over the local WebSocket/REST transport. Earlier revisions of this spec over-claimed NaCl/AES-GCM end-to-end encryption and mDNS discovery; the code has neither. End-to-end encryption is a separate, deferred qualification.
+
+> Provenance split (K15): the upstream `permissionlesstech/bitchat` app (BLE/Noise, optional Nostr; https://github.com/permissionlesstech/bitchat) is a **distinct capability** from uCore's local `/bitchat` surface. No Depot record, verified build or interop exists in this repo; that leg is gated on `6d717` (Depot) + `b1ecd` (Phase 4) and redistributes nothing.
 
 ### uDos Integration: "Save to Binder" & "Convert to Task"
 * **Save to Binder**: Discussions regarding project briefs, decisions, or research can be saved with one click. The selected chat thread is formatted as Markdown evidence and committed to the active binder under `~/Vault/binders/<binder>/evidence/chats/YYYY-MM-DD-thread.md`.

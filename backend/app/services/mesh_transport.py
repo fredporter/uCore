@@ -1,13 +1,15 @@
 """Decentralized Local Mesh Transport & Discovery Service (BitCore / BitChat).
 
-Adheres to uCore-Network Specification (2026):
-- Zero-cloud, local-first LAN discovery over mDNS / Bonjour and UDP beacons
-- Announced service types:
+Reality check against the code (K15, card ``2bff7``): this module sends a
+single explicit UDP broadcast beacon on demand and parses beacon payloads.
+There is no mDNS/Bonjour advertiser or listener, and ``start()`` creates no
+tasks (see its contract below). Service-type strings are labels carried in
+the payload only:
   - _bitchat._tcp.local. (Port 8085 / 3000)
   - _udos-portal._tcp.local. (Port 8080)
   - _sonic-depot._tcp.local. (Port 8088)
   - _homenest-media._tcp.local. (Port 8096)
-- Zero external package dependencies (pure standard-library sockets and host CLI)
+- Zero external package dependencies (pure standard-library sockets)
 """
 from __future__ import annotations
 
@@ -171,7 +173,15 @@ class PeerRegistry:
 
 
 class MeshDiscoveryService:
-    """Asynchronous local mesh beacon advertiser and listener."""
+    """Explicit-send local mesh beacon sender + payload parser (K15 contract).
+
+    ``start()``/``stop()`` only flip ``_running`` — they deliberately create
+    no listener or advertiser tasks. A beacon is sent only when a caller
+    explicitly invokes :meth:`send_broadcast_beacon` (the UI "Announce
+    Beacon" button, ``POST /api/network/mesh/announce``, or a WS
+    ``announce`` frame). Mounting the BitChat surface and the WS handshake
+    never beacon. Pinned by ``test_mesh_transport.py`` / BitChat API tests.
+    """
 
     def __init__(
         self,
@@ -247,14 +257,16 @@ class MeshDiscoveryService:
             return False
 
     async def start(self) -> None:
-        """Start background listener and periodic beacon advertiser."""
+        """Mark the service running. Explicit-send only (K15): creates no
+        listener/advertiser tasks and sends nothing; beacons fire solely via
+        an explicit :meth:`send_broadcast_beacon` call."""
         if self._running:
             return
         self._running = True
-        log.info("Starting MeshDiscoveryService on beacon port %s", self.beacon_port)
+        log.info("MeshDiscoveryService running (explicit beacon only) on port %s", self.beacon_port)
 
     async def stop(self) -> None:
-        """Stop background tasks."""
+        """Mark the service stopped and cancel any tasks a future caller adds."""
         self._running = False
         if self._listener_task:
             self._listener_task.cancel()

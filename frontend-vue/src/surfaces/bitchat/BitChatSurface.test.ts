@@ -84,7 +84,10 @@ describe("BitChatSurface", () => {
 
     // Verify UI header
     expect(wrapper.text()).toContain("BitChat");
-    expect(wrapper.text()).toContain("Local mesh messaging");
+    expect(wrapper.text()).toContain("Local messaging on this server");
+    // K15 S5: honest ceiling — no "Live mesh" / broadcast-across-the-mesh copy.
+    expect(wrapper.text()).not.toContain("Live mesh");
+    expect(wrapper.text()).not.toContain("Broadcast a message across your local mesh");
 
     // Verify discovered peers
     expect(wrapper.text()).toContain("uDos Studio Host");

@@ -4,14 +4,14 @@
     <header class="bitchat-toolbar">
       <div class="bitchat-toolbar__left">
         <h1 class="bitchat-title">BitChat</h1>
-        <p>Local mesh messaging</p>
+        <p>Local messaging on this server</p>
       </div>
 
       <div class="bitchat-toolbar__center">
         <div class="bitchat-status-indicator" :class="{ 'is-live': isWsConnected }">
           <span class="bitchat-status-dot"></span>
           <span class="bitchat-status-text">
-            {{ isWsConnected ? 'Live mesh' : 'Polling mesh' }}
+            {{ isWsConnected ? 'Connected (this server)' : 'Disconnected — messages stay on this server' }}
           </span>
         </div>
         <span class="bitchat-node-info">
@@ -102,7 +102,7 @@
           <div class="bitchat-chat-title-group">
             <span class="bitchat-chat-title">{{ currentChannel }}</span>
             <span class="bitchat-chat-desc">
-              Nearby messaging
+              Messages stay on this server — no peer-to-peer delivery
             </span>
           </div>
 
@@ -137,7 +137,7 @@
             </div>
             <div class="bitchat-empty-title">No messages in {{ currentChannel }} yet</div>
             <div class="bitchat-empty-subtitle">
-              Broadcast a message across your local mesh network or save notes into your binders.
+              Send a message to this server's channel, or save notes into your binders.
             </div>
           </div>
 
@@ -210,7 +210,7 @@
               v-model="draftText"
               @keydown.enter.exact.prevent="handleSendMessage"
               rows="2"
-              placeholder="Type a message... (Press Enter to broadcast)"
+              placeholder="Type a message... (Press Enter to send)"
               class="bitchat-textarea"
               aria-label="Message"
             ></textarea>
@@ -515,7 +515,7 @@ async function handleSendMessage() {
         await scrollToBottom()
       }
     } catch (err) {
-      showToast('Failed to send message over mesh')
+      showToast('Failed to send message')
     }
   }
 }

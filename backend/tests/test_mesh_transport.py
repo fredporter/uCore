@@ -172,6 +172,27 @@ def test_beacon_resources_are_bounded():
     assert sanitise_beacon_resources(None) == []
 
 
+@pytest.mark.asyncio
+async def test_start_creates_no_tasks_and_sends_nothing(monkeypatch: pytest.MonkeyPatch):
+    """K15 S1: start() is explicit-send only — no listener/advertiser tasks,
+    and no beacon bytes leave the process."""
+    registry = PeerRegistry(local_peer_id="idle_tester", local_node_name="Idle Tester")
+    discovery = MeshDiscoveryService(registry=registry, port=3000)
+
+    sent = []
+    monkeypatch.setattr(discovery, "send_broadcast_beacon", lambda: sent.append(True) or True)
+
+    await discovery.start()
+    assert discovery._running is True
+    assert discovery._listener_task is None
+    assert discovery._beacon_task is None
+    assert sent == []
+
+    await discovery.stop()
+    assert discovery._running is False
+    assert sent == []
+
+
 @pytest.fixture
 async def mesh_client(tmp_path: Path):
     """Create test client for mesh API."""
