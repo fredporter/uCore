@@ -68,7 +68,11 @@ it("opens an offline Markdown link at its exact path in the current source", asy
     await flushPromises();
     expect(wrapper.get("main h1").text()).toBe("Global Knowledge");
     expect(wrapper.get("main").text()).not.toContain("Daily_Activity");
-    expect(fetchDocument).toHaveBeenCalledTimes(1);
+    // One tree fetch on mount; vault-paths load is best-effort display config.
+    const fetchedUrls = fetchDocument.mock.calls.map(call => String(call[0]));
+    expect(fetchedUrls.filter(url => url.includes("/api/docs/wiki/tree"))).toHaveLength(1);
+    expect(fetchedUrls.filter(url => url.includes("/api/system/vault-paths"))).toHaveLength(1);
+    expect(fetchedUrls).toHaveLength(2);
     expect(wrapper.get("main ul").text()).toContain("Navigation");
     expect(wrapper.get(".knowledge-index").text()).toContain("Knowledge index");
     expect(wrapper.findAll(".knowledge-topic-card")).toHaveLength(1);
@@ -153,6 +157,7 @@ it("opens a typed library result through its reader locator and rejects unsuppor
     expect(wrapper.get(".footer-left").text()).toContain("Local index has not been built");
     const results = wrapper.findAll(".wiki-result-open");
     expect(results[0].text()).toContain("File · ~/Public");
+    expect(results[0].text()).not.toContain("~/Vault");
     expect(results[1].attributes("disabled")).toBeDefined();
     expect(results[2].attributes("disabled")).toBeDefined();
     await results[0].trigger("click");

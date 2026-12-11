@@ -91,8 +91,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onMounted } from "vue";
 import UIcon from "../../../skills/atoms/UIcon.vue";
+import { useVaultPathsStore } from "../../../stores/vaultPaths";
 import type {
   KnowledgeDocumentView,
   KnowledgeLayerCounts,
@@ -118,12 +119,15 @@ const emit = defineEmits<{
   (event: "federation"): void;
 }>();
 
+const vaultPaths = useVaultPathsStore();
+onMounted(() => void vaultPaths.load());
+
 const layers = computed(() => [
   {
     id: "personal",
     title: "Personal Vault",
     short: "personal",
-    path: "~/Vault",
+    path: vaultPaths.effective.user,
     zone: "personal" as const,
     icon: "person",
     count: props.layerCounts.personal,
@@ -132,7 +136,7 @@ const layers = computed(() => [
     id: "shared",
     title: "Shared Vaults",
     short: "shared",
-    path: "~/Shared",
+    path: vaultPaths.effective.shared,
     zone: "shared" as const,
     icon: "groups",
     count: props.layerCounts.shared,
@@ -141,7 +145,7 @@ const layers = computed(() => [
     id: "public",
     title: "Public Canon",
     short: "canon",
-    path: "~/Public/global-knowledge",
+    path: `${vaultPaths.effective.public}/global-knowledge`,
     zone: "public" as const,
     icon: "verified",
     count: props.layerCounts.public,

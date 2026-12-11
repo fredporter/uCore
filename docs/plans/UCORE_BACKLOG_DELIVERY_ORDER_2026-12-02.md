@@ -216,6 +216,27 @@ evidence, not a gate, until the operator enables it), stand as recorded above.
 No board rows were moved by this amendment; the edges above are the record
 the board takes.
 
+Amendment 2026-12-11 (N01 round): `9a836` N01 shipped as the vault-remapping
+closeout — settings-compatible script resolver (`scripts/vault_roots.py`),
+settings-derived backend discovery/Doc Library defaults, skill/catalogue
+text, mode-only shell-browser selection on direct `/vault` entry, disposable
+disposable-root qualification and a 390px keyboard case. Operator dispositions adopted
+from the plan: Q1 mode-only selection on mount (sidebar stays closed until
+Browse Vault/toggle); Q2 `device_observe` keeps its source-repo canon dataset
+default (Wizard writer, not read-only installed canon); Q3 no moves/copies —
+old roots read-only, migration stays with K12; Q4 `vault_sync --repo` optional
+with resolved default; Q5 shared helper (both import styles test green,
+no mkdir on resolution); Q6 seed plates deferred to `fb070` K11, and
+`publish_service` was already settings-derived (docstrings only). Edges
+recorded: `9a836` stays at Act 6 **After `f919b`**; `15754` verification is
+soft-After `9a836`; `fb070` K11 gains soft-After `9a836` alongside its hard
+`8707b` dependency; `90aa6` K12 and `a7e78` AV-04 are candidate soft-After
+`9a836` pending card-text confirmation; the N02→N03→N04→N05→N07 chain
+(`e3da7`→`d903f`→`13473`→`efaca`→`dff49`) is the recorded Wave 2 successor
+chain — the board operator should confirm those IDs still name the cards
+before creating edges. No board rows were moved by this amendment; the
+edges above are the record the board takes.
+
 Amendment 2026-12-10 (A05 round): `60784` A05 shipped as one bounded durable
 job (Research → Create → Review, single-flight `RoundtableQueue`, 202 job API,
 Unified Queue `kind="roundtable"`, panel create→poll→Stop/resume). `1683f` A06

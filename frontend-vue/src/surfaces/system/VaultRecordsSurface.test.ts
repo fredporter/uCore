@@ -21,13 +21,21 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it('browses the selected collection and opens the shared Vault sidebar on demand', async () => {
+it('selects the vault shell-browser mode on entry but opens the sidebar only on demand', async () => {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  // Pre-set a different browser mode: direct /vault entry must re-select vault.
+  useShellStore().setSidebarMode('binders');
+  expect(useShellStore().sidebarMode).toBe('binders');
+
   const wrapper = mount(VaultRecordsSurface, {
-    global: { stubs: { ConnectionsPanel: { props: ['initialKind'], template: '<div data-test="records">{{ initialKind }}</div>' }, UIcon: true } },
+    global: { plugins: [pinia], stubs: { ConnectionsPanel: { props: ['initialKind'], template: '<div data-test="records">{{ initialKind }}</div>' }, UIcon: true } },
   });
   await flushPromises();
 
   const shell = useShellStore();
+  expect(shell.sidebarMode).toBe('vault');
+  expect(shell.sidebarOpen).toBe(false);
   expect(wrapper.get('[data-test="records"]').text()).toBe('contacts');
   expect(wrapper.get('a[aria-current="page"]').attributes('aria-label')).toBe('Contacts');
   await wrapper.get('a[aria-label="Notes"]').trigger('click');

@@ -32,6 +32,7 @@
  */
 import { ref, onMounted } from "vue";
 import { ucoreApi } from "../../api/client";
+import { useVaultPathsStore } from "../../stores/vaultPaths";
 
 interface VaultLayer {
   id: string;
@@ -42,25 +43,27 @@ interface VaultLayer {
   fileCount?: number;
 }
 
+const vaultPaths = useVaultPathsStore();
+
 const selectedWorkspace = ref("");
 const vaultLayers = ref<VaultLayer[]>([
   {
     id: "user",
     label: "User Vault",
     icon: "mdi:account",
-    description: "~/Vault/",
+    description: `${vaultPaths.effective.user}/`,
   },
   {
     id: "shared",
     label: "Shared",
     icon: "mdi:account-group",
-    description: "~/Shared/",
+    description: `${vaultPaths.effective.shared}/`,
   },
   {
     id: "public",
     label: "Public",
     icon: "mdi:book-open-variant",
-    description: "~/Public/",
+    description: `${vaultPaths.effective.public}/`,
   },
 ]);
 
@@ -74,6 +77,7 @@ function onChange() {
 
 // Optionally fetch real stats to show file counts
 onMounted(async () => {
+  void vaultPaths.load();
   selectedWorkspace.value = "user";
   emit("source-change", selectedWorkspace.value);
   try {

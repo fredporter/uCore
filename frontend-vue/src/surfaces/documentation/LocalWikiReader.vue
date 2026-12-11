@@ -319,7 +319,7 @@
             :class="{ 'wiki-filter-pill--active': searchZone === 'personal' }"
             @click="setSearchZone('personal')"
           >
-            Personal (~/Vault)
+            Personal ({{ vaultPaths.effective.user }})
           </button>
           <button
             type="button"
@@ -327,7 +327,7 @@
             :class="{ 'wiki-filter-pill--active': searchZone === 'public' }"
             @click="setSearchZone('public')"
           >
-            Public Canon (~/Public)
+            Public Canon ({{ vaultPaths.effective.public }})
           </button>
           <button
             type="button"
@@ -343,7 +343,7 @@
             :class="{ 'wiki-filter-pill--active': searchZone === 'shared' }"
             @click="setSearchZone('shared')"
           >
-            Shared (~/Shared)
+            Shared ({{ vaultPaths.effective.shared }})
           </button>
         </div>
 
@@ -356,7 +356,7 @@
           <div v-else-if="searchQuery && searchResults.length === 0" class="wiki-search-empty">
             <UIcon name="search_off" :size="32" />
             <p>No matches found for "<strong>{{ searchQuery }}</strong>"</p>
-            <span class="subtext">Search covers ~/Vault, ~/Shared, ~/Public, offline datasets, and manuals.</span>
+            <span class="subtext">Search covers {{ vaultPaths.effective.user }}, {{ vaultPaths.effective.shared }}, {{ vaultPaths.effective.public }}, offline datasets, and manuals.</span>
           </div>
           <div v-else-if="!searchQuery" class="wiki-search-hint">
             <p>Type to search offline articles, canonical datasets (world parameters, coordinates), USX design tokens, and manuals.</p>
@@ -582,7 +582,7 @@
                 <span class="tier-badge">Layer 2</span>
                 <h4>Personal</h4>
               </div>
-              <p class="tier-path"><code>~/Vault/Memory/Reference/knowledge/</code></p>
+              <p class="tier-path"><code>{{ vaultPaths.effective.user }}/Memory/Reference/knowledge/</code></p>
               <div class="tier-stat">
                 <span class="stat-number">{{ fedSummary?.layers?.layer_2_personal?.articles_count || 0 }}</span>
                 <span class="stat-label">articles</span>
@@ -595,7 +595,7 @@
                 <span class="tier-badge">Layer 1</span>
                 <h4>Community & Shared</h4>
               </div>
-              <p class="tier-path"><code>~/Shared/knowledge/</code></p>
+              <p class="tier-path"><code>{{ vaultPaths.effective.shared }}/knowledge/</code></p>
               <div class="tier-stat">
                 <span class="stat-number">{{ fedSummary?.layers?.layer_1_shared?.articles_count || 0 }}</span>
                 <span class="stat-label">articles</span>
@@ -675,7 +675,7 @@
               Exported Contribution Bundles ({{ fedSubmissions.length }})
             </h4>
             <div v-if="fedSubmissions.length === 0" class="wiki-fed-empty">
-              No contribution bundles exported yet. Bundles are saved in <code>~/Vault/Memory/Activity/Transport/submissions/</code>.
+              No contribution bundles exported yet. Bundles are saved in <code>{{ vaultPaths.effective.user }}/Memory/Activity/Transport/submissions/</code>.
             </div>
             <div v-else class="wiki-fed-table-wrapper">
               <table class="wiki-fed-table">
@@ -717,6 +717,7 @@ import { ucoreApi } from "../../api/client";
 import { useWorkflowStore } from "../../stores/workflow";
 import { useShellStore } from "../../stores/shell";
 import { useSettingsStore } from "../../stores/settings";
+import { useVaultPathsStore } from "../../stores/vaultPaths";
 import DocumentProperties from "../../skills/molecules/DocumentProperties.vue";
 import { parseReadingDocument, containReaderKeys } from "../../utils/readingDocument";
 import UIcon from "../../skills/atoms/UIcon.vue";
@@ -770,6 +771,7 @@ const activeTitle = ref<string>("");
 const rawMarkdown = ref<string>("");
 const settings = useSettingsStore();
 const shell = useShellStore();
+const vaultPaths = useVaultPathsStore();
 const readerRoot = ref<HTMLElement | null>(null);
 const libraryEntries = computed(() => vaults.value
   .find(vault => vault.source === "public")?.items
@@ -879,11 +881,11 @@ const estimatedMinutes = computed(() => {
 function sourceLabel(src: string): string {
   switch (src) {
     case "vault":
-      return "Personal Vault (~/Vault)";
+      return `Personal Vault (${vaultPaths.effective.user})`;
     case "shared":
-      return "Shared Vault (~/Shared)";
+      return `Shared Vault (${vaultPaths.effective.shared})`;
     case "public":
-      return "Public Knowledge (~/Public)";
+      return `Public Knowledge (${vaultPaths.effective.public})`;
     case "manual":
       return "uCode Beginner Curriculum";
     case "sonic":
@@ -1419,13 +1421,13 @@ interface LibrarySearchResult {
   modified_at?: string;
 }
 
-const librarySourceLabels: Record<string, string> = {
-  user: "~/Vault",
-  shared: "~/Shared",
-  public: "~/Public",
+const librarySourceLabels = computed<Record<string, string>>(() => ({
+  user: vaultPaths.effective.user,
+  shared: vaultPaths.effective.shared,
+  public: vaultPaths.effective.public,
   manual: "uCode Manual",
   sonic: "Sonic Screwdriver",
-};
+}));
 const readerSources = new Set(["vault", "shared", "public", "manual", "sonic"]);
 const searchSources = { all: undefined, personal: "user", public: "public", manuals: "manual", shared: "shared" };
 
@@ -1554,6 +1556,7 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 onMounted(() => {
+  void vaultPaths.load();
   window.addEventListener("keydown", onKeydown);
   document.addEventListener("keydown", readingKeydown);
   loadTree();

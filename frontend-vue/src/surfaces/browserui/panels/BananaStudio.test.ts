@@ -2,12 +2,17 @@
 
 import { describe, it, expect } from "vitest"
 import { mount } from "@vue/test-utils"
+import { createPinia } from "pinia"
 import BananaStudio from "./BananaStudio.vue"
+
+function mountStudio() {
+  return mount(BananaStudio, { global: { plugins: [createPinia()] } })
+}
 
 
 describe("BananaStudio / VectorStudio", () => {
   it("renders the 5 Mono Core style presets and excludes Amber CRT", () => {
-    const wrapper = mount(BananaStudio)
+    const wrapper = mountStudio()
     expect(wrapper.text()).toContain("uCode+ Illustration & Asset Studio")
     expect(wrapper.text()).toContain("Ceefax Teletext")
     expect(wrapper.text()).toContain("Architectural Blueprint")
@@ -19,7 +24,7 @@ describe("BananaStudio / VectorStudio", () => {
   })
 
   it("updates selected aspect ratio on click", async () => {
-    const wrapper = mount(BananaStudio)
+    const wrapper = mountStudio()
     const aspectButtons = wrapper.findAll(".banana-studio__aspect-btn")
     expect(aspectButtons.length).toBe(5)
 
@@ -28,7 +33,7 @@ describe("BananaStudio / VectorStudio", () => {
   })
 
   it("renders the studio mode tabs", () => {
-    const wrapper = mount(BananaStudio)
+    const wrapper = mountStudio()
     const modeTabs = wrapper.findAll(".banana-studio__mode-tab")
     expect(modeTabs.length).toBe(5)
     expect(wrapper.text()).toContain("Text-to-Vector")

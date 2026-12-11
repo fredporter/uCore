@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { mount } from "@vue/test-utils";
+import { createPinia } from "pinia";
 import { describe, expect, it } from "vitest";
 import KnowledgeIndex from "./KnowledgeIndex.vue";
 import type {
@@ -19,6 +20,7 @@ const layerCounts: KnowledgeLayerCounts = { personal: 4, shared: 6, public: 268 
 
 function mountIndex(advanced = false) {
   return mount(KnowledgeIndex, {
+    global: { plugins: [createPinia()] },
     props: {
       topics,
       rootDocuments,
@@ -73,11 +75,13 @@ describe("KnowledgeIndex", () => {
 
   it("shows loading and error states truthfully", () => {
     const loading = mount(KnowledgeIndex, {
+      global: { plugins: [createPinia()] },
       props: { topics, rootDocuments, layerCounts, totalDocuments: 268, loading: true, error: "", advanced: false },
     });
     expect(loading.get('[role="status"]').text()).toContain("Loading library");
 
     const error = mount(KnowledgeIndex, {
+      global: { plugins: [createPinia()] },
       props: { topics: [], rootDocuments: [], layerCounts, totalDocuments: 0, loading: false, error: "Unavailable", advanced: false },
     });
     expect(error.get('[role="alert"]').text()).toBe("Unavailable");

@@ -230,7 +230,7 @@
           <div class="sources-upload-box" @dragover.prevent @drop.prevent="onDropFiles">
             <UIcon name="cloud_upload" :size="32" />
             <p><strong>Drop document files here</strong> or choose files for cryptographic intake</p>
-            <span class="subtext">Originals byte-preserved in ~/Vault/Memory/Intake/Originals/ with SHA-256 integrity</span>
+            <span class="subtext">Originals byte-preserved in {{ vaultPaths.effective.user }}/Memory/Intake/Originals/ with SHA-256 integrity</span>
             <input
               ref="fileInputRef"
               type="file"
@@ -874,6 +874,7 @@ import SurfaceToolbar from "../../../skills/organisms/SurfaceToolbar.vue";
 import { useWorkflowStore } from "@/stores/workflow";
 import DocumentArticle from "@/skills/molecules/DocumentArticle.vue";
 import UIcon from "@/skills/atoms/UIcon.vue";
+import { useVaultPathsStore } from "@/stores/vaultPaths";
 
 const STAGES = [
   { id: "brief", label: "Brief" },
@@ -885,6 +886,7 @@ const STAGES = [
 ];
 
 const wf = useWorkflowStore();
+const vaultPaths = useVaultPathsStore();
 const { binders, activeBinderId: selectedBinderId, binderStage: currentStage } = toRefs(wf);
 const activeBinder = ref<any>(null);
 
@@ -1728,6 +1730,7 @@ async function convertRsvpToTask(dispatchId: string, rsvpIndex: number) {
 }
 
 onMounted(() => {
+  void vaultPaths.load();
   void fetchBinders();
   void loadElementCatalog();
 });

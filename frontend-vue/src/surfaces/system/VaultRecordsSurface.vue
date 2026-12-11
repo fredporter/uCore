@@ -33,12 +33,14 @@ import { UCORE_BASE } from '../../api/base';
 import UIcon from '../../skills/atoms/UIcon.vue';
 import SurfaceTabNav from '../../skills/molecules/SurfaceTabNav.vue';
 import { useShellStore } from '../../stores/shell';
+import { useVaultPathsStore } from '../../stores/vaultPaths';
 import ConnectionsPanel from './ConnectionsPanel.vue';
 
 const records=ref<any[]>([]),activeKind=ref('bookmarks'),browser=ref('safari'),busy=ref(false),error=ref(''),message=ref('');
 const route = useRoute();
 const router = useRouter();
 const shell = useShellStore();
+const vaultPaths = useVaultPathsStore();
 const collectionTabs = [
   { id: 'tasks', label: 'Tasks', icon: 'checklist' },
   { id: 'contacts', label: 'Contacts', icon: 'contacts' },
@@ -73,6 +75,12 @@ async function loadRecords(){const result=await request('/api/connections/record
 async function importFile(event:Event){const input=event.target as HTMLInputElement,file=input.files?.[0];if(!file)return;busy.value=true;error.value='';try{if(file.size>2_000_000)throw Error('Choose an HTML export under 2 MB.');const result=await request('/api/snackbar/sync/browser/import',{html:await file.text(),source:browser.value});await loadRecords();message.value=`${result.imported} added · ${result.updated} updated. No browser settings were changed.`;}catch(e){error.value=e instanceof Error?e.message:'Import unavailable';}finally{busy.value=false;input.value='';}}
 async function exportFile(){busy.value=true;try{const response=await fetch(`${UCORE_BASE}/api/snackbar/sync/browser/export`);if(!response.ok)throw Error('Export unavailable');const url=URL.createObjectURL(await response.blob()),link=document.createElement('a');link.href=url;link.download='udos-bookmarks.html';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){error.value=e instanceof Error?e.message:'Export unavailable';}finally{busy.value=false;}}
 async function markRead(record:any,read:boolean){try{await request('/api/connections/records',{...record,data:{...record.data,read}});await loadRecords();}catch(e){error.value=e instanceof Error?e.message:'Could not save reading state';}}
-onMounted(async()=>{try{const data=await request('/api/apps');if(data.platform!=='macos')browser.value='firefox';await loadRecords();}catch(e){error.value=e instanceof Error?e.message:'Bookmarks unavailable';}});
+onMounted(async()=>{
+  // Direct /vault entry selects the shared shell browser mode (without
+  // opening the sidebar) — Q1 recommendation: Browse Vault / the global
+  // toggle still own opening it. Display paths load for any path-naming copy.
+  shell.setSidebarMode('vault');
+  void vaultPaths.load();
+  try{const data=await request('/api/apps');if(data.platform!=='macos')browser.value='firefox';await loadRecords();}catch(e){error.value=e instanceof Error?e.message:'Bookmarks unavailable';}});
 </script>
 <style scoped>.vault-records{display:grid;gap:20px;text-align:left;padding:16px}.vault-records h2,.vault-records h3,.vault-records h4{margin:0 0 8px}.vault-records p{margin:0 0 12px;color:var(--usx-color-on-surface-muted);font-size:var(--usx-font-size-sm);line-height:1.5}.app-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}.usx-btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 8px;margin:0}.vault-records select{height:32px;margin:0;padding:4px 8px;border:1px solid var(--usx-color-border);background:var(--usx-color-surface);color:inherit;border-radius:var(--usx-radius-sm);box-shadow:none}#browser-export-file{position:absolute;width:1px;height:1px;opacity:0}.browser-link small{font-size:var(--usx-font-size-sm);color:var(--usx-color-on-surface-muted)}.browser-link{display:grid;gap:4px;padding:8px 0;border-bottom:1px solid var(--usx-color-border)}.browser-link label{display:flex;align-items:center;gap:8px;margin:0;font-size:var(--usx-font-size-sm)}.browser-link input{margin:0}.vault-records [role=alert]{color:var(--usx-color-danger)}summary{cursor:pointer}</style>

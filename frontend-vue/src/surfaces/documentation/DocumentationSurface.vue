@@ -63,11 +63,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, nextTick, watch } from "vue";
+import { ref, computed, nextTick, onMounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import DocumentArticle from "../../skills/molecules/DocumentArticle.vue";
 import DocumentReaderDrawer from "../../skills/molecules/DocumentReaderDrawer.vue";
 import { useShellStore } from "../../stores/shell";
+import { useVaultPathsStore } from "../../stores/vaultPaths";
 import UIcon from "../../skills/atoms/UIcon.vue";
 import SurfaceTabNav from "../../skills/molecules/SurfaceTabNav.vue";
 import LearningPanel from "./panels/LearningPanel.vue";
@@ -84,6 +85,8 @@ import {
 import udosDocumentation from "../../../../docs/UDOS_DOCUMENTATION.md?raw";
 
 const shell = useShellStore();
+const vaultPaths = useVaultPathsStore();
+onMounted(() => void vaultPaths.load());
 const route = useRoute();
 const router = useRouter();
 
@@ -162,11 +165,11 @@ function readerLabel(source: string): string {
     case "sonic":
       return "Sonic Hardware Revival";
     case "vault":
-      return "Personal Vault (~/Vault)";
+      return `Personal Vault (${vaultPaths.effective.user})`;
     case "shared":
-      return "Shared Vaults (~/Shared)";
+      return `Shared Vaults (${vaultPaths.effective.shared})`;
     case "public":
-      return "Public Knowledge (~/Public)";
+      return `Public Knowledge (${vaultPaths.effective.public})`;
     default:
       return source;
   }

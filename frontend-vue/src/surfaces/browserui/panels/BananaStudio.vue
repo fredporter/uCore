@@ -543,7 +543,7 @@
             </div>
             <div class="banana-studio__meta-row">
               <span class="banana-studio__meta-key">Vault Target:</span>
-              <span class="banana-studio__meta-val">~/Vault/illustrations/{{ activeAsset.asset_id }}/</span>
+              <span class="banana-studio__meta-val">{{ vaultPaths.effective.user }}/illustrations/{{ activeAsset.asset_id }}/</span>
             </div>
           </div>
 
@@ -629,8 +629,9 @@
 
 <script setup lang="ts">
 const props=withDefaults(defineProps<{scope?:'all'|'grid'|'vector'}>(),{scope:'all'});
-import { ref, computed } from "vue"
+import { onMounted, ref, computed } from "vue"
 import UIcon from "../../../skills/atoms/UIcon.vue"
+import { useVaultPathsStore } from "../../../stores/vaultPaths"
 import USpinner from "../../../skills/atoms/USpinner.vue"
 import {
   generateVectorAsset,
@@ -719,6 +720,9 @@ const promptText = ref("")
 const fontGlyphsInput = ref("A B C D E F G H I J K L M")
 const uploadedImageBase64 = ref("")
 const generating = ref(false)
+const vaultPaths = useVaultPathsStore();
+onMounted(() => void vaultPaths.load());
+
 const statusMessage = ref("")
 const activeAsset = ref<BananaAssetResult | null>(null)
 const history = ref<BananaAssetResult[]>([])
@@ -1015,7 +1019,7 @@ function copyMarkdown() {
   if (!activeAsset.value) return
   const path = activeAsset.value.vault_path
     ? `${activeAsset.value.vault_path}/vector.svg`
-    : `~/Vault/illustrations/${activeAsset.value.asset_id}/vector.svg`
+    : `${vaultPaths.effective.user}/illustrations/${activeAsset.value.asset_id}/vector.svg`
   const md = `![Figure: ${activeAsset.value.prompt}](${path})`
   navigator.clipboard.writeText(md)
   statusMessage.value = "Markdown embed copied."

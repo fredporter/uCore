@@ -207,11 +207,11 @@
           </div>
         </div>
         <div class="activity-footer-note">
-          Synced events recorded in <code>~/Vault/Memory/Activity/Activity/events.jsonl</code> · View <code>~/Vault/Memory/Activity/Activity/Daily_Activity.md</code>
+          Synced events recorded in <code>{{ vaultPaths.effective.user }}/Memory/Activity/Activity/events.jsonl</code> · View <code>{{ vaultPaths.effective.user }}/Memory/Activity/Activity/Daily_Activity.md</code>
         </div>
       </div>
       <div v-else class="activity-empty">
-        <p>No activity events synced yet. Click "Sync Activity" to ingest local events into ~/Vault/Memory/Activity/Activity/.</p>
+        <p>No activity events synced yet. Click "Sync Activity" to ingest local events into {{ vaultPaths.effective.user }}/Memory/Activity/Activity/.</p>
       </div>
     </div>
   </div>
@@ -225,8 +225,10 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
 import { useSnackbarOpsStore } from "../../../stores/snackbarOps";
+import { useVaultPathsStore } from "../../../stores/vaultPaths";
 
 const srv = useSnackbarOpsStore();
+const vaultPaths = useVaultPathsStore();
 const launchers = ref<any[]>([]);
 const activity = ref<any>(null);
 const syncingActivity = ref(false);
@@ -274,7 +276,7 @@ async function syncActivity() {
       body: JSON.stringify({ sources: ["calendar", "mail"] }),
     });
     if (res.ok) {
-      syncMessage.value = "Apple Activity synchronized cleanly into ~/Vault/Memory/Activity/Activity/Daily_Activity.md (user notes preserved).";
+      syncMessage.value = `Apple Activity synchronized cleanly into ${vaultPaths.effective.user}/Memory/Activity/Activity/Daily_Activity.md (user notes preserved).`;
       await fetchActivity();
       setTimeout(() => { syncMessage.value = ""; }, 4000);
     } else {
@@ -288,6 +290,7 @@ async function syncActivity() {
 }
 
 onMounted(() => {
+  void vaultPaths.load();
   void fetchLaunchers();
   void fetchActivity();
 });
