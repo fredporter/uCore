@@ -367,3 +367,28 @@ uCore `531d8` (this document), uCode `9d4db`, uCodePlus `36b67`, HomeNook `60218
 - `uCore/.venv/bin/python uCore/scripts/kanban_advance.py --check` holds all twelve review
   cards with `no result recorded`.
 - `uCore/.venv/bin/python uCore/scripts/dev_kanban.py --verify` is in sync.
+
+Amendment 2026-12-11 (C04 round): `a80a9` C04 shipped as a verification and
+gap-closure pass (Q1=a) over the extension disposition register already on
+`main` (2026-12-10) — register corrections, the `ucode2` catalogue entry
+(47→48), overlap notes for Publish/Vector/SnackMachine, and a
+register↔catalogue cross-check in `scripts/check_extension_register.py`
+(handover: `docs/handovers/C04_EXTENSION_DISPOSITION_2026-12-11.md`).
+Placement: `a80a9` keeps its physical Act-8 slot with lane label **Wave 3 —
+consolidation closeout** (`a80a9` C04 → `c68be` C05 → `1a80a` C06 → `6d43c`
+N06 → `f1185` C08, `a80a9` → `2ecec` C07 → `6d43c`); it is not sequential Act
+work after `7e8b4`. Edges recorded (board operator creates; confirm
+`c68be`/`1a80a`/`2ecec` still name C05/C06/C07 first): `a80a9` **After
+`98110` C01** (hard-evidence: uCorePub remote truth the Publish row cites);
+`a80a9` **After `7e8b4` C02** (disposition-only, already physically
+satisfied); `688d3` A01 / `22c21` A02 / `40b08` A03 / `1683f` A06 entry
+conditions **already satisfied-by-code** (Wave 4: "`a80a9` C04 is the entry
+condition for the A series" — not re-blocked by this docs-only pass); `6d43c`
+N06 **After `a80a9`** (+ C06/C07); `f1185` C08 **After `6d43c`** (+ `2a4bc`
+C03); `90aa6` K12 / `2c647` K14 soft **After `a80a9`**; `6579c` K07
+satisfied-by-consumption. Operator decisions recorded as recommendations
+(Q1 verification-over-existing-register; Q2 add uCode2 entry; Q3 alias map;
+Q4 SnackMachine record-only; Q5 capability proxy; Q6 dated addendum;
+Q7 close on this repo's evidence with `98110` sibling reads recorded in
+S0) — final closure standard remains the board operator's. No board rows
+were moved by this amendment; the edges above are the record the board takes.

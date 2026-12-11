@@ -67,3 +67,24 @@ C04 disposition and C06 task-oriented documentation are recorded here and in the
 - Changed-product checks for this documentation-only closeout pass: planning governance, home-path policy (full and `--diff-stdin`), documentation guides and redirects, extension register and documentation non-regression. No path change is introduced. The docs non-regression gate's two findings are pre-existing runbook gaps from `e8c1223`, unrelated to this closeout.
 - Remaining parent-backlog work, explicitly linked: [CURATED_APPLICATIONS_CLEANUP_SPRINT_2026-11-09.md](CURATED_APPLICATIONS_CLEANUP_SPRINT_2026-11-09.md) (K09/K14/K10/K12/K03); [WORKSPACES_AND_VAULT_GOVERNANCE_2026-11-10.md](WORKSPACES_AND_VAULT_GOVERNANCE_2026-11-10.md) (W01–W06); and [final qualification rounds](WORKSPACE_COMPLETION_SPRINT_2026-11-10.md#final-qualification-rounds) (live Google/Apple/WordPress, Linux native adapters, remote Drone enrollment, independent profile auth, optional package lifecycle).
 - Release follow-up covers the disposable live Google and Apple rounds, populated Workflow layout checks, authenticated local profile switching and remote Drone enrollment. Linux native adapters, WordPress transport and optional package lifecycle certification remain open. See [final qualification rounds](WORKSPACE_COMPLETION_SPRINT_2026-11-10.md#final-qualification-rounds).
+
+## Addendum, 11 December 2026 (C04 verification pass `a80a9`)
+
+This addendum reconciles the self-contradiction between line 41 ("C04 remains
+open… runtime manifest/dependency and install/removal qualification are still
+required before a disposition decision") and the C08 closeout record above
+(lines 43/64: "C04 and C06 have a disposition register… delivered in PRs
+#43/#46") with this plan's Status line ("C01–C08 delivered"). Both statements
+describe the same deliverable at different times: the register shipped
+2026-12-10 (`docs/EXTENSION_REGISTER.md` + `scripts/check_extension_register.py`),
+and line 41's "remains open" referred to the still-owed runtime qualification
+(SnackMachine end-to-end install/cleanup, uCode2 manifest declaration), which
+remains open as named follow-on work below — it was never a claim that no
+register existed. The register is the sole disposition authority for C04;
+contradictory prose here is superseded by it. This C04 pass (2026-12-11)
+corrects the register's `ucode2` row, adds the missing `ucode2` catalogue entry
+(47→48), records the Publish/Vector/SnackMachine overlaps, and extends the
+checker to cross-check register↔catalogue. Evidence:
+`docs/handovers/C04_EXTENSION_DISPOSITION_2026-12-11.md`. Note on labels: this
+card is consolidation C04 (`a80a9`, 2026-11-10 sprint) only; the curated
+programme's reuse of "C04" (`A01/C04`, `A06/C04`) is a different card.
