@@ -84,6 +84,7 @@
           <FeedsPanel v-else-if="wf.activeTab === 'feeds'" />
           <WorkflowQueuePanel v-else-if="wf.activeTab === 'queue'" class="workflow-panel__queue" />
           <NotebookBinderPanel v-else-if="wf.activeTab === 'binder'" />
+          <AutomationPanel v-else-if="wf.activeTab === 'automation'" />
         </div>
 
         <!-- Editor tab -->
@@ -170,6 +171,7 @@ import ConnectionsPanel from "../system/ConnectionsPanel.vue";
 import SkillsSettingsPanel from "../system/SkillsSettingsPanel.vue";
 import FeedsPanel from "./panels/FeedsPanel.vue";
 import WorkflowQueuePanel from "./panels/WorkflowQueuePanel.vue";
+import AutomationPanel from "./panels/AutomationPanel.vue";
 import { useWorkflowStore, WORKFLOW_TABS } from "../../stores/workflow";
 import { UCORE_BASE } from "../../api/base";
 import { useWorkspaceStore } from "../../stores/workspace";
@@ -262,7 +264,7 @@ watch(() => route.query.tab, tab => {
 }, { immediate: true });
 
 const navigationTabs = computed(() => WORKFLOW_TABS.filter(tab =>
-  tab.id === "tasks" || tab.id === "mission-control" || tab.id === "skills" || (tab.id === "editor" && activeEditorItem.value),
+  tab.id === "tasks" || tab.id === "mission-control" || tab.id === "skills" || tab.id === "automation" || (tab.id === "editor" && activeEditorItem.value),
 ));
 const navigationTab = computed(() => {
   if (wf.activeTab === "binder") return "mission-control";

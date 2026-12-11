@@ -24,7 +24,8 @@ export type WorkflowTab =
   | "skills"
   | "ai"
   | "research"
-  | "editor";
+  | "editor"
+  | "automation";
 
 export interface WorkflowTask {
   id: string;
@@ -239,6 +240,7 @@ export const WORKFLOW_TABS: { id: WorkflowTab; label: string; icon: string }[] =
     { id: "editor", label: "Editor", icon: "diamond" },
     { id: "ai", label: "Assistant", icon: "chat" },
     { id: "skills", label: "Skills", icon: "extension" },
+    { id: "automation", label: "Automation", icon: "auto_mode" },
   ];
 
 import { SNACKBAR_BASE } from "@/api/base";
@@ -1066,6 +1068,87 @@ export const useWorkflowStore = defineStore("workflow", () => {
     return writeSchedule("DELETE", `/api/host/schedules/${encodeURIComponent(scheduleId)}`);
   }
 
+  // ── Recipe authoring (ac963 S5): compile → review → run once ──────
+  const recipeText = ref<string>("");
+  const recipeDiagnostics = ref<Array<{ line: number; code: string; message: string }>>([]);
+  const recipeReview = ref<{ name: string; version: string; version_hash: string; inputs: Record<string, string>; outputs: Record<string, string>; steps: Array<{ type: string; skill_id: string; params: Record<string, unknown>; into?: string | null }> } | null>(null);
+  const recipeBusy = ref(false);
+  const recipeError = ref<string | null>(null);
+  const recipeWorkflowId = ref("");
+  const recipeRunId = ref("");
+
+  async function compileRecipe(text: string): Promise<boolean> {
+    recipeBusy.value = true;
+    recipeError.value = null;
+    try {
+      const res = await fetch(`${API}/api/workflows/recipes/compile`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ recipe_text: text }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      recipeDiagnostics.value = Array.isArray(data.diagnostics) ? data.diagnostics : [];
+      recipeReview.value = data.ok ? data : null;
+      recipeText.value = text;
+      return Boolean(data.ok);
+    } catch (e: any) {
+      recipeError.value = e.message || "Recipe validation failed";
+      recipeReview.value = null;
+      return false;
+    } finally { recipeBusy.value = false; }
+  }
+
+  async function saveRecipeWorkflow(text: string): Promise<string | null> {
+    recipeBusy.value = true;
+    recipeError.value = null;
+    try {
+      const version = recipeReview.value?.version || "";
+      const res = await fetch(`${API}/api/workflows`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: recipeReview.value?.name || "Recipe workflow", recipe_text: text, recipe_version: version }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (Array.isArray(data.diagnostics)) recipeDiagnostics.value = data.diagnostics;
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      recipeWorkflowId.value = String(data.id || "");
+      recipeText.value = text;
+      await fetchWorkflowDefinitions();
+      return recipeWorkflowId.value;
+    } catch (e: any) {
+      recipeError.value = e.message || "Could not save recipe workflow";
+      return null;
+    } finally { recipeBusy.value = false; }
+  }
+
+  /** Run once: mint one idempotency key per invocation; 202 polls via runs fetch. */
+  async function runRecipeOnce(workflowId: string, input: Record<string, string>): Promise<string | null> {
+    recipeBusy.value = true;
+    recipeError.value = null;
+    try {
+      const key = `recipe-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const res = await fetch(`${API}/api/workflows/${encodeURIComponent(workflowId)}/run`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+        body: JSON.stringify({ input }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      recipeRunId.value = String(data.run_id || "");
+      await fetchWorkflowRuns();
+      return recipeRunId.value || null;
+    } catch (e: any) {
+      recipeError.value = e.message || "Run once failed to admit";
+      return null;
+    } finally { recipeBusy.value = false; }
+  }
+
   /** Request cooperative cancellation of a running workflow run. */
   async function cancelRun(runId: string): Promise<boolean> {
     return controlRun(runId, 'cancel');
@@ -1365,6 +1448,16 @@ export const useWorkflowStore = defineStore("workflow", () => {
     fetchWorkflowRuns,
     cancelRun,
     resumeRun,
+    recipeText,
+    recipeDiagnostics,
+    recipeReview,
+    recipeBusy,
+    recipeError,
+    recipeWorkflowId,
+    recipeRunId,
+    compileRecipe,
+    saveRecipeWorkflow,
+    runRecipeOnce,
     fetchAll,
     retryCapabilityPreflight,
     recheckingCapabilities,

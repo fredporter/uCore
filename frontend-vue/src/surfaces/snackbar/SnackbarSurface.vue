@@ -23,6 +23,7 @@
       <SnackbarAppsPanel v-else-if="tab==='apps'" />
       <SnackbarRoutinesPanel v-else-if="tab==='automation'" />
       <SnackbarLogsPanel v-else-if="tab==='logs'" />
+      <SnackbarInboxPanel v-else-if="tab==='inbox'" />
     </div>
   </div>
 </template>
@@ -46,6 +47,7 @@ import SnackbarSnacksPanel from './panels/SnackbarSnacksPanel.vue';
 import SnackbarAppsPanel from './panels/SnackbarAppsPanel.vue';
 import SnackbarRoutinesPanel from './panels/SnackbarRoutinesPanel.vue';
 import SnackbarLogsPanel from './panels/SnackbarLogsPanel.vue';
+import SnackbarInboxPanel from './panels/SnackbarInboxPanel.vue';
 import CronovaSupervisor from './panels/CronovaSupervisor.vue';
 const shell=useShellStore(),srv=useSnackbarOpsStore(),route=useRoute(),router=useRouter();
 const tabs = [
@@ -58,6 +60,7 @@ const tabs = [
   { id: 'apps', label: 'Applications', icon: 'apps' },
   { id: 'automation', label: 'Routines', icon: 'auto_mode' },
   { id: 'install', label: 'Install', icon: 'install_desktop' },
+  { id: 'inbox', label: 'Inbox', icon: 'inbox' },
 ];
 const tab=computed(()=>tabs.some(t=>t.id===route.query.tab)?String(route.query.tab):route.query.tab==='logs'?'logs':'dashboard');
 watch(()=>route.query.tab,value=>{if(['tasks','contacts','notes'].includes(String(value)))void router.replace({path:'/vault',query:{...route.query,tab:undefined,collection:String(value)}});if(value==='services')void router.replace('/server?tab=services');if(value==='skills'||value==='ai')void router.replace({path:'/workflow',query:{...route.query,tab:String(value)}});if(value==='extensions')void router.replace('/snackbar?tab=snacks');},{immediate:true});

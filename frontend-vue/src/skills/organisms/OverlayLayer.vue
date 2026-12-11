@@ -4,6 +4,11 @@
   <PopupOverlay />
   <StoriesOverlay />
   <ChatBubble v-if="!hideChatBubble">
+    <template #actions>
+      <RouterLink class="usx-btn" :to="{ path: '/workflow', query: { tab: 'skills' } }" @click="shell.setChatMode('closed')">Browse skills</RouterLink>
+      <RouterLink class="usx-btn" :to="{ path: '/system', query: { tab: 'skills' } }" @click="shell.setChatMode('closed')">Settings</RouterLink>
+      <button class="usx-btn" type="button" @click="openFullAssistant">Open full assistant</button>
+    </template>
     <template #above>
       <div v-if="showWelcome" class="chat-above-center">
         <div class="chat-above-icon">
@@ -49,7 +54,7 @@
 import { ref, computed, watch, onBeforeUnmount } from "vue";
 import { UCORE_BASE } from "../../api/base";
 import { useIdentityStore } from "../../stores/identity";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter, RouterLink } from "vue-router";
 import ToastOverlay from "../molecules/ToastOverlay.vue";
 import AlertOverlay from "./AlertOverlay.vue";
 import PopupOverlay from "./PopupOverlay.vue";
@@ -121,6 +126,13 @@ const chatPromptCards: PromptCard[] = [
 
 function handlePromptClick(card: PromptCard) {
   assistChat.input = card.prompt;
+}
+
+const router = useRouter();
+
+function openFullAssistant() {
+  shell.setChatMode("closed");
+  void router.push({ path: "/workflow", query: { tab: "ai" } });
 }
 
 const okMessages = ref<Msg[]>([]);
