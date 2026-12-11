@@ -49,6 +49,23 @@ on this Mac; Google connections run **manual only** and are treated as an explic
 Advanced direct-cloud option. iCloud and account sign-in stay with macOS and the native
 apps — uCore never takes over that authentication.
 
+## Bookmarks and reading lists are a manual exchange, not a connection (K06 / C09)
+
+Bookmarks, favourites and reading lists are **not** a connection collection: they cannot be
+selected as a sync scope, and no provider adapter reads them. The current working boundary
+is manual HTML file exchange in Vault (Bookmarks and reading lists): export bookmark HTML
+from Safari, Chrome, Firefox or Edge and import it here, or export `udos-bookmarks.html`
+here for manual import into a browser. uCore never reads or mutates live browser databases,
+and your browser owns continuous cloud sync. Caps and known losses, stated plainly: ≤2 MB
+and ≤5,000 links per file; http/https links only (credential-embedded URLs rejected,
+unusable anchors counted as skipped in the import result); folder nesting flattens to the
+Bookmarks / Favorites / Reading List buckets on export; `ADD_DATE` and icon attributes are
+dropped; a link once favourited stays favourited on a plain re-import; locally edited
+titles are preserved on re-import while unedited titles follow the new export. Reading-list
+items carry a local "Read locally" flag in Vault and are not projected into the activity
+feed (bookmarks are). Continuous browser integration remains a separately qualified
+adapter; nothing in this card qualifies it.
+
 ## Collections
 
 Google supports tasks, contacts, calendar and mail. Apple supports tasks, contacts, notes,

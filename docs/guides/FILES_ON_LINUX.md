@@ -2,16 +2,28 @@
 
 uCore on Linux hosts the workspace; it does not take ownership of other applications' accounts
 or data. Bookmarks, contacts (`.vcf`), and calendar/tasks (`.ics`) are the file types uCore
-itself imports; export stays with the apps that own the data.
+itself imports. For contacts and calendar/tasks, export stays with the apps that own the data;
+for bookmarks, uCore also exports (see below).
 
 ## Bookmarks
 
-1. Open **Apps**.
-2. Choose import or export for bookmark HTML.
-3. Import writes into the collection you select; export writes a standard bookmark HTML file at
-   the destination you choose.
-4. Verify the imported titles and folders before trusting a large export. A browser-specific
-   folder layout may be flattened on import.
+Bookmarks are the one collection uCore both imports **and** exports, as a manual file exchange
+(K06 / C09): your browser keeps owning its account and continuous cloud sync — uCore never
+reads or mutates a live browser database, and bookmarks/favourites/reading-lists are never a
+connection collection. Continuous browser integration would be a separately qualified adapter.
+
+1. Open **Vault** (Bookmarks and reading lists), or **Apps** for the Safari/Chrome/Firefox rows.
+2. Choose import or export for bookmark HTML. Import accepts Safari, Chrome, Firefox, Edge and
+   generic Netscape-format exports (Safari exports can include Reading List).
+3. Import writes records into your own profile collection; export downloads a standard
+   `udos-bookmarks.html` (Bookmarks / Favorites / Reading List buckets) for manual import into
+   a browser. No browser settings are changed either way.
+4. Limits: files are capped at 2 MB and 5,000 links; only http/https links without embedded
+   credentials are imported (anything else is counted as skipped, not imported silently).
+   Verify the imported titles and folders before trusting a large export: folder structure
+   flattens to the three export buckets, a once-favourited link stays favourited on plain
+   re-import, and `ADD_DATE`/icon attributes are not kept. Reading-list records show in Vault
+   with a local "Read locally" flag; they are not projected into the activity feed.
 
 ## Mail and calendar accounts
 

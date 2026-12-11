@@ -593,4 +593,28 @@ staged-copy inputs, global single-flight (depth 20), interrupted `running` ⇒
 after create, live-Docker closure standard met. The legacy fake
 `ContainerManager`/`/api/containers` remain unreformed (separate retirement
 card). No board rows were moved by this amendment; the edges above are the
+
+Amendment 2026-12-11 (K06 round): `1d243` K06 shipped as verification-and-gap-closure
+over the shipped manual HTML bookmark/favourites/reading-list exchange (handover:
+`docs/handovers/K06_BOOKMARK_READING_LIST_EXCHANGE_2026-12-11.md`). Placement:
+`1d243` keeps its physical Act-15 row but is reclassified semantically as Wave-5,
+C09 lane, parallel-safe — physical adjacency after `22c21` A02 (Act 14) must not be
+read as "After A02". Edges recorded (board operator creates; no rows moved):
+`1d243` **After `6efca` K04** (soft, disposition-only, satisfied-by-code — K06
+consumes the shipped `CollectionStore`/`SyncEngine.project_feed` contracts K04
+qualified); `1d243` **After `ae2f0` K05** (soft, satisfied — same
+verification-over-existing-engine pattern; no code dependency either way); **no
+edge** to `791b3` (Act 13), `22c21` (Act 14), `ec4f6` K03, `a46e5` K09, `55528`
+AV-03 or `a7e78` AV-04 (K06 touches no installer, executor, scheduler or role
+system; a live Linux/browser adapter would be a separately qualified card).
+Followers: none hard — no Act 16–28 card consumes K06 (`8707b` K10, `fb070` K11,
+`3f392` K13 hang off K09/K10/A06). Operator decisions adopted as recommended
+defaults (Q1–Q8): fixture-only closure (live disposable-profile pilot deferred,
+S7 checklist in the handover); `merged_into` export guard adopted; skipped-links
+count backend-only; empty-file silent-0 kept and pinned; selection deferred in
+the UI; favourite-monotonicity/folder-flattening/`ADD_DATE` dropping recorded as
+limitations; reading_list staying out of the activity feed pinned; edges recorded
+only. `capabilities.py` untouched; global `qualified` stays `False`. No board rows
+were moved by this amendment; the edges above are the record the board takes.
+
 record the board takes.
