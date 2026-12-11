@@ -63,6 +63,8 @@ Google Workspace offers a local Drone gateway for read-only Google Tasks preview
 
 Local Drone access relies on host-trusted profile switching. Remote Drone enrollment and live provider qualification remain open.
 
+K14 (card `2c647`, 2026-12-11) shipped a bounded first pass on disposable fixtures only: a `ucore-distribution-profile/1` descriptor contract (`backend/app/knowledge/profiles.py`) that refuses human-role strings as kinds, a Tomb adapter onto the shipped edition installer, an AES-256-GCM Crypt envelope (per-package data key, owner-recovery wrapping, no plaintext fallback, opaque public header), a read-only Drone descriptor projection, opt-in bounded Beacon `resources[]` refs, and settings-resolved Sonic consumption. Honest ceiling: integrity is digest-only (signing needs an operator-chosen trust root), lost Crypt recovery is unrecoverable, Drone is local Google-Tasks-only, Beacon discovery grants nothing, and the profile descriptors do not migrate stored human roles — K09 owns that separation. Handover: `docs/handovers/K14_DISTRIBUTION_PROFILES_2026-12-11.md`.
+
 ## BitChat and publishing flow
 
 BitChat is a core messaging and networking surface. Current code supports LAN peer discovery/announcements and message WebSocket/polling flows. Beacon announcements are discovery, not proof of authenticated federation, BLE/LoRa delivery or encrypted messaging. Those transport/security guarantees need separate qualification.

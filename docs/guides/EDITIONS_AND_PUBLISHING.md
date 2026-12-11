@@ -50,6 +50,14 @@ nothing below claims more than it states:
 - **No branch protection.** uCore `main` currently has no branch-protection
   rule or ruleset (K07 GitHub API inventory: 404 / `[]`). “Protected release”
   is an operator decision, not a shipped gate — nothing here may claim it.
+- **Distribution profiles: fixture proof only (K14, `2c647`).** A Tomb
+  descriptor now maps a validated edition onto the shipped installer
+  above, and a Crypt envelope seals fixture files with AES-256-GCM
+  (owner-recovery wrapping, opaque public header, no plaintext fallback).
+  This proves the descriptor/envelope contract on disposable roots — it
+  is not a protected release, not signed (digest-only until an operator
+  chooses a trust root), and not a live Vault/Public deployment. See
+  `docs/handovers/K14_DISTRIBUTION_PROFILES_2026-12-11.md`.
 
 ## Where the contract lives
 
