@@ -543,20 +543,26 @@ def _seed_user_vault_docs() -> dict[str, Any]:
 
 
 def _seed_workflows() -> dict[str, Any]:
+    from app.services.execution_authority import active_profile
     from app.services.workflow_manager import WorkflowManager
 
     manager = WorkflowManager()
+    # 791b3 Q6: seed under the server-resolved active profile (never the
+    # manager's "default"), pointing at the one audited manual recipe
+    # (``ollama_health{deep:false, persist:false}``) so the seed can
+    # actually succeed through the manual run path.
+    owner, _role = active_profile()
     seeds = [
         {
             "id": "wf-daily-review-seed",
             "name": "Daily Review Pipeline",
-            "description": "Daily markdown review and planning loop.",
+            "description": "Daily local review probe (audited Gate A recipe).",
             "schedule": "manual",
             "steps": [
                 {
                     "type": "skill",
-                    "skill_id": "vault_sync",
-                    "params": {"dry_run": True, "summary_only": True},
+                    "skill_id": "ollama_health",
+                    "params": {"deep": False, "persist": False},
                 },
             ],
         },
@@ -571,6 +577,7 @@ def _seed_workflows() -> dict[str, Any]:
                 description=seed["description"],
                 schedule=seed["schedule"],
                 steps=seed["steps"],
+                owner=owner,
             ),
         )
 
