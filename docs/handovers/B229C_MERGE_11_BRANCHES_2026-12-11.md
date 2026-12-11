@@ -163,3 +163,65 @@ The missing `63899` marker and the `63899 ↔ f919b` board cycle noted in the
 plan remain board-data fixes outside this repository.
 
 `e1811ed` (and, for format-smith, also via PR #49 `bb8f4cb`).
+
+## Addendum 2026-12-11 (re-verification at `c59487f`)
+
+Re-run of the disposition against current `main` in the primary checkout,
+after the operator decision gate deferred the merges. Rollback point for
+this pass: `c59487fd7760a3ffb905744aeaaacd9ce764f6e4` (clean tree, one
+worktree, `git pull --rebase --autostash` = "Already up to date."). This
+is a third SHA relative to the snapshot brief (`c59487f` — matches) and
+the prior rollback (`1812bcf`) plus evidence commit (`2588d4c`); the
+inventory was therefore fully re-run, not carried over. `main` has moved
+258 files since `1812bcf`; counts below are recomputed at `c59487f`.
+
+- Phase 5 hold: `b7a3f51` is an ancestor of `main` and
+  `UNIVERSAL_COMPATIBILITY_EVIDENCE_MATRIX_2026-12-03.md` exists; still
+  no `63899.json` marker under `$UDOS_HOME/runtime/rounds/b229c/`
+  (markers: `2081d, 25e5e, 2a4bc, 531d8, efbce, f2565, f919b`). The
+  substantive precondition (Phase 5 work on `main`) is met; the missing
+  marker and the `63899 ↔ f919b` board cycle remain board-data gaps for
+  the board operator — no marker was fabricated.
+- Hotspot guard: `frontend-vue/src/surfaces/ucode/UCodeSurface.vue`
+  (7,049 lines) last touched by `274dfff`, `c4be294`, `9b6f37c`; no
+  candidate below is a MERGE, so none is merged into it.
+
+| Branch (archived at) | Ahead | Cherry +/− | Merge-base | Conflicts vs main | Disposition |
+| --- | --- | --- | --- | --- | --- |
+| `consolidation/train0-2026-11-26` (`ac15435fe`) | 73 | 56/0 | `a2ee81561` | 46 | SKIP — tip tree byte-identical to squash `e1811ed` (re-verified `git diff --quiet ac15435fe e1811ed`) |
+| `preserve/workspace-closeout-merges-2026-11-17` (`98173fed8`) | 46 | 44/0 | `55e7da77a` | 32 | INVESTIGATE — 0 changed blobs outside main history |
+| `recovery-branch` (`03c1be610`) | 18 | 17/0 | `bb8f4cb35` | 8 | INVESTIGATE — 0 changed blobs outside main history |
+| `sprint/ok-assistant-openrouter-integration` (`fffce5e45`) | 12 | 12/0 | `c873b1fed` | 59 | SKIP — ancestor of train0 |
+| `sprint/ok-assistant-format-smith-1d` (`6395d5c1e`) | 7 | 7/0 | `c873b1fed` | 44 | SKIP — ancestor of train0 |
+| `backup/dev-clean-pre-rebase` (`6acb8e8eb`) | 5 | 5/0 | `c873b1fed` | 42 | SKIP — ancestor of train0 |
+| `sprint/ok-assistant-format-smith` (`de884c20a`) | 5 | 5/0 | `144e1facd` | 7 | INVESTIGATE — 0 changed blobs outside main history |
+| `feat/gate-b-admission` (`52a211d19`) | 2 | 2/0 | `0d4c8dbc2` | 7 | INVESTIGATE — 0 changed blobs outside main history |
+| `sprint/ok-assistant-format-smith-1b` (`e88bc6b18`) | 3 | 2/0 | `0a9db9931` | 1 | INVESTIGATE — 0 changed blobs outside main history |
+| `ui/reading-preferences-and-workflow-stories` (`302ffe5e6`) | 1 | 1/0 | `31c5909c2` | 5 | INVESTIGATE — ancestor of train0; its blobs are the train0 tip / `e1811ed` blobs (spot-checked) |
+| `work/snackbar-settings-and-vault` (`917c20872`) | 0 | 0/0 | `917c20872` | 0 | SKIP — already ancestor of main |
+
+Blob check (this pass): every changed-file blob on `preserve`, `recovery`,
+`format`, `gate-b` and `format-1b` already exists in main's history for
+that path (full-history `--no-abbrev --raw` index, 2,448 paths), and
+every ancestor-of-train0 blob spot-checked equals the train0 tip /
+`e1811ed` blob. Zero branches classified MERGE (no branch-side blob is
+demonstrably newer on a conflicting file); favouring main on the
+conflicts above lands nothing, and the branch sides remain the older
+pre-squash versions documented above. No merge was attempted on the
+working tree; no rollback was needed. Per the card rule, `blocked`
+needs the operator decision: accept the squash history as delivered
+(recommended) or name specific newer hunks to cherry-pick.
+
+Suite baseline at `c59487f` (delta vs. the `1812bcf` table above; the
+tree gained 258 files of intervening work, including new tests):
+
+| Check | Result at `c59487f` | Delta |
+| --- | --- | --- |
+| Backend `./.venv/bin/python -m pytest -q backend/tests` | 4 failed, 2341 passed, 1 skipped | Same 4 named pre-existing failures (`test_maintenance_shadow_api`, `test_snackbar_standalone_contract`, `test_software_library`, `test_ucode_runtime_adapter`); +340 passed from intervening work |
+| Lint `./.venv/bin/ruff check backend` | 79 errors | +16 vs. the 63 baseline — from intervening commits since `1812bcf`, not from this docs-only pass |
+| Frontend unit `pnpm --dir frontend-vue exec vitest run` | 103 files, 427 passed | +75 tests from intervening work |
+| Frontend build `pnpm build` (`vue-tsc --noEmit && vite build`) | exit 0 | Unchanged (subsumes `type-check` / `test` forms) |
+| Home path policy `python3 scripts/check_home_path_policy.py` | OK | Unchanged |
+
+Final main SHA: the commit carrying this addendum (recorded in the
+`f919b` marker). Nothing pushed; `origin/main` unchanged.

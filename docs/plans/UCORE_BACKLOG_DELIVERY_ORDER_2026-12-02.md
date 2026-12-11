@@ -820,3 +820,29 @@ Handover: `docs/handovers/K13_ADVANCED_TOOLS_CATALOGUE_2026-12-11.md`.
 board operator's: Google Studio backend, catalogue promotions and
 live-account qualification are deferred). No board rows were moved
 by this amendment; the edges above are the record the board takes.
+
+Amendment 2026-12-11 (f919b re-verification): `f919b` (b229c terminal
+consolidation card) keeps its physical slot (Act 4 in the dispatch
+prompt, Act 5 per the amendments above — operator to confirm the live
+board position, D5) and is re-run as a disposition closeout, not a
+merge execution: at rollback `c59487f` the 11 archived branches are
+re-inventoried (handover addendum in
+`docs/handovers/B229C_MERGE_11_BRANCHES_2026-12-11.md`) and again
+classify 0 MERGE / 5 SKIP / 6 INVESTIGATE — train0's tip tree remains
+byte-identical to squash `e1811ed`, the five non-train0 INVESTIGATE
+branches hold 0 changed blobs outside main history, and the remaining
+ancestor blobs equal the train0/`e1811ed` blobs. Edges recorded
+(board operator creates; no rows moved): `f919b` **After `1506c7d`**
+(hard, satisfied-by-evidence); **After `791b3`** (disposition-only);
+**After `63899`** (substantive Phase 5 closeout only — `b7a3f51` on
+`main`, but no `63899.json` marker exists and the `63899 ↔ f919b`
+cycle at line 389 must be broken by the board operator, not by this
+repo). Followers After `f919b` (disposition-only, unchanged):
+`9a836`, `a10c2`, `15754` (soft, via `9a836`), `a46e5` K09. Explicitly
+no edge to `b1ecd` Phase 4 / Mint hardware (hardware-session-gated,
+not a predecessor of the disposition), `202a4` F10, or Backlog
+`98110`/`7e8b4`/`94e2c`/`b8c39`. **f919b is not closed** by this pass:
+the marker stays `blocked` pending the operator decision (accept the
+squash history as delivered, or name specific newer hunks to
+cherry-pick). No board rows were moved by this amendment; the edges
+above are the record the board takes.
