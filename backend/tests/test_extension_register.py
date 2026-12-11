@@ -125,11 +125,12 @@ def build(tmp_path, rows, pending=(), extensions=("uflow",), fields=FIELDS):
     return check, register, spec, requirements
 
 
-def findings_for(check, register, spec, requirements, repo_root):
+def findings_for(check, register, spec, requirements, repo_root, catalogue_path=None):
     return check.check(
         register_path=register,
         spec_path=spec,
         requirements_path=requirements,
+        catalogue_path=catalogue_path,
         repo_root=repo_root,
         discovered={},
     )
@@ -225,6 +226,80 @@ def test_unknown_disposition_is_reported(tmp_path):
     )
     findings = findings_for(check, register, spec, requirements, tmp_path)
     assert any("Disposition 'legacy'" in finding for finding in findings)
+
+
+def write_catalogue(path: Path, app_ids):
+    payload = {
+        "entries": [
+            {"id": app_id, "type": "application"} for app_id in app_ids
+        ]
+        + [{"id": "skill-demo", "type": "skill"}]
+    }
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path
+
+
+def test_catalogue_application_without_register_row_is_reported(tmp_path):
+    write_manifest(tmp_path, "WidgetRepo", manifest())
+    check, register, spec, requirements = build(tmp_path, [row("widget", "WidgetRepo")])
+    catalogue = write_catalogue(tmp_path / "catalogue.json", ["widget", "ghostapp"])
+    findings = findings_for(
+        check, register, spec, requirements, tmp_path, catalogue_path=catalogue
+    )
+    assert any(
+        "catalogue application 'ghostapp' has no register row" in finding
+        for finding in findings
+    )
+
+
+def test_register_id_without_catalogue_entry_is_reported(tmp_path):
+    write_manifest(tmp_path, "WidgetRepo", manifest())
+    check, register, spec, requirements = build(tmp_path, [row("widget", "WidgetRepo")])
+    catalogue = write_catalogue(tmp_path / "catalogue.json", [])
+    findings = findings_for(
+        check, register, spec, requirements, tmp_path, catalogue_path=catalogue
+    )
+    assert any(
+        "register id 'widget' has no catalogue application" in finding
+        for finding in findings
+    )
+
+
+def test_catalogue_alias_is_accepted(tmp_path):
+    """Register `sonic` maps to catalogue `sonicscrewdriver` via the alias map."""
+    write_manifest(tmp_path, "WidgetRepo", manifest(id="sonic"))
+    check, register, spec, requirements = build(
+        tmp_path,
+        [
+            row(
+                "sonic",
+                "WidgetRepo",
+                Kind="`surface`",
+                **{"API prefix": "`/api/sonic`"},
+            )
+        ],
+    )
+    # The fixture manifest declares kind tool / /api/tool; align it to sonic.
+    write_manifest(
+        tmp_path,
+        "WidgetRepo",
+        manifest(id="sonic", kind="surface", api_prefix="/api/sonic"),
+    )
+    catalogue = write_catalogue(tmp_path / "catalogue.json", ["sonicscrewdriver"])
+    findings = findings_for(
+        check, register, spec, requirements, tmp_path, catalogue_path=catalogue
+    )
+    assert findings == []
+
+
+def test_catalogue_matching_register_is_current(tmp_path):
+    write_manifest(tmp_path, "WidgetRepo", manifest())
+    check, register, spec, requirements = build(tmp_path, [row("widget", "WidgetRepo")])
+    catalogue = write_catalogue(tmp_path / "catalogue.json", ["widget"])
+    findings = findings_for(
+        check, register, spec, requirements, tmp_path, catalogue_path=catalogue
+    )
+    assert findings == []
 
 
 def test_checked_in_register_is_current():

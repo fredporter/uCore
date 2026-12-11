@@ -14,6 +14,10 @@ when it drifts:
 - every package without a manifest is declared in the pending section, and no such package
   silently gains or loses a manifest;
 - every extension id referenced by ``config/capability_requirements.json`` exists;
+- register ids and ``config/app-catalogue.json`` application ids agree, via the
+  documented alias map (``sonic`` ↔ ``sonicscrewdriver``) and explained sets:
+  catalogue-only applications must be register-explained, register-only ids must
+  be declared in ``REGISTER_ONLY_EXPLAINED``;
 - the manifest field table in ``docs/EXTENSION_REGISTRY_SPEC.md`` equals
   ``ALLOWED_MANIFEST_FIELDS``.
 
@@ -38,6 +42,23 @@ import validate_extension_manifests as manifest_gate  # noqa: E402
 REGISTER = ROOT / "docs" / "EXTENSION_REGISTER.md"
 SPEC = ROOT / "docs" / "EXTENSION_REGISTRY_SPEC.md"
 REQUIREMENTS = ROOT / "config" / "capability_requirements.json"
+CATALOGUE = ROOT / "config" / "app-catalogue.json"
+
+# Register id -> catalogue application id, where the two sides deliberately
+# use different identifiers (C04 Q3, 2026-12-11). Renaming either side is a
+# deliberate breaking change; record it here when it happens.
+CATALOGUE_ALIASES = {"sonic": "sonicscrewdriver"}
+
+# Catalogue application ids with no register row, and why they have none.
+CATALOGUE_ONLY_EXPLAINED = {
+    "ollama": "host-provided model runtime, not an extension",
+}
+
+# Register ids with no catalogue application entry, and why they have none.
+REGISTER_ONLY_EXPLAINED = {
+    "ucore-mac": "platform addon discovered via manifest; not a catalogue application",
+    "ucore-linux": "platform addon discovered via manifest; not a catalogue application",
+}
 
 BEGIN = "<!-- register:begin -->"
 END = "<!-- register:end -->"
@@ -220,10 +241,64 @@ def _requirement_ids(path: Path) -> set[str]:
             if isinstance(value, str) and value.strip():
                 ids.add(value.strip())
     return ids
+_USE_DEFAULT_CATALOGUE = object()
+
+
+def _catalogue_app_ids(path: Path) -> set[str]:
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    return {
+        entry["id"]
+        for entry in payload.get("entries", [])
+        if isinstance(entry, dict)
+        and entry.get("type") == "application"
+        and isinstance(entry.get("id"), str)
+        and entry["id"].strip()
+    }
+
+
+def _catalogue_findings(row_ids: set[str], catalogue_ids: set[str]) -> list[str]:
+    """Cross-check register ids against catalogue application ids (C04 S3)."""
+    problems: list[str] = []
+    mapped = {CATALOGUE_ALIASES.get(ext_id, ext_id) for ext_id in row_ids}
+    for cat_id in sorted(catalogue_ids - mapped):
+        if cat_id not in CATALOGUE_ONLY_EXPLAINED:
+            problems.append(
+                f"catalogue application '{cat_id}' has no register row "
+                f"(add one, an alias, or explain it in CATALOGUE_ONLY_EXPLAINED)"
+            )
+    for ext_id in sorted(row_ids):
+        cat_id = CATALOGUE_ALIASES.get(ext_id, ext_id)
+        if cat_id not in catalogue_ids and ext_id not in REGISTER_ONLY_EXPLAINED:
+            problems.append(
+                f"register id '{ext_id}' has no catalogue application "
+                f"and is not explained in REGISTER_ONLY_EXPLAINED"
+            )
+    for src, dst in sorted(CATALOGUE_ALIASES.items()):
+        if src in row_ids and dst not in catalogue_ids:
+            problems.append(
+                f"register id '{src}' aliases catalogue id '{dst}', "
+                f"which is absent from the catalogue"
+            )
+    for ext_id in sorted(REGISTER_ONLY_EXPLAINED):
+        if ext_id in row_ids and ext_id in catalogue_ids:
+            problems.append(
+                f"register id '{ext_id}' is explained as register-only "
+                f"but also exists in the catalogue; remove the explanation"
+            )
+    for cat_id in sorted(CATALOGUE_ONLY_EXPLAINED):
+        if cat_id in catalogue_ids and cat_id in mapped:
+            problems.append(
+                f"catalogue id '{cat_id}' is explained as catalogue-only "
+                f"but also has a register row; remove the explanation"
+            )
+    return problems
+
+
 def check(
     register_path: Path | None = None,
     spec_path: Path | None = None,
     requirements_path: Path | None = None,
+    catalogue_path: Path | None | object = _USE_DEFAULT_CATALOGUE,
     repo_root: Path | None = None,
     discovered: dict[str, ExtensionManifest] | None = None,
 ) -> list[str]:
@@ -231,6 +306,10 @@ def check(
     register_path = register_path or REGISTER
     spec_path = spec_path or SPEC
     requirements_path = requirements_path or REQUIREMENTS
+    # Explicit None opts out of the catalogue cross-check (hermetic fixtures);
+    # omitting the argument uses the checked-in catalogue.
+    if catalogue_path is _USE_DEFAULT_CATALOGUE:
+        catalogue_path = CATALOGUE
 
     try:
         rows, pending = parse_register(register_path.read_text(encoding="utf-8"))
@@ -316,6 +395,14 @@ def check(
             f"capability_requirements.json names '{ext_id}', which is neither a built-in "
             f"nor a register row"
         )
+
+    if catalogue_path is not None:
+        try:
+            catalogue_ids = _catalogue_app_ids(Path(catalogue_path))
+        except (OSError, ValueError) as exc:
+            errors.append(f"app catalogue unreadable: {exc}")
+        else:
+            errors.extend(_catalogue_findings(row_ids, catalogue_ids))
 
     try:
         recorded_fields = parse_spec_fields(Path(spec_path).read_text(encoding="utf-8"))
