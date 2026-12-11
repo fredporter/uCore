@@ -172,4 +172,3 @@ async def test_worker_completes_enqueued_job(tmp_path, vaults):
         assert done["state"] == "completed"
     finally:
         await queue.stop()
-
