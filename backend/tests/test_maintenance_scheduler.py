@@ -344,6 +344,55 @@ async def test_engineering_recovery_runs_as_a_daily_granted_job(tmp_path, monkey
 
 
 @pytest.mark.asyncio
+async def test_engineering_recovery_missing_install_is_a_shape_consistent_skip(tmp_path, monkeypatch):
+    """A host without uEngineering skips honestly: lists, counts, installed flag.
+
+    The previous shape (`"skipped": "uEngineering is not installed"`) put a
+    bare string where every consumer expects a list of items.
+    """
+    from app.core.settings import settings
+    from app.skills.builtin.engineering_reconcile import EngineeringReconcile
+
+    monkeypatch.setattr(settings, "udos_root", tmp_path)
+    result = await EngineeringReconcile().run()
+    assert result["success"] is True
+    assert result["installed"] is False
+    assert result["recovered"] == []
+    assert result["recovered_count"] == 0
+    assert result["skipped_count"] == 1
+    assert result["skipped"][0]["reason"] == "uEngineering is not installed"
+    assert result["skipped"][0]["script"].endswith("uEngineering/engineering.py")
+
+
+@pytest.mark.asyncio
+async def test_engineering_recovery_rejects_malformed_reports(tmp_path, monkeypatch):
+    """Malformed JSON, a wrong shape and scalar items are all failures."""
+    from app.core.settings import settings
+    from app.skills.builtin.engineering_reconcile import EngineeringReconcile
+
+    script = tmp_path / "uEngineering" / "engineering.py"
+    script.parent.mkdir()
+    monkeypatch.setattr(settings, "udos_root", tmp_path)
+
+    script.write_text('print("not json")\n')
+    result = await EngineeringReconcile().run()
+    assert result["success"] is False
+    assert "Invalid Engineering recovery report" in result["error"]
+
+    script.write_text(
+        'import json\nprint(json.dumps({"recovered": "a", "skipped": []}))\n'
+    )
+    result = await EngineeringReconcile().run()
+    assert result == {"success": False, "error": "Invalid Engineering recovery report shape"}
+
+    script.write_text(
+        'import json\nprint(json.dumps({"recovered": [], "skipped": ["lease busy"]}))\n'
+    )
+    result = await EngineeringReconcile().run()
+    assert result == {"success": False, "error": "Invalid Engineering recovery report shape"}
+
+
+@pytest.mark.asyncio
 async def test_engineering_recovery_reports_a_failed_command(tmp_path, monkeypatch):
     from app.core.settings import settings
     from app.skills.builtin.engineering_reconcile import EngineeringReconcile
