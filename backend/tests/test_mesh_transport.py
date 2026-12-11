@@ -114,6 +114,64 @@ def test_discovery_beacon_payload_and_parse():
     assert discovery.parse_beacon_payload(invalid_beacon, ("10.0.0.1", 53535)) is None
 
 
+def test_beacon_resources_round_trip_and_sanitisation():
+    """K14 S5: opt-in resources round-trip; malformed/private fields dropped."""
+    registry = PeerRegistry(local_peer_id="beacon_tester", local_node_name="Tester Node")
+    discovery = MeshDiscoveryService(registry=registry, port=3000)
+
+    # Default: announces nothing.
+    default_payload = json.loads(discovery.build_beacon_payload().decode("utf-8"))
+    assert "resources" not in default_payload
+
+    digest = "a" * 64
+    discovery.set_resources([
+        {
+            "kind": "tomb",
+            "profile_id": "tomb-core",
+            "edition_digest": digest,
+            "capabilities": ["read", "offline"],
+            # Private-looking fields must never survive.
+            "path": "/Users/fredbook/Documents/Vault/secret.md",
+            "title": "Private diary title",
+            "wrapped_key": "deadbeef",
+        },
+        {"kind": "wizard", "profile_id": "not-a-kind"},
+        {"kind": "crypt", "profile_id": "bad digest", "edition_digest": "not-hex"},
+        "not-an-object",
+    ])
+    advertised = json.loads(discovery.build_beacon_payload().decode("utf-8"))
+    assert advertised["resources"] == [
+        {"kind": "tomb", "profile_id": "tomb-core", "capabilities": ["read", "offline"], "edition_digest": digest}
+    ]
+    assert "secret" not in str(advertised["resources"]).lower()
+    assert "wrapped_key" not in str(advertised["resources"])
+
+    parsed = discovery.parse_beacon_payload(discovery.build_beacon_payload(), ("127.0.0.1", 53535))
+    assert parsed is None  # self-announcement still ignored
+
+    peer_registry = PeerRegistry(local_peer_id="listener", local_node_name="Listener")
+    listener = MeshDiscoveryService(registry=peer_registry, port=3000)
+    remote = listener.parse_beacon_payload(discovery.build_beacon_payload(), ("192.168.1.9", 53535))
+    assert remote is not None
+    assert remote.resources == advertised["resources"]
+    # Discovery confers nothing: the peer holds no authority beyond display data.
+    assert remote.to_dict()["resources"] == advertised["resources"]
+
+
+def test_beacon_resources_are_bounded():
+    from app.services.mesh_transport import MAX_BEACON_RESOURCES, sanitise_beacon_resources
+
+    many = [
+        {"kind": "tomb", "profile_id": f"tomb-{index}", "capabilities": ["read"] * 20}
+        for index in range(MAX_BEACON_RESOURCES + 5)
+    ]
+    cleaned = sanitise_beacon_resources(many)
+    assert len(cleaned) == MAX_BEACON_RESOURCES
+    assert all(len(entry["capabilities"]) <= 8 for entry in cleaned)
+    assert sanitise_beacon_resources("not-a-list") == []
+    assert sanitise_beacon_resources(None) == []
+
+
 @pytest.fixture
 async def mesh_client(tmp_path: Path):
     """Create test client for mesh API."""

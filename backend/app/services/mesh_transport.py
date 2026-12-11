@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import platform
+import re
 import socket
 import time
 from dataclasses import asdict, dataclass, field
@@ -34,6 +35,56 @@ DEFAULT_SERVICES = [
 ]
 
 
+# Beacon resource advertisement (K14, card 2c647). Bounded and opt-in:
+# a peer may advertise public Tomb/Crypt/Drone references, but discovery
+# never grants permission, trust or execution authority. Malformed or
+# private-looking fields are dropped at parse time.
+MAX_BEACON_RESOURCES = 8
+MAX_RESOURCE_CAPABILITIES = 8
+RESOURCE_KINDS = frozenset({"tomb", "crypt", "drone"})
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def sanitise_beacon_resources(raw: Any) -> List[Dict[str, Any]]:
+    """Return the safe subset of advertised resources, or [] when malformed.
+
+    Only public fields survive: kind, profile_id, edition_digest (64 hex)
+    and a bounded capability list. Anything else — paths, titles, keys,
+    oversized or malformed entries — is dropped, never trusted.
+    """
+    if not isinstance(raw, list):
+        return []
+    cleaned: List[Dict[str, Any]] = []
+    for entry in raw[:MAX_BEACON_RESOURCES]:
+        if not isinstance(entry, dict):
+            continue
+        kind = str(entry.get("kind") or "").lower()
+        if kind not in RESOURCE_KINDS:
+            continue
+        profile_id = str(entry.get("profile_id") or "").strip()
+        if not profile_id or len(profile_id) > 64 or any(c in profile_id for c in " \t\r\n/\\"):
+            continue
+        digest = str(entry.get("edition_digest") or "").lower()
+        if digest and not _SHA256_RE.match(digest):
+            continue
+        capabilities = entry.get("capabilities")
+        caps: List[str] = []
+        if isinstance(capabilities, list):
+            for cap in capabilities[:MAX_RESOURCE_CAPABILITIES]:
+                text = str(cap).strip().lower()
+                if text and len(text) <= 32 and text not in caps:
+                    caps.append(text)
+        resource: Dict[str, Any] = {
+            "kind": kind,
+            "profile_id": profile_id,
+            "capabilities": caps,
+        }
+        if digest:
+            resource["edition_digest"] = digest
+        cleaned.append(resource)
+    return cleaned
+
+
 @dataclass
 class MeshPeer:
     peer_id: str
@@ -43,6 +94,7 @@ class MeshPeer:
     service_type: str = "_bitchat._tcp.local."
     version: str = "1.0.0"
     capabilities: List[str] = field(default_factory=lambda: ["chat", "prose", "evidence", "tasks"])
+    resources: List[Dict[str, Any]] = field(default_factory=list)
     last_seen: float = field(default_factory=time.time)
     is_local: bool = False
     status: str = "online"
@@ -126,16 +178,24 @@ class MeshDiscoveryService:
         registry: Optional[PeerRegistry] = None,
         port: int = 3000,
         beacon_port: int = DEFAULT_MESH_PORT,
+        resources: Optional[List[Dict[str, Any]]] = None,
     ):
         self.registry = registry or PeerRegistry()
         self.port = port
         self.beacon_port = beacon_port
+        # Opt-in per profile (plan decision D6): default announces nothing.
+        self.resources = sanitise_beacon_resources(resources) if resources else []
         self._running = False
         self._listener_task: Optional[asyncio.Task] = None
         self._beacon_task: Optional[asyncio.Task] = None
 
+    def set_resources(self, resources: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Replace the advertised resources (sanitised); returns what will be sent."""
+        self.resources = sanitise_beacon_resources(resources)
+        return self.resources
+
     def build_beacon_payload(self) -> bytes:
-        payload = {
+        payload: Dict[str, Any] = {
             "magic": MESH_BEACON_MAGIC,
             "peer_id": self.registry.local_peer_id,
             "node_name": self.registry.local_node_name,
@@ -145,6 +205,8 @@ class MeshDiscoveryService:
             "capabilities": ["chat", "prose", "evidence", "tasks"],
             "timestamp": time.time(),
         }
+        if self.resources:
+            payload["resources"] = self.resources
         return json.dumps(payload).encode("utf-8")
 
     def parse_beacon_payload(self, data: bytes, addr: tuple[str, int]) -> Optional[MeshPeer]:
@@ -163,6 +225,7 @@ class MeshDiscoveryService:
                 port=int(msg.get("port") or 3000),
                 service_type=str(msg.get("service_type") or "_bitchat._tcp.local."),
                 capabilities=list(msg.get("capabilities") or ["chat"]),
+                resources=sanitise_beacon_resources(msg.get("resources")),
                 is_local=False,
                 status="online",
             )
