@@ -44,7 +44,7 @@ RUN_BUDGET_SECONDS = 300
 #: Manual (HTTP) runs apply a single-flight guard per (owner, workflow):
 #: one admitted ``running`` row at a time. Trusted timing/transition callers
 #: keep their own deterministic admission and are exempt (Gate B semantics).
-TRUSTED_SOURCES = {"timing", "transition"}
+TRUSTED_SOURCES = {"timing", "transition", "inbox"}
 
 #: Q8 key shape — the same bounded printable set the timing adapter accepts
 #: for a Cronova correlation id, so Shortcuts/automation adapters can mint
@@ -60,6 +60,13 @@ IDEMPOTENCY_KEY_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 AUDITED_MANUAL_RECIPES: dict[str, dict[str, Any]] = {
     "ollama_health": {"deep": False, "persist": False},
 }
+
+#: Q4 (ac963): only the two Inbox skills join the manual allowlist, and
+#: only with their declared parameter names carrying ``$ref``/string values
+#: (opaque item refs, never paths). Everything else - including any other
+#: shape of ``ollama_health`` - still refuses with a persisted receipt.
+AUDITED_INBOX_SKILLS = frozenset({"inbox_validate", "inbox_preview"})
+INBOX_SKILL_PARAMS = {"inbox_validate": frozenset({"item"}), "inbox_preview": frozenset({"item"})}
 
 #: Background executions admitted by the manual HTTP handler, keyed by run
 #: id. A server-side task (not the request coroutine) so tab closure cannot
@@ -80,14 +87,36 @@ def _deterministic_run_id(owner: str, workflow_id: str, key: str) -> str:
     return f"run-{digest[:10]}"
 
 
+def _inbox_step_allowed(skill_id: str, params: Any) -> bool:
+    """Audited shape for the two Inbox skills: declared params only, $ref/str."""
+    if skill_id not in AUDITED_INBOX_SKILLS or not isinstance(params, dict):
+        return False
+    if set(params) - INBOX_SKILL_PARAMS.get(skill_id, frozenset()):
+        return False
+    if not params:
+        return False
+    for value in params.values():
+        if isinstance(value, dict):
+            if set(value) != {"$ref"} or not isinstance(value.get("$ref"), str):
+                return False
+        elif not isinstance(value, str) or not value.strip():
+            return False
+    return True
+
+
 def recipe_allowlist_violation(workflow: dict[str, Any]) -> str | None:
     """Return the first offending skill id, or None when every step is audited."""
     for step in workflow.get("steps") or []:
         skill_id = str(step.get("skill_id") or "")
+        params = step.get("params") or {}
+        if skill_id in AUDITED_INBOX_SKILLS:
+            if not _inbox_step_allowed(skill_id, params):
+                return skill_id or "<unknown>"
+            continue
         allowed_params = AUDITED_MANUAL_RECIPES.get(skill_id)
         if allowed_params is None:
             return skill_id or "<unknown>"
-        if (step.get("params") or {}) != allowed_params:
+        if params != allowed_params:
             return skill_id
     return None
 
@@ -552,6 +581,26 @@ def _append_workflow_log(manager, workflow_id: str, event: dict[str, Any]) -> No
     )
 
 
+async def handle_compile_recipe(request: web.Request) -> web.Response:
+    """POST /api/workflows/recipes/compile - validate recipe text (no writes)."""
+    try:
+        body = await request.json()
+    except Exception:
+        return web.json_response({"error": "Invalid JSON body"}, status=400)
+    recipe_text = str((body or {}).get("recipe_text") or "")
+    if not recipe_text.strip():
+        return web.json_response({"error": "recipe_text is required"}, status=400)
+    from app.services.recipe_compiler import compile_recipe
+    from app.skills.registry import get_skill
+
+    def _lookup(skill_id: str):
+        skill = get_skill(skill_id)
+        return skill.meta if skill is not None else None
+
+    compiled = compile_recipe(recipe_text, skill_lookup=_lookup)
+    return web.json_response(compiled)
+
+
 async def handle_create_workflow(request: web.Request) -> web.Response:
     """POST /api/workflows — create a persistent workflow definition."""
     try:
@@ -563,15 +612,17 @@ async def handle_create_workflow(request: web.Request) -> web.Response:
     if not name:
         return web.json_response({"error": "name is required"}, status=400)
 
+    from app.services.recipe_compiler import recipe_version_hash
+
     raw_steps = body.get("steps")
-    if not isinstance(raw_steps, list) or not raw_steps:
+    if not (isinstance(raw_steps, list) and raw_steps) and not str(body.get("recipe_text") or "").strip():
         return web.json_response(
             {"error": "steps must be a non-empty list"},
             status=400,
         )
 
     steps: list[dict[str, Any]] = []
-    for step in raw_steps:
+    for step in raw_steps or []:
         normalized = _normalize_step(step)
         if not normalized:
             return web.json_response(
@@ -586,6 +637,21 @@ async def handle_create_workflow(request: web.Request) -> web.Response:
 
     workflow_id = _new_workflow_id(name)
     manager = get_workflow_manager()
+    recipe_text = str(body.get("recipe_text") or "")
+    if recipe_text.strip():
+        from app.services.recipe_compiler import compile_recipe
+        from app.skills.registry import get_skill
+
+        def _lookup(skill_id: str):
+            skill = get_skill(skill_id)
+            return skill.meta if skill is not None else None
+
+        compiled = compile_recipe(recipe_text, skill_lookup=_lookup)
+        if not compiled["ok"]:
+            return web.json_response({"error": "Recipe did not compile", "diagnostics": compiled["diagnostics"]}, status=400)
+        steps = [{"type": st["type"], "skill_id": st["skill_id"], "params": st["params"], "into": st.get("into")} for st in compiled["steps"]]
+        if not name:
+            name = compiled["name"] or "Recipe workflow"
     workflow = manager.create_workflow(
         workflow_id=workflow_id,
         name=name,
@@ -593,6 +659,9 @@ async def handle_create_workflow(request: web.Request) -> web.Response:
         description=str(body.get("description", "")).strip(),
         schedule=str(body.get("schedule", "manual")).strip() or "manual",
         owner=_active_owner(),
+        recipe_text=recipe_text,
+        recipe_version_hash=recipe_version_hash(recipe_text) if recipe_text.strip() else "",
+        recipe_version=str(body.get("recipe_version") or ""),
     )
     _append_workflow_log(
         manager,
@@ -636,7 +705,25 @@ async def _execute_steps(
     from app.services import run_control
     from app.skills.registry import SERVER_RUN_FIELDS, run_skill_by_id
 
+    # ac963 $ env: recipes encode variable references as {"$ref": "NAME"};
+    # the env is seeded from run input (FILE) and fed by earlier INTO outputs.
+    # On resume the env is rebuilt from the checkpointed rows so chained
+    # refs survive a restart. Scope is still enforced server-side inside
+    # each skill (owner from context metadata).
+    env: dict[str, Any] = {}
+    run_row = manager.get_run(run_id, owner=owner) or {}
+    run_input = (run_row.get("admission") or {}).get("input") or {}
+    if isinstance(run_input, dict):
+        env.update({str(k).upper(): v for k, v in run_input.items() if isinstance(k, str)})
+    for done in run_row.get("steps") or []:
+        into = (done.get("step") or {}).get("into") if isinstance(done.get("step"), dict) else None
+        if into and isinstance(done.get("result"), dict):
+            r = done["result"]
+            env[str(into).upper()] = r.get("validated_ref") or r.get("preview_ref") or r
     rows: list[dict[str, Any]] = []
+    for done in run_row.get("steps") or []:
+        if isinstance(done, dict) and done.get("index"):
+            rows.append(done)
     for idx, step in enumerate(workflow.get("steps", []), start=1):
         if idx <= start_index:
             continue
@@ -647,7 +734,11 @@ async def _execute_steps(
         if source not in TRUSTED_SOURCES and not _manual_access_still_valid(owner):
             return rows, "cancelled", "access_revoked"
         skill_id = step.get("skill_id", "")
-        params = step.get("params") or {}
+        raw_params = step.get("params") or {}
+        params = {k: (env.get(v["$ref"].upper()) if isinstance(v, dict) and set(v) == {"$ref"} else v) for k, v in raw_params.items()} if isinstance(raw_params, dict) else raw_params
+        if isinstance(params, dict) and any(isinstance(v, dict) and set(v) == {"$ref"} for v in params.values()):
+            result = {"success": False, "error": "Unresolved $ref in workflow parameters", "reason": "unresolved_ref"}
+            params = {}  # fall through to the invalid-params branch below
         step_started = datetime.now(UTC).isoformat()
         try:
             if not isinstance(params, dict) or SERVER_RUN_FIELDS.intersection(params):
@@ -669,12 +760,17 @@ async def _execute_steps(
                     context, metadata={**context.metadata, "workflow_id": workflow_id, "step_index": idx}
                 )
                 result = await run_skill_by_id(str(skill_id), context=step_context, **params)
+            if isinstance(result, dict) and result.get("success") and step.get("into"):
+                # $VAR binds the skill's primary opaque output when it declares
+                # one (validated_ref / preview_ref), else the whole result.
+                env[str(step["into"]).upper()] = result.get("validated_ref") or result.get("preview_ref") or result
             success = bool(result.get("success", True))
             rows.append(
                 {
                     "index": idx,
                     "type": "skill",
                     "skill_id": skill_id,
+                    "step": {"into": step.get("into"), "title": step.get("title", "")},
                     "started_at": step_started,
                     "finished_at": datetime.now(UTC).isoformat(),
                     "success": success,
@@ -725,7 +821,7 @@ async def _execute_steps(
     return rows, "completed", None
 
 
-def _admission_snapshot(owner: str, *, source: str) -> dict[str, Any]:
+def _admission_snapshot(owner: str, *, source: str, run_input: dict[str, Any] | None = None) -> dict[str, Any]:
     """Snapshot of the server-derived authority at admission time (receipt)."""
     from app.services.execution_authority import active_profile
 
@@ -737,6 +833,7 @@ def _admission_snapshot(owner: str, *, source: str) -> dict[str, Any]:
         "scope": "developer" if role in DEVELOPER_ROLES else "user",
         "source": source,
         "admitted_at": datetime.now(UTC).isoformat(),
+        "input": run_input or {},
     }
 
 
@@ -753,6 +850,7 @@ async def _start_run(
     idempotency_key: str | None = None,
     source: str = "manual",
     correlation_id: str | None = None,
+    run_input: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], bool]:
     """Admit a run, execute it with checkpoints, persist the outcome.
 
@@ -779,7 +877,7 @@ async def _start_run(
         source=source,
         correlation_id=correlation_id,
         resumed_from=resumed_from,
-        admission=_admission_snapshot(owner, source=source),
+        admission=_admission_snapshot(owner, source=source, run_input=run_input),
     )
     if not created:
         return admitted, False
@@ -858,6 +956,7 @@ async def start_workflow_run(
     idempotency_key: str | None = None,
     source: str = "manual",
     correlation_id: str | None = None,
+    run_input: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Trusted-service entry point for starting one run (Gate B admission).
 
@@ -877,6 +976,7 @@ async def start_workflow_run(
         idempotency_key=idempotency_key,
         source=source,
         correlation_id=correlation_id,
+        run_input=run_input,
     )
     return result
 
@@ -1062,8 +1162,12 @@ async def handle_run_workflow(request: web.Request) -> web.Response:
         body = await request.json() if callable(getattr(request, "json", None)) else None
     except Exception:
         body = None
+    run_input: dict[str, Any] = {}
     if isinstance(body, dict):
         mission_id = str(body.get("mission_id") or "").strip()
+        raw_input = body.get("input")
+        if isinstance(raw_input, dict):
+            run_input = {str(k).upper(): v for k, v in raw_input.items() if isinstance(k, str) and isinstance(v, (str, int, float, bool))}
     if not mission_id:
         try:
             mission_id = str(request.query.get("mission_id") or "").strip()
@@ -1123,7 +1227,7 @@ async def handle_run_workflow(request: web.Request) -> web.Response:
         mission_id=mission_id or None,
         idempotency_key=idempotency_key,
         source="manual",
-        admission=_admission_snapshot(owner, source="manual"),
+        admission=_admission_snapshot(owner, source="manual", run_input=run_input),
     )
     if not created:
         payload = dict(admitted)

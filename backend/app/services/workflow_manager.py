@@ -110,6 +110,18 @@ class WorkflowManager:
             run_columns = {
                 row["name"] for row in conn.execute("PRAGMA table_info(workflow_runs)").fetchall()
             }
+            wf_columns = {
+                row["name"] for row in conn.execute("PRAGMA table_info(workflows)").fetchall()
+            }
+            # Additive recipe columns (ac963 S3): recipe text/version hash on the
+            # definition; a reviewed version is immutable (edit => new draft).
+            for column, ddl in (
+                ("recipe_text", "ALTER TABLE workflows ADD COLUMN recipe_text TEXT NOT NULL DEFAULT ''"),
+                ("recipe_version_hash", "ALTER TABLE workflows ADD COLUMN recipe_version_hash TEXT NOT NULL DEFAULT ''"),
+                ("recipe_version", "ALTER TABLE workflows ADD COLUMN recipe_version TEXT NOT NULL DEFAULT ''"),
+            ):
+                if column not in wf_columns:
+                    conn.execute(ddl)
             # Additive Gate A columns (791b3): an existing store gains them in place
             # and keeps every row; the idempotency uniqueness is enforced by a
             # partial index so legacy rows with NULL keys never collide.
@@ -186,6 +198,9 @@ class WorkflowManager:
         description: str = "",
         schedule: str = "manual",
         owner: str = "default",
+        recipe_text: str = "",
+        recipe_version_hash: str = "",
+        recipe_version: str = "",
     ) -> dict[str, Any]:
         """Create a workflow definition owned by one server-resolved profile."""
         created_at = datetime.now(UTC).isoformat()
@@ -208,13 +223,16 @@ class WorkflowManager:
                     "steps": steps_exist,
                     "step_count": len(steps_exist),
                     "owner": row["owner"],
+                    "recipe_text": row["recipe_text"] if "recipe_text" in row.keys() else "",
+                    "recipe_version_hash": row["recipe_version_hash"] if "recipe_version_hash" in row.keys() else "",
+                    "recipe_version": row["recipe_version"] if "recipe_version" in row.keys() else "",
                 }
 
             conn.execute(
                 """
                 INSERT INTO workflows
-                (id, name, description, schedule, created_at, steps, owner)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                (id, name, description, schedule, created_at, steps, owner, recipe_text, recipe_version_hash, recipe_version)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     workflow_id,
@@ -224,6 +242,9 @@ class WorkflowManager:
                     created_at,
                     steps_json,
                     owner,
+                    recipe_text,
+                    recipe_version_hash,
+                    recipe_version,
                 ),
             )
             conn.commit()
@@ -237,6 +258,9 @@ class WorkflowManager:
             "steps": steps,
             "step_count": len(steps),
             "owner": owner,
+            "recipe_text": recipe_text,
+            "recipe_version_hash": recipe_version_hash,
+            "recipe_version": recipe_version,
         }
 
     def get_workflow(self, workflow_id: str, owner: str | None = None) -> dict[str, Any] | None:
@@ -262,12 +286,15 @@ class WorkflowManager:
             "steps": steps,
             "step_count": len(steps),
             "owner": row["owner"],
+                    "recipe_text": row["recipe_text"] if "recipe_text" in row.keys() else "",
+                    "recipe_version_hash": row["recipe_version_hash"] if "recipe_version_hash" in row.keys() else "",
+                    "recipe_version": row["recipe_version"] if "recipe_version" in row.keys() else "",
         }
 
     def list_workflows(self, owner: str | None = None) -> list[dict[str, Any]]:
         """List definitions for one profile, or all for internal maintenance."""
         query = """
-                SELECT id, name, description, schedule, created_at, steps, owner
+                SELECT id, name, description, schedule, created_at, steps, owner, recipe_text, recipe_version_hash, recipe_version
                 FROM workflows
         """
         params: tuple[Any, ...] = ()
@@ -291,6 +318,9 @@ class WorkflowManager:
                     "steps": steps,
                     "step_count": len(steps),
                     "owner": row["owner"],
+                    "recipe_text": row["recipe_text"] if "recipe_text" in row.keys() else "",
+                    "recipe_version_hash": row["recipe_version_hash"] if "recipe_version_hash" in row.keys() else "",
+                    "recipe_version": row["recipe_version"] if "recipe_version" in row.keys() else "",
                 },
             )
         return workflows
@@ -627,6 +657,19 @@ class WorkflowManager:
                 "SELECT * FROM workflow_runs WHERE run_id = ?", (run_id,)
             ).fetchone()
         return self._run_row(row)
+
+    def set_recipe(self, workflow_id: str, *, recipe_text: str, recipe_version_hash: str, recipe_version: str, owner: str, force: bool = False) -> dict[str, Any] | None:
+        """Attach recipe text to a workflow; reviewed (used) versions are immutable."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT recipe_version_hash FROM workflows WHERE id = ? AND owner = ?", (workflow_id, owner)).fetchone()
+            if row is None:
+                return None
+            existing_hash = row["recipe_version_hash"] or ""
+            if existing_hash and existing_hash != recipe_version_hash and not force:
+                raise ValueError("recipe_version_immutable")
+            conn.execute("UPDATE workflows SET recipe_text = ?, recipe_version_hash = ?, recipe_version = ? WHERE id = ? AND owner = ?", (recipe_text, recipe_version_hash, recipe_version, workflow_id, owner))
+            conn.commit()
+        return self.get_workflow(workflow_id, owner=owner)
 
     def has_binder_summary(
         self, owner: str, workflow_id: str, step_index: int, citation: dict[str, Any], provider: str

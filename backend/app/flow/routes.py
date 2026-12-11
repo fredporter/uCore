@@ -21,6 +21,7 @@ def register_routes(app) -> None:
     from .workflow_api import (
         handle_board_health,
         handle_cancel_run,
+        handle_compile_recipe,
         handle_create_workflow,
         handle_get_task,
         handle_list_workflows,
@@ -43,6 +44,7 @@ def register_routes(app) -> None:
     app.router.add_post(
         "/api/workflows/runs/{run_id}/resume", handle_resume_run
     )
+    app.router.add_post("/api/workflows/recipes/compile", handle_compile_recipe)
     app.router.add_post("/api/workflows", handle_create_workflow)
     app.router.add_post("/api/workflows/{workflow_id}/run", handle_run_workflow)
     app.router.add_get("/api/workflows/{workflow_id}/logs", handle_workflow_logs)
