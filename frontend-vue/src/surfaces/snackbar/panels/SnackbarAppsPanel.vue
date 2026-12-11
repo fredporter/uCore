@@ -49,6 +49,64 @@
             </small>
           </div>
 
+          <div v-if="row.execution" class="run-block">
+            <p class="meta">
+              runs in a container · {{ row.execution.network }} network ·
+              {{ row.execution.mounts.length }} mount{{ row.execution.mounts.length === 1 ? '' : 's' }}
+            </p>
+            <label
+              v-for="mount in row.execution.mounts.filter((m) => m.kind === 'input')"
+              :key="`${row.id}-${mount.name}`"
+              class="run-input"
+            >
+              <small>{{ mount.name }} input path</small>
+              <input
+                v-model="runInputs[row.id + ':' + mount.name]"
+                type="text"
+                :placeholder="mount.target"
+                :aria-label="`${row.name} ${mount.name} input path`"
+              />
+            </label>
+            <div class="actions">
+              <button
+                type="button"
+                class="usx-btn"
+                :disabled="!canRun(row)"
+                :aria-label="`Run ${row.name}`"
+                @click="startRun(row.id)"
+              >
+                {{ runBusy === row.id ? 'Starting…' : 'Run' }}
+              </button>
+              <button
+                v-if="activeRun(row.id)"
+                type="button"
+                class="usx-btn"
+                :aria-label="`Stop ${row.name} run`"
+                @click="stopRun(row.id)"
+              >
+                Stop
+              </button>
+              <small v-if="row.state !== 'ready'" class="hosts">
+                install and verify first
+              </small>
+            </div>
+            <p v-if="runError[row.id]" class="install-error" role="alert">
+              {{ runError[row.id] }}
+            </p>
+            <template v-if="runState[row.id]">
+              <p class="meta">
+                run {{ runState[row.id]?.state }}
+                <template v-if="runState[row.id]?.error"> · {{ runState[row.id]?.error }}</template>
+              </p>
+              <ul v-if="runState[row.id]?.outputs?.length" class="steps">
+                <li v-for="output in runState[row.id]?.outputs" :key="output.path">
+                  <small>output</small> {{ output.path }} ({{ formatBytes(output.bytes) }})
+                </li>
+              </ul>
+              <pre v-if="runLogs[row.id]?.length" class="run-logs">{{ runLogs[row.id].join('\n') }}</pre>
+            </template>
+          </div>
+
           <ol v-if="receipts[row.id]" class="steps">
             <li v-for="step in receipts[row.id]" :key="`${row.id}-${step.step}`">
               <small>{{ step.step }}</small> {{ step.detail }}
@@ -80,14 +138,47 @@
  * passes one, the install POST carries `{ mission_id }` so a failed attempt
  * is attributed in the unified Queue; otherwise the POST stays bodyless.
  * Successful installs remain app state, not Queue jobs.
+ *
+ * A02/C05 runs: a row that is `ready` and declares an `execution` block gets a
+ * Run button. Entered input paths are sent verbatim; the server stages copies
+ * under the run dir and refuses anything outside Vault/Shared/staging (409).
+ * The panel polls the run, offers Stop while active, and shows the bounded
+ * log tail plus the receipt's output list. The explicit `missionId` prop is
+ * forwarded exactly like install — never guessed.
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { UCORE_BASE } from '../../../api/base'
 import UIcon from '../../../skills/atoms/UIcon.vue'
 
 interface BlockingReason {
   kind: string
   detail: string
+}
+
+interface ExecutionMount {
+  name: string
+  kind: string
+  target: string
+  access: string
+}
+
+interface ExecutionBlock {
+  kind: string
+  image: string
+  network: string
+  mounts: ExecutionMount[]
+}
+
+interface RunOutput {
+  path: string
+  bytes: number
+}
+
+interface RunState {
+  id: string
+  state: string
+  error?: string | null
+  outputs: RunOutput[]
 }
 
 interface AppRow {
@@ -103,6 +194,7 @@ interface AppRow {
   blocking: BlockingReason[]
   platform: { os: string[]; cpu: string[] }
   requirements: { host_tools: string[]; runtime: string; disk_bytes: number }
+  execution?: ExecutionBlock
 }
 
 interface Step {
@@ -148,6 +240,42 @@ function formatBytes(bytes: number) {
   return `${value.toFixed(value < 10 ? 1 : 0)} ${units[index]}`
 }
 
+const RUN_TERMINAL = new Set(['completed', 'failed', 'cancelled', 'timed_out'])
+const runInputs = ref<Record<string, string>>({})
+const runBusy = ref('')
+const runError = ref<Record<string, string>>({})
+const runState = ref<Record<string, RunState>>({})
+const runLogs = ref<Record<string, string[]>>({})
+const pollTimers = ref<Record<string, ReturnType<typeof setInterval>>>({})
+
+function normalizeExecution(raw: unknown): ExecutionBlock | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const block = raw as Partial<ExecutionBlock>
+  const mounts = Array.isArray(block.mounts)
+    ? block.mounts.map((mount) => ({
+        name: String(mount?.name ?? ''),
+        kind: String(mount?.kind ?? ''),
+        target: String(mount?.target ?? ''),
+        access: String(mount?.access ?? ''),
+      })).filter((mount) => mount.name)
+    : []
+  return {
+    kind: String(block.kind ?? 'container'),
+    image: String(block.image ?? ''),
+    network: String(block.network ?? 'none'),
+    mounts,
+  }
+}
+
+function canRun(row: AppRow): boolean {
+  return row.state === 'ready' && !!row.execution && runBusy.value !== row.id && !activeRun(row.id)
+}
+
+function activeRun(id: string): boolean {
+  const run = runState.value[id]
+  return !!run && !RUN_TERMINAL.has(run.state)
+}
+
 function normalize(row: Partial<AppRow>): AppRow {
   const requirements = row.requirements ?? ({} as AppRow['requirements'])
   const platform = row.platform ?? ({} as AppRow['platform'])
@@ -178,6 +306,7 @@ function normalize(row: Partial<AppRow>): AppRow {
       runtime: String(requirements.runtime ?? 'undeclared'),
       disk_bytes: Number(requirements.disk_bytes ?? 0),
     },
+    execution: normalizeExecution((row as AppRow).execution),
   }
 }
 
@@ -236,8 +365,110 @@ async function install(id: string) {
   }
 }
 
+function normalizeRun(data: Record<string, unknown>): RunState {
+  const outputs = Array.isArray(data.outputs)
+    ? data.outputs.map((output) => ({
+        path: String((output as RunOutput)?.path ?? ''),
+        bytes: Number((output as RunOutput)?.bytes ?? 0),
+      })).filter((output) => output.path)
+    : []
+  return {
+    id: String(data.id ?? data.run_id ?? ''),
+    state: String(data.state ?? ''),
+    error: data.error ? String(data.error) : null,
+    outputs,
+  }
+}
+
+function stopPolling(id: string) {
+  const timer = pollTimers.value[id]
+  if (timer) {
+    clearInterval(timer)
+    delete pollTimers.value[id]
+  }
+}
+
+async function pollRun(id: string, runId: string) {
+  try {
+    const [runResponse, logResponse] = await Promise.all([
+      fetch(`${UCORE_BASE}/api/catalogue/${id}/runs/${runId}`, { cache: 'no-store' }),
+      fetch(`${UCORE_BASE}/api/catalogue/${id}/runs/${runId}/logs?tail=200`, { cache: 'no-store' }),
+    ])
+    if (!runResponse.ok) throw new Error('run unavailable')
+    const run = normalizeRun(await runResponse.json())
+    runState.value = { ...runState.value, [id]: run }
+    if (logResponse.ok) {
+      const logs = await logResponse.json()
+      const lines = Array.isArray(logs?.lines) ? logs.lines.map(String) : []
+      runLogs.value = { ...runLogs.value, [id]: lines }
+    }
+    if (RUN_TERMINAL.has(run.state)) stopPolling(id)
+  } catch {
+    stopPolling(id)
+  }
+}
+
+async function startRun(id: string) {
+  const row = apps.value.find((candidate) => candidate.id === id)
+  if (!row || !canRun(row)) return
+  runBusy.value = id
+  runError.value = { ...runError.value, [id]: '' }
+  const inputs = (row.execution?.mounts ?? [])
+    .filter((mount) => mount.kind === 'input')
+    .map((mount) => ({
+      mount: mount.name,
+      path: (runInputs.value[`${id}:${mount.name}`] ?? '').trim(),
+    }))
+    .filter((input) => input.path)
+  const payload: Record<string, unknown> = { inputs }
+  if (explicitMissionId.value) payload.mission_id = explicitMissionId.value
+  try {
+    const response = await fetch(`${UCORE_BASE}/api/catalogue/${id}/runs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(30000),
+    })
+    const data = await response.json()
+    if (!response.ok || !data?.run_id) {
+      runError.value = {
+        ...runError.value,
+        [id]: String(data?.error ?? 'The run was refused.'),
+      }
+      return
+    }
+    const runId = String(data.run_id)
+    runState.value = { ...runState.value, [id]: normalizeRun(data) }
+    stopPolling(id)
+    pollTimers.value[id] = setInterval(() => { void pollRun(id, runId) }, 2000)
+    void pollRun(id, runId)
+  } catch {
+    runError.value = { ...runError.value, [id]: 'Could not reach uCore to start the run.' }
+  } finally {
+    runBusy.value = ''
+  }
+}
+
+async function stopRun(id: string) {
+  const run = runState.value[id]
+  if (!run) return
+  try {
+    await fetch(`${UCORE_BASE}/api/catalogue/${id}/runs/${run.id}/cancel`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(30000),
+    })
+    await pollRun(id, run.id)
+  } catch {
+    runError.value = { ...runError.value, [id]: 'Could not stop the run.' }
+  }
+}
+
 onMounted(() => {
   void load()
+})
+
+onBeforeUnmount(() => {
+  Object.keys(pollTimers.value).forEach(stopPolling)
 })
 </script>
 
@@ -261,5 +492,9 @@ onMounted(() => {
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--usx-spacing-sm); }
 .hosts { color: var(--usx-color-on-surface-muted); font-size: var(--usx-font-size-xs); }
 .install-error { color: var(--usx-color-danger); font-size: var(--usx-font-size-xs); overflow-wrap: anywhere; }
+.run-block { display: grid; gap: 4px; }
+.run-input { display: grid; gap: 2px; font-size: var(--usx-font-size-xs); color: var(--usx-color-on-surface-muted); }
+.run-input input { min-width: 0; }
+.run-logs { margin: 0; padding: var(--usx-spacing-sm); background: var(--usx-color-surface-raised, transparent); border: 1px solid var(--usx-color-border); font-size: var(--usx-font-size-xs); overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>
 
