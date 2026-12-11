@@ -93,7 +93,10 @@ def build_create_argv(spec: RunSpec, docker: str = "docker") -> list[str]:
         host = str(mount["host"])
         target = str(mount["target"])
         access = str(mount["access"])
-        argv += ["--mount", f"type=bind,source={host},target={target},{access}"]
+        # Docker's --mount grammar: read-only mounts carry ``readonly``; a
+        # bare ``ro`` is rejected as an invalid field (live-proven in S7).
+        suffix = ",readonly" if access == "ro" else ""
+        argv += ["--mount", f"type=bind,source={host},target={target}{suffix}"]
     if spec.env_file is not None:
         argv += ["--env-file", str(spec.env_file)]
     argv.append(spec.image)

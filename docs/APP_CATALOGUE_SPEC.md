@@ -13,6 +13,8 @@ The contract has three owners, and they do not overlap:
 - `backend/app/services/app_catalogue/resolver.py` reports what this host has.
 - `backend/app/services/app_catalogue/installer.py` is the only writer of an installed
   payload.
+- `backend/app/services/app_catalogue/runner.py` builds the container argv and
+  `backend/app/services/app_catalogue/runs.py` owns durable run jobs (A02/C05).
 
 `backend/app/core/artifact_store.py` holds the primitives they share — hashing, atomic
 JSON, destination refusal and the retain/restore pair used by rollback.
@@ -117,6 +119,88 @@ A skill entry carries a `skill` block, valid only on that type:
   `output_kind: draft` with `validation: not-run` (A05's labelling). No
   validator is invented here, and Vault/workflow bridges stay unregistered.
 
+## Execution contract (A02/C05)
+
+A reviewed `type: application` entry may declare an optional `execution` block --
+the only contract under which the server-owned executor runs it. Validation is
+structural and fail-closed (``manifest._validate_execution_block``); the executor
+owns lifecycle and never invents authority the block did not declare:
+
+```json
+{
+  "execution": {
+    "kind": "container",
+    "image": "example.test/demo@sha256:<64 hex>",
+    "entrypoint": ["/usr/bin/demo", "--run"],
+    "mounts": [
+      {"name": "input", "kind": "input", "target": "/data/in", "access": "ro"},
+      {"name": "output", "kind": "output", "target": "/data/out", "access": "rw"}
+    ],
+    "network": "none",
+    "credentials": ["DEMO_TOKEN"],
+    "limits": {"cpus": 1, "memory_bytes": 536870912, "timeout_seconds": 120}
+  }
+}
+```
+
+- `kind: container` is the only first-pass kind. `image` must be pinned
+  `name@sha256:<64hex>`; tag-only/`latest` is refused. The executor **never
+  pulls** -- the image must already be present locally (`docker image inspect`),
+  else `missing-runtime` (409 at the API). Image provisioning is A03/A04's.
+- `entrypoint` is an argv list (never a shell string); argv[0] must be absolute.
+- `mounts` are named and unique; inputs are always `ro`, outputs `rw`; targets
+  are absolute in-container paths without `.`/`..`. Nothing else is mounted --
+  no HOME, no repository, no canon, no secrets dir, no Docker socket.
+- `network` is `none` (default, `--network none`) or `loopback` (host network;
+  e.g. a local Ollama). Named-connector/cloud modes are deferred (K09).
+- `credentials` are secret *names* only. Values resolve at run start from
+  `SecretStore` (audited, actor `app-run:<id>`), pass via a `0600` env file
+  deleted after `docker create`, and are scrubbed from captured logs. They are
+  never written to the job DB, receipt, or logs. Missing credential fails
+  before any process starts.
+- `limits` (`cpus`, `memory_bytes` with swap = memory, `pids`,
+  `timeout_seconds`, `output_bytes`, `log_bytes`) carry in-code ceilings
+  (`EXECUTION_LIMIT_CEILINGS`); over-ceiling, zero, or unknown keys are refused
+  by field path. Undeclared limits take bounded defaults, never "unlimited".
+- The block is valid only on a reviewed `type: application` entry. A block on a
+  `skill`/`model` entry or a `discovered-unqualified` row is refused: packaged
+  skill-bundle execution stays refused; the executor runs applications only.
+
+**Lifecycle and hardening (always):** `--read-only` rootfs with bounded
+`--tmpfs /tmp`, `--cap-drop ALL`, `--security-opt no-new-privileges`, no
+`--privileged`, stdin closed, deterministic name `ucore-apprun-<run_id>`, labels
+`ucore.app-run=1` / `.id` / `.app` for orphan reaping. `docker create -> start ->
+stream logs to capped file -> docker wait`; cancel/timeout/output-cap breach:
+`docker kill` TERM (grace, then KILL), always `docker rm -f`. Terminal state
+writes an atomic `receipt.json` (exit code, output manifest with hashes/sizes,
+limits snapshot, secret *names* only).
+
+**Inputs/outputs:** caller-named files (validated inside Vault/Shared/run
+staging; repo/canon/secrets/HOME and symlinks refused) are staged as hashed
+copies under `<run>/input/<mount>` and mounted `ro`; outputs land in
+`<run>/output` only. A03 owns adopting outputs into a Binder. Read-only mounts
+use Docker's `readonly` mount field (a bare `ro` is rejected by the daemon --
+live-proven in S7).
+
+**Durable jobs:** SQLite `$UDOS_HOME/runtime/apps/app-runs.db` (removal = delete
+that visible file), single-flight, depth cap 20, attempts cap 3 for *explicit*
+retries only, `auto_retry` always false. State vocabulary:
+`queued -> preparing -> running -> completed|failed|cancelled|timed_out`
+(`cancelling` transient). On startup, leftover labelled containers are removed
+and their `preparing`/`running`/`cancelling` jobs marked `failed`
+(interrupted by service restart) -- a mutating run is never silently re-run;
+`queued` jobs resume. API (all mutations `manage_applications`-gated):
+`POST /api/catalogue/{id}/runs` (202), `GET .../runs`,
+`GET .../runs/{run_id}`, `GET .../runs/{run_id}/logs?tail=`,
+`POST .../cancel`, `POST .../retry`. The Unified Queue projects
+`kind="app-run"` (see its ``normalize_app_run``).
+
+Docker is declared in `config/host-tools.json` (`docker` 29.10.1, `colima`
+0.10.3, lane `oci-images`). An absent daemon refuses runs with 409; core
+reading and uCode do not require Docker. The legacy fake
+`ContainerManager`/`/api/containers` are **not** reused and remain
+unreformed -- retiring them is a separate card.
+
 ## Integrity policy
 
 Integrity is fail-closed. `release.signature: null` records a digest-only release and is
@@ -190,9 +274,11 @@ keeps both payload trees, so a second rollback returns.
 ## Non-goals
 
 There is no second package store, scheduler, downloader or environment manager here. This
-card reads the Depot or a host tool; durable downloads are A04, execution and its
-mounts/logs/cancellation are A02/C05, the reading-pack payload is A03/C06, uninstall with
-data preservation is A03/C06, and model or skill entries arrive with their owners.
+card reads the Depot or a host tool; durable downloads are A04, the reading-pack payload
+is A03/C06, uninstall with data preservation is A03/C06, and model or skill entries arrive
+with their owners. (Execution landed as A02/C05 above: a server-owned container executor
+under the reviewed `execution` block -- no second scheduler, no image pulling, no host
+shell fallback.)
 
 ## Evidence
 
@@ -201,6 +287,8 @@ python3 scripts/check_app_catalogue.py
 backend/.venv/bin/python -m pytest -q backend/tests/test_app_catalogue.py
 backend/.venv/bin/python -m pytest -q backend/tests/test_app_installer.py
 backend/.venv/bin/python -m pytest -q backend/tests/test_installer_fail_closed.py
+backend/.venv/bin/python -m pytest -q backend/tests/test_app_executor_manifest.py backend/tests/test_app_executor_runner.py backend/tests/test_app_runs.py backend/tests/test_app_runs_api.py backend/tests/test_unified_queue.py
+backend/.venv/bin/python -m pytest -q backend/tests/test_app_executor_docker.py  # skipif no daemon
 cd frontend-vue && npm run type-check
 cd frontend-vue && npx vitest run src/surfaces/snackbar/panels/SnackbarAppsPanel.test.ts
 ```

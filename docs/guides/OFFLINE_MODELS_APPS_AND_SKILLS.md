@@ -9,7 +9,7 @@ There are three different things on this page, and they behave differently:
 | Thing | Who owns the bytes | Status |
 | --- | --- | --- |
 | Ollama and its models | The host — Ollama installed on your machine | **Installed / provided by host** |
-| Applications (in the catalogue) | uCore stages a verified copy under `UDOS_HOME/apps/<id>` | **Installed** as a catalogue (48 entries); execution **Unavailable** (A02) |
+| Applications (in the catalogue) | uCore stages a verified copy under `UDOS_HOME/apps/<id>` | **Installed** as a catalogue (48 entries); execution **Supported** for reviewed apps that declare it (A02, Docker) |
 | Skills (38 in the catalogue) | Host-provided builtin skills | **Installed / provided by host**, enable/disable gated |
 
 ## Local models: Ollama is host-provided
@@ -62,10 +62,18 @@ skills (below).
   re-hashes the active payload; **rollback** restores the recorded previous
   version. Mutating catalogue actions require the `manage_applications`
   capability (administrator profile); reads do not.
-- **Execution is Unavailable (A02).** The installer stages, verifies and rolls
-  back — it **does not execute** an installed application. There is no
-  catalogue “run” button, and installing something must not be read as making
-  it runnable from uCore.
+- **Execution is Supported for reviewed apps that declare it (A02).** A reviewed
+  application whose catalogue entry carries an `execution` block (a pinned
+  container image) can be **Run** from the Snackbar Applications panel: uCore
+  stages copies of the input files you name (they must live in your Vault,
+  Shared folder, or run staging), runs the app in an isolated container with
+  no network (unless the entry allows loopback), CPU/memory/time/output
+  limits, and audited credentials, then shows the bounded log and the output
+  list. Runs need Docker running; without it, runs are refused with a clear
+  message and nothing else in uCore is affected. Installing alone does not
+  make an app runnable — only a reviewed entry with an execution contract
+  gets a Run button. No reviewed app declares one yet, so today there is
+  nothing to run until a Wizard reviews and adds one (A03 brings the first).
 - **Removal is Unavailable (A03).** `DELETE /api/catalogue/{id}` answers
   **501** (`not-implemented`) with the reason: data-preserving removal is a
   later card; the payload, active pointer and retained previous version are
@@ -77,7 +85,8 @@ skills (below).
 - **Installed (host-provided).** The 38 catalogue skills are builtin skills
   published through the skills registry, with version and provenance shown in
   Settings. They are not staged by the app installer, and externally packaged
-  Python/shell skill bundles are refused until the A02 executor lands.
+  Python/shell skill bundles stay refused — the A02 executor runs reviewed
+  applications only, never skill bundles.
 - **Enable/disable is the organise control.** Each skill can be enabled or
   disabled; the choice persists in `$UDOS_HOME/skill-state.json` (default:
   enabled). Disabling a skill removes it from what runs; it does not delete
@@ -86,6 +95,7 @@ skills (below).
   `draft` is shown as “Draft only (validation: not-run)” (uCode drafts) —
   produced, but not validated. Treat a draft as a starting point to review,
   never as finished work.
-- **Proposed:** governed execution of externally packaged skills/apps waits on
-  A02 (`22c21`); reading-pack/uninstall behaviour waits on A03 (`40b08`).
-  Both are documented here as **Unavailable/Proposed**, not as features.
+- **Proposed:** the reading-pack demonstration and data-preserving uninstall
+  wait on A03 (`40b08`) — outputs stay in the run folder until then, and
+  `DELETE` keeps its 501. Externally packaged skill bundles stay refused even
+  though reviewed applications can run (A02).

@@ -180,6 +180,8 @@ def _stage_inputs(run_id: str, inputs: list[dict[str, Any]]) -> Path:
     """Copy inputs into <run>/input/<mount>, hashing what was staged."""
     staging = run_dir(run_id) / "input"
     staging.mkdir(parents=True, exist_ok=True)
+    # Every declared mount gets its host dir even with no files, so Docker
+    # never sees a missing bind source (Docker would create one as root).
     for item in inputs:
         source = Path(item["source"])
         mount_name = str(item["mount"])
@@ -516,8 +518,11 @@ class AppRunQueue:
             await self._execute(run_id)
         except asyncio.CancelledError:
             current = self.get(run_id)
-            if current and current["state"] == "cancelled":
-                return current
+            if current and current["state"] in ("cancelled", "cancelling"):
+                # cancel() already recorded the request; _execute's finally
+                # finished the run as cancelled. Never re-raise into the
+                # supervisor loop for a user-requested stop.
+                return self.get(run_id)
             if not asyncio.current_task().cancelling():
                 raise
             return self.get(run_id)
@@ -571,6 +576,7 @@ class AppRunQueue:
         secret_values = list(secrets.values())
         try:
             _stage_inputs(run_id, job["inputs"])
+            (run_dir(run_id) / "input").mkdir(parents=True, exist_ok=True)
             (run_dir(run_id) / "output").mkdir(parents=True, exist_ok=True)
             self._set(run_id, state="running", started=_now())
             if secrets:
@@ -579,7 +585,8 @@ class AppRunQueue:
                 env_file.chmod(0o600)
             mount_specs: list[dict[str, Any]] = []
             for mount in job["mounts"]:
-                host_dir = run_dir(run_id) / ("input" if mount["kind"] == "input" else "output")
+                base = run_dir(run_id) / "output" if mount["kind"] == "output" else run_dir(run_id) / "input" / str(mount["name"])
+                host_dir = base
                 host_dir.mkdir(parents=True, exist_ok=True)
                 mount_specs.append({"name": mount["name"], "kind": mount["kind"], "target": mount["target"], "access": mount["access"], "host": str(host_dir)})
             spec = RunSpec(run_id=run_id, app_id=job["app_id"], image=job["image"], entrypoint=list(job["entrypoint"]), mounts=mount_specs, network=job["network"], limits=limits, env_file=env_file)

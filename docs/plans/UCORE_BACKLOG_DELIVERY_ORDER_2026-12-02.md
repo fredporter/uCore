@@ -564,3 +564,33 @@ decision. No `ci.yml` change; per-SHA CI remains evidence, not a gate (D6).
   first editable example), `4f52c` F06 (recipe layouts into working features).
 - **Physical order unchanged:** `ac963` stays Act 14 (after hard predecessor
   791b3 at 13); serialising behind `a7e78`/`55528` rejected as unnecessary.
+
+Amendment 2026-12-11 (A02 round): `22c21` A02/C05 shipped as a bounded first
+pass — a server-owned isolated container executor under a new reviewed
+`execution` block (digest-pinned image, never pulled; staged hashed inputs;
+`none`/`loopback` network; env-file credentials scrubbed from logs/DB/receipt;
+CPU/memory/time/output/log caps; durable single-flight runs with restart
+reaping; Unified Queue `kind="app-run"`; Snackbar Run client), with a live
+Docker fixture proof on the operator machine (handover:
+`docs/handovers/APPS_A02_APP_EXECUTOR_2026-12-11.md`). Placement: `22c21`
+keeps its Wave-4 slot (`688d3` A01 → `22c21` A02 → `40b08` A03); no board rows
+were moved. Edges recorded: `22c21` **After `688d3` A01** (satisfied-by-code —
+the executor consumes installed payloads, no second installer) and **After
+`202a4` F10/A07 pattern** (satisfied-by-code — explicit-UUID `mission_id`;
+A02 run receipts are the first place app *runs*, not just failed installs,
+carry a Mission link); `22c21` **After `791b3` disposition only** —
+hard-before any *unattended scheduled* run claim, not before manual runs (this
+pass is manual-only). Followers: `40b08` A03/C06 stays hard **After `688d3`,
+`22c21`** (it consumes this executor and adds the reading-pack payload,
+Binder adoption of outputs, and data-preserving uninstall; `DELETE` stays
+501); `a05d6` K08 gets a soft **After `22c21`** for a second-pass wording flip
+(its handover defers A02/A03 wording); `3f392` K13 is a soft consumer only if
+packaged-skill execution later lands — no edge needed for this pass. Operator
+decisions adopted as recommended defaults (Q1–Q8): digest-pinned Docker image
+(never pulled), daemon-absent ⇒ 409 with core reading/uCode unaffected,
+staged-copy inputs, global single-flight (depth 20), interrupted `running` ⇒
+`failed` never auto-resumed, `none`+`loopback` only, `0600` env-file deleted
+after create, live-Docker closure standard met. The legacy fake
+`ContainerManager`/`/api/containers` remain unreformed (separate retirement
+card). No board rows were moved by this amendment; the edges above are the
+record the board takes.

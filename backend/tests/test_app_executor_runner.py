@@ -41,8 +41,9 @@ def test_create_argv_is_hardened_and_exact():
     assert f"--memory {512 * 1024**2}" in joined
     assert f"--memory-swap {512 * 1024**2}" in joined
     assert "--pids-limit 64" in joined
-    assert "--mount type=bind,source=/tmp/run/input,target=/data/in,ro" in joined
-    assert "--mount type=bind,source=/tmp/run/output,target=/data/out,rw" in joined
+    assert "--mount type=bind,source=/tmp/run/input,target=/data/in,readonly" in joined
+    assert "--mount type=bind,source=/tmp/run/output,target=/data/out" in joined
+    assert ",ro" not in joined and ",rw" not in joined
     assert "--env-file /tmp/run/env.list" in joined
     assert argv[-3:] == ["example.test/demo@sha256:" + "a" * 64, "/usr/bin/demo", "--run"]
 
