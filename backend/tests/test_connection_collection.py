@@ -305,6 +305,41 @@ def test_note_projection_preserves_competing_editor_changes(tmp_path, monkeypatc
     assert store.record("default", record["id"])["data"]["body"] == "Editor change"
 
 
+def test_task_projection_preserves_competing_editor_changes(tmp_path, monkeypatch):
+    from app.api.tasker_api import _parse_markdown_task
+    from app.flow.task_store import write_task_markdown
+
+    monkeypatch.setenv("UFLOW_TASKS_DIR", str(tmp_path / "flow"))
+    write_task_markdown(
+        title="Task",
+        board="inbox",
+        body="Original",
+        task="original",
+        metadata={"id": "local-task"},
+    )
+    store = CollectionStore(tmp_path / "collection.sqlite3")
+    engine = SyncEngine(store, {})
+    engine.refresh_tasks("default")
+    record = store.records("default", "tasks")[0]
+    # The file is edited in uFlow while its record diverges in the store: the
+    # editor changes the Summary body at the replica-tracked path, then a
+    # divergent incoming version is projected onto it.
+    path = next((p for p in (tmp_path / "flow").glob("*/*.md") if p.name != "README.md"))
+    path.write_text(path.read_text(encoding="utf-8").replace("Original", "Editor change"), encoding="utf-8")
+    assert _parse_markdown_task(path)["description"] == "Editor change"
+    edited_text = path.read_text(encoding="utf-8")
+    incoming = store.save(
+        "default", "tasks", {**record["data"], "body": "Incoming change"}, record["id"]
+    )
+    with pytest.raises(ValueError, match="edited"):
+        engine.project("default", incoming)
+    # The user's file is left exactly as they edited it; the store keeps their
+    # version, so no last-write-wins silently discards the competing edit.
+    assert path.read_text(encoding="utf-8") == edited_text
+    assert _parse_markdown_task(path)["description"] == "Editor change"
+    assert store.record("default", record["id"])["data"]["body"] == "Editor change"
+
+
 def test_manual_sync_does_not_require_scheduled_polling(fixture):
     store, adapter, connection, engine = fixture
     store.configure(
