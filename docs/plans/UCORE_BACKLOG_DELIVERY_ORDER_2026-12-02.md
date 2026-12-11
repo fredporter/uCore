@@ -468,3 +468,44 @@ no-fade check), pinned against the live routes because the original
 tab surface (`/developer` → `/`, `/engineering` → not-found).
 No board rows were moved by this amendment; the edges above are the
 record the board takes.
+
+Amendment 2026-12-11 (K14 round, plan): `2c647` K14 keeps its physical
+Act-12 row as queue truth, but is reclassified semantically into the
+Wave-5 K09 → K10 → K11 → K14 cluster and treated as gated until the
+edges below are satisfied (precedent: every 2026-12-11 amendment
+above — record edges only; no board rows were moved). Edges recorded:
+`2c647` **After `ec4f6` K03** (hard — the selected-package/edition
+contract K14 distributes; closure must cite K03 evidence, not
+re-implement editions); `2c647` **After `fb070` K11** (hard — the
+distribution-ready seed-vault package; K11 itself is hard-After
+`8707b` K10, so a fixture pass may precede K11 but closure may not);
+`2c647` **After `a46e5` K09** (hard for closure — human/device grant
+separation is untestable until K09 lands the Wizard/Sorcerer/Knight
+authority and migration; transitive via K11 but recorded explicitly);
+`2c647` soft **After `a80a9`** (already recorded above, satisfied by
+the disposition register on `main`). Sonic evidence is a hard
+external predecessor for the hardware leg only: no Sonic card ID
+exists on this board, so none is invented — the leg closes only on
+named Sonic repo/board evidence (`b1ecd` may supply it; operator to
+confirm). Followers: `90aa6` K12 is not blocked by K14 (K12 = K10 +
+K03) and may run parallel after the contract subtask; `3f392` K13 is
+a soft consumer of profile labelling; `2bff7` K15 is a soft consumer
+of the Beacon/Drone contract. Operator decisions adopted from the
+plan's recommendations for this bounded pass (final closure standard
+remains the board operator's): D2 signing downgraded to **digest-only**
+for this pass — declared signatures are refused until an operator
+chooses the Ed25519 trust root; D3 Crypt uses a per-package AES-256-GCM
+data key wrapped by an owner recovery key (secret-store pattern,
+single-owner, lost recovery = unrecoverable, stated plainly);
+D4 Drone stays local Google-Tasks-only (remote enrollment and device
+principals deferred to K09/K15); D6 Beacon resource advertisement is
+opt-in per profile, default **off**, public fields only. D5 (named
+Sonic evidence) and D7 (K09 handling of stored `crypt`/`drone`/`tomb`
+profile roles and the `Sorceror` spelling) remain operator decisions;
+K14 must not silently rewrite identities. Bounded first pass:
+S1 profile-descriptor contract, S2 Tomb adapter onto the shipped
+edition installer, S3 Crypt envelope, S4 Drone descriptor projection,
+S5 Beacon resource refs, S6 Sonic settings-resolved consumption,
+S7 docs + handover — fixture/local proof only, no live writes.
+No board rows were moved by this amendment; the edges above are the
+record the board takes.
