@@ -149,6 +149,23 @@ conflict). `1d243` K06 stays parallel-safe; bulk delete remains outside K05
 acceptance pending its own reviewed acceptance; the live pilot still pending means
 the global `qualified` flag stays `False`.
 
+Amendment 2026-12-11 (K07 round): `6579c` K07 shipped as a bounded first pass —
+live read-only inventory of the ten panel repos plus retained/remote-only
+repos, remnant classification under the one-branch rule, source- and
+knowledge-publication alignment tables, and removal of the dead
+`backend/app/api/github_ci_trigger.py` helper (zero in-repo callers) in
+`docs/handovers/K07_REPOSITORY_PUBLISHING_ALIGNMENT_2026-12-11.md`. No
+catalogue entry was promoted; no archival move was made. Recorded honestly:
+uCore `main` currently has **no branch protection and no ruleset** (GitHub API
+404 / `[]` at inventory), so “protected release” remains an operator decision,
+not a shipped gate. Board edges restated: `6579c` K07 is **After `ec4f6`**
+(K03, parallel with `6efca` K04); `a05d6` K08 is **After `6579c` and `6efca`**
+(quickstarts must state the aligned, shipped repo/publishing scope). Evidence
+dependencies recorded on the K07 card: `7e8b4` C02 (global-knowledge) and
+`98110` C01 (uCorePub) own canon/Publish remote truth; `f919b` consumes K07's
+inventory and is not blocked by its read-only pass; `90aa6` K12 / `2c647` K14
+are soft follow-ons consuming the disposition register.
+
 Amendment 2026-12-10 (A05 round): `60784` A05 shipped as one bounded durable
 job (Research → Create → Review, single-flight `RoundtableQueue`, 202 job API,
 Unified Queue `kind="roundtable"`, panel create→poll→Stop/resume). `1683f` A06

@@ -36,7 +36,7 @@ uCore/
 
 | Package       | GitHub               | Purpose                                                 |
 | ------------- | -------------------- | ------------------------------------------------------- |
-| snackmachine  | uDosGo/snackmachine  | Snack registry, scheduler, spool, MCP knowledge conduit |
+| snackmachine  | SnackMachine (sibling checkout) | Optional catalogue tooling (`discovered-unqualified`, not installable, no manifest) — see [extension register](docs/EXTENSION_REGISTER.md); not another Server |
 | udos-budget   | uDosGo/udos-budget   | Spending limits with circuit breaker                    |
 | udos-agents   | uDosGo/udos-agents   | Task-to-agent routing                                   |
 | udos-identity | uDosGo/udos-identity | UDos unique identity system                             |
