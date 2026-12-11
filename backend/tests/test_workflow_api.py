@@ -94,7 +94,7 @@ async def test_run_derives_user_scope_from_profile_role(tmp_path, monkeypatch):
     manager.create_workflow(
         "wf-guest",
         "Guest",
-        [{"type": "skill", "skill_id": "safe", "params": {}}],
+        [{"type": "skill", "skill_id": "ollama_health", "params": {"deep": False, "persist": False}}],
         owner="guest",
     )
     monkeypatch.setattr(workflow_api, "_manager", manager)
@@ -111,6 +111,8 @@ async def test_run_derives_user_scope_from_profile_role(tmp_path, monkeypatch):
     seen = {}
 
     async def fake_run(skill_id, **kwargs):
+        # The audited manual recipe is forwarded exactly as defined.
+        assert kwargs.get("deep") is False and kwargs.get("persist") is False
         seen["skill_id"] = skill_id
         seen["context"] = kwargs.get("context")
         return {"success": True}
@@ -119,9 +121,11 @@ async def test_run_derives_user_scope_from_profile_role(tmp_path, monkeypatch):
     request = make_mocked_request("POST", "/api/workflows/wf-guest/run", match_info={"workflow_id": "wf-guest"})
 
     response = await workflow_api.handle_run_workflow(request)
+    task = workflow_api._background_runs[json.loads(response.text)["run_id"]]
+    await task
 
-    assert response.status == 200
-    assert seen["skill_id"] == "safe"
+    assert response.status == 202
+    assert seen["skill_id"] == "ollama_health"
     assert seen["context"].scope == "user"
     # workflow_api adds run correlation to the step context (workflow_id, step_index)
     # so an action can be tied back to the run that admitted it.
@@ -177,16 +181,19 @@ async def test_workflow_step_refuses_engineering_reconcile(tmp_path, monkeypatch
 
     response = await workflow_api.handle_run_workflow(request)
 
+    # 791b3 Q2: a non-allowlisted manual recipe is refused before any step
+    # executes, with a persisted failed receipt. (The registry's by-name
+    # engineering_reconcile refusal still guards the trusted path; covered
+    # in test_workflow_gate_a.py via start_workflow_run.)
     assert response.status == 200
     assert calls == []
     payload = json.loads(response.text)
     assert payload["status"] == "failed"
     step = payload["steps"][0]
     assert step["success"] is False
-    assert "maintenance-scheduled only" in step["result"]["error"]
-    assert step["result"]["reason"] == "maintenance_scheduled_only"
+    assert step["result"]["reason"] == "recipe_not_allowlisted"
     persisted = manager.get_run(payload["run_id"], owner="dev")
-    assert persisted["steps"][0]["result"]["reason"] == "maintenance_scheduled_only"
+    assert persisted["steps"][0]["result"]["reason"] == "recipe_not_allowlisted"
 
 
 @pytest.mark.asyncio
@@ -199,7 +206,7 @@ async def test_run_grants_developer_scope_only_from_role(tmp_path, monkeypatch):
     manager.create_workflow(
         "wf-dev",
         "Dev",
-        [{"type": "skill", "skill_id": "safe", "params": {}}],
+        [{"type": "skill", "skill_id": "ollama_health", "params": {"deep": False, "persist": False}}],
         owner="dev",
     )
     monkeypatch.setattr(workflow_api, "_manager", manager)
@@ -223,7 +230,8 @@ async def test_run_grants_developer_scope_only_from_role(tmp_path, monkeypatch):
     request = make_mocked_request("POST", "/api/workflows/wf-dev/run", match_info={"workflow_id": "wf-dev"})
 
     response = await workflow_api.handle_run_workflow(request)
+    await workflow_api._background_runs[json.loads(response.text)["run_id"]]
 
-    assert response.status == 200
+    assert response.status == 202
     assert seen["context"].scope == "developer"
     assert seen["context"].network_policy == "local_only"

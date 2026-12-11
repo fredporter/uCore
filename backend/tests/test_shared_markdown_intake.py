@@ -270,8 +270,15 @@ async def test_sandbox_mission_feed_and_linked_notebook(tmp_path, monkeypatch):
         {"id": "user", "path": str(vault), "permissions": "read_write"},
     ])
     monkeypatch.setattr(workflow_manager, "settings", SimpleNamespace(data_dir=tmp_path))
+    # 791b3 S2: ``_active_owner`` now requires an explicit authenticated flag
+    # (the default-True quirk is gone), so the stub identity must say so.
     monkeypatch.setattr(
-        "app.services.identity.get_full_identity", lambda: {"active_profile_id": "pilot"},
+        "app.services.identity.get_full_identity",
+        lambda: {
+            "authenticated": True,
+            "active_profile_id": "pilot",
+            "active_profile": {"id": "pilot", "role": "developer"},
+        },
     )
     tasks = tmp_path / "tasks"
     monkeypatch.setenv("UFLOW_TASKS_DIR", str(tasks))
@@ -321,12 +328,26 @@ async def test_sandbox_mission_feed_and_linked_notebook(tmp_path, monkeypatch):
     response = await workflow_api.handle_run_workflow(
         SimpleNamespace(match_info={"workflow_id": "notebook-pilot"}),
     )
+    # 791b3: manual runs are admitted 202 and execute in the background;
+    # vault_discovery is not allowlisted for manual runs, so this pilot
+    # now receives the persisted refusal receipt instead of executing.
+    # The trusted path (start_workflow_run) still runs it — see gate_a tests.
     run = json.loads(response.text)
-    assert response.status == 200 and run["status"] == "completed"
-    step, = run["steps"]
+    assert response.status == 200 and run["status"] == "failed"
+    assert run["steps"][0]["result"]["reason"] == "recipe_not_allowlisted"
+    # The discovery effect itself is still verified through the trusted
+    # service entry point, which is exempt from the manual allowlist.
+    pilot_workflow = manager.get_workflow("notebook-pilot", owner="pilot")
+    trusted = await workflow_api.start_workflow_run(
+        manager, pilot_workflow, "notebook-pilot", "pilot",
+        run_id="run-notebook-pilot-trusted", source="transition",
+        correlation_id="notebook-pilot",
+    )
+    step, = trusted["steps"]
     assert step["skill_id"] == "vault_discovery" and step["success"]
     assert step["result"]["dry_run"]
     assert step["result"]["vaults"]["user"]["files"] > 0
+    run = trusted
     queue = await workflow_api.handle_workflow_runs(SimpleNamespace(query={"limit": "20"}))
     assert any(
         row["run_id"] == run["run_id"] and row["status"] == "completed"

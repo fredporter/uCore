@@ -98,6 +98,8 @@ async def dispatch_transitions(
                     binding.workflow_id,
                     binding.owner,
                     run_id=run_id,
+                    source="transition",
+                    correlation_id=transition_id,
                 )
             except Exception as exc:  # noqa: BLE001 - recorded on the receipt
                 store.fail_receipt(receipt["receipt_id"], f"admission-error:{exc}")

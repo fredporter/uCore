@@ -4,7 +4,10 @@ Task management, board health, and markdown task operations.
 """
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import logging
+import re
 import time
 import uuid
 from dataclasses import replace
@@ -35,8 +38,58 @@ TRACKED_FIELDS = {"status", "progress", "message", "timestamp", "task_id"}
 # Workflow manager singleton for persistent storage
 _manager: Any = None
 
-# Bounded overall budget for one synchronous run (Gate A step 3).
+# Bounded overall budget for one run (Gate A step 3); checked between steps.
 RUN_BUDGET_SECONDS = 300
+
+#: Manual (HTTP) runs apply a single-flight guard per (owner, workflow):
+#: one admitted ``running`` row at a time. Trusted timing/transition callers
+#: keep their own deterministic admission and are exempt (Gate B semantics).
+TRUSTED_SOURCES = {"timing", "transition"}
+
+#: Q8 key shape — the same bounded printable set the timing adapter accepts
+#: for a Cronova correlation id, so Shortcuts/automation adapters can mint
+#: keys without a second spelling.
+IDEMPOTENCY_KEY_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+
+#: Q1 audited recipe for manual HTTP runs: ``ollama_health`` with exactly
+#: ``{deep: false, persist: false}`` — a local-only probe with no Vault
+#: writes and no confirmation gate (catalogue risk ``write`` arrives only
+#: via ``persist``, which this shape forbids). Any other skill or shape on
+#: the manual path is refused before any step executes with a persisted
+#: ``recipe_not_allowlisted`` receipt. Trusted runs are exempt.
+AUDITED_MANUAL_RECIPES: dict[str, dict[str, Any]] = {
+    "ollama_health": {"deep": False, "persist": False},
+}
+
+#: Background executions admitted by the manual HTTP handler, keyed by run
+#: id. A server-side task (not the request coroutine) so tab closure cannot
+#: stop a run; the row is durable before the task starts.
+_background_runs: dict[str, asyncio.Task] = {}
+
+
+def validate_idempotency_key(value: Any) -> str | None:
+    """Return a well-formed idempotency key, or None (absent/junk)."""
+    text = str(value or "").strip()
+    if not text or not IDEMPOTENCY_KEY_PATTERN.match(text):
+        return None
+    return text
+
+
+def _deterministic_run_id(owner: str, workflow_id: str, key: str) -> str:
+    digest = hashlib.sha256(f"{owner}|{workflow_id}|{key}".encode("utf-8")).hexdigest()
+    return f"run-{digest[:10]}"
+
+
+def recipe_allowlist_violation(workflow: dict[str, Any]) -> str | None:
+    """Return the first offending skill id, or None when every step is audited."""
+    for step in workflow.get("steps") or []:
+        skill_id = str(step.get("skill_id") or "")
+        allowed_params = AUDITED_MANUAL_RECIPES.get(skill_id)
+        if allowed_params is None:
+            return skill_id or "<unknown>"
+        if (step.get("params") or {}) != allowed_params:
+            return skill_id
+    return None
 
 
 def get_workflow_manager():
@@ -52,13 +105,19 @@ def get_workflow_manager():
 
 
 def _active_owner() -> str:
-    """Resolve workflow authority from uCore; never from caller parameters."""
-    from app.services.identity import get_full_identity
+    """Resolve workflow authority from uCore; never from caller parameters.
 
-    identity = get_full_identity()
-    if not identity.get("authenticated", True):
+    Aligned onto ``execution_authority.active_profile`` (791b3 S2): the old
+    local copy defaulted a missing ``authenticated`` flag to True, which
+    silently treated a malformed identity as logged-in.
+    """
+    from app.services.execution_authority import active_identity, active_profile
+
+    identity = active_identity()
+    if not identity.get("authenticated", False):
         raise web.HTTPForbidden(text="Authenticate a local profile to use workflows")
-    return str(identity.get("active_profile_id") or "default")
+    owner, _role = active_profile(identity)
+    return owner
 
 
 DEVELOPER_ROLES = {"developer", "owner", "wizard"}
@@ -66,10 +125,23 @@ DEVELOPER_ROLES = {"developer", "owner", "wizard"}
 
 def _active_role() -> str:
     """Read the role of the server-resolved active profile."""
-    from app.services.identity import get_full_identity
+    from app.services.execution_authority import active_profile
 
-    profile = get_full_identity().get("active_profile") or {}
-    return str(profile.get("role") or "").lower()
+    _owner, role = active_profile()
+    return role
+
+
+def _manual_access_still_valid(owner: str) -> bool:
+    """Re-check manual-run authority before a step (revocation, Q7).
+
+    A manual run continues only while the server-resolved active profile is
+    still the admitted owner and authenticated. Profile switch/logout
+    mid-run revokes the remaining steps. Trusted runs never call this.
+    """
+    try:
+        return _active_owner() == owner
+    except Exception:  # noqa: BLE001 - any identity failure revokes
+        return False
 
 
 def _execution_context(owner: str):
@@ -551,8 +623,16 @@ async def _execute_steps(
     owner: str,
     start_index: int,
     deadline: float,
-) -> tuple[list[dict[str, Any]], str]:
-    """Run steps from start_index, checkpointing after each one."""
+    source: str = "manual",
+) -> tuple[list[dict[str, Any]], str, str | None]:
+    """Run steps from start_index, checkpointing after each one.
+
+    Before every step the durable cancel flag (791b3 S5) *or* the in-memory
+    ``run_control`` flag stops the run, the overall budget expires it, and —
+    for manual runs only — a revoked profile (switch/logout mid-run) stops
+    it as ``cancelled`` with reason ``access_revoked``. Returns
+    ``(rows, status, cancel_reason)``.
+    """
     from app.services import run_control
     from app.skills.registry import SERVER_RUN_FIELDS, run_skill_by_id
 
@@ -560,10 +640,12 @@ async def _execute_steps(
     for idx, step in enumerate(workflow.get("steps", []), start=1):
         if idx <= start_index:
             continue
-        if run_control.is_cancelled(run_id):
-            return rows, "cancelled"
+        if run_control.is_cancelled(run_id) or manager.is_cancel_requested(run_id=run_id, owner=owner):
+            return rows, "cancelled", "user_cancelled"
         if time.monotonic() > deadline:
-            return rows, "timed_out"
+            return rows, "timed_out", None
+        if source not in TRUSTED_SOURCES and not _manual_access_still_valid(owner):
+            return rows, "cancelled", "access_revoked"
         skill_id = step.get("skill_id", "")
         params = step.get("params") or {}
         step_started = datetime.now(UTC).isoformat()
@@ -613,7 +695,7 @@ async def _execute_steps(
                 },
             )
             if not success:
-                return rows, "failed"
+                return rows, "failed", None
         except Exception as exc:
             rows.append(
                 {
@@ -639,8 +721,23 @@ async def _execute_steps(
                     "message": f"Step {idx} crashed: {exc}",
                 },
             )
-            return rows, "failed"
-    return rows, "completed"
+            return rows, "failed", None
+    return rows, "completed", None
+
+
+def _admission_snapshot(owner: str, *, source: str) -> dict[str, Any]:
+    """Snapshot of the server-derived authority at admission time (receipt)."""
+    from app.services.execution_authority import active_profile
+
+    profile_id, role = active_profile()
+    return {
+        "profile": owner,
+        "active_profile": profile_id,
+        "role": role,
+        "scope": "developer" if role in DEVELOPER_ROLES else "user",
+        "source": source,
+        "admitted_at": datetime.now(UTC).isoformat(),
+    }
 
 
 async def _start_run(
@@ -653,21 +750,40 @@ async def _start_run(
     resumed_from: str | None = None,
     run_id: str | None = None,
     mission_id: str | None = None,
-) -> dict[str, Any]:
-    """Admit a run, execute it with checkpoints, persist the outcome."""
+    idempotency_key: str | None = None,
+    source: str = "manual",
+    correlation_id: str | None = None,
+) -> tuple[dict[str, Any], bool]:
+    """Admit a run, execute it with checkpoints, persist the outcome.
+
+    Admission is single-winner: when the idempotency key (or a reused
+    deterministic ``run_id``) already has a row, ``start_run`` reports
+    ``created=False`` and this function returns that row **without
+    executing any step** — replay produces one effect (G1).
+    """
     from app.services import run_control
 
-    context = _execution_context(owner)
+    is_trusted = source in TRUSTED_SOURCES
+    if not is_trusted and idempotency_key:
+        run_id = run_id or _deterministic_run_id(owner, workflow_id, idempotency_key)
     run_id = run_id or f"run-{uuid.uuid4().hex[:10]}"
     run_started = datetime.now(UTC).isoformat()
-    manager.start_run(
+    admitted, created = manager.start_run(
         run_id=run_id,
         workflow_id=workflow_id,
         workflow_name=workflow.get("name", ""),
         started_at=run_started,
         owner=owner,
         mission_id=mission_id,
+        idempotency_key=idempotency_key,
+        source=source,
+        correlation_id=correlation_id,
+        resumed_from=resumed_from,
+        admission=_admission_snapshot(owner, source=source),
     )
+    if not created:
+        return admitted, False
+    run_id = admitted["run_id"]
     detail = f", resumed from {resumed_from} at step {start_index}" if resumed_from else ""
     _append_workflow_log(
         manager,
@@ -680,7 +796,8 @@ async def _start_run(
         },
     )
 
-    rows, status = await _execute_steps(
+    context = _execution_context(owner)
+    rows, status, cancel_reason = await _execute_steps(
         manager=manager,
         context=context,
         workflow=workflow,
@@ -689,6 +806,7 @@ async def _start_run(
         owner=owner,
         start_index=start_index,
         deadline=time.monotonic() + RUN_BUDGET_SECONDS,
+        source=source,
     )
     run_result = manager.save_run(
         run_id=run_id,
@@ -700,6 +818,7 @@ async def _start_run(
         steps=rows,
         owner=owner,
         mission_id=mission_id,
+        cancel_reason=cancel_reason,
     )
     run_control.clear(run_id)
     _append_workflow_log(
@@ -712,7 +831,18 @@ async def _start_run(
             "message": f"Run finished with status={status}",
         },
     )
-    return run_result
+    if cancel_reason == "access_revoked":
+        _append_workflow_log(
+            manager,
+            workflow_id,
+            {
+                "level": "error",
+                "event": "workflow-run-revoked",
+                "run_id": run_id,
+                "message": "Run cancelled: access revoked (profile switched or logged out mid-run)",
+            },
+        )
+    return run_result, True
 
 
 async def start_workflow_run(
@@ -725,9 +855,17 @@ async def start_workflow_run(
     start_index: int = 0,
     resumed_from: str | None = None,
     mission_id: str | None = None,
+    idempotency_key: str | None = None,
+    source: str = "manual",
+    correlation_id: str | None = None,
 ) -> dict[str, Any]:
-    """Trusted-service entry point for starting one run (Gate B admission)."""
-    return await _start_run(
+    """Trusted-service entry point for starting one run (Gate B admission).
+
+    Timing/transition callers pass a deterministic ``run_id`` plus
+    ``source``/``correlation_id``; replay of a finished receipt returns the
+    existing row and executes nothing.
+    """
+    result, _created = await _start_run(
         manager,
         workflow,
         workflow_id,
@@ -736,11 +874,182 @@ async def start_workflow_run(
         resumed_from=resumed_from,
         run_id=run_id,
         mission_id=mission_id,
+        idempotency_key=idempotency_key,
+        source=source,
+        correlation_id=correlation_id,
     )
+    return result
+
+
+def _schedule_background(coro, *, run_id: str) -> asyncio.Task:
+    """Run *coro* as a server-side task tracked in ``_background_runs`` by run id."""
+    task = asyncio.create_task(coro, name=f"workflow-run:{run_id}")
+    _background_runs[run_id] = task
+
+    def _cleanup(_done: asyncio.Task, _run_id: str = run_id) -> None:
+        _background_runs.pop(_run_id, None)
+
+    task.add_done_callback(_cleanup)
+    return task
+
+
+def _persist_failed_receipt(
+    manager,
+    workflow: dict[str, Any],
+    workflow_id: str,
+    owner: str,
+    *,
+    reason: str,
+    message: str,
+    idempotency_key: str | None,
+    mission_id: str | None,
+) -> dict[str, Any]:
+    """Admit then immediately fail a row, so a refusal leaves a durable receipt."""
+    run_id = (
+        _deterministic_run_id(owner, workflow_id, idempotency_key)
+        if idempotency_key
+        else f"run-{uuid.uuid4().hex[:10]}"
+    )
+    now = datetime.now(UTC).isoformat()
+    admitted, created = manager.start_run(
+        run_id=run_id,
+        workflow_id=workflow_id,
+        workflow_name=workflow.get("name", ""),
+        started_at=now,
+        owner=owner,
+        mission_id=mission_id,
+        idempotency_key=idempotency_key,
+        source="manual",
+        admission=_admission_snapshot(owner, source="manual"),
+    )
+    if not created:
+        return admitted
+    result = manager.save_run(
+        run_id=run_id,
+        workflow_id=workflow_id,
+        workflow_name=workflow.get("name", ""),
+        started_at=now,
+        finished_at=datetime.now(UTC).isoformat(),
+        status="failed",
+        steps=[{
+            "index": 0,
+            "type": "skill",
+            "skill_id": "",
+            "success": False,
+            "result": {"success": False, "reason": reason, "error": message},
+        }],
+        owner=owner,
+        mission_id=mission_id,
+    )
+    _append_workflow_log(
+        manager,
+        workflow_id,
+        {
+            "level": "error",
+            "event": "workflow-run-refused",
+            "run_id": run_id,
+            "message": f"Run refused ({reason}): {message}",
+        },
+    )
+    return result
+
+
+def _request_header(request: Any, name: str) -> str:
+    try:
+        headers = getattr(request, "headers", None) or {}
+        value = headers.get(name) or headers.get(name.lower())
+        return str(value or "").strip()
+    except Exception:  # noqa: BLE001 - odd request doubles must not break admission
+        return ""
+
+
+async def _execute_admitted(
+    manager,
+    workflow: dict[str, Any],
+    workflow_id: str,
+    owner: str,
+    *,
+    run_id: str,
+    mission_id: str | None,
+    start_index: int = 0,
+    resumed_from: str | None = None,
+) -> None:
+    """Execute an already-admitted run to completion (background task body)."""
+    from app.services import run_control
+
+    _append_workflow_log(
+        manager,
+        workflow_id,
+        {
+            "level": "info",
+            "event": "workflow-run-started",
+            "run_id": run_id,
+            "message": (
+                f"Run started ({len(workflow.get('steps', []))} steps)"
+                + (f", resumed from {resumed_from} at step {start_index}" if resumed_from else "")
+            ),
+        },
+    )
+    context = _execution_context(owner)
+    rows, status, cancel_reason = await _execute_steps(
+        manager=manager,
+        context=context,
+        workflow=workflow,
+        workflow_id=workflow_id,
+        run_id=run_id,
+        owner=owner,
+        start_index=start_index,
+        deadline=time.monotonic() + RUN_BUDGET_SECONDS,
+        source="manual",
+    )
+    admitted = manager.get_run(run_id, owner=owner) or {}
+    manager.save_run(
+        run_id=run_id,
+        workflow_id=workflow_id,
+        workflow_name=workflow.get("name", ""),
+        started_at=admitted.get("started_at") or datetime.now(UTC).isoformat(),
+        finished_at=datetime.now(UTC).isoformat(),
+        status=status,
+        steps=rows,
+        owner=owner,
+        mission_id=mission_id,
+        cancel_reason=cancel_reason,
+    )
+    run_control.clear(run_id)
+    _append_workflow_log(
+        manager,
+        workflow_id,
+        {
+            "level": "info" if status == "completed" else "error",
+            "event": "workflow-run-finished",
+            "run_id": run_id,
+            "message": f"Run finished with status={status}",
+        },
+    )
+    if cancel_reason == "access_revoked":
+        _append_workflow_log(
+            manager,
+            workflow_id,
+            {
+                "level": "error",
+                "event": "workflow-run-revoked",
+                "run_id": run_id,
+                "message": "Run cancelled: access revoked (profile switched or logged out mid-run)",
+            },
+        )
 
 
 async def handle_run_workflow(request: web.Request) -> web.Response:
-    """POST /api/workflows/{id}/run — run workflow steps sequentially."""
+    """POST /api/workflows/{id}/run — admit one audited manual run (202).
+
+    Gate A contract (791b3): admit a durable row and return it immediately;
+    execution continues as a server-side task so tab closure cannot stop
+    it. Same ``Idempotency-Key`` (header wins over body) replays the same
+    row with ``deduplicated: true`` and executes nothing. A second
+    concurrent run is refused 409 naming the running ``run_id``.
+    Non-allowlisted recipes are refused before any step, with a persisted
+    ``recipe_not_allowlisted`` receipt.
+    """
     workflow_id = request.match_info.get("workflow_id", "")
     manager = get_workflow_manager()
     owner = _active_owner()
@@ -748,6 +1057,7 @@ async def handle_run_workflow(request: web.Request) -> web.Response:
     if not workflow:
         return web.json_response({"error": "Workflow not found"}, status=404)
     mission_id = ""
+    body: Any = None
     try:
         body = await request.json() if callable(getattr(request, "json", None)) else None
     except Exception:
@@ -760,14 +1070,74 @@ async def handle_run_workflow(request: web.Request) -> web.Response:
         except Exception:
             mission_id = ""
     if mission_id:
-        # Research parity: an explicit Mission link must be a real UUID;
-        # never persist an inferred or malformed attribution.
         try:
             uuid.UUID(mission_id)
         except ValueError:
             return web.json_response({"error": "Invalid mission ID"}, status=400)
-    return web.json_response(await _start_run(
-        manager, workflow, workflow_id, owner, mission_id=mission_id or None))
+
+    raw_key = _request_header(request, "Idempotency-Key")
+    if not raw_key and isinstance(body, dict):
+        raw_key = str(body.get("idempotency_key") or "")
+    idempotency_key = validate_idempotency_key(raw_key)
+    if raw_key.strip() and idempotency_key is None:
+        return web.json_response({"error": "Invalid Idempotency-Key"}, status=400)
+
+    if idempotency_key:
+        existing = manager.get_run_by_idempotency_key(
+            owner=owner, workflow_id=workflow_id, idempotency_key=idempotency_key
+        )
+        if existing is not None:
+            payload = dict(existing)
+            payload["deduplicated"] = True
+            return web.json_response(payload, status=200)
+
+    running = manager.get_running_run(owner=owner, workflow_id=workflow_id)
+    if running is not None:
+        return web.json_response(
+            {"error": "Workflow run already in progress", "status": "running", "run_id": running["run_id"]},
+            status=409,
+        )
+
+    violation = recipe_allowlist_violation(workflow)
+    if violation is not None:
+        receipt = _persist_failed_receipt(
+            manager, workflow, workflow_id, owner,
+            reason="recipe_not_allowlisted",
+            message=f"Manual runs only admit audited recipes; step skill '{violation}' is not allowlisted",
+            idempotency_key=idempotency_key,
+            mission_id=mission_id or None,
+        )
+        return web.json_response(receipt, status=200)
+
+    run_id = (
+        _deterministic_run_id(owner, workflow_id, idempotency_key)
+        if idempotency_key
+        else f"run-{uuid.uuid4().hex[:10]}"
+    )
+    admitted, created = manager.start_run(
+        run_id=run_id,
+        workflow_id=workflow_id,
+        workflow_name=workflow.get("name", ""),
+        started_at=datetime.now(UTC).isoformat(),
+        owner=owner,
+        mission_id=mission_id or None,
+        idempotency_key=idempotency_key,
+        source="manual",
+        admission=_admission_snapshot(owner, source="manual"),
+    )
+    if not created:
+        payload = dict(admitted)
+        payload["deduplicated"] = True
+        return web.json_response(payload, status=200)
+    _schedule_background(
+        _execute_admitted(
+            manager, workflow, workflow_id, owner,
+            run_id=admitted["run_id"], mission_id=mission_id or None,
+        ),
+        run_id=admitted["run_id"],
+    )
+    return web.json_response(admitted, status=202)
+
 
 
 async def handle_resume_run(request: web.Request) -> web.Response:
@@ -792,16 +1162,42 @@ async def handle_resume_run(request: web.Request) -> web.Response:
             {"error": "Run has no remaining steps", "status": previous["status"]},
             status=409,
         )
-    result = await _start_run(
-        manager,
-        workflow,
-        previous["workflow_id"],
-        owner,
-        start_index=completed,
-        resumed_from=run_id,
+    running = manager.get_running_run(owner=owner, workflow_id=previous["workflow_id"])
+    if running is not None:
+        return web.json_response(
+            {"error": "Workflow run already in progress", "status": "running", "run_id": running["run_id"]},
+            status=409,
+        )
+    violation = recipe_allowlist_violation(workflow)
+    if violation is not None:
+        receipt = _persist_failed_receipt(
+            manager, workflow, previous["workflow_id"], owner,
+            reason="recipe_not_allowlisted",
+            message=f"Manual runs only admit audited recipes; step skill '{violation}' is not allowlisted",
+            idempotency_key=None,
+            mission_id=previous.get("mission_id"),
+        )
+        return web.json_response(receipt, status=200)
+    resumed = manager.start_run(
+        run_id=f"run-{uuid.uuid4().hex[:10]}",
+        workflow_id=previous["workflow_id"],
+        workflow_name=workflow.get("name", ""),
+        started_at=datetime.now(UTC).isoformat(),
+        owner=owner,
         mission_id=previous.get("mission_id"),
+        source="manual",
+        resumed_from=run_id,
+        admission=_admission_snapshot(owner, source="manual"),
+    )[0]
+    _schedule_background(
+        _execute_admitted(
+            manager, workflow, previous["workflow_id"], owner,
+            run_id=resumed["run_id"], mission_id=previous.get("mission_id"),
+            start_index=completed, resumed_from=run_id,
+        ),
+        run_id=resumed["run_id"],
     )
-    return web.json_response(result)
+    return web.json_response(resumed, status=202)
 
 
 async def handle_cancel_run(request: web.Request) -> web.Response:
@@ -820,6 +1216,9 @@ async def handle_cancel_run(request: web.Request) -> web.Response:
             status=409,
         )
     run_control.request_cancel(run_id)
+    # Durable twin of the in-memory flag: a restart must not lose a pending
+    # cancel (791b3 S5). ``run_control`` stays for connection syncs.
+    manager.request_cancel(run_id=run_id, owner=owner, reason="user_cancelled")
     return web.json_response({"status": "cancelling", "run_id": run_id}, status=202)
 
 

@@ -565,6 +565,8 @@ async def admit_due(
                 schedule.workflow_id,
                 schedule.owner,
                 run_id=run_id,
+                source="timing",
+                correlation_id=correlation or occurrence_id,
             )
         except Exception as exc:  # noqa: BLE001 - recorded on the occurrence
             store.skip(occurrence_id, f"admission-error:{exc}")
