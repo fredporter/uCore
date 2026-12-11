@@ -13,7 +13,10 @@ gate would notice. This check makes the guide set canonical:
 - each redirected source carries the matching ``superseded-by`` banner;
 - no guide links into ``docs/archive``, ``docs/archived`` or ``docs/legacy``;
 - the canonical index ``docs/UDOS_DOCUMENTATION.md`` has no broken local link and
-  every ``guides/*.md`` target it names exists.
+  every ``guides/*.md`` target it names exists;
+- the environment guides (``QUICKSTART``, ``INSTALL_MACOS``, ``RECOVERY``,
+  ``OFFLINE_MODELS_APPS_AND_SKILLS``) are listed in the canonical index, so the
+  beginner setup/recovery set cannot silently drop out of it (K08).
 
     python3 scripts/check_documentation_guides.py
 """
@@ -29,6 +32,15 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDES = ROOT / "docs" / "guides"
 INDEX = GUIDES / "README.md"
 CANONICAL_INDEX = ROOT / "docs" / "UDOS_DOCUMENTATION.md"
+
+# Environment guides every beginner/recovery entry point must list in the
+# canonical index (K08 subtask 7). Task guides stay recommended, not required.
+ENVIRONMENT_GUIDES = (
+    "QUICKSTART.md",
+    "INSTALL_MACOS.md",
+    "RECOVERY.md",
+    "OFFLINE_MODELS_APPS_AND_SKILLS.md",
+)
 
 REDIRECT_HEADING = "## Superseded pages and their redirects"
 MARKER = "superseded-by:"
@@ -196,6 +208,13 @@ def check_canonical_index(index_path: Path | None = None) -> list[str]:
 
     guides_dir = (index_path.parent / "guides").resolve()
     errors: list[str] = []
+    listed = {Path(target).name for target in _local_targets(text)}
+    for guide in ENVIRONMENT_GUIDES:
+        if guide not in listed:
+            errors.append(
+                f"{_rel(index_path)}: environment guide guides/{guide} "
+                "is not listed in the canonical index"
+            )
     for target in _local_targets(text):
         if any(part in FORBIDDEN_DIRS for part in Path(target).parts):
             errors.append(

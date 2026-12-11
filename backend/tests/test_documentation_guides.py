@@ -113,6 +113,45 @@ def test_broken_canonical_index_link_is_reported(tmp_path):
     assert any("broken link to guides/missing.md" in finding for finding in findings)
 
 
+def build_canonical_index(tmp_path: Path, listed: tuple[str, ...]):
+    docs = tmp_path / "docs"
+    (docs / "guides").mkdir(parents=True)
+    for name in listed:
+        (docs / "guides" / name).write_text("# Guide\n", encoding="utf-8")
+    index = docs / "UDOS_DOCUMENTATION.md"
+    links = "\n".join(f"- [g](guides/{name})" for name in listed)
+    index.write_text(f"# uDos Documentation\n\n{links}\n", encoding="utf-8")
+    return index
+
+
+def test_environment_guides_listed_in_canonical_index_pass(tmp_path):
+    check = load_check("check_documentation_guides")
+    index = build_canonical_index(
+        tmp_path,
+        (
+            "QUICKSTART.md",
+            "INSTALL_MACOS.md",
+            "RECOVERY.md",
+            "OFFLINE_MODELS_APPS_AND_SKILLS.md",
+        ),
+    )
+    assert check.check_canonical_index(index_path=index) == []
+
+
+def test_unlisted_environment_guide_is_reported(tmp_path):
+    check = load_check("check_documentation_guides")
+    index = build_canonical_index(
+        tmp_path,
+        ("QUICKSTART.md", "INSTALL_MACOS.md", "RECOVERY.md"),
+    )
+    findings = check.check_canonical_index(index_path=index)
+    assert any(
+        "environment guide guides/OFFLINE_MODELS_APPS_AND_SKILLS.md "
+        "is not listed in the canonical index" in finding
+        for finding in findings
+    )
+
+
 def test_canonical_index_guide_outside_guides_is_reported(tmp_path):
     check = load_check("check_documentation_guides")
     docs = tmp_path / "docs"
