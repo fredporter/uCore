@@ -335,6 +335,42 @@
       "note": "Discovered 2026-12-10. Not installable until its release is reviewed."
     },
     {
+      "id": "ucode2",
+      "name": "uCode2",
+      "type": "application",
+      "owner": "Product owners - Experiment",
+      "review_status": "discovered-unqualified",
+      "licence": "unknown",
+      "description": "Experimental spatial converter and voxel export CLI.",
+      "provenance": {
+        "source": "remote-only (no local checkout at ~/Code/uCode2)",
+        "attribution": "Recorded in the extension register (C04 S2, 2026-12-11); no licence review has been recorded."
+      },
+      "release": {
+        "source": "host-tool",
+        "host_path": "~/Code/uCode2",
+        "version": null,
+        "signature": null
+      },
+      "platform": {
+        "os": [
+          "macos",
+          "linux"
+        ],
+        "cpu": [
+          "arm64",
+          "x86_64"
+        ]
+      },
+      "requirements": {
+        "host_tools": [],
+        "runtime": "undeclared",
+        "disk_bytes": 0
+      },
+      "conflicts_with": [],
+      "note": "Added 2026-12-11 by C04 to match EXTENSION_REGISTER.md. Remote-only: no local checkout exists at ~/Code/uCode2. Not installable until its release is reviewed."
+    },
+    {
       "id": "skill-ask_vault",
       "name": "Ask Vault",
       "type": "skill",

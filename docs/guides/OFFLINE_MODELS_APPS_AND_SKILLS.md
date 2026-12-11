@@ -9,7 +9,7 @@ There are three different things on this page, and they behave differently:
 | Thing | Who owns the bytes | Status |
 | --- | --- | --- |
 | Ollama and its models | The host — Ollama installed on your machine | **Installed / provided by host** |
-| Applications (in the catalogue) | uCore stages a verified copy under `UDOS_HOME/apps/<id>` | **Installed** as a catalogue (47 entries); execution **Unavailable** (A02) |
+| Applications (in the catalogue) | uCore stages a verified copy under `UDOS_HOME/apps/<id>` | **Installed** as a catalogue (48 entries); execution **Unavailable** (A02) |
 | Skills (38 in the catalogue) | Host-provided builtin skills | **Installed / provided by host**, enable/disable gated |
 
 ## Local models: Ollama is host-provided
@@ -44,13 +44,13 @@ There are three different things on this page, and they behave differently:
 ## Applications: a reviewed catalogue, most of it not installable
 
 The catalogue (`config/app-catalogue.json`, checked by
-`scripts/check_app_catalogue.py`) holds **47 entries**: 1 reviewed
-application (Ollama, host-provided as above), **8 `discovered-unqualified`
+`scripts/check_app_catalogue.py`) holds **48 entries**: 1 reviewed
+application (Ollama, host-provided as above), **9 `discovered-unqualified`
 applications** (uCode Studio, uCore Publish, HomeNook, uCode+ Studio,
-Groovebox, Sonic Screwdriver, uCoreGoo Bridge, SnackMachine), and 38 reviewed
+Groovebox, Sonic Screwdriver, uCoreGoo Bridge, SnackMachine, uCode2), and 38 reviewed
 skills (below).
 
-- **Discovered-unqualified means never installable.** Those 8 entries exist so
+- **Discovered-unqualified means never installable.** Those 9 entries exist so
   their owner is visible. They have no reviewed licence/version/signature and
   the installer refuses them before writing a byte. Any guide, badge or memory
   that says they can be installed from here is wrong until a catalogue review
