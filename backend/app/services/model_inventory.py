@@ -30,10 +30,19 @@ MAX_CHANGES = 500
 _LOCK = threading.Lock()
 
 # Providers that cannot be listed from a public endpoint. Availability is not tracked.
+# Muse entries carry official Meta pricing (Ember 1.1: $0.07/$0.35 per
+# million input/output tokens, no long-context surcharge); Vercel AI Gateway
+# passes the same token prices through with zero markup.
 DECLARED = (
     {"id": "cline-pass/glm-5.3-flash", "provider": "cline-pass", "name": "ClinePass: GLM 5.3 Flash"},
     {"id": "cline-pass/deepseek-v4.1-flash", "provider": "cline-pass", "name": "ClinePass: DeepSeek V4.1 Flash"},
     {"id": "copilot", "provider": "copilot", "name": "GitHub Copilot (interactive only)"},
+    {"id": "muse-ember-1.1", "provider": "meta", "name": "Meta: Muse Ember 1.1",
+     "prompt_per_million": 0.07, "completion_per_million": 0.35},
+    {"id": "muse-wonder", "provider": "meta", "name": "Meta: Muse Wonder (planning)"},
+    {"id": "meta/muse-ember-1.1", "provider": "vercel", "name": "Vercel AI Gateway: Muse Ember 1.1",
+     "prompt_per_million": 0.07, "completion_per_million": 0.35},
+    {"id": "meta/muse-wonder", "provider": "vercel", "name": "Vercel AI Gateway: Muse Wonder"},
 )
 
 
@@ -158,8 +167,8 @@ def _save(data: dict[str, Any]) -> None:
 
 
 def _declared() -> list[dict[str, Any]]:
-    return [{**item, "free": False, "prompt_per_million": None, "completion_per_million": None,
-             "context": None, "tools": None} for item in DECLARED]
+    return [{"free": False, "prompt_per_million": None, "completion_per_million": None,
+             "context": None, "tools": None, **item} for item in DECLARED]
 
 
 def refresh(sources: dict[str, Callable[[], list[dict[str, Any]]]] | None = None,
