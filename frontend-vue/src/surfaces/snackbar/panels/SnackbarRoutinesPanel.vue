@@ -19,13 +19,29 @@
         <small v-if="job.last_result?.timestamp">Last attempt {{ formatTime(job.last_result.timestamp) }}</small>
         <small v-if="job.last_result?.next_retry">Next retry {{ formatTime(job.last_result.next_retry) }}</small>
         <small v-if="job.last_result?.state === 'needs_approval'">A local administrator can approve this run.</small>
+        <small v-else-if="job.last_result?.state === 'held-uncertain'" class="routine-error">
+          This run is held for an operator: the outcome is uncertain, so it was not replayed automatically.
+          Tick the box below to run it once manually.
+        </small>
         <small v-else-if="job.last_result?.error" class="routine-error">{{ job.last_result.error }}</small>
-        <button v-if="['needs_approval', 'failed'].includes(job.last_result?.state || '')"
-          type="button" class="usx-btn routine-run" :disabled="!!runningJob"
-          @click="runRoutine(job)">
-          <UIcon name="play_arrow" aria-hidden="true" />
-          {{ runningJob === job.skill_id ? 'Running…' : job.last_result?.state === 'needs_approval' ? 'Approve & run once' : 'Retry once' }}
-        </button>
+        <template v-if="['needs_approval', 'failed', 'held-uncertain'].includes(job.last_result?.state || '')">
+          <label class="routine-confirm">
+            <input
+              type="checkbox"
+              :checked="confirmedJobs.has(job.skill_id)"
+              :disabled="!!runningJob"
+              @change="toggleConfirm(job.skill_id, $event)"
+            />
+            Confirm: run {{ job.skill_id.replaceAll('_', ' ') }} once with its configured settings. This may change files or local data.
+          </label>
+          <button
+            type="button" class="usx-btn routine-run"
+            :disabled="!!runningJob || !confirmedJobs.has(job.skill_id)"
+            @click="runRoutine(job)">
+            <UIcon name="play_arrow" aria-hidden="true" />
+            {{ runningJob === job.skill_id ? 'Running…' : job.last_result?.state === 'failed' ? 'Retry once' : 'Approve & run once' }}
+          </button>
+        </template>
       </li>
     </ul>
     <p v-if="runNotice" :role="runFailed ? 'alert' : 'status'">{{ runNotice }}</p>
@@ -70,7 +86,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { onMounted, reactive, ref } from "vue";
 import { UCORE_BASE } from "../../../api/base";
 import { useWorkflowStore } from "../../../stores/workflow";
 import UIcon from "../../../skills/atoms/UIcon.vue";
@@ -91,11 +107,20 @@ const error = ref("");
 const runningJob = ref("");
 const runNotice = ref("");
 const runFailed = ref(false);
+// In-panel confirmation replaces the native `window.confirm` dialog, whose
+// blocking prompt was the reported "tick box not working" surface: the tick
+// is visible, testable, and the button stays disabled until it is set.
+const confirmedJobs = reactive(new Set<string>());
+
+function toggleConfirm(skillId: string, event: Event) {
+  const checked = (event.target as HTMLInputElement).checked;
+  if (checked) confirmedJobs.add(skillId);
+  else confirmedJobs.delete(skillId);
+}
 
 async function runRoutine(job: Routine) {
   if (runningJob.value) return;
-  const name = job.skill_id.replaceAll("_", " ");
-  if (!window.confirm(`Run ${name} once with its configured settings? This may change files or local data.`)) return;
+  if (!confirmedJobs.has(job.skill_id)) return;
   runningJob.value = job.skill_id;
   runNotice.value = "";
   runFailed.value = false;
@@ -114,6 +139,7 @@ async function runRoutine(job: Routine) {
     runFailed.value = true;
     runNotice.value = exc instanceof Error ? exc.message : "Could not run this routine.";
   } finally {
+    confirmedJobs.delete(job.skill_id);
     await load();
     runningJob.value = "";
   }
@@ -211,6 +237,7 @@ onMounted(() => {
 .intake-check select { max-width: 100%; }
 .intake-check .routine-list strong { text-transform: none; }
 .routine-run { justify-self: start; }
+.routine-confirm { display: flex; align-items: flex-start; gap: var(--usx-spacing-xs); color: var(--usx-color-on-surface-muted); }
 .routine-list small { color: var(--usx-color-on-surface-muted); }
 .routine-list .routine-error { color: var(--usx-color-danger); }
 </style>
