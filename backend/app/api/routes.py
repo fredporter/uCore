@@ -736,6 +736,8 @@ def register_routes(app: web.Application) -> None:
 
         register_catalogue_routes(app)
         log.debug("Application catalogue API routes registered")
+    except ImportError as e:
+        log.debug("Application catalogue routes not available: %s", e)
 
     # ── Isolated App Executor API (A02/C05 runs) ───────────────────────
     try:
@@ -745,8 +747,6 @@ def register_routes(app: web.Application) -> None:
         log.debug("App run API routes registered")
     except ImportError as e:
         log.debug("App run routes not available: %s", e)
-    except ImportError as e:
-        log.debug("Application catalogue routes not available: %s", e)
 
     # ── Publishing & Library Delivery API ─────────────────────────────
     try:
