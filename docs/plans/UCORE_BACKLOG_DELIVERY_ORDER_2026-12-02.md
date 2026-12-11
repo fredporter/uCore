@@ -655,3 +655,38 @@ assigned in pass 1); state at `$UDOS_HOME/runtime/curation/curation.db`
 (remove = delete that visible file). **K10 is not closed** pending K09.
 No board rows were moved by this amendment; the edges above are the
 record the board takes.
+
+Amendment 2026-12-11 (K11 round): `fb070` K11 keeps its physical Act-17
+row but ships a bounded first pass now (the K10/K14 precedent — a bounded
+pass may precede its gate, closure may not; Wave-5 cluster
+`K09 → K10 → K11 → K14`). Edges recorded (board operator creates; no rows
+moved): `fb070` **After `8707b` K10** (hard, already recorded above —
+satisfied-by-code for this pass: the `ucore.curation/1` report schema +
+classify labels are on `main` and are the package builder's content
+contract; hard for closure — `8707b` itself is unclosed pending K09);
+soft/satisfied **After `7e8b4` C02** (already recorded — seed content
+needs the K1 disposition) and **After `9a836` N01** (already recorded,
+satisfied-by-code); **new: soft After `ec4f6` K03** (satisfied-by-code —
+the editions/overlay contracts shipped; mirrors K10's recorded edge; the
+seed installs into the user vault only, never canon; K03/`ec4f6` stays a
+separate owner); **new: hard-for-closure After `a46e5` K09**, recorded
+explicitly though transitive via K10 — exactly the treatment K14 got
+("transitive via K11 but recorded explicitly"). Explicitly no edge:
+`40b08` A03 (Act-18, physically next — adjacency must not be read as
+"After", the K06/F10 amendment precedent); `90aa6` K12 is after
+K10+K03 only (may run parallel; it later supplies corpus candidates *into*
+K11's package shape — a content follower, not a prerequisite). Followers:
+`2c647` K14 (Act-12) hard-After `fb070` (already recorded) — K14 closure
+still waits on K11 closure + `ec4f6` + `a46e5`; `3f392` K13: no new edge.
+Operator decisions adopted as recommended defaults (D1–D6): edges-only
+at Act-17, no rows moved; seed endpoint vault-only, reset tasks behind
+explicit `seed_tasks: true`, `_seed_user_tasks` retained
+demo/maintainer-only and existence-guarded; receipt at
+`$UDOS_HOME/data/seed_install.json` keyed by resolved vault path;
+content scope stays 2 files (enriched entry page only); backend-only
+pass 1 (no setup UI, nothing auto-triggers seeding); bounded pass ≠
+closure. **K11 is not closed** pending `8707b` closure ⇔ `a46e5` K09.
+Note: the delivery-order "References, not work" list still names `fb070`
+(dispatching this card is the board operator's call, recorded here as
+the bounded-pass precedent). No board rows were moved by this amendment;
+the edges above are the record the board takes.

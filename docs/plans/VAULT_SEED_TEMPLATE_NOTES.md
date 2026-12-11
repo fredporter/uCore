@@ -61,6 +61,41 @@ against a disposable Vault with an edited starter file. Keep planning notes
 beside the authored template. The seed installs the files explicitly listed
 in its plate.
 
+## Seed package manifest, installer and receipt (K11, 2026-12-11)
+
+The Personal Vault seed (`plates/vault/user_vault_seed.yaml`, v3.1.0) is a
+distribution-ready package (`ucore-seed-vault/1`), not just a plate:
+
+- The plate carries a top-level `seed_package:` block (schema, `seed_id`,
+  `licence: CC0-1.0`, provenance `{source: builtin, upstream: uCore}`) beside
+  `plate:` — the plate renderer never sees it.
+- `plates/vault/user_vault_seed.manifest.json` pins every file's SHA-256 and
+  size plus a digest over `{schema, seed_id, version, licence, files}`.
+  Regenerate with `python3 scripts/check_seed_vault.py --write`; verify with
+  `python3 scripts/check_seed_vault.py`. The builder
+  (`backend/app/services/seed_vault.py`) stages the files and runs them
+  through the K10 curation pipeline as shared items: the build is refused
+  unless every file classifies `seed`, validates `ok`, and is not a
+  duplicate — so a credential/home-path leak or an unlicensed file fails
+  the gate by name. Installed files carry licence frontmatter; the staged
+  bytes are the installed bytes.
+- Install is preview/apply (`POST /api/user/workflow/seed`, authenticated
+  non-guest; `{"preview": true}` writes nothing) or
+  `scripts/user_vault_recovery.py repair`. Per file: `create` (absent),
+  `unchanged` (identical), `upgrade` (differs from the seed but still equals
+  the receipt — never edited by the user), `conflict` (user edit — never
+  overwritten), `foreign` (case-variant/symlink/non-file in the way).
+  Ownership is recorded atomically in `$UDOS_HOME/data/seed_install.json`
+  keyed by the resolved vault path; a missing or tampered receipt fails
+  safe (differing files become conflicts). Downgrades are refused.
+- The seed endpoint installs vault docs only. The four technical Sandbox
+  tasks and the Daily Review workflow are seeded by reset only behind
+  explicit `{"seed_tasks": true}` (and by `flow_prune.py --reset-seed`);
+  `_seed_user_tasks` is demo/maintainer-only and existence-guarded.
+- Closure note: this bounded pass does not close K11 (`fb070`); closure
+  waits on `8707b` K10 closing, which waits on `a46e5` K09. See
+  `docs/handovers/K11_SEED_USER_VAULT_2026-12-11.md`.
+
 ## Scheduled workflow seed demo
 
 From the uCore checkout, run the optional demo with local Ollama and the

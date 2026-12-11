@@ -28,6 +28,10 @@ Every guide in this set labels what it describes with one of these statuses. The
 
 Profiles and drafts are local. Selected connected data is exchanged only after you configure and run/enable its connection.
 
+## Starter vault seed
+
+A fresh User Vault starts with a small, offline seed: `Sandbox/README.md` (your first Binder, first note, capture-with-citation, and where things live) and `Memory/README.md`. The seed is a digest-pinned, CC0-1.0 package (`plates/vault/user_vault_seed.yaml` v3.1.0 beside its manifest); installing it never overwrites a file you edited — edited files are reported as conflicts and left untouched, and only files still byte-identical to what was installed can be upgraded. Ownership is recorded in `$UDOS_HOME/data/seed_install.json`; deleting it fails safe (edited files simply read as conflicts). Nothing auto-runs: the seed endpoint is explicit, authenticated, and previewable (`{"preview": true}` writes nothing), and it installs vault documents only — the technical starter tasks are no longer reseeded automatically. Details: the K11 handover (`docs/handovers/K11_SEED_USER_VAULT_2026-12-11.md`).
+
 ## Connect a small collection first
 
 The steps live in one place — [Connect an account and sync](CONNECT_ACCOUNTS_AND_SYNC.md) — which is the single source for connection setup, the round-trip check, and the current qualification limits. This hub links there instead of restating the steps, so the two cannot drift apart.
