@@ -24,6 +24,12 @@ from app.menu.system_snacks import (
     run_system_snack,
 )
 from app.models.snack import SnackPriority, SnackType
+from app.services.cogsend_snacks import (
+    SCHEDULE_SNACK,
+    SYNC_SNACK,
+    deliver_cogsend_snack,
+    queue_cogsend_snack,
+)
 from app.services.snackbar_orchestrator import SnackbarOrchestrator
 
 # Shared service instance
@@ -78,6 +84,8 @@ def register_snack_routes(app: web.Application) -> None:
     app.router.add_get("/api/snacks/system", list_system)
     app.router.add_get("/api/snacks/system/badges", list_system_badges)
     app.router.add_post("/api/snacks/system/{snack_id}/run", run_system)
+    app.router.add_post("/api/snacks/cogsend", queue_cogsend)
+    app.router.add_post("/api/snacks/cogsend/{snack_id}/deliver", deliver_cogsend)
     app.router.add_get("/api/snacks/clipboard", _local_clipboard(list_clipboard))
     app.router.add_get("/api/snacks/clipboard/search", _local_clipboard(search_clipboard))
     app.router.add_post("/api/snacks/clipboard/capture", _local_clipboard(capture_clipboard))
@@ -210,6 +218,50 @@ async def run_system(request: web.Request) -> web.Response:
     )
     status = 200 if result.get("status") == "success" else 400
     return web.json_response(result, status=status)
+
+
+async def queue_cogsend(request: web.Request) -> web.Response:
+    """POST /api/snacks/cogsend — queue a CogSend schedule/sync task snack."""
+    try:
+        data = await request.json()
+    except Exception:
+        return web.json_response({"error": "Invalid JSON body"}, status=400)
+    kind = str(data.get("snack") or "")
+    if kind not in {SCHEDULE_SNACK, SYNC_SNACK}:
+        return web.json_response(
+            {"error": f"snack must be {SCHEDULE_SNACK} or {SYNC_SNACK}"}, status=400
+        )
+    try:
+        priority = SnackPriority[str(data.get("priority") or "NORMAL").upper()]
+    except KeyError:
+        return web.json_response({"error": "Invalid priority"}, status=400)
+    try:
+        snack = queue_cogsend_snack(
+            _orch,
+            kind,
+            workspace=str(data.get("workspace") or ""),
+            feed_id=str(data.get("feed_id") or ""),
+            run_at=str(data.get("run_at") or ""),
+            connection_ids=data.get("connection_ids") or [],
+            task_id=str(data.get("task_id") or ""),
+            cronova_run=str(data.get("cronova_run") or ""),
+            priority=priority,
+        )
+    except ValueError as error:
+        return web.json_response({"error": str(error)}, status=400)
+    return web.json_response(snack.model_dump(mode="json"), status=201)
+
+
+async def deliver_cogsend(request: web.Request) -> web.Response:
+    """POST /api/snacks/cogsend/{snack_id}/deliver — execute a queued CogSend snack."""
+    snack_id = request.match_info.get("snack_id", "")
+    try:
+        snack = await deliver_cogsend_snack(_orch, snack_id)
+    except Exception as error:  # noqa: BLE001 - surfaced to the queue caller
+        return web.json_response({"error": str(error)}, status=502)
+    if snack is None:
+        return web.json_response({"error": "Snack not found"}, status=404)
+    return web.json_response(snack.model_dump(mode="json"))
 
 
 async def list_clipboard(request: web.Request) -> web.Response:

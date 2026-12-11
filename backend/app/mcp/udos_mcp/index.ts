@@ -170,6 +170,60 @@ export function createServer(): McpServer {
     async () => read("/api/gridsmith/tools"),
   );
 
+  const workspaceName = z.string().min(1).max(32).regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/);
+
+  server.registerTool(
+    "social.workspaces.list",
+    { description: "List uSocial workspaces and their setup state (no secrets).", inputSchema: z.object({}) },
+    async () => read("/api/system/social/workspaces"),
+  );
+
+  server.registerTool(
+    "social.media.list",
+    {
+      description: "List CogSend/R2 and local vault media for one uSocial workspace.",
+      inputSchema: z.object({ workspace: workspaceName }),
+    },
+    async ({ workspace }) =>
+      read(`/api/system/social/workspaces/${encodeURIComponent(workspace)}/media`),
+  );
+
+  server.registerTool(
+    "social.queue.list",
+    {
+      description: "List upcoming and recent CogSend deliveries for one workspace.",
+      inputSchema: z.object({
+        workspace: workspaceName,
+        limit: z.number().int().min(1).max(500).optional(),
+      }),
+    },
+    async ({ workspace, limit }) =>
+      read(
+        `/api/system/social/workspaces/${encodeURIComponent(workspace)}/queue` +
+          (limit ? `?limit=${limit}` : ""),
+      ),
+  );
+
+  server.registerTool(
+    "social.connections.list",
+    {
+      description: "List connected social accounts (ids, platforms, handles) for one workspace.",
+      inputSchema: z.object({ workspace: workspaceName }),
+    },
+    async ({ workspace }) =>
+      read(`/api/system/social/workspaces/${encodeURIComponent(workspace)}/connections`),
+  );
+
+  server.registerTool(
+    "social.feed.get",
+    {
+      description: "Read one workspace publication feed: title, meta description, tags, CTA and media refs.",
+      inputSchema: z.object({ workspace: workspaceName }),
+    },
+    async ({ workspace }) =>
+      read(`/api/system/social/workspaces/${encodeURIComponent(workspace)}/feed`),
+  );
+
   return server;
 }
 

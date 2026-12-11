@@ -34,7 +34,7 @@ def workspace_app(tmp_path, monkeypatch):
     monkeypatch.setattr(api.settings, "vault_root", tmp_path / "Vault")
     secrets = {}
     monkeypatch.setattr(api, "get_store", lambda: SimpleNamespace(
-        get=secrets.get,
+        get=lambda name, **_: secrets.get(name),
         set=lambda name, value, **_: secrets.update({name: value}),
         save=lambda: None,
     ))
@@ -156,6 +156,75 @@ async def test_sync_hashes_local_media_and_keeps_receipts(workspace_app):
     runner.reset_mock()
     await api.manage_workspace(request(app, action="sync"))
     runner.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_feed_schedule_creates_draft_and_writes_receipt(workspace_app, monkeypatch):
+    app, _ = workspace_app
+    await api.create_workspace(request(app, {"name": "studio", "account_id": ACCOUNT}))
+    vault = api.settings.shared_vault_root / "studio-social"
+    await api.manage_workspace(request(
+        app,
+        {
+            "title": "Opening night",
+            "meta_description": "Book for opening night.",
+            "body": "The doors open at seven.",
+            "tags": ["theatre"],
+            "status": "ready",
+            "media": [],
+        },
+        action="feed-item",
+    ))
+    feed_id = api._feed_items(vault)[0]["id"]
+    await api.manage_workspace(request(
+        app, {"api_key": "cog_test_key_1234567890"}, action="save-api-key"
+    ))
+    await api.manage_workspace(request(
+        app, {"url": "https://usocialfeed-studio.example.workers.dev"}, action="settings"
+    ))
+
+    calls = []
+
+    async def fake_cogsend(workspace, method, path, **kwargs):
+        calls.append((method, path, kwargs.get("json_body")))
+        if path == "/api/drafts":
+            return {"draft": {"id": "draft-1"}}
+        if path.endswith("/schedule"):
+            return {"targets": [{"id": "delivery-1"}]}
+        raise AssertionError(path)
+
+    monkeypatch.setattr(api, "_cogsend_request", fake_cogsend)
+    result = await api.manage_workspace(request(
+        app,
+        {
+            "feed_id": feed_id,
+            "run_at": "2026-12-12T09:00:00Z",
+            "connection_ids": ["conn-1"],
+            "task_id": "task-1",
+            "cronova_run": "cron-9",
+        },
+        action="feed-schedule",
+    ))
+    record = json.loads(result.text)
+    assert record["draft_id"] == "draft-1"
+    assert record["delivery_ids"] == ["delivery-1"]
+    assert record["manifest"].startswith("manifests/")
+    assert (vault / record["manifest"]).is_file()
+    assert calls[0][1] == "/api/drafts"
+    assert calls[1][1].endswith("/schedule")
+    assert calls[1][2]["runAt"] == "2026-12-12T09:00:00+00:00"
+
+
+@pytest.mark.asyncio
+async def test_cogsend_actions_require_saved_key(workspace_app):
+    app, _ = workspace_app
+    await api.create_workspace(request(app, {"name": "studio", "account_id": ACCOUNT}))
+    with pytest.raises(web.HTTPBadRequest):
+        await api.manage_workspace(request(
+            app,
+            {"title": "Hi", "body": "Hello", "connection_ids": ["c1"]},
+            action="draft-create",
+        ))
 
 
 @pytest.mark.asyncio

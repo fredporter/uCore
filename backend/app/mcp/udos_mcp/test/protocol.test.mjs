@@ -17,6 +17,11 @@ const fixtures = {
   "/api/workflow/tasks?scope=all": { tasks: [], count: 0, scope: "all" },
   "/api/knowledge/search?q=mcp&limit=5": { results: [], count: 0 },
   "/api/gridsmith/tools": { tools: ["grid.create"] },
+  "/api/system/social/workspaces": { workspaces: [{ name: "fred-porter" }] },
+  "/api/system/social/workspaces/fred-porter/media": { items: [], warning: "" },
+  "/api/system/social/workspaces/fred-porter/queue?limit=25": { deliveries: [] },
+  "/api/system/social/workspaces/fred-porter/connections": { connections: [] },
+  "/api/system/social/workspaces/fred-porter/feed": { items: [] },
 };
 
 let api;
@@ -58,6 +63,11 @@ test("advertises only the approved read-only surface", async () => {
     "developer.repository.status",
     "flow.tasks.list",
     "knowledge.search",
+    "social.connections.list",
+    "social.feed.get",
+    "social.media.list",
+    "social.queue.list",
+    "social.workspaces.list",
     "system.health.get",
   ]);
 });
@@ -75,6 +85,11 @@ test("calls each backing API with bounded encoded arguments", async () => {
     ["flow.tasks.list", { scope: "all" }],
     ["knowledge.search", { query: "mcp", limit: 5 }],
     ["code.grid.tools.list", {}],
+    ["social.workspaces.list", {}],
+    ["social.media.list", { workspace: "fred-porter" }],
+    ["social.queue.list", { workspace: "fred-porter", limit: 25 }],
+    ["social.connections.list", { workspace: "fred-porter" }],
+    ["social.feed.get", { workspace: "fred-porter" }],
   ];
   for (const [name, args] of calls) {
     const response = await client.callTool({ name, arguments: args });

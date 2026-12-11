@@ -428,27 +428,62 @@ def _local_media(vault: Path, workspace_name: str) -> list[dict[str, Any]]:
     return items
 
 
-async def _cogsend_media(workspace: dict) -> tuple[list[dict[str, Any]], str]:
-    key = get_store().get(_api_key_name(workspace["name"]))
+def _cogsend_key(workspace: dict, actor: str = "socials-workspace") -> str:
+    """Read the workspace CogSend key from the secret store (audited, never returned)."""
+    key = get_store().get(_api_key_name(workspace["name"]), actor=actor)
     if not key:
-        return [], "Save a CogSend API key in Workspace settings to view the Cloudflare media library."
+        raise web.HTTPBadRequest(
+            text="Save a CogSend API key in Workspace settings first."
+        )
     if not workspace["url"]:
-        return [], "Save the workspace URL before loading the Cloudflare media library."
-    timeout = aiohttp.ClientTimeout(total=15)
+        raise web.HTTPBadRequest(text="Save the workspace URL before calling CogSend.")
+    return key
+
+
+async def _cogsend_request(
+    workspace: dict,
+    method: str,
+    path: str,
+    *,
+    actor: str = "socials-workspace",
+    json_body: Any = None,
+    form: aiohttp.FormData | None = None,
+    timeout: float = 30,
+) -> Any:
+    """One authenticated CogSend REST call; the key never leaves this module."""
+    key = _cogsend_key(workspace, actor)
+    headers = {"Authorization": f"Bearer {key}"}
     try:
-        async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.get(
-                f"{workspace['url']}/api/media?limit=100",
-                headers={"Authorization": f"Bearer {key}"},
+        async with aiohttp.ClientSession(
+            timeout=aiohttp.ClientTimeout(total=timeout)
+        ) as session:
+            async with session.request(
+                method,
+                f"{workspace['url']}{path}",
+                headers=headers,
+                json=json_body,
+                data=form,
             ) as response:
                 text = await response.text()
                 if not response.ok:
                     raise web.HTTPBadGateway(
-                        text=f"CogSend media request failed ({response.status}): {text[:300]}"
+                        text=f"CogSend {method} {path} failed ({response.status}): {text[:300]}"
                     )
-                payload = json.loads(text)
+                return json.loads(text) if text.strip() else {}
+    except web.HTTPException:
+        raise
     except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as error:
-        raise web.HTTPBadGateway(text=f"Could not load the CogSend media library: {error}") from error
+        raise web.HTTPBadGateway(
+            text=f"Could not reach CogSend at {path}: {error}"
+        ) from error
+
+
+async def _cogsend_media(workspace: dict) -> tuple[list[dict[str, Any]], str]:
+    if not get_store().get(_api_key_name(workspace["name"])):
+        return [], "Save a CogSend API key in Workspace settings to view the Cloudflare media library."
+    if not workspace["url"]:
+        return [], "Save the workspace URL before loading the Cloudflare media library."
+    payload = await _cogsend_request(workspace, "GET", "/api/media?limit=100")
     rows = payload.get("items") if isinstance(payload, dict) else []
     if not isinstance(rows, list):
         rows = []
@@ -550,12 +585,10 @@ async def workspace_media(request: web.Request) -> web.Response:
 async def workspace_media_content(request: web.Request) -> web.Response:
     _local(request)
     _, workspace, _ = _load_workspace(request.match_info["name"])
-    key = get_store().get(_api_key_name(workspace["name"]))
-    if not key or not workspace["url"]:
-        raise web.HTTPNotFound(text="CogSend media access is not configured.")
     storage_key = request.match_info["key"]
     if "/" in storage_key or "\\" in storage_key:
         raise web.HTTPBadRequest(text="Invalid CogSend media key.")
+    key = _cogsend_key(workspace)
     timeout = aiohttp.ClientTimeout(total=30)
     try:
         async with aiohttp.ClientSession(timeout=timeout) as session:
@@ -574,6 +607,177 @@ async def workspace_media_content(request: web.Request) -> web.Response:
     return web.Response(body=body, content_type=content_type)
 
 
+def _draft_id(payload: Any) -> str:
+    draft = payload.get("draft") if isinstance(payload, dict) else None
+    if isinstance(draft, dict) and draft.get("id"):
+        return str(draft["id"])
+    if isinstance(payload, dict) and payload.get("id"):
+        return str(payload["id"])
+    raise web.HTTPBadGateway(text="CogSend did not return a draft id.")
+
+
+def _connection_ids(body: dict) -> list[str]:
+    raw = body.get("connection_ids") or body.get("connectionIds") or []
+    if isinstance(raw, str):
+        raw = [part.strip() for part in raw.split(",")]
+    if not isinstance(raw, list):
+        raise web.HTTPBadRequest(text="connection_ids must be a list.")
+    ids = [str(value).strip() for value in raw if str(value).strip()]
+    if not ids or len(ids) > 50:
+        raise web.HTTPBadRequest(text="Select at least one connected account.")
+    return ids
+
+
+def _iso_run_at(body: dict) -> str:
+    raw = str(body.get("run_at") or body.get("runAt") or "").strip()
+    try:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        raise web.HTTPBadRequest(
+            text="run_at must be an ISO 8601 timestamp."
+        ) from None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc).isoformat()
+
+
+def _record_evidence(task_id: Any, title: str, detail: str, refs: list[str]) -> None:
+    """Best-effort uFlow evidence; scheduling must not fail because evidence did."""
+    if not task_id or not isinstance(task_id, str):
+        return
+    try:
+        from app.flow.task_evidence import EvidenceError, append
+
+        append(
+            task_id,
+            kind="run",
+            title=title,
+            detail=detail,
+            actor="cogsend-schedule",
+            refs=refs,
+            capabilities=["social.schedule"],
+        )
+    except Exception as error:  # noqa: BLE001 - evidence is advisory here
+        if "EvidenceError" in type(error).__name__:
+            log.warning("CogSend evidence skipped for task %s: %s", task_id, error)
+        else:
+            log.warning("CogSend evidence failed for task %s: %s", task_id, error)
+
+
+def _write_manifest(vault: Path, record: dict[str, Any]) -> Path:
+    manifests = vault / "manifests"
+    manifests.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    path = manifests / f"{stamp}-{record.get('feed_id') or 'post'}.md"
+    lines = [
+        "---",
+        yaml.safe_dump(record, sort_keys=False, allow_unicode=True).strip(),
+        "---",
+        "",
+        f"# {record.get('title') or 'Social post'}",
+        "",
+        f"- workspace: {record.get('workspace')}",
+        f"- CogSend draft: {record.get('draft_id')}",
+        f"- scheduled for: {record.get('run_at')}",
+        f"- deliveries: {', '.join(record.get('delivery_ids') or []) or 'none'}",
+        "",
+    ]
+    path.write_text("\n".join(lines), encoding="utf-8")
+    return path
+
+
+async def _upload_local_media(
+    workspace: dict, vault: Path, draft_id: str, refs: list[str]
+) -> list[str]:
+    """Upload vault files named by a feed item; CogSend keys are reused instead."""
+    uploaded: list[str] = []
+    inventory = {item["path"]: item for item in _local_media(vault, workspace["name"])}
+    for ref in refs:
+        if ref.startswith("social/") or "/" not in ref and ref not in inventory:
+            continue
+        item = inventory.get(ref)
+        if item is None:
+            continue
+        path = vault / item["path"]
+        form = aiohttp.FormData()
+        form.add_field(
+            "files",
+            path.read_bytes(),
+            filename=path.name,
+            content_type=item["mime"],
+        )
+        form.add_field("segmentIndex", "0")
+        await _cogsend_request(
+            workspace,
+            "POST",
+            f"/api/drafts/{quote(draft_id, safe='')}/media",
+            form=form,
+            timeout=120,
+        )
+        uploaded.append(item["path"])
+    return uploaded
+
+
+async def _schedule_feed_item(
+    workspace: dict, vault: Path, body: dict
+) -> dict[str, Any]:
+    """Create a CogSend draft from a vault feed item and schedule it."""
+    feed_id = str(body.get("feed_id") or body.get("feedId") or "").strip()
+    item = next((row for row in _feed_items(vault) if row["id"] == feed_id), None)
+    if item is None:
+        raise web.HTTPBadRequest(text="feed_id does not match a vault feed item.")
+    connection_ids = _connection_ids(body)
+    run_at = _iso_run_at(body)
+    created = await _cogsend_request(
+        workspace,
+        "POST",
+        "/api/drafts",
+        json_body={
+            "title": item["title"],
+            "baseBody": item["body"],
+            "selectedConnectionIds": connection_ids,
+        },
+    )
+    draft_id = _draft_id(created)
+    uploaded = await _upload_local_media(
+        workspace, vault, draft_id, [str(ref) for ref in item["media"]]
+    )
+    scheduled = await _cogsend_request(
+        workspace,
+        "POST",
+        f"/api/drafts/{quote(draft_id, safe='')}/schedule",
+        json_body={"connectionIds": connection_ids, "runAt": run_at},
+    )
+    targets = scheduled.get("targets") if isinstance(scheduled, dict) else []
+    delivery_ids = [
+        str(target.get("id"))
+        for target in (targets or [])
+        if isinstance(target, dict) and target.get("id")
+    ]
+    record = {
+        "workspace": workspace["name"],
+        "feed_id": feed_id,
+        "title": item["title"],
+        "draft_id": draft_id,
+        "run_at": run_at,
+        "connection_ids": connection_ids,
+        "delivery_ids": delivery_ids,
+        "uploaded_media": uploaded,
+        "task_id": str(body.get("task_id") or ""),
+        "cronova_run": str(body.get("cronova_run") or ""),
+        "scheduled_at": datetime.now(timezone.utc).isoformat(),
+    }
+    manifest = _write_manifest(vault, record)
+    record["manifest"] = manifest.relative_to(vault).as_posix()
+    _record_evidence(
+        body.get("task_id"),
+        f"Scheduled CogSend draft {draft_id}",
+        f"Feed {feed_id} scheduled for {run_at} on {len(delivery_ids)} account(s).",
+        [f"cogsend:draft:{draft_id}", f"feed:{feed_id}"],
+    )
+    return record
+
+
 async def workspace_local_media_content(request: web.Request) -> web.Response:
     _local(request)
     _, workspace, details = _load_workspace(request.match_info["name"])
@@ -589,6 +793,37 @@ async def workspace_local_media_content(request: web.Request) -> web.Response:
         raise web.HTTPNotFound(text="Local media item not found.")
     path = vault / item["path"]
     return web.Response(body=path.read_bytes(), content_type=item["mime"])
+
+
+async def workspace_connections(request: web.Request) -> web.Response:
+    _local(request)
+    _, workspace, _ = _load_workspace(request.match_info["name"])
+    payload = await _cogsend_request(workspace, "GET", "/api/connections")
+    return web.json_response(payload, headers={"Cache-Control": "no-store"})
+
+
+async def workspace_queue(request: web.Request) -> web.Response:
+    _local(request)
+    _, workspace, _ = _load_workspace(request.match_info["name"])
+    limit = request.query.get("limit", "100")
+    before = request.query.get("before", "")
+    path = f"/api/queue?limit={quote(limit, safe='')}"
+    if before:
+        path += f"&before={quote(before, safe='')}"
+    payload = await _cogsend_request(workspace, "GET", path)
+    return web.json_response(payload, headers={"Cache-Control": "no-store"})
+
+
+async def workspace_drafts(request: web.Request) -> web.Response:
+    _local(request)
+    _, workspace, _ = _load_workspace(request.match_info["name"])
+    limit = request.query.get("limit", "50")
+    query = request.query.get("q", "")
+    path = f"/api/drafts?limit={quote(limit, safe='')}"
+    if query:
+        path += f"&q={quote(query[:200], safe='')}"
+    payload = await _cogsend_request(workspace, "GET", path)
+    return web.json_response(payload, headers={"Cache-Control": "no-store"})
 
 
 async def workspace_feed(request: web.Request) -> web.Response:
@@ -718,6 +953,72 @@ async def manage_workspace(request: web.Request) -> web.Response:
             current_workspace = _workspace(directory)
             if current_workspace:
                 _write_indexes(vault, current_workspace, _read(directory / "desktop.json"))
+        elif action == "draft-create":
+            payload = await _cogsend_request(
+                workspace,
+                "POST",
+                "/api/drafts",
+                json_body={
+                    "title": str(body.get("title") or "")[:160],
+                    "baseBody": str(body.get("body") or body.get("baseBody") or ""),
+                    "selectedConnectionIds": _connection_ids(body)
+                    if body.get("connection_ids") or body.get("connectionIds")
+                    else [],
+                },
+            )
+            return web.json_response(
+                {"draft_id": _draft_id(payload), "cogsend": payload},
+                headers={"Cache-Control": "no-store"},
+            )
+        elif action == "draft-schedule":
+            draft_id = str(body.get("draft_id") or body.get("draftId") or "").strip()
+            if not draft_id:
+                raise web.HTTPBadRequest(text="draft_id is required.")
+            payload = await _cogsend_request(
+                workspace,
+                "POST",
+                f"/api/drafts/{quote(draft_id, safe='')}/schedule",
+                json_body={
+                    "connectionIds": _connection_ids(body),
+                    "runAt": _iso_run_at(body),
+                },
+            )
+            _record_evidence(
+                body.get("task_id"),
+                f"Scheduled CogSend draft {draft_id}",
+                f"Scheduled for {body.get('run_at') or body.get('runAt')}.",
+                [f"cogsend:draft:{draft_id}"],
+            )
+            return web.json_response(payload, headers={"Cache-Control": "no-store"})
+        elif action == "feed-schedule":
+            vault = _vault_path(name, _read(directory / "desktop.json"))
+            record = await _schedule_feed_item(workspace, vault, body)
+            return web.json_response(record, headers={"Cache-Control": "no-store"})
+        elif action == "media-reuse":
+            draft_id = str(body.get("draft_id") or body.get("draftId") or "").strip()
+            storage_key = str(body.get("storage_key") or body.get("storageKey") or "").strip()
+            if not draft_id or not storage_key:
+                raise web.HTTPBadRequest(text="draft_id and storage_key are required.")
+            payload = await _cogsend_request(
+                workspace,
+                "POST",
+                f"/api/drafts/{quote(draft_id, safe='')}/media/reuse",
+                json_body={"storageKey": storage_key},
+            )
+            return web.json_response(payload, headers={"Cache-Control": "no-store"})
+        elif action == "validate":
+            payload = await _cogsend_request(
+                workspace,
+                "POST",
+                "/api/validate",
+                json_body={
+                    "body": str(body.get("body") or body.get("baseBody") or ""),
+                    "connectionIds": _connection_ids(body)
+                    if body.get("connection_ids") or body.get("connectionIds")
+                    else [],
+                },
+            )
+            return web.json_response(payload, headers={"Cache-Control": "no-store"})
         elif action == "sync":
             vault = _vault_path(name, _read(directory / "desktop.json"))
             previous = _read_receipts(vault)
@@ -788,5 +1089,10 @@ def register_social_workspace_routes(app: web.Application) -> None:
     )
     app.router.add_get("/api/system/social/workspaces/{name}/feed", workspace_feed)
     app.router.add_get("/api/system/social/workspaces/{name}/feed.json", workspace_feed_json)
+    app.router.add_get(
+        "/api/system/social/workspaces/{name}/connections", workspace_connections
+    )
+    app.router.add_get("/api/system/social/workspaces/{name}/queue", workspace_queue)
+    app.router.add_get("/api/system/social/workspaces/{name}/drafts", workspace_drafts)
     app.router.add_post("/api/system/social/workspaces", create_workspace)
     app.router.add_post("/api/system/social/workspaces/{name}/{action}", manage_workspace)
