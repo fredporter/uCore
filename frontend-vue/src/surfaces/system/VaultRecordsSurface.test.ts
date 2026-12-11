@@ -257,7 +257,8 @@ it('export fetches the export endpoint and downloads udos-bookmarks.html', async
     clicks.push({ href: (this as HTMLAnchorElement).href, download: (this as HTMLAnchorElement).download });
   };
 
-  const fetchMock = vi.fn(async (url: string) => {
+  const fetchMock = vi.fn(async (url: string, _init?: any) => {
+    void _init;
     if (url.endsWith('/api/apps')) return jsonResponse({ platform: 'macos', records: [] });
     if (url.endsWith('/api/snackbar/sync/browser/export')) {
       return new Response('<!DOCTYPE NETSCAPE-Bookmark-file-1>', { status: 200 });
@@ -283,7 +284,8 @@ it('export fetches the export endpoint and downloads udos-bookmarks.html', async
       String(u).endsWith('/api/snackbar/sync/browser/export'),
     );
     expect(exportCalls).toHaveLength(1);
-    expect(exportCalls[0][1]).toBeUndefined();
+    // The export fetch is a bare GET: no init argument is passed.
+    expect((exportCalls[0] as unknown as any[])[1]).toBeUndefined();
     vi.runAllTimers();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-export');
     wrapper.unmount();
