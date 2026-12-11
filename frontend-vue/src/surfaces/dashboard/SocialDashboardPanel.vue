@@ -190,6 +190,7 @@ import {
   listSocialWorkspaces,
   queueCogsendSchedule,
   socialAction,
+  socialReadiness,
   type SocialConnection,
   type SocialFeedItem,
   type SocialFeedSettings,
@@ -228,13 +229,9 @@ const connections = ref<SocialConnection[]>([]);
 const scheduleRunAt = reactive<Record<string, string>>({});
 const scheduleAccounts = reactive<Record<string, string[]>>({});
 const unsyncedLocalCount = computed(() => media.value.filter((item) => item.source === "local" && !item.synced).length);
-const setupRemaining = computed(() => selected.value ? [
-  selected.value.url,
-  selected.value.feed.description,
-  selected.value.has_key,
-  selected.value.has_api_key,
-  selected.value.vault,
-].filter((value) => !value).length : 0);
+const setupRemaining = computed(() =>
+  selected.value ? socialReadiness(selected.value, "workspace").remaining : 0,
+);
 
 watch(selectedName, async (name) => {
   localStorage.setItem(selectionKey, name);

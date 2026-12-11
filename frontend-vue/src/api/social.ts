@@ -42,6 +42,47 @@ export interface SocialMediaItem {
   synced: boolean;
 }
 
+export type SocialSetupKind = "workspace" | "media";
+
+export interface SocialReadiness {
+  workspace: boolean;
+  feedTitle: boolean;
+  feedDescription: boolean;
+  encryptionKey: boolean;
+  apiKey: boolean;
+  vault: boolean;
+  url: boolean;
+  /** Required items still missing for the requested story. */
+  remaining: number;
+  complete: boolean;
+}
+
+/**
+ * The single readiness model for every workspace. Dashboard, Settings and
+ * the Setup Story all read from here so fred-porter and fitzroy-st-theatre
+ * behave identically.
+ */
+export function socialReadiness(
+  workspace: SocialWorkspace,
+  kind: SocialSetupKind = "workspace",
+): SocialReadiness {
+  const checks = {
+    workspace: Boolean(workspace.name && workspace.worker && workspace.account_id),
+    feedTitle: Boolean(workspace.feed.title.trim()),
+    feedDescription: Boolean(workspace.feed.description.trim()),
+    encryptionKey: workspace.has_key,
+    apiKey: workspace.has_api_key,
+    vault: Boolean(workspace.vault.trim()),
+    url: Boolean(workspace.url.trim()),
+  };
+  const required =
+    kind === "media"
+      ? [checks.apiKey, checks.vault, checks.url]
+      : [checks.workspace, checks.feedTitle, checks.feedDescription, checks.encryptionKey, checks.url];
+  const remaining = required.filter((value) => !value).length;
+  return { ...checks, remaining, complete: remaining === 0 };
+}
+
 export interface SocialFeedItem {
   id: string;
   path: string;
