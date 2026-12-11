@@ -1,6 +1,20 @@
 # First-time setup and quickstart
 
-Use this guide with an already running uCore installation. Open [User Setup](http://127.0.0.1:5175/setup). You can revisit it from Settings → User Setup Story. For the Popcorn menu, Clipboard and Safari Dock app, see [Install Snackbar on macOS](SNACKBAR_MACOS.md).
+This is the beginner hub for first run. **Before you start:** uCore must already be installed and running — see *Install uCore on macOS* for the supported install path, then come back here. If something is already broken, see *Recovery* instead of reinstalling blindly.
+
+Open [User Setup](http://127.0.0.1:5175/setup). You can revisit it from Settings → User Setup Story. For the Popcorn menu, Clipboard and Safari Dock app, see [Install Snackbar on macOS](SNACKBAR_MACOS.md). For local models, apps and skills, see *Offline models, apps and skills*.
+
+## How to read the status labels
+
+Every guide in this set labels what it describes with one of these statuses. They are the same words everywhere:
+
+| Status | Meaning |
+| --- | --- |
+| **Installed** | Shipped on `main`, or provided by the host itself (for example Ollama installed on the machine, not by uCore) |
+| **Supported** | Qualified, with the evidence named (a test, a handover, or a dated record) |
+| **Manual** | An operator step you do yourself, in the open — nothing runs it for you |
+| **Proposed** | Named future work (a card ID), not shipped; do not plan around it as if it works |
+| **Unavailable** | Refused by the product (for example HTTP 410 or 501) with a reason; the guide says why |
 
 ## Make the workspace yours
 
@@ -16,18 +30,11 @@ Profiles and drafts are local. Selected connected data is exchanged only after y
 
 ## Connect a small collection first
 
-For Google, complete [OAuth app setup](GOOGLE_OAUTH_SETUP.md) first. Then use Settings → Connections:
+The steps live in one place — [Connect an account and sync](CONNECT_ACCOUNTS_AND_SYNC.md) — which is the single source for connection setup, the round-trip check, and the current qualification limits. This hub links there instead of restating the steps, so the two cannot drift apart.
 
-1. Add Apple or Add Google account. New connections begin disabled, with Tasks selected and no lists chosen.
-2. Choose the collection types you want **before** Google sign-in. Adding types later may require signing in again to grant their scopes.
-3. For Google, select Choose Google account and finish sign-in in your system browser. Return to uCore. For Apple, Choose lists and folders may request macOS access to the selected apps.
-4. Choose lists and folders. Select one small test list/group and Pull into local collection. Use a named list/group as the main sync boundary; individual-record selection can narrow it further.
-5. Save the connection. Run Sync now, then inspect its health and imported records.
-6. Verify titles, completion state, dates and source links. Review possible duplicates and conflicting edits before combining them.
-7. For a round-trip check, switch only that collection to Push and pull, save, edit one disposable test record locally, sync and verify it in the original app. Change it there and verify the next pull. Repeat sync once to check that no duplicate appears.
-8. Once satisfied, enable Sync automatically and save. Broaden the selected lists deliberately.
+The short version: for Google, complete [OAuth app setup](GOOGLE_OAUTH_SETUP.md) first (an installation-administrator step). Then, in Settings → Connections, add the account with collection types chosen **before** sign-in, select one small disposable test list/group, pull it, and verify titles, dates and source links before broadening anything. Do not test with an important contact, calendar event or note.
 
-Do not test with an important contact, calendar event or note. Keep the initial test collection disposable and easily identifiable. Choosing both Apple and Google does not automatically copy every record between accounts: records retain source links, and new cross-account sharing requires an explicit destination.
+Qualification, stated once here and in detail in the connect guide: selected-scope sync is **fixture-proven only** (one Reminders list push+pull, one Contacts group pull-only, against fakes of the native apps), the live disposable-Mac pilot is still operator-pending, and every provider therefore keeps `qualified: False`. Nothing in this quickstart claims qualified live sync.
 
 In **Settings**, enable **Show Advanced** and choose **Show GitHub Actions** under **Secret Store → GitHub integration token**. It uses the GitHub CLI session on the uCore host and shows Actions status for the selected repository and branch.
 
@@ -42,7 +49,7 @@ In **Settings**, enable **Show Advanced** and choose **Show GitHub Actions** und
 | Snackbar → Clipboard | Browse recent copies and choose text for the next paste |
 | Snackbar → Feeds | Monitored sources, directions and activity; promote actionable items to tasks |
 | Binder → Research | Gather findings and connect them to work |
-| Workflow → Queue | Workflow runs and research jobs; broader app/sync aggregation is planned |
+| Workflow → Queue | One view of work in progress: workflow runs, research, model downloads, app installs, sync and roundtable jobs |
 | Binder / Editor | Organize content and work on the selected task or document |
 | Knowledge / uCode | Read local knowledge and follow the user guide |
 

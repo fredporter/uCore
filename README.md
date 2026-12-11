@@ -7,7 +7,7 @@ It provides a calm Vue 3 UI shell, governed backend APIs, native Obsidian vault 
 
 ## First-time setup
 
-Start with the [User Setup and quickstart](docs/guides/QUICKSTART.md). For the menu bar and Dock app, see [Install Snackbar on macOS](docs/guides/SNACKBAR_MACOS.md). For Google accounts, configure the installation’s [Desktop OAuth credentials](docs/guides/GOOGLE_OAUTH_SETUP.md) in Advanced, then choose accounts and lists in Connections.
+Not installed yet? Follow *Install uCore on macOS* (`docs/guides/INSTALL_MACOS.md`) first — it names the one supported install path and what stays manual. Then start with the [User Setup and quickstart](docs/guides/QUICKSTART.md). For the menu bar and Dock app, see [Install Snackbar on macOS](docs/guides/SNACKBAR_MACOS.md). For Google accounts, configure the installation’s [Desktop OAuth credentials](docs/guides/GOOGLE_OAUTH_SETUP.md) in Advanced, then choose accounts and lists in Connections. If something breaks, use [Recovery](docs/guides/RECOVERY.md).
 
 ## Architecture & Ownership
 
