@@ -36,6 +36,7 @@ def workspace_app(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "get_store", lambda: SimpleNamespace(
         get=lambda name, **_: secrets.get(name),
         set=lambda name, value, **_: secrets.update({name: value}),
+        delete=lambda name, **_: secrets.pop(name, None) is not None,
         save=lambda: None,
     ))
 
@@ -225,6 +226,83 @@ async def test_cogsend_actions_require_saved_key(workspace_app):
             {"title": "Hi", "body": "Hello", "connection_ids": ["c1"]},
             action="draft-create",
         ))
+
+
+@pytest.mark.asyncio
+async def test_workspace_capabilities_and_legacy_secret_migration(workspace_app):
+    app, _ = workspace_app
+    await api.create_workspace(request(app, {"name": "studio", "account_id": ACCOUNT}))
+    await api.manage_workspace(request(
+        app, {"url": "https://usocialfeed-studio.example.workers.dev"}, action="settings"
+    ))
+    # Simulate a pre-hardening lowercase key: reads must migrate it forward.
+    store = api.get_store()
+    store.set("USOCIAL_studio_COGSEND_API_KEY", "cog_legacy_key_1234567890")
+
+    result = await api.list_workspaces(request(app))
+    workspace = json.loads(result.text)["workspaces"][0]
+    assert workspace["has_api_key"] is True
+    assert store.get("USOCIAL_STUDIO_COGSEND_API_KEY") == "cog_legacy_key_1234567890"
+    caps = workspace["capabilities"]
+    assert caps["cogsend"]["rest"] is True
+    assert caps["cogsend"]["mcp"] is True
+    assert caps["cogsend"]["endpoint"].endswith("/api/mcp")
+    assert caps["media_library"]["remote"] is True
+    assert caps["media_library"]["local_sync"] is False
+    assert caps["feed"]["indexed"] is True
+    assert caps["scheduling"]["ready"] is True
+
+
+@pytest.mark.asyncio
+async def test_remove_workspace_requires_confirmation_and_clears_secrets(workspace_app):
+    app, _ = workspace_app
+    await api.create_workspace(request(app, {"name": "studio", "account_id": ACCOUNT}))
+    await api.manage_workspace(request(app, {"key": "f" * 64}, action="save-key"))
+    await api.manage_workspace(request(
+        app, {"api_key": "cog_test_key_1234567890"}, action="save-api-key"
+    ))
+    vault = api.settings.shared_vault_root / "studio-social"
+    assert vault.is_dir()
+
+    with pytest.raises(web.HTTPBadRequest):
+        await api.manage_workspace(request(app, {"confirm": "wrong"}, action="remove"))
+
+    result = await api.manage_workspace(request(app, {"confirm": "studio"}, action="remove"))
+    payload = json.loads(result.text)
+    assert payload["removed"] == "studio"
+    assert payload["vault_kept"] == str(vault)
+    assert vault.is_dir()  # vault content is never deleted with the record
+    assert not (api._root() / "studio").exists()
+    store = api.get_store()
+    assert store.get("USOCIAL_STUDIO_APP_ENCRYPTION_KEY") is None
+    assert store.get("USOCIAL_STUDIO_COGSEND_API_KEY") is None
+    assert json.loads((await api.list_workspaces(request(app))).text)["workspaces"] == []
+
+
+@pytest.mark.asyncio
+async def test_feed_indexes_media_with_tags(workspace_app):
+    app, _ = workspace_app
+    await api.create_workspace(request(app, {"name": "studio", "account_id": ACCOUNT}))
+    vault = api.settings.shared_vault_root / "studio-social"
+    (vault / "library" / "posters").mkdir(parents=True, exist_ok=True)
+    (vault / "library" / "posters" / "opening-night.jpg").write_bytes(b"poster")
+    await api.manage_workspace(request(
+        app,
+        {"feed": {"title": "Studio", "description": "Updates.", "tags": ["studio"]}},
+        action="feed-settings",
+    ))
+
+    report = json.loads((await api.workspace_feed(request(app))).text)
+    assert report["index"]["media"] == 1
+    assert report["index"]["tags"]["posters"] == 1
+    assert report["index"]["tags"]["image"] == 1
+    media = report["media"][0]
+    assert media["_usocial"]["kind"] == "media"
+    assert "library" in media["tags"]
+
+    generated = json.loads((vault / "index" / "feed.json").read_text())
+    kinds = [entry["_usocial"]["kind"] for entry in generated["items"]]
+    assert kinds == ["media"]
 
 
 @pytest.mark.asyncio

@@ -10,6 +10,13 @@ export interface SocialFeedSettings {
   cta: { label: string; url: string };
 }
 
+export interface SocialCapabilities {
+  cogsend: { owner: string; rest: boolean; mcp: boolean; endpoint: string; secret: string | null };
+  media_library: { owner: string; remote: boolean; local_sync: boolean; secret: string | null };
+  feed: { owner: string; indexed: boolean; secret: string | null };
+  scheduling: { owner: string; ready: boolean; secret: string | null };
+}
+
 export interface SocialWorkspace {
   name: string;
   account_id: string;
@@ -21,6 +28,7 @@ export interface SocialWorkspace {
   vault: string;
   feed: SocialFeedSettings;
   feed_url: string;
+  capabilities?: SocialCapabilities;
 }
 
 export interface SocialMediaItem {

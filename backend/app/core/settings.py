@@ -289,6 +289,14 @@ class Settings:
     )
     ollama_timeout: int = int(os.environ.get("UCORE_OLLAMA_TIMEOUT", "60"))
 
+    # ── Embedded surfaces ────────────────────────────────────
+    # Groovebox dev server target for the /groovebox iframe. Server-side
+    # setting (not a frontend build env var) so installs can point it
+    # elsewhere without rebuilding the frontend.
+    groovebox_url: str = os.environ.get(
+        "UCORE_GROOVEBOX_URL", "http://localhost:8888",
+    )
+
     # ── Tray / Shortcuts ──────────────────────────────────────
     clipboard_shortcut: str = os.environ.get(
         "UCORE_CLIPBOARD_SHORTCUT", "ctrl+cmd+v",

@@ -228,7 +228,7 @@ class SubprocessDockerRunner:
         with __import__("contextlib").suppress(Exception):
             await self._run_capture(build_rm_argv(container_id, self._docker))
 
-    async def list_run_containers(self) -> list[tuple[str, str]]:        
+    async def list_run_containers(self) -> list[tuple[str, str]]:
         result = await self._run_capture(build_ps_argv(self._docker))
         rows: list[tuple[str, str]] = []
         if result.returncode != 0:

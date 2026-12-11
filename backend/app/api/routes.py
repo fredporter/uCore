@@ -111,7 +111,6 @@ def register_routes(app: web.Application) -> None:
     )
     from .secret_store_api import (
         handle_delete_secret,
-        handle_export_to_env,
         handle_get_secret,
         handle_import_from_env,
         handle_list_env_vars,
@@ -180,7 +179,6 @@ def register_routes(app: web.Application) -> None:
     app.router.add_get("/api/secrets/env", handle_list_env_vars)
     app.router.add_get("/api/secrets/audit", handle_secret_audit)
     app.router.add_post("/api/secrets/import-env", handle_import_from_env)
-    app.router.add_post("/api/secrets/export-env", handle_export_to_env)
     app.router.add_post("/api/secrets/sync-github", handle_sync_github)
     app.router.add_get("/api/secrets/{name}", handle_get_secret)
     app.router.add_post("/api/secrets/{name}", handle_set_secret)

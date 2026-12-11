@@ -183,6 +183,25 @@
         </section>
       </details>
 
+      <details class="social-panel social-advanced">
+        <summary>Remove workspace</summary>
+        <section aria-labelledby="social-remove">
+          <h3 id="social-remove">Remove this workspace</h3>
+          <p>Deletes the local workspace record and its stored secrets. The social vault and the deployed Cloudflare resources are kept.</p>
+          <form class="social-key-form" @submit.prevent="removeWorkspace">
+            <label class="social-field">
+              Type <code>{{ selected.name }}</code> to confirm
+              <input v-model.trim="removeConfirm" autocomplete="off" :placeholder="selected.name" :disabled="busy" />
+            </label>
+            <div class="social-actions">
+              <button class="usx-btn usx-btn--danger" :disabled="busy || removeConfirm !== selected.name">
+                <UIcon name="delete" /> Remove workspace
+              </button>
+            </div>
+          </form>
+        </section>
+      </details>
+
       <section id="social-local" class="social-panel" aria-labelledby="social-local">
         <h3 id="social-local">CogSend API and local vault</h3>
         <p>The API key lets uCore read this workspace's CogSend media library. Local binaries stay outside Git; only Markdown and JSON indexes are tracked.</p>
@@ -252,6 +271,7 @@ const key = ref("");
 const showKey = ref(false);
 const apiKey = ref("");
 const vaultPath = ref("");
+const removeConfirm = ref("");
 const feedTitle = ref("");
 const feedDescription = ref("");
 const feedLanguage = ref("en");
@@ -388,6 +408,17 @@ function saveApiKey() {
   return run("save-api-key", { api_key: apiKey.value }).then(() => {
     apiKey.value = "";
   });
+}
+
+async function removeWorkspace() {
+  const name = selected.value?.name;
+  if (!name || removeConfirm.value !== name) return;
+  await execute("Removing workspace…", async () => {
+    await request<{ removed: string }>(`/${name}/remove`, { confirm: name });
+    workspaces.value = workspaces.value.filter((row) => row.name !== name);
+    selectedName.value = workspaces.value[0]?.name ?? "";
+    removeConfirm.value = "";
+  }, "Workspace removed. Its vault and Cloudflare resources were kept.");
 }
 
 onMounted(refresh);

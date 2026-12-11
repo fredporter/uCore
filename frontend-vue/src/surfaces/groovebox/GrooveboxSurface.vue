@@ -75,14 +75,27 @@
  */
 import { computed, ref, onBeforeUnmount, onMounted } from "vue";
 import UIcon from "../../skills/atoms/UIcon.vue";
+import { UCORE_BASE } from "../../api/base";
 const iframeRef = ref<HTMLIFrameElement | null>(null);
 const loading = ref(true);
 const loadError = ref<string | null>(null);
 const iframeKey = ref(0);
 const defaultGrooveboxUrl = "http://localhost:8888";
-const grooveboxUrl = (
-  import.meta.env.VITE_GROOVEBOX_URL?.trim() || defaultGrooveboxUrl
-).replace(/\/+$/, "");
+// Runtime config from the backend (settings.groovebox_url); no build-time
+// env vars in the browser. Falls back to the well-known local default.
+const grooveboxUrl = ref(defaultGrooveboxUrl);
+async function loadGrooveboxUrl() {
+  try {
+    const response = await fetch(`${UCORE_BASE}/api/config`, { cache: "no-store" });
+    if (!response.ok) return;
+    const data = await response.json();
+    const entry = (data.system || []).find((row: { label: string }) => row.label === "Groovebox URL");
+    const value = typeof entry?.value === "string" ? entry.value.trim().replace(/\/+$/, "") : "";
+    if (value) grooveboxUrl.value = value;
+  } catch {
+    // Keep the default; the iframe load timeout reports unreachability.
+  }
+}
 let loadTimer: number | null = null;
 
 const connectionStatus = computed<"loading" | "online" | "offline">(() => {
@@ -109,7 +122,7 @@ function startLoadTimeout() {
   loadTimer = window.setTimeout(() => {
     if (loading.value) {
       loading.value = false;
-      loadError.value = `Could not reach ${grooveboxUrl}. Ensure Groovebox dev server is running.`;
+      loadError.value = `Could not reach ${grooveboxUrl.value}. Ensure Groovebox dev server is running.`;
     }
   }, 8000);
 }
@@ -123,7 +136,7 @@ function onLoad() {
 function onError() {
   clearLoadTimer();
   loading.value = false;
-  loadError.value = `Failed to load ${grooveboxUrl}.`;
+  loadError.value = `Failed to load ${grooveboxUrl.value}.`;
 }
 
 function retryLoad() {
@@ -134,6 +147,7 @@ function retryLoad() {
 }
 
 onMounted(() => {
+  void loadGrooveboxUrl();
   startLoadTimeout();
 });
 

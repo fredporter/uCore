@@ -69,14 +69,39 @@ class TestSecretStore:
 
     def test_set_dirty_flag(self):
         assert self.store._dirty is False
-        self.store.set("KEY", "val")
+        self.store.set("KEY", "val", persist=False)
         assert self.store._dirty is True
 
     def test_delete_dirty_flag(self):
-        self.store.set("KEY", "val")
+        self.store.set("KEY", "val", persist=False)
         self.store._dirty = False
-        self.store.delete("KEY")
+        self.store.delete("KEY", persist=False)
         assert self.store._dirty is True
+
+    def test_set_persists_by_default(self, tmp_path):
+        self.store.load()
+        self.store.set("PERSISTED", "value-123")
+        assert self.store._dirty is False
+        fresh = SecretStore()
+        fresh.load()
+        assert fresh.get("PERSISTED") == "value-123"
+
+    def test_save_refuses_stale_clobber(self):
+        self.store.load()
+        self.store.set("FIRST", "one", persist=False)
+        self.store.save()
+        stale = SecretStore()
+        stale.load()
+        # Another writer updates the file after `stale` loaded.
+        self.store.set("SECOND", "two")
+        stale.set("THIRD", "three", persist=False)
+        with pytest.raises(RuntimeError, match="changed on disk"):
+            stale.save()
+        # reload() adopts the newer state without losing the other key.
+        stale.reload()
+        assert stale.get("SECOND") == "two"
+        stale.set("THIRD", "three")
+        assert stale.get("THIRD") == "three"
 
     def test_multiple_keys(self):
         self.store.set("A", "1")
@@ -162,7 +187,7 @@ def test_encryption_unavailable_never_writes_plaintext(tmp_path, monkeypatch):
     monkeypatch.setattr(module, "AESGCM", None)
     monkeypatch.setattr(module, "DATA_DIR", tmp_path)
     store = module.SecretStore()
-    store.set("EXAMPLE", "private-value")
+    store.set("EXAMPLE", "private-value", persist=False)
     with pytest.raises(RuntimeError, match="cryptography"):
         store.save()
     assert not (tmp_path / "secrets.json").exists()

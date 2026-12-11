@@ -319,7 +319,7 @@ def normalize_app_run(job: dict[str, Any]) -> dict[str, Any]:
         started_at=_clean_timestamp(job.get("started")),
         updated_at=_clean_timestamp(job.get("updated")) or _clean_timestamp(job.get("created")),
         completed_at=_clean_timestamp(job.get("completed")),
-        detail_url=f"/snackbar?tab=apps" if job.get("app_id") else None,
+        detail_url="/snackbar?tab=apps" if job.get("app_id") else None,
     )
 
 

@@ -102,6 +102,14 @@ class SecretStore:
         self._secrets: dict[str, str] = {}
         self._dirty = False
         self._audit_file = AUDIT_FILE
+        self._loaded_stamp: tuple[int, int] | None = None
+
+    def _file_stamp(self) -> tuple[int, int] | None:
+        try:
+            stat = SECRETS_FILE.stat()
+        except OSError:
+            return None
+        return (stat.st_mtime_ns, stat.st_size)
 
     def _record_audit(
         self,
@@ -171,6 +179,7 @@ class SecretStore:
         self._secrets = payload
         KEY_FILE.chmod(0o600)
         SECRETS_FILE.chmod(0o600)
+        self._loaded_stamp = self._file_stamp()
         self._migrate_legacy()
 
     def _migrate_legacy(self):
@@ -203,13 +212,28 @@ class SecretStore:
         )
 
     def save(self):
-        """Write encrypted data atomically; never fall back to plaintext."""
+        """Write encrypted data atomically; never fall back to plaintext.
+
+        Refuses to overwrite a store file that changed on disk since this
+        instance loaded it — that is how a stale in-memory copy used to
+        silently destroy keys written by another process. Call ``reload()``
+        to adopt the newer state, then re-apply the intended write.
+        """
         if AESGCM is None:
             raise RuntimeError("Encrypted secret storage requires cryptography")
         _refuse_to_clobber_live_secrets()
         if not self._dirty:
             return
-        import tempfile
+        current_stamp = self._file_stamp()
+        if (
+            self._loaded_stamp is not None
+            and current_stamp is not None
+            and current_stamp != self._loaded_stamp
+        ):
+            raise RuntimeError(
+                "Secret store changed on disk since load; reload() before saving "
+                "so newer keys are not clobbered"
+            )
 
         self._key = _get_or_create_key()
         nonce = pysecrets.token_bytes(12)
@@ -223,6 +247,7 @@ class SecretStore:
                 dir=SECRETS_DIR, prefix="secrets-", delete=False
             ) as stream:
                 temporary = stream.name
+                os.fchmod(stream.fileno(), 0o600)
                 stream.write(nonce + ciphertext)
                 stream.flush()
                 os.fsync(stream.fileno())
@@ -231,6 +256,7 @@ class SecretStore:
             if temporary and os.path.exists(temporary):
                 os.unlink(temporary)
         self._dirty = False
+        self._loaded_stamp = self._file_stamp()
 
     def get(
         self,
@@ -249,24 +275,43 @@ class SecretStore:
             )
         return value
 
-    def set(self, key: str, value: str, actor: str = "system"):
-        """Set a secret (marked dirty, saved on next save)."""
+    def set(self, key: str, value: str, actor: str = "system", *, persist: bool = True):
+        """Set a secret and persist immediately by default.
+
+        Persisting on write removes the stale-clobber failure mode where a
+        long-lived in-memory store overwrites newer on-disk state on its next
+        save. Pass ``persist=False`` only for bulk imports that save once.
+        """
         self._secrets[key] = value
         self._dirty = True
         if actor != "system":
             self._record_audit("write", key, actor)
+        if persist:
+            self.save()
 
-    def delete(self, key: str, actor: str = "system") -> bool:
-        """Delete a secret."""
+    def delete(self, key: str, actor: str = "system", *, persist: bool = True) -> bool:
+        """Delete a secret and persist immediately by default."""
         if key in self._secrets:
             del self._secrets[key]
             self._dirty = True
             if actor != "system":
                 self._record_audit("delete", key, actor)
+            if persist:
+                self.save()
             return True
         if actor != "system":
             self._record_audit("delete-miss", key, actor)
         return False
+
+    def reload(self):
+        """Re-read the encrypted file, discarding unsaved in-memory changes.
+
+        Call before a bulk write when another process may have updated the
+        store, so the next save cannot clobber their keys.
+        """
+        self._secrets = {}
+        self._dirty = False
+        self.load()
 
     def list(self) -> list[dict]:
         """List all secret keys (values masked)."""

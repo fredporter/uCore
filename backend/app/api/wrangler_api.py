@@ -80,12 +80,88 @@ def _save(path: Path, data: dict) -> None:
     temporary.replace(path)
 
 
+def _secret_segment(name: str) -> str:
+    return name.upper().replace("-", "_")
+
+
 def _secret_name(name: str) -> str:
-    return f"USOCIAL_{name.upper().replace('-', '_')}_APP_ENCRYPTION_KEY"
+    return f"USOCIAL_{_secret_segment(name)}_APP_ENCRYPTION_KEY"
 
 
 def _api_key_name(name: str) -> str:
-    return f"USOCIAL_{name.upper().replace('-', '_')}_COGSEND_API_KEY"
+    return f"USOCIAL_{_secret_segment(name)}_COGSEND_API_KEY"
+
+
+def _legacy_secret_name(name: str, suffix: str) -> str:
+    """Pre-hardening lowercase key name, read-only fallback for migration."""
+    return f"USOCIAL_{name.replace('-', '_')}_{suffix}"
+
+
+def _workspace_secret(name: str, suffix: str, actor: str = "") -> str | None:
+    """Read a workspace secret by suffix, migrating legacy names on read.
+
+    Canonical names are uppercase (``USOCIAL_<NAME>_<SUFFIX>``). Keys saved
+    before the naming fix used a lowercase workspace segment; when only the
+    legacy name exists, copy it forward (persisted) and audit the migration
+    so no credential is ever stranded under an unread name again.
+    """
+    store = get_store()
+    canonical = f"USOCIAL_{_secret_segment(name)}_{suffix}"
+    value = store.get(canonical, actor=actor) if actor else store.get(canonical)
+    if value:
+        return value
+    legacy = _legacy_secret_name(name, suffix)
+    if legacy == canonical:
+        return None
+    value = store.get(legacy, actor=actor) if actor else store.get(legacy)
+    if value:
+        store.set(canonical, value, actor="socials-workspace-migration")
+        log.info("Migrated legacy workspace secret %s -> %s", legacy, canonical)
+    return value
+
+
+def _workspace_secrets(name: str) -> dict[str, bool]:
+    """Presence flags for a workspace's secrets (values never leave the store)."""
+    return {
+        "encryption_key": bool(_workspace_secret(name, "APP_ENCRYPTION_KEY")),
+        "cogsend_api_key": bool(_workspace_secret(name, "COGSEND_API_KEY")),
+    }
+
+
+def _capabilities(workspace: dict) -> dict[str, Any]:
+    """Preset capability mount points for a workspace chassis.
+
+    Each capability declares its owner, the secret it needs, and whether it
+    is currently usable. The UI and schedulers gate on this instead of
+    probing individual flags.
+    """
+    secrets = _workspace_secrets(workspace["name"])
+    has_url = bool(workspace.get("url"))
+    return {
+        "cogsend": {
+            "owner": "cogsend",
+            "rest": has_url and secrets["cogsend_api_key"],
+            "mcp": has_url and secrets["cogsend_api_key"],
+            "endpoint": f"{workspace['url']}/api/mcp" if has_url else "",
+            "secret": "cogsend_api_key",
+        },
+        "media_library": {
+            "owner": "cloudflare-r2",
+            "remote": has_url and secrets["cogsend_api_key"],
+            "local_sync": secrets["encryption_key"],
+            "secret": "cogsend_api_key",
+        },
+        "feed": {
+            "owner": "usocial-vault",
+            "indexed": True,
+            "secret": None,
+        },
+        "scheduling": {
+            "owner": "uflow",
+            "ready": has_url and secrets["cogsend_api_key"],
+            "secret": "cogsend_api_key",
+        },
+    }
 
 
 def _url(value: object) -> str:
@@ -147,18 +223,21 @@ def _workspace(directory: Path) -> dict | None:
         return None
     details = _read(directory / "desktop.json")
     vault = _vault_path(directory.name, details)
-    return {
+    secrets = _workspace_secrets(directory.name)
+    workspace = {
         "name": directory.name,
         "account_id": account,
         "worker": cfg.get("name", ""),
         "url": _url(details.get("url")),
         "profile": _profile(details.get("profile")),
-        "has_key": bool(get_store().get(_secret_name(directory.name))),
-        "has_api_key": bool(get_store().get(_api_key_name(directory.name))),
+        "has_key": secrets["encryption_key"],
+        "has_api_key": secrets["cogsend_api_key"],
         "vault": str(vault),
         "feed": _feed_settings(directory.name, details),
         "feed_url": f"/api/system/social/workspaces/{directory.name}/feed.json",
     }
+    workspace["capabilities"] = _capabilities(workspace)
+    return workspace
 
 
 async def _body(request: web.Request) -> dict:
@@ -225,11 +304,51 @@ async def _run(name: str, task: tuple[str, ...], profile: str = "") -> str:
     return ANSI.sub("", output.decode(errors="replace"))
 
 
+def _media_tags(item: dict[str, Any]) -> list[str]:
+    """Tags for a media-library entry, derived from its vault location."""
+    tags = [str(item.get("area") or "library")]
+    parts = [part for part in str(item.get("path") or "").split("/")[:-1] if part]
+    tags.extend(parts)
+    mime = str(item.get("mime") or "")
+    if mime:
+        tags.append(mime.split("/")[0])
+    if item.get("synced"):
+        tags.append("synced")
+    return list(dict.fromkeys(tag for tag in tags if tag))
+
+
+def _feed_media_entries(vault: Path, workspace: dict) -> list[dict[str, Any]]:
+    """Media-library entries as feed items, so the workspace feed indexes
+    and tags the content itself, not just the posts written about it."""
+    entries = []
+    for item in _local_media(vault, workspace["name"]):
+        entries.append({
+            "id": f"media:{item['sha256'][:16]}",
+            "title": item["title"],
+            "summary": item["path"],
+            "content_text": item["path"],
+            "tags": _media_tags(item),
+            "date_published": None,
+            "_usocial": {
+                "workspace": workspace["name"],
+                "status": "synced" if item["synced"] else "local",
+                "kind": "media",
+                "media": [item["path"]],
+                "mime": item["mime"],
+                "size": item["size"],
+                "sha256": item["sha256"],
+                "r2_key": item.get("r2_key") or "",
+            },
+        })
+    return entries
+
+
 def _write_indexes(vault: Path, workspace: dict, details: dict) -> None:
     index = vault / "index"
     index.mkdir(parents=True, exist_ok=True)
     feed = _feed_settings(workspace["name"], details)
     items = _feed_items(vault)
+    defaults = feed["tags"]
     feed_json = {
         "version": "https://jsonfeed.org/version/1.1",
         "title": feed["title"],
@@ -241,15 +360,16 @@ def _write_indexes(vault: Path, workspace: dict, details: dict) -> None:
             "title": item["title"],
             "summary": item["meta_description"],
             "content_text": item["body"],
-            "tags": item["tags"],
+            "tags": list(dict.fromkeys([*item["tags"], *defaults])),
             "date_published": item["date_published"],
             "_usocial": {
                 "workspace": workspace["name"],
                 "status": item["status"],
+                "kind": "post",
                 "cta": item["cta"],
                 "media": item["media"],
             },
-        } for item in items],
+        } for item in items] + _feed_media_entries(vault, workspace),
         "_usocial": {
             "workspace": workspace["name"],
             "default_tags": feed["tags"],
@@ -430,7 +550,7 @@ def _local_media(vault: Path, workspace_name: str) -> list[dict[str, Any]]:
 
 def _cogsend_key(workspace: dict, actor: str = "socials-workspace") -> str:
     """Read the workspace CogSend key from the secret store (audited, never returned)."""
-    key = get_store().get(_api_key_name(workspace["name"]), actor=actor)
+    key = _workspace_secret(workspace["name"], "COGSEND_API_KEY", actor)
     if not key:
         raise web.HTTPBadRequest(
             text="Save a CogSend API key in Workspace settings first."
@@ -479,7 +599,7 @@ async def _cogsend_request(
 
 
 async def _cogsend_media(workspace: dict) -> tuple[list[dict[str, Any]], str]:
-    if not get_store().get(_api_key_name(workspace["name"])):
+    if not _workspace_secret(workspace["name"], "COGSEND_API_KEY"):
         return [], "Save a CogSend API key in Workspace settings to view the Cloudflare media library."
     if not workspace["url"]:
         return [], "Save the workspace URL before loading the Cloudflare media library."
@@ -829,11 +949,27 @@ async def workspace_drafts(request: web.Request) -> web.Response:
 async def workspace_feed(request: web.Request) -> web.Response:
     _local(request)
     _, workspace, details = _load_workspace(request.match_info["name"])
+    vault = _vault_path(workspace["name"], details)
     feed = _feed_settings(workspace["name"], details)
-    items = _feed_items(_vault_path(workspace["name"], details))
-    _write_indexes(_vault_path(workspace["name"], details), workspace, details)
+    items = _feed_items(vault)
+    media = _feed_media_entries(vault, workspace)
+    _write_indexes(vault, workspace, details)
+    tag_counts: dict[str, int] = {}
+    for entry in [*items, *media]:
+        for tag in entry["tags"]:
+            tag_counts[tag] = tag_counts.get(tag, 0) + 1
     return web.json_response(
-        {"workspace": workspace, "feed": feed, "items": items},
+        {
+            "workspace": workspace,
+            "feed": feed,
+            "items": items,
+            "media": media,
+            "index": {
+                "posts": len(items),
+                "media": len(media),
+                "tags": dict(sorted(tag_counts.items())),
+            },
+        },
         headers={"Cache-Control": "no-store"},
     )
 
@@ -1100,7 +1236,24 @@ async def manage_workspace(request: web.Request) -> web.Response:
                 raise web.HTTPConflict(text="This workspace already has an encryption key.")
             store = get_store()
             store.set(_secret_name(name), key, actor="socials-workspace")
+        elif action == "remove":
+            # Guarded removal: the caller must name the workspace back, and
+            # the local record + its secrets go together. The vault and the
+            # deployed Cloudflare resources are left untouched.
+            if str(body.get("confirm") or "").strip() != name:
+                raise web.HTTPBadRequest(
+                    text="Send confirm with the exact workspace name to remove it."
+                )
+            store = get_store()
+            for suffix in ("APP_ENCRYPTION_KEY", "COGSEND_API_KEY"):
+                store.delete(f"USOCIAL_{_secret_segment(name)}_{suffix}",
+                             actor="socials-workspace", persist=False)
+                store.delete(_legacy_secret_name(name, suffix),
+                             actor="socials-workspace", persist=False)
             store.save()
+            shutil.rmtree(directory)
+            log.info("Removed social workspace %s (record and secrets; vault kept)", name)
+            return web.json_response({"removed": name, "vault_kept": workspace["vault"]})
         elif action in COMMANDS:
             if action == "push-secrets" and not workspace["has_key"]:
                 raise web.HTTPBadRequest(text="Save the workspace encryption key first.")

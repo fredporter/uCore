@@ -12,7 +12,6 @@ from app.flow import workflow_api
 from app.services import identity, run_control
 from app.services.workflow_manager import WorkflowManager
 
-
 AUDITED = {"type": "skill", "skill_id": "ollama_health", "params": {"deep": False, "persist": False}}
 
 
