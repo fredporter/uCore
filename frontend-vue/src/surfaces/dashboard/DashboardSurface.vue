@@ -485,7 +485,7 @@ const visibleSurfaces = computed(() => {
  */
 const declaredCards = ref<UiHubCard[]>([]);
 
-const cardReport = ref<UiHubCardReport>({ cards: [], invalid: [], conflicts: [] });
+const cardReport = ref<UiHubCardReport>({ cards: [], invalid: [], conflicts: [], unavailable: false });
 
 /**
  * Why an installed card is not on the dashboard, in the operator's words.
@@ -497,6 +497,11 @@ const cardReport = ref<UiHubCardReport>({ cards: [], invalid: [], conflicts: [] 
  */
 const cardReportIssues = computed(() => {
   const issues: Array<{ text: string }> = [];
+  if (cardReport.value.unavailable) {
+    issues.push({
+      text: "Installed cards unavailable: the uCore backend did not answer the card report (GET /api/ui-hub/cards), so any installed card (for example Social) cannot be shown here. Built-in surfaces are unaffected; start or restart the backend from the current checkout and reload.",
+    });
+  }
   for (const entry of cardReport.value.invalid) {
     issues.push({
       text: `${entry.file}: ${entry.problems.join("; ") || "invalid card"}`,

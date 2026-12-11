@@ -29,7 +29,9 @@ const ENGINE_HINTS = {
 // not a route.
 const ROUTES = [
   { name: 'dashboard', path: '/' },
-  { name: 'engineering', path: '/engineering' },
+  // The Engineering approve/review surface lives in Snackbar Routines/Skills;
+  // bare /engineering was a dead route landing on RecoverySurface.
+  { name: 'engineering', path: '/snackbar?tab=automation' },
   { name: 'documentation', path: '/documentation' },
   { name: 'documentation-knowledge', path: '/documentation?tab=wiki' },
   { name: 'documentation-ucode', path: '/documentation?tab=learning' },

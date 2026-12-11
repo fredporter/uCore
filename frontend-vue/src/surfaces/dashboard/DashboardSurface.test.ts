@@ -118,3 +118,34 @@ it("renders a valid card and shows no notice when the report is clean", async ()
   expect(wrapper.text()).toContain("Social");
   expect(wrapper.text()).not.toContain("Cards that need attention");
 });
+
+it("names an unavailable card report instead of silently showing built-ins only", async () => {
+  vi.mocked(fetchUiHubCards).mockResolvedValue({
+    cards: [],
+    invalid: [],
+    conflicts: [],
+    unavailable: true,
+  });
+  mockFetch({ setup: { completed: true } });
+
+  const wrapper = await mountDashboard();
+
+  expect(wrapper.text()).toContain("Cards that need attention");
+  expect(wrapper.text()).toContain("Installed cards unavailable");
+  expect(wrapper.text()).toContain("/api/ui-hub/cards");
+});
+
+it("shows no unavailable notice when the backend answered with an empty lane", async () => {
+  vi.mocked(fetchUiHubCards).mockResolvedValue({
+    cards: [],
+    invalid: [],
+    conflicts: [],
+    unavailable: false,
+  });
+  mockFetch({ setup: { completed: true } });
+
+  const wrapper = await mountDashboard();
+
+  expect(wrapper.text()).not.toContain("Cards that need attention");
+  expect(wrapper.text()).not.toContain("Installed cards unavailable");
+});

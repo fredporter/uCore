@@ -37,9 +37,17 @@ export interface UiHubCardReport {
   cards: UiHubCard[];
   invalid: Array<{ file: string; problems: string[] }>;
   conflicts: Array<{ id: string; route: string; held_by: string }>;
+  /**
+   * True when the report never arrived (HTTP failure, timeout or an
+   * unreachable backend). Distinct from "the backend answered and no cards
+   * are installed": the dashboard names the unavailable lane instead of
+   * silently showing built-ins only — the reviewer's "preview shows the
+   * dashboard, no Social card appears" symptom.
+   */
+  unavailable?: boolean;
 }
 
-const EMPTY: UiHubCardReport = { cards: [], invalid: [], conflicts: [] };
+const EMPTY: UiHubCardReport = { cards: [], invalid: [], conflicts: [], unavailable: true };
 
 /** Cards rarely change between page loads; a short cache keeps a 404 cheap. */
 const CACHE_MS = 15_000;
@@ -55,18 +63,20 @@ export async function fetchUiHubCards(force = false): Promise<UiHubCardReport> {
       const response = await fetch(`${UCORE_BASE}/api/ui-hub/cards`, {
         signal: AbortSignal.timeout(3000),
       });
-      if (!response.ok) return EMPTY;
+      if (!response.ok) return { ...EMPTY, unavailable: true };
       const data = await response.json();
       const report: UiHubCardReport = {
         cards: Array.isArray(data?.cards) ? data.cards : [],
         invalid: Array.isArray(data?.invalid) ? data.invalid : [],
         conflicts: Array.isArray(data?.conflicts) ? data.conflicts : [],
+        unavailable: false,
       };
       cached = { at: Date.now(), report };
       return report;
     } catch {
-      // uCore unreachable or slow: the dashboard keeps its built-in cards.
-      return EMPTY;
+      // uCore unreachable or slow: the dashboard keeps its built-in cards,
+      // but the report says so — never a silent empty lane.
+      return { ...EMPTY, unavailable: true };
     } finally {
       inflight = null;
     }

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { cardDestination, matchCard, type UiHubCard } from "../api/uiHubCards";
 
@@ -83,4 +83,53 @@ describe("cardDestination", () => {
       "https://usocialfeed.example.workers.dev/posts",
     );
   });
+
+describe("fetchUiHubCards unavailable lane", () => {
+  it("flags an HTTP failure as unavailable, not as an empty install", async () => {
+    const { fetchUiHubCards, resetUiHubCardsCache } = await import("../api/uiHubCards");
+    resetUiHubCardsCache();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("nope", { status: 503 })));
+    const report = await fetchUiHubCards(true);
+    expect(report.unavailable).toBe(true);
+    expect(report.cards).toEqual([]);
+    vi.unstubAllGlobals();
+    resetUiHubCardsCache();
+  });
+
+  it("flags a network failure as unavailable", async () => {
+    const { fetchUiHubCards, resetUiHubCardsCache } = await import("../api/uiHubCards");
+    resetUiHubCardsCache();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("Failed to fetch");
+      }),
+    );
+    const report = await fetchUiHubCards(true);
+    expect(report.unavailable).toBe(true);
+    expect(report.cards).toEqual([]);
+    vi.unstubAllGlobals();
+    resetUiHubCardsCache();
+  });
+
+  it("marks an answered report as available with the Social card intact", async () => {
+    const { fetchUiHubCards, resetUiHubCardsCache } = await import("../api/uiHubCards");
+    resetUiHubCardsCache();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ cards: [social], invalid: [], conflicts: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    );
+    const report = await fetchUiHubCards(true);
+    expect(report.unavailable).toBe(false);
+    expect(report.cards.map((card) => card.id)).toEqual(["udos-social"]);
+    vi.unstubAllGlobals();
+    resetUiHubCardsCache();
+  });
+});
+
 });
