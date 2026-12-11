@@ -326,6 +326,9 @@
         <details class="system-skill-tools"><summary>Skill tools</summary><WorkflowSkillsPanel /></details>
       </div>
       <LocalAssistantPanel v-if="currentTab === 'assistant'" />
+      <div v-if="currentTab === 'interests'" class="system-panel system-tab-shell">
+        <InterestsSettingsPanel />
+      </div>
       <ConnectionSettingsPanel v-if="currentTab === 'connections'" feeds />
       <SocialConnectPanel v-if="currentTab === 'social-connect'" />
       <!-- Pages Browser -->
@@ -525,6 +528,7 @@ import type { TabDef } from "../../skills/molecules/SurfaceTabNav.vue";
 
 export const SYSTEM_TABS: TabDef[] = [
   { id: "preferences", label: "Settings", icon: "tune" },
+  { id: "interests", label: "Interests", icon: "interests" },
   { id: "connections", label: "Feeds", icon: "rss_feed" },
   { id: "skills", label: "Skills", icon: "extension" },
   { id: "assistant", label: "Assistant", icon: "chat" },
@@ -552,6 +556,7 @@ import {
   type CapabilityPreflightResult,
 } from "../../api/preflight";
 import ConnectionSettingsPanel from "./ConnectionSettingsPanel.vue";
+import InterestsSettingsPanel from "./InterestsSettingsPanel.vue";
 import SocialConnectPanel from "./SocialConnectPanel.vue";
 import UIcon from "../../skills/atoms/UIcon.vue";
 import USelectChevron from "../../skills/atoms/USelectChevron.vue";
@@ -564,7 +569,7 @@ const router = useRouter();
 const shell = useShellStore();
 const identityStore = useIdentityStore();
 const preferences = useSettingsStore();
-const visibleSystemTabs = computed(() => SYSTEM_TABS.filter(tab => preferences.advancedView || ['preferences', 'connections', 'skills', 'assistant', 'identity', 'social-connect'].includes(tab.id)));
+const visibleSystemTabs = computed(() => SYSTEM_TABS.filter(tab => preferences.advancedView || ['preferences', 'interests', 'connections', 'skills', 'assistant', 'identity', 'social-connect'].includes(tab.id)));
 
 const LEGACY_SYSTEM_TABS: Record<string, string> = {
   "user-settings": "identity",
