@@ -70,3 +70,34 @@ it('shows unified background jobs by bucket with source and mission IDs, read-on
   // Mutating actions remain in the per-source panels: no buttons in the jobs section.
   expect(jobs.findAll('button')).toHaveLength(0);
 });
+
+it('renders roundtable receipts and resolves mission titles for the badge', async () => {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const store = useWorkflowStore();
+  vi.spyOn(store, 'fetchWorkflowRuns').mockResolvedValue();
+  vi.spyOn(store, 'fetchQueue').mockResolvedValue();
+  vi.spyOn(store, 'fetchSchedules').mockResolvedValue();
+  const base = {
+    mission_id: null, progress_pct: null, error: null, attempts: null,
+    retry_safe: false, auto_retry: false, next_retry_at: null,
+    result_ref: null, created_at: null, started_at: null,
+    updated_at: '2026-01-01T00:00:00Z', completed_at: null, detail_url: null,
+  };
+  store.missions = [
+    { id: 'mission-1', title: 'Garden Plan', status: 'active', priority: 'medium', description: '', taskIds: [] },
+  ] as never;
+  store.queueReceipts = [
+    { ...base, kind: 'roundtable' as const, source_id: 'rt-1', title: 'Roundtable: Plan', raw_state: 'queued', bucket: 'queued' as const, mission_id: 'mission-1' },
+    { ...base, kind: 'research' as const, source_id: 'job-9', title: 'https://example.com', raw_state: 'pending', bucket: 'queued' as const, mission_id: 'mission-unknown' },
+  ];
+  const wrapper = shallowMount(WorkflowQueuePanel, {
+    global: { plugins: [pinia], stubs: { RouterLink: true, BrowserUISurface: { template: '<div />', methods: { refreshQueue() {} } } } },
+  });
+  const queued = wrapper.get('[aria-label="Queued"]');
+  expect(queued.text()).toContain('Roundtable: Plan');
+  expect(queued.text()).toContain('roundtable');
+  // Title resolved from wf.missions; unknown mission falls back to the raw ID.
+  expect(queued.text()).toContain('Garden Plan');
+  expect(queued.text()).toContain('mission-unknown');
+});

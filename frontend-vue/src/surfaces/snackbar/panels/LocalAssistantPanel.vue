@@ -182,7 +182,11 @@ import {UCORE_BASE} from '../../../api/base';
 import { useIdentityStore } from '../../../stores/identity';
 import UIcon from '../../../skills/atoms/UIcon.vue';
 import USelectChevron from '../../../skills/atoms/USelectChevron.vue';
-const props = defineProps<{ settingsOnly?: boolean; modelsOnly?: boolean }>();
+const props = defineProps<{ settingsOnly?: boolean; modelsOnly?: boolean; missionId?: string }>();
+// Explicit mission only (F10/A07): forwarded to model-pull / roundtable POSTs
+// when a mounting surface passes one (e.g. route ?mission=); never guessed
+// from the active mission or any shared context.
+const explicitMissionId = computed(() => props.missionId?.trim() || (typeof route.query.mission === "string" && route.query.mission.trim() ? route.query.mission.trim() : ""));
 
 interface LocalModel {
   name: string;
@@ -211,6 +215,7 @@ interface ReviewedPack {
 interface DownloadJob {
   id: string;
   job_id?: string;
+  mission_id?: string | null;
   model_ref: string;
   state: string;
   progress_pct: number;
@@ -230,11 +235,13 @@ interface RoundtableSource {
   uid?: string;
   source_revision?: string;
   licence?: string;
+  research_job_id?: string;
   truncated?: boolean;
 }
 interface RoundtableJob {
   id: string;
   job_id?: string;
+  mission_id?: string | null;
   state: string;
   progress?: number;
   model?: string;
@@ -561,7 +568,7 @@ async function run() {
     const response = await fetch(`${UCORE_BASE}/api/assistant/roundtable`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ goal: goal.value.trim(), material: material.value, model: modelOverride.value === model.value ? modelOverride.value : "", purpose: purpose.value }),
+      body: JSON.stringify({ goal: goal.value.trim(), material: material.value, model: modelOverride.value === model.value ? modelOverride.value : "", purpose: purpose.value, ...(explicitMissionId.value ? { mission_id: explicitMissionId.value } : {}) }),
       signal: AbortSignal.timeout(15000),
     });
     if (!response.ok) throw new Error((await response.text()).slice(0, 240));
@@ -639,7 +646,7 @@ async function pull(reference: string, packId?: string) {
   try {
     const response = await fetch(`${UCORE_BASE}/api/assistant/models/pull`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: name, confirm: true, ...(packId ? { pack_id: packId } : {}) }),
+      body: JSON.stringify({ model: name, confirm: true, ...(packId ? { pack_id: packId } : {}), ...(explicitMissionId.value ? { mission_id: explicitMissionId.value } : {}) }),
     });
     if (!response.ok) throw Error((await response.text()).slice(0, 240));
     const job = await response.json() as DownloadJob;

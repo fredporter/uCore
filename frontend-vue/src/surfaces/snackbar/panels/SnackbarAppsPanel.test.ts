@@ -166,3 +166,37 @@ it('shows a refusal from the API instead of a success', async () => {
 
   expect(wrapper.text()).toContain('provided by the host')
 })
+
+it('sends mission_id on install only when an explicit mission prop is given', async () => {
+  const MISSION = 'b03bbc72-3588-413c-a398-4d2da1efaa2c'
+  const bodies: Array<{ url: string; body?: string; headers?: any }> = []
+  const fetchMock = vi.fn(async (url: string, options?: any) => {
+    if (String(url).includes('/install')) {
+      bodies.push({ url: String(url), body: options?.body, headers: options?.headers })
+      return new Response(JSON.stringify({ success: true, steps: [] }), { status: 200 })
+    }
+    return new Response(JSON.stringify({
+      schema: 'ucore-app-catalogue/1', reviewed: '2026-12-10', owner: 'uCore Engineering',
+      entries: [row()], count: 1,
+    }), { status: 200 })
+  })
+  vi.stubGlobal('fetch', fetchMock)
+
+  const withMission = mount(SnackbarAppsPanel, { props: { missionId: MISSION } })
+  await flushPromises()
+  await withMission.find('button').trigger('click')
+  await flushPromises()
+  expect(bodies).toHaveLength(1)
+  expect(JSON.parse(bodies[0].body!)).toEqual({ mission_id: MISSION })
+  expect(bodies[0].headers).toMatchObject({ 'Content-Type': 'application/json' })
+  withMission.unmount()
+
+  bodies.length = 0
+  const withoutMission = mount(SnackbarAppsPanel)
+  await flushPromises()
+  await withoutMission.find('button').trigger('click')
+  await flushPromises()
+  expect(bodies).toHaveLength(1)
+  expect(bodies[0].body).toBeUndefined()
+  withoutMission.unmount()
+})

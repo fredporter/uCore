@@ -75,6 +75,11 @@
  * bytes still verify. Install is enabled only for a row that reports
  * `installable === true`; the returned steps are shown, so an install is a receipt
  * rather than a spinner that disappears.
+ *
+ * `missionId` is an optional explicit prop (F10/A07): when a mounting surface
+ * passes one, the install POST carries `{ mission_id }` so a failed attempt
+ * is attributed in the unified Queue; otherwise the POST stays bodyless.
+ * Successful installs remain app state, not Queue jobs.
  */
 import { computed, onMounted, ref } from 'vue'
 import { UCORE_BASE } from '../../../api/base'
@@ -105,6 +110,12 @@ interface Step {
   state: string
   detail: string
 }
+
+const props = defineProps<{ missionId?: string }>()
+// Explicit mission only (F10/A07): forwarded to the install POST when a
+// mounting surface passes one (e.g. route ?mission=); omitted otherwise so
+// bodyless installs stay valid. Never guessed from any active/shared context.
+const explicitMissionId = computed(() => props.missionId?.trim() || "")
 
 const apps = ref<AppRow[]>([])
 const reviewStamp = ref('')
@@ -197,6 +208,8 @@ async function install(id: string) {
   try {
     const response = await fetch(`${UCORE_BASE}/api/catalogue/${id}/install`, {
       method: 'POST',
+      headers: explicitMissionId.value ? { 'Content-Type': 'application/json' } : undefined,
+      body: explicitMissionId.value ? JSON.stringify({ mission_id: explicitMissionId.value }) : undefined,
       signal: AbortSignal.timeout(120000),
     })
     const data = await response.json()

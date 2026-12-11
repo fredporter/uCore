@@ -191,7 +191,7 @@ export interface WorkflowRun {
 export type QueueBucket = "queued" | "executing" | "needs_attention" | "completed" | "cancelled" | "blocked";
 
 export interface QueueReceipt {
-  kind: "workflow" | "research" | "model-download" | "app" | "sync";
+  kind: "workflow" | "research" | "model-download" | "app" | "sync" | "roundtable";
   source_id: string;
   mission_id: string | null;
   title: string;

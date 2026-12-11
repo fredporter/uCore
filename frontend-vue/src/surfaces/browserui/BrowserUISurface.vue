@@ -293,7 +293,12 @@ const workspace = useWorkspaceStore()
 const chat = useChatStore()
 
 const props = defineProps<{ embedded?: boolean; queueOnly?: boolean; binderId?: string; missionId?: string }>()
-const researchBinder = computed(() => props.binderId || "research")
+// Research Binder: explicit binderId wins. With a mission but no binderId the
+// Binder is left empty so the backend resolves the mission's result Binder at
+// save time — never pre-empted by the literal "research" fallback (F10).
+// Only with neither is "research" the fallback, and then only for
+// dossier/note saves (research-job starts pass an empty binder below).
+const researchBinder = computed(() => props.binderId || (props.missionId ? "" : "research"))
 const sessionKey = computed(() => props.binderId ? `${SESSION_KEY}:binder:${props.binderId}` : SESSION_KEY)
 const activeTab = ref<"cards" | "dashboard" | "studio">(props.queueOnly ? "dashboard" : "cards")
 const searchQuery = ref("")
@@ -780,7 +785,9 @@ async function exportSynthesisToNotes() {
 async function handleResearchCard(card: DisplayCard | StackItem) {
   try {
     const tags = card.tags?.length ? card.tags : ["#research"]
-    const response = await startResearch(card.url ?? "", researchBinder.value, tags, "full", props.missionId)
+    // Mission-tagged, binder-less: pass "" so the backend resolves the
+    // mission Binder at save time instead of forcing literal "research".
+    const response = await startResearch(card.url ?? "", props.binderId || (props.missionId ? "" : "research"), tags, "full", props.missionId)
     researchJobs.value.unshift({
       id: response.job_id || "0",
       url: card.url ?? "",
@@ -970,7 +977,11 @@ async function approveJob(job: any) {
 
 async function startResearchJob(payload: { url: string; binder?: string; tags?: string[]; mode?: string }) {
   try {
-    await startResearch(payload.url, props.binderId || payload.binder || "research", payload.tags || [], payload.mode || "full", props.missionId);
+    // binderId wins; an explicit payload binder is honoured only with no
+    // mission. A mission-tagged, binder-less start leaves the binder empty
+    // so the backend resolves the mission's result Binder at save time.
+    const binder = props.binderId || (props.missionId ? "" : payload.binder || "research");
+    await startResearch(payload.url, binder, payload.tags || [], payload.mode || "full", props.missionId);
     await hydrateResearchJobs();
     researchNotice.value = "Research queued";
   } catch (error) {

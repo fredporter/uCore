@@ -44,6 +44,19 @@ it('keeps the cross-workspace Queue unfiltered', async () => {
   wrapper.unmount();
 });
 
+
+it('passes an empty binder for mission-tagged research so the mission binder resolves server-side', async () => {
+  const MISSION = 'b03bbc72-3588-413c-a398-4d2da1efaa2c';
+  const wrapper = shallowMount(BrowserUISurface, { props: { embedded: true, queueOnly: true, missionId: MISSION } });
+  await flushPromises();
+  expect(listResearchJobs).toHaveBeenCalledWith(undefined, undefined, MISSION);
+  wrapper.findComponent({ name: 'ResearchDashboard' }).vm.$emit('startResearch', { url: 'https://example.com', binder: 'other' });
+  await flushPromises();
+  // binderId wins over payload; with no binderId the payload binder is left
+  // empty (not the literal "research") so mission resolution is not pre-empted.
+  expect(startResearch).toHaveBeenCalledWith('https://example.com', '', [], 'full', MISSION);
+  wrapper.unmount();
+});
 it('saves into the selected Binder without creating another Binder', async () => {
   vi.spyOn(useWorkflowStore(), 'openVaultDocument').mockResolvedValue();
   const imported = vi.spyOn(ucoreApi.userWorkflow, 'importMarkdown').mockResolvedValue({ ok: true, status: 200, data: { path: '/notes/research.md' } });

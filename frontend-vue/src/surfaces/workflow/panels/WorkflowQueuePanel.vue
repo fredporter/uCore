@@ -51,7 +51,7 @@
     <p v-if="error" role="alert" class="wf-state wf-state--error">{{ error }}</p>
     <section class="queue-section" aria-label="Background jobs">
       <h3>Background jobs</h3>
-      <p class="queue-jobs-note">Workflow, research, model-download, app and sync jobs in one view.
+      <p class="queue-jobs-note">Workflow, research, model-download, roundtable, app and sync jobs in one view.
         Queued mission tasks above are work planned; jobs below are work executing or awaiting completion.
         Actions stay in each job's own panel.</p>
       <p v-if="!backgroundJobs.length" class="wf-state wf-state--empty">No background jobs.</p>
@@ -67,7 +67,7 @@
                 <template v-if="job.updated_at"> · <time :datetime="job.updated_at">{{ new Date(job.updated_at).toLocaleString() }}</time></template>
               </small>
               <small>Source ID <code>{{ job.source_id }}</code>
-                <template v-if="job.mission_id"> · Mission <code>{{ job.mission_id }}</code></template>
+                <template v-if="job.mission_id"> · Mission <code>{{ missionLabel(job.mission_id) }}</code></template>
               </small>
               <small v-if="job.auto_retry">Retries automatically
                 <template v-if="job.next_retry_at"> · next <time :datetime="job.next_retry_at">{{ new Date(job.next_retry_at).toLocaleString() }}</time></template>
@@ -299,6 +299,12 @@ function severityIcon(severity: string): string {
 }
 
 const backgroundJobs = computed(() => wf.queueReceipts);
+
+// Explicit-mission badge: prefer the mission title, fall back to the raw ID
+// when the mission is not in the loaded list (F10 polish).
+function missionLabel(id: string): string {
+  return wf.missions.find((mission) => mission.id === id)?.title || id;
+}
 
 const jobColumns = computed(() => {
   const jobs = wf.queueReceipts;
