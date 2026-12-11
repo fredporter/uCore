@@ -1,8 +1,9 @@
 """vault_sync — Rebuild the unified vault library index.
 
-Scans ~/Vault (master user vault), ~/Shared, and ~/Public into the
-FTS5 index at ``$UDOS_HOME/indices/library.db``, then reports per-source
-file counts.
+Scans the configured vault roots (``settings.vault_paths()``: personal
+``~/Documents/Vault`` by default, shared ``~/Documents/Shared``, public
+``~/Public``) into the FTS5 index at ``$UDOS_HOME/indices/library.db``,
+then reports per-source file counts.
 
 Usage:
   POST /api/skills/vault_sync/run
@@ -23,7 +24,7 @@ class VaultSync(BaseSkill):
     meta = SkillMeta(
         id="vault_sync",
         name="Vault Sync",
-        description="Rebuild the vault library index from ~/Vault, ~/Shared, and ~/Public",
+        description="Rebuild the vault library index from the configured vault roots (~/Documents/Vault, ~/Documents/Shared, ~/Public by default)",
         category="maintenance",
         timeout=300,
         params=[

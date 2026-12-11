@@ -219,11 +219,20 @@ _DEFAULT_BEHAVIOR: dict[str, Any] = {
     "include_kind_metadata": True,
 }
 
-_DEFAULT_VAULT_NON_CODE_ROOTS: list[str] = [
-    "~/Vault",
-    "~/Shared",
-    "~/Public",
-]
+# Doc Library discovery defaults to the configured vault roots. Resolved
+# from settings at load time (env > persisted vault_paths.json > defaults),
+# so a repository under the configured personal/shared/public root classifies
+# as vault_or_docs while the ~/Vault|~/Shared legacy layout no longer does.
+def _default_vault_non_code_roots() -> list[str]:
+    configured = settings.vault_paths()
+    return [
+        str(configured["user"]),
+        str(configured["shared"]),
+        str(configured["public"]),
+    ]
+
+
+_DEFAULT_VAULT_NON_CODE_ROOTS: list[str] = _default_vault_non_code_roots()
 
 _DEFAULT_CODE_ROOT: str = "~/Code"
 

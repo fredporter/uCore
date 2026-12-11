@@ -9,9 +9,14 @@ version: 1
 
 roots:
   code_root: ~/Code
+  # Defaults follow the configured vault roots (~/Documents/Vault,
+  # ~/Documents/Shared, ~/Public). Override here only for a non-default
+  # topology (UDOS_VAULT_ROOT / UDOS_SHARED_ROOT / UDOS_PUBLIC_ROOT or
+  # $UDOS_HOME/data/vault_paths.json); the public canonical subtrees stay
+  # classified as vault/docs either way.
   vault_non_code_roots:
-    - ~/Vault
-    - ~/Shared
+    - ~/Documents/Vault
+    - ~/Documents/Shared
     - ~/Public/global-knowledge
     - ~/Public/doc-sites
 

@@ -455,6 +455,14 @@ async def _execute_tool(tool_name: str, arguments: dict) -> str:
 
 
 # ─── System Prompts ──────────────────────────────────────────────────
+# Vault paths are interpolated from the configured roots so the prompts
+# never name a stale layout; the tool implementations already resolve
+# through settings.vault_paths().
+
+_VAULT_PATHS = settings.vault_paths()
+_PERSONAL_VAULT_DISPLAY = str(_VAULT_PATHS["user"])
+_SHARED_VAULT_DISPLAY = str(_VAULT_PATHS["shared"])
+_PUBLIC_VAULT_DISPLAY = str(_VAULT_PATHS["public"])
 
 _UCORE_CHAT_SYSTEM = (
     "You are the uCore personal assistant. You run inside the uCore ecosystem "
@@ -463,9 +471,9 @@ _UCORE_CHAT_SYSTEM = (
     "tasks, system status, or documents, CALL the appropriate tool instead of "
     "telling them you can't access data.\n\n"
     "**Vault Structure:**\n"
-    "• ~/Vault/ — User Vault (personal workspace: binders, missions, tasks, journals)\n"
-    "• ~/Shared/ — Shared Vaults (team collaboration)\n"
-    "• ~/Public/ — Public Vaults (reference, templates, knowledge bank)\n\n"
+    f"• {_PERSONAL_VAULT_DISPLAY}/ — User Vault (personal workspace: binders, missions, tasks, journals)\n"
+    f"• {_SHARED_VAULT_DISPLAY}/ — Shared Vaults (team collaboration)\n"
+    f"• {_PUBLIC_VAULT_DISPLAY}/ — Public Vaults (reference, templates, knowledge bank)\n\n"
     "General software development and repository maintenance belong in external developer tools. "
     "Support personal knowledge, creativity, learning and projects. "
     "uCode help must use its installed language reference; never invent commands.\n\n"
@@ -494,9 +502,9 @@ _UCORE_ASK_PLAN_SYSTEM = (
     "\n"
     "## Available Knowledge Sources\n"
     "### Document Vaults\n"
-    "- ~/Vault/    — User personal vault (documents, notes, binders, journals)\n"
-    "- ~/Shared/   — Team shared workspaces\n"
-    "- ~/Public/   — Public reference, templates, global knowledge\n"
+    f"- {_PERSONAL_VAULT_DISPLAY}/    — User personal vault (documents, notes, binders, journals)\n"
+    f"- {_SHARED_VAULT_DISPLAY}/   — Team shared workspaces\n"
+    f"- {_PUBLIC_VAULT_DISPLAY}/   — Public reference, templates, global knowledge\n"
     "\n"
     "### Available Skills & Tools\n"
     "- knowledge_search: Search vaults and knowledge base\n"
@@ -513,7 +521,7 @@ _UCORE_ASK_PLAN_SYSTEM = (
     "- [ ] Step 1: Description (tool: tool_name)\\n"
     "- [ ] Step 2: Description (tool: tool_name)\\n"
     "## Sources\\n"
-    "- Vault: ~/Vault/path/to/doc.md\\n"
+    f"- Vault: {_PERSONAL_VAULT_DISPLAY}/path/to/doc.md\\n"
     "## Notes\\nAdditional context or caveats\\n"
     "```\n"
     "\n"
@@ -533,11 +541,11 @@ _UCORE_ACT_SYSTEM = (
     "- Research: Search personal/shared vaults and reference knowledge.\n"
     "- Scrape: Fetch and extract content from web URLs.\n"
     "- Summarize: Create concise summaries of documents or scraped content.\n"
-    "- Save to Vault: Write research results, summaries, and documents to ~/Vault/.\n"
+    f"- Save to Vault: Write research results, summaries, and documents to {_PERSONAL_VAULT_DISPLAY}/.\n"
     "- Plan: Create structured plans before acting.\n"
     "\n"
     "## Safety Rules\n"
-    "1. Only write within ~/Vault/ (personal vault).\n"
+    f"1. Only write within {_PERSONAL_VAULT_DISPLAY}/ (personal vault).\n"
     "2. Repository coding and maintenance belong in external developer tools.\n"
     "3. Always confirm with the user before executing any action.\n"
     "4. Report what you did and where you saved results.\n"

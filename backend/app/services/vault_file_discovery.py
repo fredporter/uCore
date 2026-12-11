@@ -39,12 +39,22 @@ class FileEntry:
     preview: str = ""
 
 
-# Vault Paths — 3 vault types only (see backend/app/api/vault_api.py)
-VAULT_PATHS = {
-    "user": Path("~/Vault/").expanduser(),
-    "shared": Path("~/Shared/").expanduser(),
-    "public": Path("~/Public/").expanduser(),
-}
+# Vault Paths — 3 vault types only (see backend/app/api/vault_api.py).
+# Defaults resolve from uCore settings at call time (``resolve_vault_paths``);
+# an explicit ``vault_paths`` argument still wins for disposable roots.
+from app.core.settings import settings as _settings
+
+
+def resolve_vault_paths() -> dict[str, Path]:
+    """The configured three roots, resolved from settings right now."""
+    return {
+        "user": _settings.vault_root.expanduser(),
+        "shared": _settings.shared_vault_root.expanduser(),
+        "public": _settings.public_vault_root.expanduser(),
+    }
+
+
+VAULT_PATHS = resolve_vault_paths()
 
 SUPPORTED_EXTENSIONS = {
     ".md", ".yaml", ".yml", ".json", ".txt", ".csv",
@@ -92,8 +102,13 @@ def discover_files(
     source: str = "all",
     vault_paths: dict[str, Path] | None = None,
 ) -> list[FileEntry]:
-    """Discover all files from specified source or all sources."""
-    vault_paths = vault_paths or VAULT_PATHS
+    """Discover all files from specified source or all sources.
+
+    Without an explicit ``vault_paths`` the configured settings roots are
+    resolved at call time, so environment/persisted topology changes (and
+    disposable-root tests) are honoured without re-importing.
+    """
+    vault_paths = vault_paths or resolve_vault_paths()
     entries = []
 
     if source == "all":

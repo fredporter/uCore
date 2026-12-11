@@ -19,7 +19,7 @@ log = logging.getLogger("ucore.publish_api")
 
 
 async def handle_publish_binder(request: web.Request) -> web.Response:
-    """POST /api/publish/binder — compile binder from ~/Shared/fixtures/fixture.json to Tomb bundle."""
+    """POST /api/publish/binder — compile the shared-vault fixture binder to a Tomb bundle."""
     identity = get_full_identity()
     profile(request, identity=identity)
     role = (identity.get("active_profile") or {}).get("role", "")

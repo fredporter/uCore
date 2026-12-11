@@ -85,11 +85,12 @@ def _vault_non_code_roots() -> tuple[Path, ...]:
             expanded = home / expanded
         paths.append(expanded)
     if not paths:
-        # fallback — canonical 3 vault types only
+        # fallback — the configured canonical roots from settings
+        configured = settings.vault_paths()
         return (
-            home / "Vault",
-            home / "Shared",
-            home / "Public",
+            configured["user"],
+            configured["shared"],
+            configured["public"],
         )
     return tuple(paths)
 

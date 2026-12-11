@@ -1956,7 +1956,7 @@
       "review_status": "reviewed",
       "reviewed_at": "2026-12-10",
       "licence": "Apache-2.0",
-      "description": "Rebuild the vault library index from ~/Vault, ~/Shared, and ~/Public",
+      "description": "Rebuild the vault library index from the configured vault roots (~/Documents/Vault, ~/Documents/Shared, ~/Public by default)",
       "provenance": {
         "source": "builtin skills registry (backend/app/skills/catalogue.json v2)",
         "attribution": "Host-provided builtin skill; licence from the uCore repository."

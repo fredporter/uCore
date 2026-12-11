@@ -1,7 +1,10 @@
 """Publishing Service — Local First Library Delivery.
 
-Reads binder section from ~/Shared/fixtures/fixture.json, validates fixture existence,
-strips private front-matter, and invokes uCore publishing compiler to generate offline Tomb bundles.
+Reads the binder section from the shared-vault fixture
+(``settings.shared_vault_root / "fixtures" / "fixture.json"`` —
+``~/Documents/Shared/fixtures/fixture.json`` by default), validates fixture
+existence, strips private front-matter, and invokes the uCore publishing
+compiler to generate offline Tomb bundles.
 """
 
 from __future__ import annotations
@@ -20,7 +23,7 @@ DEFAULT_TOMB_OUTPUT = settings.udos_home / "tombs" / "library"
 
 
 def load_fixture_binder() -> Dict[str, Any]:
-    """Load and verify fixture file at ~/Shared/fixtures/fixture.json, returning binder dict."""
+    """Load and verify the shared-vault fixture (``FIXTURE_PATH``), returning the binder dict."""
     if not FIXTURE_PATH.exists():
         raise FileNotFoundError(f"Required fixture not found at {FIXTURE_PATH}")
 
