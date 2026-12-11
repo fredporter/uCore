@@ -138,6 +138,22 @@ parallel). `3f392` K13 consumes K04's Advanced labelling for direct-cloud Google
 Apple-local pilot. `791b3` durable uFlow runs is hard-before any unattended scheduled
 claim, not before manual fixture proof.
 
+Amendment 2026-12-11 (`791b3` round): `791b3` Round 1 (durable uFlow runs)
+shipped as verification-and-gap-closure over the shipped Gate A steps
+(handover: `docs/handovers/791B3_DURABLE_UFLOW_RUNS_2026-12-11.md`):
+durable admission with `(owner, workflow, idempotency_key)` uniqueness,
+deterministic replay short-circuit, per-(owner, workflow) single-flight,
+`202` + server-side background execution, the one audited manual recipe
+(`ollama_health{deep:false,persist:false}`, others refused with a persisted
+receipt), durable cancel, and per-step revocation recheck — the verified
+submission contract Shortcuts/automation adapters reuse
+(`OK_ASSISTANCE_AND_LOCAL_RUNS.md` § Gate A 791b3). Edges re-affirmed:
+`791b3` is hard-before any unattended scheduled claim; `1506c7d`,
+`a10c2` (scheduler leg) and transitively `f919b` wait on `791b3`
+*disposition*, not re-implementation; `90aa6`/`ec4f6`/`2c647` (Wave-5
+knowledge) are explicitly **not** predecessors — physical adjacency is
+queue truth, not dependency. No board rows moved by this amendment.
+
 Amendment 2026-12-10 (K05 round): `ae2f0` K05 shipped as verification-and-gap-closure
 over the existing engine (no new store/scheduler/provider/schema): the four
 execution-order prerequisites `d3379`/`01915`/`3deba`/`cee97` are dispositioned
