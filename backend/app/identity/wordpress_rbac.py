@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from app.core.settings import settings
+from app.services.human_roles import CAPABILITY_MATRIX, capabilities_for, canonical_role
 from app.services.identity import get_full_identity
 
 log = logging.getLogger("ucore.identity.rbac")
@@ -68,7 +69,25 @@ ROLE_CAPABILITIES: dict[str, set[str]] = {
     },
 }
 
+# Human roles are accepted alongside the WordPress strings (K09): a stored
+# ``wizard``/``sorcerer``/``knight`` carries the mapped WordPress capability
+# set, and every user also persists its canonical ``human_role``.
+ROLE_CAPABILITIES["wizard"] = set(ROLE_CAPABILITIES["administrator"])
+ROLE_CAPABILITIES["sorcerer"] = set(ROLE_CAPABILITIES["editor"])
+ROLE_CAPABILITIES["knight"] = set(ROLE_CAPABILITIES["subscriber"])
+
 VALID_ROLES = set(ROLE_CAPABILITIES.keys())
+WORDPRESS_ROLES = {"administrator", "editor", "author", "contributor", "subscriber", "guest"}
+
+
+def _resolve_stored_role(role: str) -> tuple[str, str]:
+    """Return ``(stored_role, human_role)`` for a create/update payload."""
+    raw = str(role or "").strip().casefold()
+    if raw in WORDPRESS_ROLES:
+        return raw, canonical_role(raw)[0]
+    if raw in ("wizard", "sorcerer", "knight"):
+        return raw, raw
+    return "subscriber", "knight"
 
 
 def _hash_secret(secret: str, salt: str | None = None) -> tuple[str, str]:
@@ -129,7 +148,9 @@ class WordPressUserStore:
                 "username": "admin",
                 "display_name": name,
                 "email": "owner@udos.local",
-                "role": "administrator",
+                "role": "wizard",
+                "human_role": "wizard",
+                "human_roles": capabilities_for("wizard", authenticated=True),
                 "capabilities": sorted(ROLE_CAPABILITIES["administrator"]),
                 "auth_hash": hash_val,
                 "auth_salt": salt,
@@ -190,9 +211,7 @@ class WordPressUserStore:
         role: str = "subscriber",
         meta: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        role = role.lower()
-        if role not in VALID_ROLES:
-            role = "subscriber"
+        role, human_role = _resolve_stored_role(role)
 
         data = self._load()
         users = data.get("users", {})
@@ -207,6 +226,8 @@ class WordPressUserStore:
             "display_name": display_name.strip() or username,
             "email": email.strip().lower(),
             "role": role,
+            "human_role": human_role,
+            "human_roles": capabilities_for(human_role, authenticated=True),
             "capabilities": sorted(ROLE_CAPABILITIES.get(role, set())),
             "auth_hash": hash_val,
             "auth_salt": salt,
@@ -244,10 +265,11 @@ class WordPressUserStore:
         if email is not None:
             user["email"] = email.strip().lower()
         if role is not None:
-            r = role.lower()
-            if r in VALID_ROLES:
-                user["role"] = r
-                user["capabilities"] = sorted(ROLE_CAPABILITIES.get(r, set()))
+            stored, human_role = _resolve_stored_role(role)
+            user["role"] = stored
+            user["human_role"] = human_role
+            user["human_roles"] = capabilities_for(human_role, authenticated=True)
+            user["capabilities"] = sorted(ROLE_CAPABILITIES.get(stored, set()))
         if meta:
             current_meta = user.get("meta", {})
             if not isinstance(current_meta, dict):
@@ -287,8 +309,15 @@ class WordPressUserStore:
         if not user or not isinstance(user, dict):
             # Guest check
             return capability in ROLE_CAPABILITIES["guest"]
-        role = user.get("role", "subscriber")
-        allowed = ROLE_CAPABILITIES.get(role, set())
+        role = str(user.get("human_role") or user.get("role") or "subscriber").strip().casefold()
+        # Human-role capabilities (K09 matrix) take precedence when the
+        # capability is one; WordPress capabilities fall back to the
+        # stored role's set so legacy WP checks keep working.
+        if capability in CAPABILITY_MATRIX.get("knight", {}):
+            return capability in capabilities_for(role, authenticated=True)
+        allowed = ROLE_CAPABILITIES.get(str(user.get("role", "subscriber")).strip().casefold(), set())
+        if not allowed and role in ROLE_CAPABILITIES:
+            allowed = ROLE_CAPABILITIES[role]
         return capability in allowed
 
 
@@ -309,13 +338,17 @@ def get_current_user(request: Any, store: WordPressUserStore | None = None) -> d
     user_store = store or get_user_store()
     headers = getattr(request, "headers", {})
 
-    # Explicit role or guest override for testing / anonymous requests
-    if headers.get("X-Udos-User") == "guest" or headers.get("X-Udos-Role") == "guest" or headers.get("X-Anonymous"):
+    # Guest override only ever *lowers* authority (K09 S2): an
+    # ``X-Udos-Role`` header naming any other role is ignored — header
+    # spoofing can never elevate a caller. Elevation requires a store
+    # record resolved by token or user id below.
+    if headers.get("X-Udos-User") == "guest" or headers.get("X-Anonymous"):
         return {
             "id": "guest",
             "username": "guest",
             "display_name": "Guest",
             "role": "guest",
+            "human_role": "knight",
             "capabilities": sorted(ROLE_CAPABILITIES["guest"]),
             "meta": {},
         }
@@ -337,6 +370,7 @@ def get_current_user(request: Any, store: WordPressUserStore | None = None) -> d
             "username": "guest",
             "display_name": "Guest",
             "role": "guest",
+            "human_role": "knight",
             "capabilities": sorted(ROLE_CAPABILITIES["guest"]),
             "meta": {},
         }
@@ -352,6 +386,7 @@ def get_current_user(request: Any, store: WordPressUserStore | None = None) -> d
             "username": "guest",
             "display_name": "Guest",
             "role": "guest",
+            "human_role": "knight",
             "capabilities": sorted(ROLE_CAPABILITIES["guest"]),
             "meta": {},
         }
@@ -375,6 +410,7 @@ def get_current_user(request: Any, store: WordPressUserStore | None = None) -> d
         "username": "guest",
         "display_name": "Guest",
         "role": "guest",
+        "human_role": "knight",
         "capabilities": sorted(ROLE_CAPABILITIES["guest"]),
         "meta": {},
     }

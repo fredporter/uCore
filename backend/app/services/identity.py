@@ -30,6 +30,8 @@ from pathlib import Path
 from typing import Any
 
 from app.core.settings import settings
+from app.services.human_roles import capabilities_for as _human_capabilities_for
+from app.services.human_roles import canonical_role, publishing_capabilities_for
 
 log = logging.getLogger("ucore.identity")
 
@@ -72,10 +74,13 @@ def generate_install_id() -> str:
 class Profile:
     """A distinct local user profile to ensure complete data isolation."""
 
-    def __init__(self, id: str = "default", name: str = "Local User", role: str = "owner"):
+    def __init__(self, id: str = "default", name: str = "Local User", role: str = "wizard"):
         self.id = id
         self.name = name
-        self.role = role
+        # Reads resolve legacy strings through the alias table (K09 S0/S1);
+        # nothing is rewritten on disk until the explicit Wizard-gated
+        # migration runs. Unknown strings resolve to knight, never a grant.
+        self.role = canonical_role(role)[0]
 
     def to_dict(self) -> dict[str, str]:
         return {"id": self.id, "name": self.name, "role": self.role}
@@ -85,7 +90,7 @@ class Profile:
         return cls(
             id=data.get("id", "default"),
             name=data.get("name", "Local User"),
-            role=data.get("role", "owner"),
+            role=data.get("role", "wizard"),
         )
 
 
@@ -101,6 +106,7 @@ class Identity:
         profiles: list[Profile] | None = None,
         authenticated: bool = True,
         device_name: str = "",
+        meta: dict[str, Any] | None = None,
     ):
         self.user_id = user_id
         self.codeword = codeword
@@ -108,11 +114,12 @@ class Identity:
         self.device_name = device_name
         self.active_profile_id = active_profile_id
         self.authenticated = authenticated
+        self.meta: dict[str, Any] = meta if isinstance(meta, dict) else {}
         if profiles:
             self.profiles = profiles
         else:
             default_name = codeword or "Local User"
-            self.profiles = [Profile(id="default", name=default_name, role="owner")]
+            self.profiles = [Profile(id="default", name=default_name, role="wizard")]
 
     @property
     def active_profile(self) -> Profile | None:
@@ -132,6 +139,7 @@ class Identity:
             "active_profile_id": self.active_profile_id,
             "authenticated": self.authenticated,
             "profiles": [p.to_dict() for p in self.profiles],
+            "meta": self.meta,
         }
 
     @classmethod
@@ -146,6 +154,7 @@ class Identity:
             active_profile_id=data.get("active_profile_id", "default"),
             profiles=profiles,
             authenticated=data.get("authenticated", True),
+            meta=data.get("meta") if isinstance(data.get("meta"), dict) else {},
         )
 
     def is_valid(self) -> bool:
@@ -304,22 +313,17 @@ def get_or_create_session() -> Session:
 def publishing_capabilities(role: str, *, authenticated: bool) -> dict[str, bool]:
     """Return the publishing, domain and canon authorities of a local profile.
 
-    ``manage_knowledge_canon`` is the administrator-only gate for installing an
-    edition into a canon destination; ordinary runtime writes never hold it.
-    ``manage_applications`` is the gate for installing, verifying and rolling back
-    an application from the reviewed catalogue.
+    Delegates to the K09 matrix in :mod:`app.services.human_roles` (one
+    authority). ``manage_knowledge_canon`` is the administrator-only gate for
+    installing an edition into a canon destination; ``manage_applications``
+    gates catalogue install/verify/rollback.
     """
+    return publishing_capabilities_for(role, authenticated=authenticated)
 
-    role = str(role).strip().casefold()
-    administrator = authenticated and role in {"wizard", "owner"}
-    cloud = administrator or (authenticated and role in {"sorcerer", "sorceror"})
-    return {
-        "manage_domains": administrator,
-        "manage_knowledge_canon": administrator,
-        "manage_applications": administrator,
-        "publish_cloud": cloud,
-        "publish_local": cloud or (authenticated and role in {"knight", "user", "guest", "developer"}),
-    }
+
+def human_capabilities(role: str, *, authenticated: bool = True) -> dict[str, bool]:
+    """Full K09 capability block for a role (exposed beside publishing caps)."""
+    return _human_capabilities_for(role, authenticated=authenticated)
 
 
 def get_full_identity() -> dict[str, Any]:
@@ -343,6 +347,10 @@ def get_full_identity() -> dict[str, Any]:
             active_profile["role"] if active_profile else "",
             authenticated=identity.authenticated and session.authenticated,
         ),
+        "human_roles": human_capabilities(
+            active_profile["role"] if active_profile else "",
+            authenticated=identity.authenticated and session.authenticated,
+        ),
         "profiles": [p.to_dict() for p in identity.profiles],
         "hostname": socket.gethostname(),
         "platform": _platform.system().lower(),
@@ -358,7 +366,12 @@ def has_publishing_capability(name: str) -> bool:
 
 
 def ensure_identity() -> Identity:
-    """Ensure identity exists, auto-initializing if needed."""
+    """Ensure identity exists, auto-initializing if needed.
+
+    Bootstrap rule (K09 D2): the first identity ever created on an install
+    seeds its default profile as ``wizard`` (the verified owner). Every later
+    profile defaults to ``knight`` (see :func:`update_profile`).
+    """
     identity = load_identity()
     if not identity.is_valid():
         default_codeword = os.environ.get("USER", "uCore")
@@ -367,7 +380,7 @@ def ensure_identity() -> Identity:
             codeword=default_codeword,
             install_id=generate_install_id(),
             active_profile_id="default",
-            profiles=[Profile(id="default", name=default_codeword, role="owner")],
+            profiles=[Profile(id="default", name=default_codeword, role="wizard")],
             authenticated=True,
         )
         save_identity(identity)
@@ -375,12 +388,17 @@ def ensure_identity() -> Identity:
 
 
 def switch_profile(profile_id: str) -> dict[str, Any]:
-    """Switch active profile, updating identity and session."""
+    """Switch active profile, updating identity and session.
+
+    K09 S2: the target profile must already exist. Switching never creates
+    a profile (the old auto-create minted a ``developer`` profile on demand,
+    an elevation path for any caller). Host-trusted local switching/login
+    is retained for existing profiles; no remote enrollment is claimed.
+    """
     identity = ensure_identity()
     matching = [p for p in identity.profiles if p.id == profile_id]
     if not matching:
-        new_profile = Profile(id=profile_id, name=profile_id.capitalize(), role="developer" if profile_id == "developer" else "guest")
-        identity.profiles.append(new_profile)
+        raise ValueError(f"Unknown profile: {profile_id}")
 
     identity.active_profile_id = profile_id
     identity.authenticated = True
@@ -410,7 +428,14 @@ def login(profile_id: str = "default") -> dict[str, Any]:
 def update_profile(
     profile_id: str, name: str | None = None, role: str | None = None, *, device_name: str | None = None
 ) -> dict[str, Any]:
-    """Update profile metadata or add a new profile."""
+    """Update profile metadata or add a new profile.
+
+    New profiles default to ``knight`` (K09 D2); any supplied role string is
+    canonicalised through the alias table. Demoting the last Wizard is
+    refused (owner recovery, S3): an install must always retain a verified
+    owner path. Role *changes* are Wizard-gated at the API layer; this
+    service function is the trusted internal caller.
+    """
     identity = ensure_identity()
     target = None
     for p in identity.profiles:
@@ -418,15 +443,72 @@ def update_profile(
             target = p
             break
     if not target:
-        target = Profile(id=profile_id, name=name or profile_id, role=role or "user")
+        target = Profile(id=profile_id, name=name or profile_id, role=role or "knight")
         identity.profiles.append(target)
     else:
         if name:
             target.name = name
         if role:
-            target.role = role
+            new_role = canonical_role(role)[0]
+            if target.role == "wizard" and new_role != "wizard":
+                wizards = [p for p in identity.profiles if p.role == "wizard"]
+                if len(wizards) <= 1:
+                    raise ValueError("Cannot demote the last Wizard profile")
+            target.role = new_role
     if device_name is not None:
         identity.device_name = device_name
     if not save_identity(identity):
         raise OSError("Could not persist local identity")
+    return get_full_identity()
+
+
+def record_role_audit(profile_id: str, from_role: str, to_role: str, *, actor: str) -> None:
+    """Append a grant/revoke entry to the identity store meta (K09 S3).
+
+    Best-effort audit trail persisted next to the profiles; failures are
+    logged, never allowed to break the grant/revoke itself.
+    """
+    try:
+        identity = load_identity()
+        if not hasattr(identity, "meta") or not isinstance(identity.meta, dict):
+            identity.meta = {}
+        audit = identity.meta.setdefault("role_audit", [])
+        if not isinstance(audit, list):
+            audit = []
+            identity.meta["role_audit"] = audit
+        audit.append(
+            {
+                "at": datetime.now(UTC).isoformat(),
+                "actor": actor,
+                "profile_id": profile_id,
+                "from": from_role,
+                "to": to_role,
+            }
+        )
+        identity.meta["role_audit"] = audit[-100:]
+        save_identity(identity)
+    except Exception:  # noqa: BLE001 - audit must never break the operation
+        log.warning("Could not record role audit for %s", profile_id, exc_info=True)
+
+
+def recover_owner(salvaged_identity: dict, *, expected_install_id: str) -> dict[str, Any]:
+    """Re-assert Wizard for the salvaged default profile (K09 S3, D3).
+
+    Verification is ``install_id`` match against the known install: a
+    mismatched file promotes nobody — its profiles fall to ``knight`` and
+    the operator re-grants from an external terminal. No email/token
+    recovery exists on a local box.
+    """
+    salvaged_install = str(salvaged_identity.get("install_id") or "")
+    if not expected_install_id or salvaged_install != expected_install_id:
+        raise PermissionError("install_id mismatch: owner recovery refused")
+    identity = ensure_identity()
+    target = next((p for p in identity.profiles if p.id == "default"), None)
+    if target is None:
+        target = Profile(id="default", name="Local User", role="wizard")
+        identity.profiles.append(target)
+    previous = target.role
+    target.role = "wizard"
+    save_identity(identity)
+    record_role_audit(target.id, previous, "wizard", actor="owner-recovery")
     return get_full_identity()

@@ -68,7 +68,10 @@ class TestWordPressRBAC(unittest.TestCase):
         self.assertGreaterEqual(len(users), 1)
         owner = next((u for u in users if u.get("meta", {}).get("udos_is_owner")), None)
         self.assertIsNotNone(owner)
-        self.assertEqual(owner["role"], "administrator")
+        # K09: the auto-seed writes the canonical human role, never a bare
+        # WordPress ``administrator`` string.
+        self.assertEqual(owner["role"], "wizard")
+        self.assertEqual(owner["human_role"], "wizard")
         self.assertIn("manage_users", owner["capabilities"])
         self.assertNotIn("auth_hash", owner)
         self.assertNotIn("auth_salt", owner)
