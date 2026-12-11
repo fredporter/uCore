@@ -200,6 +200,22 @@ amendment; the edges above are the record the board takes.
 
 are soft follow-ons consuming the disposition register.
 
+Amendment 2026-12-11 (daily Engineering round recovery round):
+`1506c7d69e5a48e9ab15f67f5e7c77c9` shipped as a bounded closeout/verification
+pass over the already-wired daily job (no second path; handover:
+`docs/handovers/DAILY_ENGINEERING_ROUND_RECOVERY_2026-12-11.md`). Edges
+recorded: this card stays at Act position 4, **After `791b3` (disposition
+only)** — Gate A/B + scheduler lost-day-key handling are evidenced-by-code+test
+on `main`, so the workflow-contract claim waits on `791b3`'s disposition, not
+on re-implementation; `f919b` (Act 5) stays **After** this card (consumes its
+recovery/CI receipt evidence); `a10c2` (Act 11, Safari/Engineering preview) is
+**After** this card for the visual-preview hand-checks. Manual fixture proof
+proceeded in parallel. `6579c` K07 leaving Review when `a05d6` K08 closes, and
+the absence of branch protection/ruleset on `main` (commit-bound CI is per-SHA
+evidence, not a gate, until the operator enables it), stand as recorded above.
+No board rows were moved by this amendment; the edges above are the record
+the board takes.
+
 Amendment 2026-12-10 (A05 round): `60784` A05 shipped as one bounded durable
 job (Research → Create → Review, single-flight `RoundtableQueue`, 202 job API,
 Unified Queue `kind="roundtable"`, panel create→poll→Stop/resume). `1683f` A06
