@@ -9,12 +9,16 @@ Two invariants hold by construction, not by convention:
   redacted transcript is written. There is no code path that writes a raw serial to a
   transcript, so no later step can leak one by forgetting.
 * **Identifiers are confined to the personal lane.** Serial and hardware UUID go to
-  ``identifiers.json`` in the personal lane (``~/Vault``) and nowhere else. The shared
-  lane (``~/Shared``) and any public successor cannot carry them.
+  ``identifiers.json`` in the personal lane (``~/Documents/Vault`` by default) and
+  nowhere else. The shared lane (``~/Documents/Shared`` by default) and any public
+  successor cannot carry them.
 
-Lanes, per the knowledge layering spec: personal is Layer 2 (``~/Vault``), shared is
-Layer 1 (``~/Shared``). Canon is Layer 0 and is written only by ``device_observe.py``
-from redacted evidence.
+Lanes, per the knowledge layering spec: personal is Layer 2, shared is Layer 1.
+Both resolve from uCore settings-compatible sources — ``UDOS_VAULT_ROOT`` /
+``UDOS_USER_VAULT_ROOT`` and ``UDOS_SHARED_ROOT``, then
+``$UDOS_HOME/data/vault_paths.json``, then the documented defaults (see
+``scripts/vault_roots.py``). Canon is Layer 0 and is written only by
+``device_observe.py`` from redacted evidence.
 
     python3 scripts/device_capture.py --lane personal
     python3 scripts/device_capture.py --lane shared --timeout 30
@@ -36,13 +40,26 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from device_capabilities import redact_text
+from vault_roots import personal_vault_root, shared_vault_root, udos_home
 
 SCHEMA = "udos.device.capture/1"
-UDOS_HOME = Path("~/Code/.udos").expanduser()
-LANES = {
-    "personal": Path("~/Vault/Captures").expanduser(),
-    "shared": Path("~/Shared/device-captures").expanduser(),
-}
+UDOS_HOME = udos_home()
+
+
+def lane_roots() -> dict[str, Path]:
+    """Resolve the capture lanes from settings-compatible vault roots.
+
+    Resolved at call time, not import time, so an environment or persisted
+    topology change is honoured without re-importing the module.
+    """
+    return {
+        "personal": personal_vault_root() / "Captures",
+        "shared": shared_vault_root() / "device-captures",
+    }
+
+
+#: Backwards-compatible snapshot for importers that read LANES directly.
+LANES = lane_roots()
 
 #: Read-only probes. Nothing here mutates the host; nothing here needs root, because a
 #: capture that asks for sudo is a capture that never gets run.
@@ -122,7 +139,7 @@ def intake_id(created: datetime, machine: str) -> str:
 def capture(lane: str, timeout: int, output_dir: Path | None = None) -> dict[str, Any]:
     created = datetime.now(UTC)
     machine = platform.node().split(".")[0] or "host"
-    bundle = (output_dir or LANES[lane]) / intake_id(created, machine)
+    bundle = (output_dir or lane_roots()[lane]) / intake_id(created, machine)
 
     transcripts: list[dict[str, Any]] = []
     identifiers: dict[str, str] = {}
@@ -180,7 +197,7 @@ def capture(lane: str, timeout: int, output_dir: Path | None = None) -> dict[str
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--lane", choices=sorted(LANES), default="personal")
+    parser.add_argument("--lane", choices=sorted(lane_roots()), default="personal")
     parser.add_argument("--timeout", type=int, default=60, help="Per-probe seconds.")
     parser.add_argument("--output-dir", type=Path, help="Override the lane directory.")
     parser.add_argument("--json", action="store_true")

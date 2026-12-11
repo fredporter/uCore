@@ -18,11 +18,17 @@ oversized blobs, secret patterns and any remote outside the allowlist.
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import stat
 import subprocess
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    from vault_roots import personal_vault_root
+except ImportError:  # ``from scripts import vault_git_guard`` (backend tests)
+    from scripts.vault_roots import personal_vault_root
 
 TEXT_SUFFIXES = {
     ".md", ".markdown", ".json", ".jsonl", ".ndjson", ".yaml", ".yml", ".txt",
@@ -131,7 +137,13 @@ exit 0
 
 
 def _vault(path: str | None) -> Path:
-    return Path(path or os.environ.get("UDOS_VAULT_ROOT") or "~/Vault").expanduser()
+    """Resolve the personal vault from settings-compatible sources.
+
+    Precedence: explicit ``--vault`` > ``UDOS_VAULT_ROOT`` /
+    ``UDOS_USER_VAULT_ROOT`` > ``$UDOS_HOME/data/vault_paths.json`` >
+    ``~/Documents/Vault`` (see ``scripts/vault_roots.py``).
+    """
+    return personal_vault_root(path)
 
 
 def _write_executable(path: Path, body: str) -> None:
@@ -228,7 +240,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--install", action="store_true", help="Write hooks, allowlist and .gitignore.")
     parser.add_argument("--check", action="store_true", help="Verify mode, tracked files, secrets and remotes.")
-    parser.add_argument("--vault", default=None, help="Vault path (default UDOS_VAULT_ROOT or ~/Vault).")
+    parser.add_argument("--vault", default=None, help="Vault path (default: UDOS_VAULT_ROOT/UDOS_USER_VAULT_ROOT, then $UDOS_HOME/data/vault_paths.json, then ~/Documents/Vault).")
     args = parser.parse_args()
     vault = _vault(args.vault)
 

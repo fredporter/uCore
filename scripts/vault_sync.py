@@ -14,9 +14,14 @@ This writes the marker instead:
 
 and audits existing history, because a marker nobody checks decays the same way.
 
-    python3 scripts/vault_sync.py --repo ~/Vault                 # print the marker
-    python3 scripts/vault_sync.py --repo ~/Vault --commit        # commit what is staged
-    python3 scripts/vault_sync.py --repo ~/Vault --check         # audit recent history
+    python3 scripts/vault_sync.py --repo ~/Documents/Vault                 # print the marker
+    python3 scripts/vault_sync.py --repo ~/Documents/Vault --commit        # commit what is staged
+    python3 scripts/vault_sync.py --repo ~/Documents/Vault --check         # audit recent history
+
+Without ``--repo`` the personal vault resolves from settings-compatible
+sources: ``UDOS_VAULT_ROOT`` / ``UDOS_USER_VAULT_ROOT``, then
+``$UDOS_HOME/data/vault_paths.json``, then ``~/Documents/Vault``
+(see ``scripts/vault_roots.py``). An explicit ``--repo`` always wins.
 """
 from __future__ import annotations
 
@@ -27,6 +32,12 @@ import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    from vault_roots import personal_vault_root
+except ImportError:  # spec-loaded by the backend tests under another name
+    from scripts.vault_roots import personal_vault_root
 
 #: How far back the audit looks. A vault syncs often; old history is history.
 AUDIT_DEPTH = 40
@@ -99,13 +110,21 @@ def audit(repo: Path, depth: int = AUDIT_DEPTH) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repo", type=Path, required=True)
+    parser.add_argument(
+        "--repo",
+        type=Path,
+        default=None,
+        help=(
+            "Vault repository (default: UDOS_VAULT_ROOT/UDOS_USER_VAULT_ROOT, "
+            "then $UDOS_HOME/data/vault_paths.json, then ~/Documents/Vault)"
+        ),
+    )
     parser.add_argument("--commit", action="store_true", help="Commit the staged set.")
     parser.add_argument("--check", action="store_true", help="Audit recent history.")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 
-    repo = args.repo.expanduser()
+    repo = personal_vault_root(args.repo)
     if not (repo / ".git").exists():
         print(f"{repo} is not a git repository", file=sys.stderr)
         return 1

@@ -5,9 +5,14 @@ Owner: uCore Engineering. Consumes a bundle from ``device_capture.py`` and write
 * **canon** — ``~/Code/global-knowledge/datasets/device-capabilities.json``: the model
   record, raised to the ``observed`` rung with the capture named as evidence. Redacted
   evidence only, so no identifier can arrive here.
-* **personal** — ``~/Vault/Memory/devices/<id>.json``: ownership and identifiers. This
-  is where the serial lives, because it identifies *this* machine and canon describes
-  models.
+* **personal** — ``<personal vault>/Memory/devices/<id>.json``: ownership and
+  identifiers. This is where the serial lives, because it identifies *this* machine
+  and canon describes models. The personal vault resolves from settings-compatible
+  sources (``UDOS_VAULT_ROOT`` / ``UDOS_USER_VAULT_ROOT``, then
+  ``$UDOS_HOME/data/vault_paths.json``, then ``~/Documents/Vault`` — see
+  ``scripts/vault_roots.py``); the canon dataset keeps its source-repo default
+  because it is the Wizard-authored catalogue, not the read-only installed
+  canon under the public root.
 
 Rung movement is monotonic: observation never demotes a verified record, and a model
 seen on a real host stops being a library candidate.
@@ -27,9 +32,24 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import device_capabilities as capabilities
+from vault_roots import personal_vault_root
 
-CAPTURES = Path("~/Vault/Captures").expanduser()
-PERSONAL_ROOT = Path("~/Vault/Memory/devices").expanduser()
+
+def captures_root() -> Path:
+    """Where personal capture bundles land (settings-resolved personal vault)."""
+    return personal_vault_root() / "Captures"
+
+
+def personal_root() -> Path:
+    """Where personal device overlays live; identifiers are confined here."""
+    return personal_vault_root() / "Memory" / "devices"
+
+
+#: Backwards-compatible snapshots for importers that read these directly.
+#: ``write_personal``/``newest_bundle`` resolve at call time (via the helpers
+#: above) unless a caller has monkeypatched the module attribute.
+CAPTURES = captures_root()
+PERSONAL_ROOT = personal_root()
 
 RUNG_ORDER = {rung: index for index, rung in enumerate(capabilities.RUNGS)}
 
@@ -41,9 +61,14 @@ CORES = re.compile(r"Total Number of Cores:\s*(\d+)")
 
 
 def newest_bundle(root: Path | None = None) -> Path:
-    bundles = sorted((root or CAPTURES).glob("*-device-capture-*"))
+    # A monkeypatched CAPTURES (tests) wins over re-resolution; otherwise the
+    # root is resolved at call time so env/persisted changes are honoured.
+    search_root = root if root is not None else (
+        CAPTURES if CAPTURES != captures_root() else captures_root()
+    )
+    bundles = sorted(search_root.glob("*-device-capture-*"))
     if not bundles:
-        raise SystemExit(f"no capture bundle under {(root or CAPTURES)}")
+        raise SystemExit(f"no capture bundle under {search_root}")
     return bundles[-1]
 
 
@@ -201,9 +226,11 @@ def write_personal(bundle: Path, identity: str, dataset: dict[str, Any]) -> Path
         "capture": bundle.name,
         "note": "personal lane: identifiers are confined here by device_capture.py",
     }
-    PERSONAL_ROOT.mkdir(parents=True, exist_ok=True)
-    PERSONAL_ROOT.chmod(0o700)
-    path = PERSONAL_ROOT / f"{identity}.json"
+    # Honour a monkeypatched PERSONAL_ROOT (tests); otherwise resolve at call time.
+    root = PERSONAL_ROOT if PERSONAL_ROOT != personal_root() else personal_root()
+    root.mkdir(parents=True, exist_ok=True)
+    root.chmod(0o700)
+    path = root / f"{identity}.json"
     path.write_text(json.dumps(overlay, indent=2) + "\n", encoding="utf-8")
     path.chmod(0o600)
     return path
