@@ -104,6 +104,7 @@ export async function streamChat(
 
   const decoder = new TextDecoder()
   let buffer = ''
+  let received = false
 
   while (true) {
     const { done, value } = await reader.read()
@@ -123,12 +124,17 @@ export async function streamChat(
         } catch {
           continue
         }
-        if (parsed.system) onText(`${parsed.system}\n\n`)
-        if (parsed.token) onText(parsed.token)
-        if (parsed.error) onText(`\n\n${parsed.error}`)
+        if (parsed.system) { received = true; onText(`${parsed.system}\n\n`) }
+        if (parsed.token) { received = true; onText(parsed.token) }
+        if (parsed.error) { received = true; onText(`\n\n${parsed.error}`) }
       }
     }
   }
+
+  // Sprint 1G: a stream that ends with only [DONE] produced nothing visible.
+  // Surface it instead of leaving a blank assistant bubble; callers fall back
+  // (store) or restore the draft (OverlayLayer) on throw.
+  if (!received) throw new Error('Model returned an empty stream')
 }
 
 export const useChatStore = defineStore('chat', () => {

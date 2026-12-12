@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useChatStore } from "./chat";
+import { streamChat, useChatStore } from "./chat";
 
 describe("chat history persistence", () => {
   beforeEach(() => {
@@ -43,5 +43,45 @@ describe("chat history persistence", () => {
         headers: expect.objectContaining({ "X-Udos-Profile": "default" }),
       }),
     );
+  });
+});
+
+describe("streamChat empty-stream handling", () => {
+  function sseResponse(body: string) {
+    const encoder = new TextEncoder();
+    return {
+      ok: true,
+      body: {
+        getReader: () => {
+          let sent = false;
+          return {
+            read: async () => {
+              if (sent) return { done: true, value: undefined };
+              sent = true;
+              return { done: false, value: encoder.encode(body) };
+            },
+          };
+        },
+      },
+    };
+  }
+
+  it("throws when the stream ends with only [DONE]", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sseResponse("data: [DONE]\n\n")));
+    const onText = vi.fn();
+    await expect(streamChat("hi", "openrouter/free", [], onText)).rejects.toThrow("empty stream");
+    expect(onText).not.toHaveBeenCalled();
+  });
+
+  it("passes history through and delivers tokens", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(sseResponse('data: {"token":"Hello"}\n\ndata: [DONE]\n\n'));
+    vi.stubGlobal("fetch", fetchMock);
+    const onText = vi.fn();
+    const history = [{ role: "user" as const, content: "earlier" }];
+    await streamChat("hi", "openrouter/free", history, onText);
+    expect(onText).toHaveBeenCalledWith("Hello");
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.history).toEqual(history);
+    expect(body.message).toBe("hi");
   });
 });

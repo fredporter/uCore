@@ -183,7 +183,7 @@ async function sendChat(text: string, _mode?: string, specialist?: string) {
   try {
     if (cloudModel.value && !specialist) {
       const pos = okMessages.value.push({ role: "assistant", content: "" }) - 1;
-      await streamChat(text, cloudModel.value, [], chunk => {
+      await streamChat(text, cloudModel.value, messages, chunk => {
         cloudReply += chunk;
         if (id === requestId) okMessages.value[pos].content = cloudReply;
       });
