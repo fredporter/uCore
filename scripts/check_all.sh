@@ -41,6 +41,8 @@ step "software library doc matches the dataset" python3 ~/Code/global-knowledge/
 step "depot drill (offline restore of every artifact)" python3 scripts/depot_drill.py
 step "shadow window accruing daily receipts" backend/.venv/bin/python scripts/shadow_window_check.py
 step "local models healthy (skipped when ollama is absent)" bash -c 'command -v ollama >/dev/null || { echo "  ollama not installed; skipped"; exit 0; }; backend/.venv/bin/python scripts/ollama_health.py --no-write'
+step "tcc hygiene (macOS TCC) validate venvs, broken symlinks, npx cache size, undeclared uv tools"
+python3 scripts/check_tcc_hygiene.py
 step "cronova and ops tests" \
   "$PY" -m pytest -q \
   backend/tests/test_cronova_probe.py \
