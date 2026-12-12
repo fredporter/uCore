@@ -41,10 +41,11 @@ nothing below claims more than it states:
   disposable-Public rehearsal record exists
   (`docs/plans/KNOWLEDGE_K5_RELEASE_RECORD_2026-12-11.md`: source revisions,
   package digest, staging results, tested rollback, browser offline-read
-  walkthrough) — but the K1–K5 production gate stays open: feed re-import and
-  browser Binder intake are still owed by `98110` (uCorePub codec), overlay
-  precedence is only partially evidenced, and the reader consuming
-  `active.json` is not implemented.
+  walkthrough; backend three-layer overlay precedence pinned and disposable
+  browser Binder intake exercised in the S5 lanes) — but the K1–K5
+  production gate stays open: feed re-import is still owed by `98110`
+  (uCorePub codec absent), a three-layer *browser* overlay walkthrough is
+  not claimed, and the reader consuming `active.json` is not implemented.
 - **Runtime docs deploy: Unavailable (410).** The retired docs-publish
   endpoints stay retired; there is no in-app deployment path.
 - **No branch protection.** uCore `main` currently has no branch-protection

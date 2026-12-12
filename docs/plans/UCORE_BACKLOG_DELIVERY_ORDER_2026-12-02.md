@@ -1051,3 +1051,29 @@ board operator to create. Deferred: live run against the real
 `$UDOS_HOME/logs`, archive expiry, resolver migration, AV-04 itself.
 No board rows were moved by this amendment; the edges above are the
 record the board takes.
+
+Amendment 2026-12-12 (4a28b re-verification round): the bounded uCore
+pass above (S0–S5) was re-verified at pinned revision `ed21c60a`
+(clean `main`, one worktree): focused backend suites reproduce the S5
+baseline exactly (125 passed, 2 skipped — both feed-codec skips owed
+by `98110` C01, verbatim in the release record); seed lanes pass
+run-only (`test_seed_vault_*` / `test_user_workflow_seeding` 25
+passed; `scripts/check_seed_vault.py` manifest digests match; the
+migration preview remains read-only). No regression, no code change,
+no board rows moved. Placement unchanged: `4a28b` stays a reference
+umbrella at its Act-1 slot, **After `98110` C01, `7e8b4` C02,
+`ec4f6` K03, `fdf6b` K01**, closing only after `98110` + `7e8b4` +
+`ec4f6` carry evidence; followers (`90aa6` K12, `fb070` K11,
+`2c647` K14, `a05d6` K08, `6579c` K07) key off those predecessors,
+not `4a28b`. The recorded physical-order anomalies (`fdf6b` at
+Act-19 yet recorded before `ec4f6`; `2c647` K14 at Act-11 hard-After
+`fb070` K11 at Act-17) are noted for the board operator to confirm
+against the live board (D4) — edges-over-physical-order doctrine
+stands, nothing moved here. The `active.json` reader stays gated on
+operator decision D3 (not implemented; env-only resolution); the
+feed re-import lane stays blocked on `98110` with no dependency
+invented in this repository. **The K1–K5 production gate remains
+open** — see the S6 addendum in
+`docs/plans/KNOWLEDGE_K5_RELEASE_RECORD_2026-12-11.md`. No board
+rows were moved by this amendment; the edges above are the record
+the board takes.

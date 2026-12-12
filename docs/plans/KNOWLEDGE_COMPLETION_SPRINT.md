@@ -317,7 +317,7 @@ The K1–K5 production release gate remains open. The Global Knowledge source re
 material held for review. Wizard approval and standards selection remain
 open. The fixture edition evidence
 covers repeatable builds and feed round trips. The approved package still
-needs the staging install, browser acceptance and recovery record required
+needs the staging install, browser acceptance and recovery record required by K5.
 
 ## Bounded uCore pass, 11 December 2026 (S0–S4)
 
@@ -364,4 +364,43 @@ The K1–K5 production release gate remains open until the approved-package
 staging install, browser acceptance and recovery record are evidenced
 against real (not fixture) inputs.
 
-by K5.
+## Bounded uCore pass re-verification, 12 December 2026 (S6)
+
+The 11 December bounded pass (S0–S5) was re-verified in this
+repository at revision `ed21c60a743aa3fadc0cf243532a7caa870e22e7`
+on `main`, clean tree, one worktree. The focused backend suites
+(`tests/knowledge/`, `test_markdown_intake_format`,
+`test_user_vault_migration_preview`, `test_shared_markdown_intake`,
+`test_intake_service`, `test_research_intake_contract`,
+`test_knowledge_overlay`) reproduce the S5 baseline exactly:
+125 passed, 2 skipped. The two skips are unchanged:
+`test_k5_feed_reimport_needs_ucorepub_codec` skips with "feed
+re-import evidence owed by 98110 C01 (uCorePub codec absent)" and
+`test_saved_feed_retry_and_revision` skips because
+`udos_publishing.src.feed_codec` is not installed. No regression was
+found, so no fix commit was needed.
+
+Seed re-verification (run-only, no edits): the seed suites
+(`test_seed_vault_package`, `test_seed_vault_install`,
+`test_seed_vault_api`, `test_user_workflow_seeding`) pass (25
+passed); `scripts/check_seed_vault.py` reports the plate manifest
+digests match; `scripts/preview_user_vault_migration.py` remains
+read-only (its fixture tests prove tree hashes unchanged). Full
+plate rendering, a case-sensitive-volume run and live migration
+apply remain open, as before.
+
+`4a28b` stays a reference umbrella at its Act-1 slot — not
+dispatchable work — **after `98110` C01, `7e8b4` C02, `ec4f6` K03
+and `fdf6b` K01**, closing only after `98110` + `7e8b4` + `ec4f6`
+carry evidence. Followers (`90aa6` K12, `fb070` K11, `2c647` K14,
+`a05d6` K08, `6579c` K07) key off those predecessors, not `4a28b`;
+the recorded anomalies (`fdf6b` Act-19 yet before `ec4f6`; `2c647`
+K14 Act-11 hard-after `fb070` K11 Act-17) are left for the board
+operator to confirm against the live board — no rows were moved.
+The `active.json` reader remains conditional on operator decision
+D3 and is not part of this pass; `global_knowledge_root()` still
+resolves `UKNOWLEDGE_GLOBAL_ROOT` or `<public>/global-knowledge`.
+The feed re-import lane stays blocked on `98110` (no codec present,
+no dependency invented here). **The K1–K5 production gate remains
+open.** See the S6 addendum in
+`docs/plans/KNOWLEDGE_K5_RELEASE_RECORD_2026-12-11.md`.
