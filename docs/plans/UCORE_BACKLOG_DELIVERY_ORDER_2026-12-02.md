@@ -1010,3 +1010,44 @@ confirm no objection, none taken here; D4 edges-only vs physical move
 `CONSOLIDATION_SPRINT_2026-11-10.md` (12 December C04 re-verification).
 No board rows were moved by this amendment; the edges above are the
 record the board takes.
+
+Amendment 2026-12-12 (01a69 spool compact round): `01a69` Spool
+compact/detangle/archive maintenance ships as a bounded
+verification/gap-closure pass over the already-shipped `spool_compact`
+capability (handover:
+`docs/handovers/SPOOL_COMPACT_01A69_2026-12-12.md`). Placement: `01a69`
+keeps its physical Act-25 row, reclassified semantically as a
+Waves-maintenance/archive verification pass, parallel-safe with Act 24
+and Act 26 — physical adjacency is queue truth, not dependency. The
+sprint-narrative line above listing `01a69` among "references, not work"
+is flipped by this amendment to point at the dispatchable card.
+Edges recorded (board operator creates; no rows moved): `01a69` **After
+`791b3`** Act 13 durable uFlow runs (hard-before any *unattended
+scheduled* claim; disposition-only, satisfied-by-code); `01a69` soft
+**After `94e2c`** Plan 1 Cronova cutover (the daily-schedule semantics
+this job lives under; window cleared 2026-12-07, act 2026-12-08 —
+sequence, not a re-implementation blocker); **`a7e78` AV-04 After
+`01a69`** (soft — governed recurring archive sync consumes the Gate A/B
+schedules and the receipt/index evidence hardened here; operator to
+confirm). Explicitly no edge either way to `55528` AV-03, `4f52c` F06
+(Act 26), `c66c3`, Bangle phases, or E1/E2 — none touches spool archives,
+the scheduler, or the skill registry. Gaps closed in this round:
+deterministic `(timestamp, filename)` keeper tie-break; index
+`superseded` union across runs (no overwrite-orphaning); `archive_path`
++ `sha256` on every manifest/receipt/index removal record (hash before
+move, verified after; corrupt index refused before moving); `detangle()`
+reports missing superseded archives + corrupt index; new
+`scripts/spool_compact.py` (`--check` writes nothing, `--apply` archives
+with manifest/receipt/index); `Removal:` + retention (never auto-delete
+`spool-compact-*`) recorded in the service docstring. Registration and
+the 04:45 `DEFAULT_JOBS` slot beside `flow_dedupe` 04:40 were already on
+`main` and are verified read-only (`check_app_catalogue.py` exit 0;
+legacy snackmachine 6-job scheduler untouched, D5). Operator decisions
+adopted as recommended defaults (D1–D6): record-only index (no
+`spool_list`/`spool_unfurl` resolver); hash+archive-path records; never
+auto-delete compact archives in this pass; new CLI beside
+`flow_prune.py`; legacy scheduler untouched; AV-04 edge recorded for the
+board operator to create. Deferred: live run against the real
+`$UDOS_HOME/logs`, archive expiry, resolver migration, AV-04 itself.
+No board rows were moved by this amendment; the edges above are the
+record the board takes.
