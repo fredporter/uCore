@@ -24,6 +24,7 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
+from app.core.settings import settings
 from app.knowledge.routes import register_routes
 from app.services.library_index import build_index, get_stats
 from app.services.library_index import search as library_search
@@ -309,7 +310,8 @@ async def test_docs_wiki_search_returns_formatted_results(docs_client):
     assert "badge" in first
     assert "snippet" in first
     assert first["source"] == "public"
-    assert first["badge"] == "~/Public"
+    # Badges name the settings-effective root, never the legacy ~/Public literal.
+    assert first["badge"] == str(settings.public_vault_root)
 
 
 @pytest.mark.asyncio
