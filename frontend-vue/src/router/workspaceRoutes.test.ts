@@ -60,6 +60,53 @@ it('keeps local and account context on Vault rather than a provider workspace', 
   });
 });
 
+// N01 §3.3 — full legacy link matrix. A provider entry must never land on
+// /vault; local/vault entries keep account/record/collection context there.
+it.each([
+  ['local', 'apps'], ['local', 'connections'],
+  ['vault', 'apps'], ['vault', 'connections'],
+] as const)('workspace=%s tab=%s lands on /vault with full context preserved', (workspace, tab) => {
+  expect(normaliseSystemQuery({
+    tab, workspace, account: 'account-2', record: 'record-7', collection: 'mail',
+  })).toEqual({
+    path: '/vault',
+    query: { account: 'account-2', record: 'record-7', collection: 'mail' },
+  });
+});
+
+it.each([
+  ['google', 'apps', 'collections'], ['google', 'connections', 'collections'],
+  ['apple', 'apps', 'collections'], ['apple', 'connections', 'collections'],
+  ['linux', 'apps', 'collections'], ['linux', 'connections', 'collections'],
+] as const)('workspace=%s tab=%s lands on its own workspace, never /vault', (provider, tab, landingTab) => {
+  const result = normaliseSystemQuery({
+    tab, workspace: provider, account: 'account-2', record: 'record-7', collection: 'mail',
+  });
+  expect(result?.path).toBe(`/${provider}`);
+  expect(result?.path).not.toBe('/vault');
+  expect(result).toEqual({
+    path: `/${provider}`,
+    query: { account: 'account-2', record: 'record-7', collection: 'mail', tab: landingTab },
+  });
+});
+
+it('resolves a provider connections entry without browsing context to the connections tab', () => {
+  expect(normaliseSystemQuery({ tab: 'connections', workspace: 'google' })).toEqual({
+    path: '/google', query: { tab: 'connections' },
+  });
+  expect(normaliseSystemQuery({ tab: 'apps', workspace: 'linux' })).toEqual({
+    path: '/linux', query: { tab: 'connections' },
+  });
+});
+
+it.each(['google', 'apple', 'linux'] as const)(
+  'provider entry workspace=%s never lands on /vault with collection context',
+  (provider) => {
+    expect(normaliseSystemQuery({ tab: 'apps', workspace: provider, collection: 'tasks' })?.path)
+      .not.toBe('/vault');
+  },
+);
+
 it('leaves an ordinary connections entry where it is', () => {
   expect(normaliseSystemQuery({ tab: 'connections' })).toBeNull();
   expect(normaliseSystemQuery({ tab: 'preferences' })).toBeNull();
