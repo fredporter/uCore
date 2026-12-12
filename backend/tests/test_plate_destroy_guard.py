@@ -99,6 +99,34 @@ def test_destroy_deletes_only_after_verification(vault):
     assert spool  # keep the path referenced for readability
 
 
+def test_discovery_resolves_configured_roots_not_legacy_literals(vault, tmp_path, monkeypatch):
+    """DESTROY discovery reports settings roots; the legacy home layout never appears."""
+    from plate_refresh import refresh as module
+
+    personal = tmp_path / "Personal"
+    shared = tmp_path / "Community"
+    public = tmp_path / "Reference"
+    for root, marker in ((personal, "note.md"), (shared, "team.md")):
+        root.mkdir(parents=True)
+        (root / marker).write_bytes(b"x")
+    monkeypatch.setattr(settings, "shared_vault_root", shared)
+    monkeypatch.setattr(settings, "public_vault_root", public)
+
+    paths = module.vault_paths()
+    assert paths["user"] == vault
+    assert paths["shared"] == shared
+    assert paths["global"] == public / "global-knowledge"
+    assert paths["public"] == public / "doc-sites"
+    assert paths["code"] == settings.udos_root
+
+    discovery = module._discover_vaults()
+    assert discovery["vaults"]["user"]["path"] == str(vault)
+    assert discovery["vaults"]["user"]["files"] == 2
+    assert discovery["vaults"]["shared"]["files"] == 1
+    legacy = {str(Path.home() / "Vault"), str(Path.home() / "Shared")}
+    assert legacy.isdisjoint({stats["path"] for stats in discovery["vaults"].values()})
+
+
 def test_destroy_keeps_the_vault_when_verification_fails(vault, monkeypatch):
     from plate_refresh import refresh as module
 

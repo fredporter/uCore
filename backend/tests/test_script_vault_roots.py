@@ -192,6 +192,11 @@ def test_both_import_styles_resolve_the_same_roots(monkeypatch, tmp_path):
     monkeypatch.setenv("UDOS_VAULT_ROOT", str(tmp_path / "styled-personal"))
 
     from scripts import vault_git_guard as package_guard
+    from scripts import vault_sync as package_sync
 
     assert package_guard._vault(None) == tmp_path / "styled-personal"
     assert guard._vault(None) == tmp_path / "styled-personal"
+    # vault_sync shares the same sibling-or-package fallback; pin it too so a
+    # future edit that drops the fallback branch fails here, not in production.
+    assert package_sync.personal_vault_root() == tmp_path / "styled-personal"
+    assert vault_sync.personal_vault_root() == tmp_path / "styled-personal"

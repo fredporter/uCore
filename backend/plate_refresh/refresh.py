@@ -528,13 +528,26 @@ def destroy_and_rebuild(
 
 # ─── Vault Discovery (for DESTROY interactive menu) ──────
 
-VAULT_PATHS = {
-    "user": Path("~/Vault/").expanduser(),
-    "shared": Path("~/Shared/").expanduser(),
-    "global": Path("~/Public/global-knowledge/").expanduser(),
-    "code": Path("~/Code/").expanduser(),
-    "public": Path("~/Public/doc-sites/").expanduser(),
-}
+
+def vault_paths() -> dict[str, Path]:
+    """Effective vault roots for DESTROY discovery, resolved from settings.
+
+    ``user``/``shared``/``public`` come from ``settings.vault_paths()`` so a
+    configured topology (env > ``$UDOS_HOME/data/vault_paths.json`` > the
+    ``~/Documents/Vault`` / ``~/Documents/Shared`` / ``~/Public`` defaults) is
+    what the menu reports — never the legacy ``~/Vault`` / ``~/Shared``
+    literals. ``global`` is the read-only installed canon under the public
+    root (``<public>/global-knowledge``); ``code`` stays the code workspace.
+    Resolved lazily at call time, mirroring ``library_index.get_default_vault_paths``.
+    """
+    configured = settings.vault_paths()
+    return {
+        "user": configured["user"],
+        "shared": configured["shared"],
+        "global": configured["public"] / "global-knowledge",
+        "code": settings.udos_root,
+        "public": configured["public"] / "doc-sites",
+    }
 
 UCORE_DIRS = {
     "config": settings.config_dir,
@@ -550,7 +563,7 @@ def _discover_vaults() -> dict[str, Any]:
     vaults: dict[str, Any] = {}
     total_files = 0
 
-    for layer, path in VAULT_PATHS.items():
+    for layer, path in vault_paths().items():
         if not path.exists():
             vaults[layer] = {"path": str(path), "exists": False, "files": 0}
             continue
@@ -846,7 +859,9 @@ def interactive_destroy():
     print()
     print("  [1] Dry-run only (identify everything, no changes)")
     print("  [2] Destroy & Rebuild (reset corrupted components, keep user data)")
-    print("  [3] Destroy User Data Only (remove ~/Vault/, keep installation)")
+    print(
+        f"  [3] Destroy User Data Only (remove {settings.vault_root}/, keep installation)"
+    )
     print("  [4] Destroy Installation & Data (complete uninstall)")
     print("  [5] Break off Nuggets (extract reusable components, then rebuild)")
     print("  [6] Cancel")
@@ -888,8 +903,9 @@ def interactive_destroy():
         print("\n[3] Destroy User Data Only selected.")
         confirm = (
             input(
-                "This will remove all contents of ~/Vault/ "
-                "(backup will be created). Continue? [y/N]: "
+                f"This will remove all contents of {settings.vault_root}/ "
+                "(backup will be created and verified before anything is removed). "
+                "Continue? [y/N]: "
             )
             .strip()
             .lower()
