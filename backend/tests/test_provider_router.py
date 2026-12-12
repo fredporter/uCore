@@ -277,6 +277,36 @@ async def test_chat_openrouter_falls_back_to_ollama(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_chat_openrouter_empty_content_falls_back(monkeypatch):
+    """Sprint 1G: empty non-streaming cloud content falls back to Ollama."""
+    router = ProviderRouter()
+    router.providers = {
+        "openrouter": ProviderConfig(
+            name="openrouter", type="openrouter",
+            base_url="https://openrouter.ai", default_model="openrouter/free",
+            api_key="sk-test",
+        ),
+        "ollama": ProviderConfig(
+            name="ollama", type="ollama", base_url="http://localhost:11434",
+            default_model="qwen2.5-coder:3b",
+        ),
+    }
+
+    async def fake_http(messages, model, provider=None, **kwargs):
+        if provider == "openrouter":
+            return {"content": "", "model": model}
+        return {"content": "local fallback response"}
+
+    monkeypatch.setattr(router, "_chat_http", fake_http)
+    result = await router.chat(
+        messages=[{"role": "user", "content": "hi"}], provider="openrouter",
+    )
+    assert result["content"] == "local fallback response"
+    assert result["fallback"]["used"] is True
+    assert result["fallback"]["from_provider"] == "openrouter"
+
+
+@pytest.mark.asyncio
 async def test_chat_openrouter_exception_falls_back(monkeypatch):
     router = ProviderRouter()
     router.providers = {

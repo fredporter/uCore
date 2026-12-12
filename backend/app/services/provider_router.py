@@ -372,6 +372,14 @@ class ProviderRouter:
                 result = await self._chat_openrouter(
                     prov, messages, model, prov.timeout, **kwargs,
                 )
+                if (
+                    "error" not in result
+                    and not (result.get("content") or "").strip()
+                    and not result.get("tool_calls")
+                ):
+                    # Sprint 1G: an empty cloud reply is a failure before any
+                    # output, exactly like the streaming path — fall back locally.
+                    result = {"error": "Model returned an empty response"}
                 if "error" not in result:
                     return result
                 # OpenRouter returned an error — try fallback
@@ -547,9 +555,14 @@ class ProviderRouter:
                     return {"error": error.get("message", str(error)) if isinstance(error, dict) else str(error)}
                 if is_openrouter:
                     if "choices" in data:
+                        if not data["choices"]:
+                            return {"error": "Model returned an empty response"}
                         msg = data["choices"][0]["message"]
+                        content = msg.get("content", "")
+                        if not (content or "").strip() and not msg.get("tool_calls"):
+                            return {"error": "Model returned an empty response"}
                         return {
-                            "content": msg.get("content", ""),
+                            "content": content,
                             "tool_calls": msg.get("tool_calls"),
                             "model": data.get("model", model),
                             "usage": data.get("usage", {}),
