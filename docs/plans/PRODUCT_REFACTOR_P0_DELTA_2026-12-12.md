@@ -193,7 +193,8 @@ What the extended suite proves on pinned code (see
   routing fact, not a safety proof.
 
 No gaps were recorded as xfail: every negative asserted here passes on current
-code. Checks: `python3 scripts/check_home_path_policy.py`; the §6 pytest set
-plus `test_development_retirement.py`; `backend/.venv/bin/ruff check` on the
-touched test file. Frontend type-check/test are not required by this pass
-(S4 not executed; `UCodeSurface.vue` untouched — last change `630cb7b1`).
+code. Final focused-set result with S3 included: **89 passed, 1 skipped**
+(retirement file alone: 9 passed — 3 pre-existing + 6 new); ruff clean on the
+touched test file; `check_home_path_policy.py` OK. Frontend type-check/test are
+not required by this pass (S4 not executed; `UCodeSurface.vue` untouched —
+last change `630cb7b1`).
