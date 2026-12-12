@@ -72,6 +72,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const themeMode = ref<ThemeMode>('dark')
   const defaultModel = ref('auto')
   const advancedView = ref(false)
+  const kanbanAutoStart = ref(false)
   const initialized = ref(false)
   const syncError = ref('')
   let saveQueue = Promise.resolve()
@@ -100,10 +101,13 @@ export const useSettingsStore = defineStore('settings', () => {
 
   function setAdvancedView(enabled: boolean) { advancedView.value = enabled }
 
+  function setKanbanAutoStart(enabled: boolean) { kanbanAutoStart.value = enabled }
+
   function applyPreferences(value: Record<string, unknown>) {
     if (typeof value.terminologyPack === 'string' && Object.hasOwn(terminologyPacks, value.terminologyPack)) terminologyPack.value = value.terminologyPack as TerminologyPack
     if (value.readingFont === 'serif' || value.readingFont === 'sans' || value.readingFont === 'mono') readingFont.value = value.readingFont
     if (typeof value.advancedView === 'boolean') advancedView.value = value.advancedView
+    if (typeof value.kanbanAutoStart === 'boolean') kanbanAutoStart.value = value.kanbanAutoStart
     if (value.fontStyle === 'inter' || value.fontStyle === 'system' || value.fontStyle === 'mono') fontStyle.value = value.fontStyle
     if (typeof value.fontSize === 'number') setFontSize(value.fontSize)
     if (value.palette === 'default' || value.palette === 'ocean' || value.palette === 'forest' || value.palette === 'sunset') palette.value = value.palette
@@ -112,7 +116,7 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   function snapshot() {
-    return { terminologyPack: terminologyPack.value, readingFont: readingFont.value, fontStyle: fontStyle.value, fontSize: fontSize.value, palette: palette.value, themeMode: themeMode.value, defaultModel: defaultModel.value, advancedView: advancedView.value }
+    return { terminologyPack: terminologyPack.value, readingFont: readingFont.value, fontStyle: fontStyle.value, fontSize: fontSize.value, palette: palette.value, themeMode: themeMode.value, defaultModel: defaultModel.value, advancedView: advancedView.value, kanbanAutoStart: kanbanAutoStart.value }
   }
 
   function save() {
@@ -178,7 +182,7 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   watch([fontStyle, fontSize, palette, themeMode, readingFont], applyTheme, { immediate: true })
-  watch([fontStyle, fontSize, palette, themeMode, defaultModel, advancedView, readingFont, terminologyPack], () => {
+  watch([fontStyle, fontSize, palette, themeMode, defaultModel, advancedView, readingFont, terminologyPack, kanbanAutoStart], () => {
     if (!initialized.value) return
     clearTimeout(syncTimer)
     syncTimer = setTimeout(() => void save(), 250)
@@ -195,6 +199,8 @@ export const useSettingsStore = defineStore('settings', () => {
     defaultModel,
     advancedView,
     setAdvancedView,
+    kanbanAutoStart,
+    setKanbanAutoStart,
     initialized,
     syncError,
     setFontStyle,

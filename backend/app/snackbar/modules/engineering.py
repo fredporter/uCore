@@ -80,8 +80,36 @@ async def kanban_open(request: web.Request) -> web.Response:
     return web.json_response(result, status=200 if result["success"] else 503)
 
 
+async def _maybe_auto_start(app: web.Application) -> None:
+    """Start the board on uCore startup only when the profile opted in.
+
+    Opt-in lives in the existing user-preferences owner
+    (``kanbanAutoStart``, default off). Startup never writes the
+    preference, and a board already running is reused, not restarted.
+    Failures are logged, never fatal to uCore startup.
+    """
+    import logging
+
+    log = logging.getLogger("ucore.engineering")
+    try:
+        from app.services.settings_manager import get_settings_manager
+
+        prefs = get_settings_manager().get_user_preferences()
+        if prefs.get("kanbanAutoStart") is not True:
+            return
+        async with app[_LAUNCH_LOCK]:
+            result = await asyncio.to_thread(kanban_control.ensure)
+        if result.get("success"):
+            log.info("Cline Kanban auto-started (kanbanAutoStart opt-in).")
+        else:
+            log.warning("Kanban auto-start did not succeed: %s", result.get("message"))
+    except Exception:  # noqa: BLE001 - auto-start must never block startup
+        log.warning("Kanban auto-start check failed", exc_info=True)
+
+
 def register(app: web.Application) -> None:
     app[_LAUNCH_LOCK] = asyncio.Lock()
     app.router.add_get("/api/engineering/kanban", kanban_status)
     app.router.add_post("/api/engineering/kanban/ensure", kanban_ensure)
     app.router.add_post("/api/engineering/kanban/open/{board}", kanban_open)
+    app.on_startup.append(_maybe_auto_start)

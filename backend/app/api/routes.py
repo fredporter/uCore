@@ -799,3 +799,12 @@ def register_routes(app: web.Application) -> None:
         log.debug("Advanced tools catalogue API routes registered")
     except ImportError as e:
         log.debug("Advanced tools catalogue API routes not available: %s", e)
+
+    # ── Engineering Kanban (bounded loopback board lifecycle) ──────────
+    try:
+        from app.snackbar.modules.engineering import register as register_engineering_routes
+
+        register_engineering_routes(app)
+        log.debug("Engineering Kanban routes registered")
+    except ImportError as e:
+        log.debug("Engineering Kanban routes not available: %s", e)
