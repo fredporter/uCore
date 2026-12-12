@@ -246,6 +246,10 @@ async def handle_generate_bob(request: web.Request) -> web.Response:
     palette_id = data.get("palette_id", "teletext_ceefax")
     steps = int(data.get("steps", 4))
     delay_ms = int(data.get("delay_ms", 100))
+    # Sprint 1G: caller-supplied BOB identity is preserved by the compiler;
+    # absent fields fall back to the motif-derived defaults below.
+    bob_id = str(data.get("id") or f"bob_{motif}")
+    bob_name = str(data.get("name") or f"{motif.title()} BOB")
 
     try:
         from app.services.uvector_bob import (
@@ -263,7 +267,7 @@ async def handle_generate_bob(request: web.Request) -> web.Response:
     try:
         frames = generate_vector_motif(motif, palette_id=palette_id, steps=steps)
         gif_bytes = compile_svgs_to_gif(frames, delay_ms=delay_ms, palette_id=palette_id)
-        bob_def = compile_svg_to_bob(frames[0], id=f"bob_{motif}", name=f"{motif.title()} BOB", palette_id=palette_id)
+        bob_def = compile_svg_to_bob(frames[0], id=bob_id, name=bob_name, palette_id=palette_id)
 
         from app.core.canon_guard import assert_writable, generated_elements_dir
 

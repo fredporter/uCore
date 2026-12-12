@@ -104,6 +104,18 @@ class TestDispatchFeedAndSync(AioHTTPTestCase):
         assert data_bob["asset_name"].endswith(".gif")
         assert data_bob["gif_size_bytes"] > 0
         assert data_bob["gif_size_bytes"] <= 60 * 1024  # <= 60 KB
+        # Sprint 1G: BOB identity defaults are derived from the motif.
+        assert data_bob["bob_definition"]["id"] == "bob_zen_envelope"
+        assert data_bob["bob_definition"]["name"] == "Zen_Envelope BOB"
+
+        # Sprint 1G: caller-supplied BOB id/name are preserved end to end.
+        resp_named = await self.client.post("/api/dispatch/generate-bob", json={
+            **bob_req, "id": "caller-bob-1", "name": "Caller BOB",
+        })
+        assert resp_named.status == 200
+        named = await resp_named.json()
+        assert named["bob_definition"]["id"] == "caller-bob-1"
+        assert named["bob_definition"]["name"] == "Caller BOB"
 
         # POST /api/dispatch/inbox/ingest
         token = self.dispatch["token"]
