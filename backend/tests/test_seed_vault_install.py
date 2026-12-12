@@ -135,7 +135,9 @@ def test_case_variant_parent_is_foreign(tmp_path):
     assert (vault / "sandbox" / "README.md").read_text(encoding="utf-8") == "user file\n"
     # Case-insensitive filesystems resolve "Sandbox" to the user's folder;
     # the invariant is that no second, exact-case tree was created.
-    assert [entry.name for entry in vault.iterdir()] == ["Memory", "sandbox"]
+    # Sets, not lists: directory iteration order is filesystem-defined
+    # (APFS creation order locally, arbitrary order on Linux CI).
+    assert {entry.name for entry in vault.iterdir()} == {"Memory", "sandbox"}
 
 
 def test_symlink_parent_is_foreign(tmp_path):
