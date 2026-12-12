@@ -9,7 +9,7 @@
 set -uo pipefail
 
 cd "$(dirname "$0")/.." || exit 1
-PY=.venv/bin/python
+PY=backend/.venv/bin/python
 status=0
 
 step() {
@@ -24,6 +24,7 @@ step() {
 }
 
 step "home path policy" python3 scripts/check_home_path_policy.py
+step "TCC hygiene (venvs, shims, npx, uv tools)" python3 scripts/check_tcc_hygiene.py
 step "depot coverage (pins, capsules, lanes, host tools)" python3 scripts/depot_coverage.py
 step "depot reconcile (no undeclared files)" python3 scripts/depot_reconcile.py
 step "device dataset (schema, rungs, no identifiers)" python3 scripts/device_capabilities.py
@@ -33,13 +34,13 @@ step "knowledge doctrine (generated drift, brand-as-subject, primitive routing)"
 step "connection capability matrix matches the adapters" python3 scripts/check_connection_capability_matrix.py --check
 step "extension register matches the manifests" python3 scripts/check_extension_register.py
 step "documentation guides and redirects resolve" python3 scripts/check_documentation_guides.py
-step "uKnowledge index matches disk (content hashes)" .venv/bin/python scripts/knowledge_index_check.py
+step "uKnowledge index matches disk (content hashes)" backend/.venv/bin/python scripts/knowledge_index_check.py
 step "device docs match the capability dataset" python3 ~/Code/global-knowledge/bin/generate_device_docs.py --check
 step "software library matches its sources" python3 ~/Code/global-knowledge/bin/build_software_library.py --check
 step "software library doc matches the dataset" python3 ~/Code/global-knowledge/bin/generate_library_docs.py --check
 step "depot drill (offline restore of every artifact)" python3 scripts/depot_drill.py
-step "shadow window accruing daily receipts" .venv/bin/python scripts/shadow_window_check.py
-step "local models healthy (skipped when ollama is absent)" bash -c 'command -v ollama >/dev/null || { echo "  ollama not installed; skipped"; exit 0; }; .venv/bin/python scripts/ollama_health.py --no-write'
+step "shadow window accruing daily receipts" backend/.venv/bin/python scripts/shadow_window_check.py
+step "local models healthy (skipped when ollama is absent)" bash -c 'command -v ollama >/dev/null || { echo "  ollama not installed; skipped"; exit 0; }; backend/.venv/bin/python scripts/ollama_health.py --no-write'
 step "cronova and ops tests" \
   "$PY" -m pytest -q \
   backend/tests/test_cronova_probe.py \

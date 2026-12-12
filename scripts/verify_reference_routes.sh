@@ -30,7 +30,7 @@ export PYTHONDONTWRITEBYTECODE=1
 mkdir -p "$UDOS_HOME" "$UDOS_VAULT_ROOT" "$UDOS_SHARED_ROOT" "$UDOS_PUBLIC_ROOT" \
   "$UCORE_DATA_DIR" "$UCORE_LOGS_DIR"
 
-PY="$ROOT/.venv/bin/python"
+PY="$ROOT/backend/.venv/bin/python"
 echo "temp root: $TMP"
 
 if [[ "${2:-}" == "--serve" ]]; then export AV02_DEMO=1; fi
