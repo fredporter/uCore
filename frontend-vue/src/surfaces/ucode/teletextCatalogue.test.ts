@@ -3,7 +3,7 @@ import {
   buildTeletextLibraries,
   normalizeLibrarySearchPayload,
   readLibrarySearchResponse,
-} from "./catalogue";
+} from "./teletextCatalogue";
 
 describe("Teletext catalogue adapter", () => {
   it("groups valid Markdown results into the configured page ranges", () => {

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { LayerMap } from "./layer-map";
+import type { LayerMap } from "@udos/gridcore/seeds/layer-map";
 import { worldQuadrant } from "./world-quadrant";
 
 it("splits the source at shared bounds and preserves a solid layer cell across the north–south seam", () => {

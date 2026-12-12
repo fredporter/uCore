@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { createBuffer } from "../buffer";
-import type { GridSeed } from "../seeds/grid-seed";
+import { createBuffer } from "@udos/gridcore/buffer/cell";
+import type { GridSeed } from "@udos/gridcore/seeds/grid-seed";
 import frameSeed from "@ucode-seeds/grids/panel-frame.json";
 import wordmarkSeed from "@ucode-seeds/grids/uCode-wordmark.json";
-import { patternToChar, placeSeed, renderSeed } from "../seeds/render-seed";
+import { patternToChar, renderSeed } from "@udos/gridcore/seeds/render-seed";
+import { placeSeed } from "../seeds/render-seed";
 
 describe("renderSeed (Sprint B)", () => {
   it("maps 6-bit patterns to the correct sextant/block codepoints", () => {

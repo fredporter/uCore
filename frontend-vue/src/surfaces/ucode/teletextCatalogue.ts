@@ -1,3 +1,13 @@
+/**
+ * uCore vault adapter for the teletext reader: maps uCore's public vault
+ * sources (documentation / global-knowledge / learning) onto Ceefax page
+ * ranges, and normalises the library-search payloads the surface fetches.
+ *
+ * This is uCore-owned, not canonical GridCore: it knows about uCore's vault
+ * sources and search API, which @udos/gridcore must not. (Phase A relocation
+ * from grid-core/teletext/catalogue.ts during the canonical migration.)
+ */
+
 import {
   MAX_DOCS_PER_LIBRARY,
   type PublicLibraryDef,

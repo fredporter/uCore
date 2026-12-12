@@ -1,4 +1,13 @@
-import type { ReaderTeletextPage } from "./index";
+/**
+ * NMS (Northern Ireland) Ceefax archive reference pages for the teletext
+ * reader, built from the captured feed metadata in
+ * docs/references/nms-ceefax-feed.json.
+ *
+ * uCore-owned reference data, not canonical GridCore. (Phase A relocation
+ * from grid-core/teletext/nms-reference.ts during the canonical migration.)
+ */
+
+import type { ReaderTeletextPage } from "@udos/gridcore/teletext";
 import feed from "../../../../docs/references/nms-ceefax-feed.json";
 
 export const NMS_INDEX_PAGE = 700;

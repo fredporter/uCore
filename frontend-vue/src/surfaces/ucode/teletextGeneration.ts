@@ -18,7 +18,7 @@ import {
   stampMosaic,
 } from "@udos/gridcore/teletext";
 import type { GridBuffer, GridCell } from "@udos/gridcore/buffer/cell";
-import { createBuffer } from "../../grid-core/buffer";
+import { createBuffer } from "@udos/gridcore/buffer/cell";
 
 import fixture300 from "@uCodePlus/fixtures/teletext/p300.json";
 import fixture301 from "@uCodePlus/fixtures/teletext/p301.json";

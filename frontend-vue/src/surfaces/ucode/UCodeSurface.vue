@@ -748,7 +748,7 @@ import "../../recipes/components/cardMatrix.css";
  */
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { NMS_INDEX_PAGE, nmsReferenceDetail, nmsReferenceIndex } from "@/grid-core/teletext/nms-reference";
+import { NMS_INDEX_PAGE, nmsReferenceDetail, nmsReferenceIndex } from "./nmsReference";
 import { UCORE_API } from "../../api/base";
 import { useShellStore } from "../../stores/shell";
 import { useGridCoreSettingsStore } from "../../stores/gridcoreSettings";
@@ -774,14 +774,12 @@ import {
   type GridUICanvasElement,
   type GlyphPreview,
 } from "../../grid-core/gridui-canvas";
+import { createBuffer, cloneBuffer } from "@udos/gridcore/buffer/cell";
 import {
-  createBuffer,
   writeString,
   fill,
   scroll as scrollBuffer,
-  cloneBuffer,
-  clear as clearBuffer,
-} from "../../grid-core/buffer";
+} from "@udos/gridcore/buffer/transform";
 import { scaleBuffer, GRID_PRESETS, DEFAULT_GRID_EDITOR_COLS, DEFAULT_GRID_EDITOR_ROWS } from "../../grid-core/algebra";
 import { intersectingStamps, stampBuffer, type GridStampCell } from "../../grid-core/stamp";
 import { PALETTE_DARK, PALETTE_PIXEL_32 } from "@udos/gridcore/palette";
@@ -877,11 +875,11 @@ import {
 } from "@udos/gridcore/pixel";
 import {
   renderSeed,
-  placeSeed,
   patternToChar,
-} from "../../grid-core/seeds/render-seed";
-import { charToPattern } from "@udos/gridcore/seeds/render-seed";
-import type { GridSeed } from "../../grid-core/seeds/grid-seed";
+  charToPattern,
+} from "@udos/gridcore/seeds/render-seed";
+import { placeSeed } from "../../grid-core/seeds/render-seed";
+import type { GridSeed } from "@udos/gridcore/seeds/grid-seed";
 import uCodeWordmarkSeed from "@ucode-seeds/grids/uCode-wordmark.json";
 import panelFrameSeed from "@ucode-seeds/grids/panel-frame.json";
 import { loadLayerMap, loadLayerMapBuffers, renderLayerMapResolution } from "../../grid-core/seeds/load-layer-map";
@@ -899,7 +897,7 @@ import {
   type WorldGridDocument,
 } from "@udos/gridcore/world";
 import { worldQuadrant } from "../../grid-core/seeds/world-quadrant";
-import type { LayerMap } from "../../grid-core/seeds/layer-map";
+import type { LayerMap } from "@udos/gridcore/seeds/layer-map";
 import worldMapSeed from "@ucode-seeds/layers/world-map.json";
 import moonMapSeed from "@ucode-seeds/layers/moon.json";
 import regionMapSeed from "@ucode-seeds/layers/region.json";
@@ -910,15 +908,17 @@ import {
   TELETEXT_FASTEXT,
   DOC_PAGE_OFFSET,
   DOCS_PER_LIST_PAGE,
-  buildTeletextLibraries,
-  PUBLIC_LIBRARY_DEFS,
   ceefaxClock as gridcoreCeefaxClock,
   docScreens,
   docTitle,
   libraryForPage as gridcoreLibraryForPage,
-  readLibrarySearchResponse,
   teletextContent as gridcoreTeletextContent,
-} from "../../grid-core/teletext";
+} from "@udos/gridcore/teletext";
+import {
+  buildTeletextLibraries,
+  PUBLIC_LIBRARY_DEFS,
+  readLibrarySearchResponse,
+} from "./teletextCatalogue";
 
 const shell = useShellStore();
 const route = useRoute();
@@ -2584,7 +2584,8 @@ const teletextGraphicsCanRedo = computed(() => {
 
 // Note: TELETEXT_FASTEXT, VaultDoc, VaultLibrary, PUBLIC_LIBRARY_DEFS,
 // DOCS_PER_LIST_PAGE, MAX_DOCS_PER_LIBRARY, DOC_PAGE_OFFSET, DOC_SCREEN_LINES
-// are imported from @/grid-core/teletext.
+// are imported from @udos/gridcore/teletext (PUBLIC_LIBRARY_DEFS itself is the
+// uCore vault adapter in ./teletextCatalogue).
 
 const vaultLibraries = ref<VaultLibrary[]>([]);
 const vaultLoaded = ref(false);

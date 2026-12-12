@@ -1,4 +1,4 @@
-import type { LayerMap, LayerMapCell } from "./layer-map";
+import type { LayerMap, LayerMapCell } from "@udos/gridcore/seeds/layer-map";
 
 /** Sample a child from the expanded layer raster at twice the parent's scale. */
 export function worldQuadrant(map: LayerMap, side: 0 | 1, band: 0 | 1): LayerMap {

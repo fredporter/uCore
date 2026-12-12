@@ -2,18 +2,24 @@
  * Layer Map Loader — compose a layer map into a frontend GridBuffer.
  *
  * Layers are composed bottom-up (earlier layers first, later layers paint over
- * them). A v2 seed already places each occupied sextant in its own layer cell,
- * so it fills the entire cell in the square editor register.
+ * them). A v2/v3 seed already places each occupied sextant dot in its own layer
+ * cell, so it fills the entire cell in the square editor register.
  *
- * @see layer-map.ts
+ * NOTE (canonical migration, Phase B): @udos/gridcore/seeds/load-layer-map is
+ * NOT yet a drop-in for this file. Verified divergence on the v3 seeds in use:
+ * the canonical loader ignores `cell.char` (entities/glyphs like ◆ become
+ * spaces) and maps single-bit patterns to sextant chars instead of the solid
+ * █ block an occupied dot cell needs here. Until the canonical loader honours
+ * `char` and the expanded-map pattern-63 mapping, this local loader stays.
+ *
+ * @see @udos/gridcore/seeds/load-layer-map
  */
 
 import type { GridBuffer, GridCell } from "@udos/gridcore/buffer/cell";
-import { isExpandedLayerMap } from "@udos/gridcore/seeds/layer-map";
-import { createBuffer } from "../buffer";
+import { createBuffer } from "@udos/gridcore/buffer/cell";
+import { isExpandedLayerMap, type LayerMap } from "@udos/gridcore/seeds/layer-map";
+import { patternToChar } from "@udos/gridcore/seeds/render-seed";
 import type { GridStampCell, StampSize } from "../stamp";
-import type { LayerMap } from "./layer-map";
-import { patternToChar } from "./render-seed";
 
 /** Compose all layers of a map into a GridBuffer. */
 export function loadLayerMap(map: LayerMap): GridBuffer {
