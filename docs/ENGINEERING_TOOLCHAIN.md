@@ -3,9 +3,38 @@
 
 **Board cutover.** uEngineering owns the editable development board, approval
 decisions, round checkouts, review evidence and Actions receipts. uCore keeps
-the surface links only. Every legacy Kanban command — launch, export, advance,
-round settings and paid dispatch — has been removed from uCore. Use the
-uEngineering dashboard at `http://127.0.0.1:3486/`.
+the surface links only. Every legacy Kanban command — advance, round settings
+and paid dispatch — has been removed from uCore. Use the uEngineering
+dashboard at `http://127.0.0.1:3486/`.
+
+**Cline Kanban integration (bounded launcher).** uCore can also start or
+attach to the one Cline-owned Kanban board on loopback port 3484 and refresh
+`kanban.json`. This is a launcher, not a second board system: Cline owns the
+board data in `~/.cline/kanban/workspaces`, uCore adds no supervisor daemon
+and launches no model rounds (model/task launching stays with uEngineering
+and the operator's own Cline sessions).
+
+- Owner: Engineering tooling — `scripts/dev_kanban.py` (launcher/export) and
+  `backend/app/services/kanban_control.py` (lifecycle contract).
+- Entry points: Developer surface "Cline Kanban" panel (availability,
+  Start/attach, Open uCore and uCode boards); Snackbar dashboard "Cline
+  Kanban" section (shown only when Settings → Show Advanced is on) with
+  Start, Top and Auto-Start; backend `GET /api/engineering/kanban`,
+  `POST /api/engineering/kanban/ensure`,
+  `POST /api/engineering/kanban/open/{board}`.
+- Authority: loopback callers only; the POST actions require an
+  authenticated profile holding `system_admin` (Wizard). The Advanced
+  preference controls visibility only and grants nothing.
+- Auto-Start is an explicit, persisted opt-in (`kanbanAutoStart` in the
+  existing user-preferences owner, off by default). When on, uCore starts
+  or attaches to the board at launch; turning Advanced off hides the
+  Snackbar section but does not change the opt-in or stop a running board.
+- Disable Auto-Start: turn it off in the Snackbar section (or Settings
+  preferences). Stop a board uCore started: close its terminal window or
+  press Ctrl-C in the window running `python3 scripts/dev_kanban.py`.
+- Removal: delete `scripts/dev_kanban.py`,
+  `backend/app/services/kanban_control.py` and the Snackbar/Developer
+  panels; Cline board data is untouched.
 
 **Tag: Advanced Users / Engineering.** Entries under this tag install
 machine-level tools, open localhost listeners, or change the host trust store.
@@ -147,8 +176,10 @@ file after a reboot cannot terminate an unrelated process.
 ## Host launchd agents
 
 No agent is installed by these scripts. uEngineering can run as the user
-LaunchAgent `com.udos.uengineering` or in a terminal; it is the only Engineering
-service that listens on loopback. Inspect it with
+LaunchAgent `com.udos.uengineering` or in a terminal. The Cline Kanban
+launcher above is a bounded start/attach (the started board process is
+Cline's own CLI on loopback port 3484); uCore installs no agent for it.
+Inspect uEngineering with
 `launchctl print gui/$UID/com.udos.uengineering`, restart it with
 `launchctl kickstart -k gui/$UID/com.udos.uengineering`, and stop it by booting
 that job out or pressing Ctrl-C in its terminal.
