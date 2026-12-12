@@ -42,8 +42,10 @@ for (const partial of [false, true]) {
       const path = new URL(route.request().url()).pathname;
       if (!path.startsWith("/api/") || path === "/api/health") { await route.fallback(); return; }
       if (path === "/api/chat/stream") {
+        // Sprint 1G: cloud calls carry the built history (current prompt last).
         expect(route.request().postDataJSON()).toEqual({
-          model: "fixture/cloud-model", message: "Draft a heading", history: [],
+          model: "fixture/cloud-model", message: "Draft a heading",
+          history: [{ role: "user", content: "Draft a heading" }],
         });
         await route.fulfill({
           contentType: "text/event-stream",
