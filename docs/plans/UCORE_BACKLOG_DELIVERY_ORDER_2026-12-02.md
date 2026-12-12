@@ -1077,3 +1077,44 @@ open** — see the S6 addendum in
 `docs/plans/KNOWLEDGE_K5_RELEASE_RECORD_2026-12-11.md`. No board
 rows were moved by this amendment; the edges above are the record
 the board takes.
+
+Amendment 2026-12-12 (c66c3 round): `c66c3` uDos product refactor plan shipped
+as a bounded P0 delta-assessment + negative-test audit over the September plan
+already largely executed on `main` (assessment:
+`docs/plans/PRODUCT_REFACTOR_P0_DELTA_2026-12-12.md` at pinned revision
+`1ee8e946`). Placement: `c66c3` is reclassified from its physical Act-25 slot to
+**Backlog/Reference** (`autoReviewEnabled: false`) — it is already listed in
+"References, not work" above (line 360) and remains there as source evidence;
+this round does not dispatch it as fresh Act-25 implementation between `4f52c`
+and `09aea`. Why Act 25 is wrong: physical adjacency is queue truth, not
+dependency truth (a10c2 amendment above); its evidence cards lie both before
+it (`791b3` Act 13, `22c21`, `90aa6`) and after it (`60bc8` Act 32); as an Act
+gate it would violate plan §15 (independent products must not wait for the
+notebook programme) and repeat the 2026-12-02 whole-programme timeout
+(recorded at lines 29-35 above). Fallback if an Act umbrella must be retained:
+after `60bc8`, as a closeout audit only. Edges recorded (board operator
+creates; no rows moved): `c66c3` **After `791b3`** (Round 1 durable uFlow runs
+— hard evidence for the P4 disposition: `binder_engine.assemble_draft` is
+template boilerplate pending the durable run), **After `22c21`** (A02 isolated
+executor — P2/P6 negative tests), **After `79cd1`** (GridCore canonical
+migration — P1 contracts), **After `90aa6`** K12 + **`8707b`** K10
+(layer/archive reconciliation — P0/P9 truth); soft/evidence **After `60bc8`**
+(P5) and **`67f9a`** (Bangle disposition, satisfied-by-code per the 2026-12-11
+amendment above — do not re-run phases). Explicitly no edge either way to
+`94e2c`, `a7e78`, `55528`, `1d243`, `40b08` (downstream of `22c21`), `38478`,
+`80696`, `09aea` (narrative; carried by `791b3`/`780ec`), `9d9fe`, or `4f52c`
+(soft coordinate only). Followers **After `c66c3`**: `98110` C01 uCorePub,
+`233d0` Connections/User Setup, `c843c` workspace cleanup, `5bf4a` completion.
+Operator decisions recorded in the assessment (§8 of the P0 delta): D1 scope
+(assessment + S3 tests done this round); D2 live GET `/api/developer/repos/*`
+reads + cancel POSTs + NanoCoder kept or removed (gates S4 dead-surface
+removal — not executed this round); D3 board reclassification vs Act umbrella
+after `60bc8` and who moves the row; D4 `README.md` vault-path shorthand
+(`~/Vault` vs settings/plan `~/Documents/Vault` — code already agrees with the
+plan, doc fix only); D5 Antigravity vs VS Code Copilot/Cline naming; D6 label
+`assemble_draft` output as stub pending `791b3`; D7 HomeNook naming adopted.
+Verification: `check_home_path_policy.py` OK; focused backend set (retirement,
+readiness gate, binder engine, intake, knowledge) 83 passed / 1 skipped at
+baseline; S3 negatives green on current code with no xfail (see assessment §9).
+No board rows were moved by this amendment; the edges above are the record the
+board takes.
