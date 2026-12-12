@@ -259,8 +259,6 @@ const activeChatMode = computed({
 });
 const messagesEl = ref<HTMLDivElement | null>(null);
 const inputEl = ref<HTMLTextAreaElement | null>(null);
-const modelPickerOpen = ref(false);
-const selectedModelId = ref(chatStore.selectedModel);
 
 const inputText = computed({
   get: () => chatStore.input,
@@ -289,17 +287,9 @@ function setMode(id: "chat" | "plan" | "act" | "workflow") {
 }
 
 // ─── Model selector ──────────────────────────────────────────
-const availableModels = computed(() => chatStore.models);
-const currentModelLabel = computed(() => {
-  const m = chatStore.models.find((mod) => mod.id === selectedModelId.value);
-  return m?.name ?? "Model";
-});
-
-function selectModel(id: string) {
-  selectedModelId.value = id;
-  chatStore.setModel(id);
-  modelPickerOpen.value = false;
-}
+// Sprint 1G: the single OK-Assistant selector is the `cloudModel` prop above
+// (aria-label "Assistant model", owned by OverlayLayer). The chat store's
+// `selectedModel` belongs to the Intelligence surface and is not reused here.
 
 const starterPrompts = computed(() => {
   if (selectedSpecialist.value === "format-smith") {
@@ -818,95 +808,6 @@ async function copyText(content: string) {
   background: transparent;
   color: inherit;
   font: inherit;
-}
-
-/* Model selector pill */
-.chat-panel__model-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--usx-spacing-xs);
-  padding: 0 var(--usx-spacing-sm);
-  min-height: var(--usx-control-size-sm);
-  border: var(--usx-border-width) solid color-mix(in srgb, var(--usx-color-border) 50%, transparent);
-  border-radius: var(--usx-radius-full);
-  background: color-mix(in srgb, var(--usx-color-surface) 60%, transparent);
-  backdrop-filter: blur(12px);
-  color: var(--usx-color-on-surface);
-  font-size: var(--usx-font-size-xs);
-  font-family: var(--usx-font-family-sans);
-  cursor: pointer;
-  white-space: nowrap;
-  transition:
-    border-color var(--usx-transition-fast),
-    background var(--usx-transition-fast);
-}
-
-.chat-panel__model-btn:hover {
-  border-color: var(--usx-color-primary);
-  background: color-mix(in srgb, var(--usx-color-primary) 6%, var(--usx-color-surface));
-}
-
-.chat-panel__model-label {
-  max-width: 9rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.chat-panel__model-chevron {
-  font-size: var(--usx-font-size-sm);
-  opacity: 0.6;
-}
-
-/* Model dropdown */
-.chat-panel__model-dropdown {
-  position: absolute;
-  bottom: 100%;
-  right: var(--usx-spacing-sm);
-  margin-bottom: var(--usx-spacing-xs);
-  min-width: 200px;
-  max-height: 240px;
-  overflow-y: auto;
-  background: var(--usx-color-surface);
-  border: var(--usx-border-width) solid var(--usx-color-border);
-  border-radius: var(--usx-radius-md);
-  box-shadow: none;
-  z-index: 10;
-  padding: var(--usx-spacing-xs);
-}
-
-.chat-panel__model-option {
-  display: flex;
-  align-items: center;
-  gap: var(--usx-spacing-sm);
-  width: 100%;
-  padding: var(--usx-spacing-sm);
-  border: none;
-  border-radius: var(--usx-radius-sm);
-  background: transparent;
-  color: var(--usx-color-on-surface);
-  font-size: var(--usx-font-size-sm);
-  font-family: var(--usx-font-family-sans);
-  cursor: pointer;
-  text-align: left;
-}
-
-.chat-panel__model-option:hover {
-  background: var(--usx-color-surface-variant);
-}
-
-.chat-panel__model-option--active {
-  background: color-mix(in srgb, var(--usx-color-primary) 10%, transparent);
-}
-
-.chat-panel__model-provider {
-  font-size: var(--usx-font-size-xs);
-  color: var(--usx-color-on-surface-muted);
-  flex-shrink: 0;
-}
-
-.chat-panel__model-name {
-  flex: 1;
-  font-weight: var(--usx-font-weight-medium);
 }
 
 .chat-panel__send.usx-btn {

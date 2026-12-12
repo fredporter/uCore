@@ -128,6 +128,69 @@ describe("ChatBubblePanel - Format Smith", () => {
     wrapper.unmount();
   });
 
+  it("renders the cloud model selector with Local Assistant as the empty value", async () => {
+    const wrapper = mount(ChatBubblePanel, {
+      props: {
+        chatMessages: [],
+        cloudModel: "",
+        cloudModels: [{ id: "openrouter/free", provider: "openrouter", name: "OpenRouter Free Models" }],
+        devMessages: [],
+        loading: false,
+        localAssistant: true,
+        contextLabel: "Dashboard",
+        currentTask: "",
+        activeLane: "chat",
+      },
+      global: {
+        stubs: {
+          RouterLink: { template: "<a><slot /></a>" },
+          UIcon: { template: "<span class='u-icon' />" },
+        },
+      },
+    });
+
+    const select = wrapper.get('select[aria-label="Assistant model"]');
+    const options = select.findAll("option");
+    expect(options[0].attributes("value")).toBe("");
+    expect(options[0].text()).toBe("Local Assistant");
+    expect(options[1].attributes("value")).toBe("openrouter/free");
+    expect(options[1].text()).toBe("OpenRouter Free Models");
+
+    await select.setValue("openrouter/free");
+    expect(wrapper.emitted("update:cloudModel")![0]).toEqual(["openrouter/free"]);
+
+    wrapper.unmount();
+  });
+
+  it("hides the cloud model selector when a specialist is selected", async () => {
+    const wrapper = mount(ChatBubblePanel, {
+      props: {
+        chatMessages: [],
+        cloudModel: "",
+        cloudModels: [{ id: "openrouter/free", provider: "openrouter", name: "OpenRouter Free Models" }],
+        devMessages: [],
+        loading: false,
+        localAssistant: true,
+        contextLabel: "Dashboard",
+        currentTask: "",
+        activeLane: "chat",
+      },
+      global: {
+        stubs: {
+          RouterLink: { template: "<a><slot /></a>" },
+          UIcon: { template: "<span class='u-icon' />" },
+        },
+      },
+    });
+
+    const buttons = wrapper.findAll(".chat-panel__mode-btn");
+    await buttons[1].trigger("click");
+    await flushPromises();
+    expect(wrapper.find('select[aria-label="Assistant model"]').exists()).toBe(false);
+
+    wrapper.unmount();
+  });
+
   it("renders assistant messages using Markdown renderer", async () => {
     const wrapper = mount(ChatBubblePanel, {
       props: {
