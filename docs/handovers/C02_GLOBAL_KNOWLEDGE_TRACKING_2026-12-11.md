@@ -181,3 +181,99 @@ git diff --check
 
 Results recorded at the S4 checkpoint in the Delivery order amendment
 of this date.
+
+## Addendum, 12 December 2026 (C02 re-verification pass `7e8b4`, S0–S3)
+
+Resumed at pinned uCore `cb5f6491f8827b1a8b54e0972cd4a97f79afae8a`
+(clean, primary checkout, one worktree). This addendum does not rewrite
+the 11 December record above; it re-verifies it live and records the one
+drift found. Method unchanged: `gh repo view`, GitHub branch/tag APIs,
+and local read-only git inspection in `~/Code/global-knowledge`
+(`status`, `rev-parse`, `for-each-ref`, `merge-base`, `ls-tree`,
+`cat-file`, `diff --name-only`, `shasum`/`wc -c`). No `fetch`, push,
+pull, merge, reset, or deletion was performed in GK, and no GK file was
+edited; `~/Public/global-knowledge` was only stat-checked (not a Git
+repository; directory mtime 2026-12-01).
+
+Verification timestamp: 2026-12-12T02:00:22Z.
+
+### S0 — live read-only re-verification
+
+| GK ref | Local (2026-12-12) | Remote (`gh api`) | vs 11 Dec record |
+| --- | --- | --- | --- |
+| `main` (HEAD) | `f93e696384cdb27500dc85a3ace715532390cd5c`, branch `main`, clean, 1 worktree | `f93e696384cdb27500dc85a3ace715532390cd5c`, `pushedAt 2026-12-11T12:06:20Z`, not archived, not a fork; sole remote branch | **Moved** (see below); local = remote |
+| `preserve/canon-local-main-2026-11-24` | tag → `1a64f69613d7d8eec379816c3f4fddf7f5a44e96` | same (peeled) | Unchanged |
+| `preserve/contributor-corpus-2026-11-26` | tag → `5bb1c457dc9f21c61b5f231f6b3437946b4b3297` | same (peeled) | Unchanged |
+| `archive/branches/2026-12-02/plan/selective-canon-reconciliation` | `5ef7c6b09bae522000424a12457ae42ae50e1e7a` | same | Unchanged |
+| `archive/branches/2026-12-02/recovery/consolidation-2026-11-10` | `f45573ca4f36b9b4c2efbd2eadd52db3ff85c114` | same | Unchanged |
+| `archive/branches/2026-12-02/preserve/local-2026-11-10` | `5e6abf3327b56f8902d25fcb0f2a263339d00bf8` | same | Unchanged |
+| `archive/branches/2026-12-02/preserved/installed-baseline-2026-11-09` | `5e6abf3327b56f8902d25fcb0f2a263339d00bf8` | same | Unchanged |
+| `archive/branches/2026-12-02/plan/c02-divergence-record-2026-11-24` | `090f158d1abf79eef4c06caf0fd67f09074649dd` | same | Unchanged |
+| `archive/branches/2026-12-02/canon/curation-tranche-1-2026-11-26` | `4b8db7c5aed592af3a1b831ccd8d9663c4b84d64` | same | Unchanged |
+| `archive/branches/2026-12-02/canon/tranche-2-2026-11-27` | `9c8571342e679c1aa19f82b26ab0ff68e25610f9` | same | Unchanged |
+| `archive/branches/2026-12-02/candidate/contributor-corpus-2026-11-26` | `5bb1c457dc9f21c61b5f231f6b3437946b4b3297` | same | Unchanged |
+
+Discrepancy vs the 11 December record — listed, not silently "fixed":
+GK `main` advanced **after** that pass (06:15Z on 11 Dec → pushed
+12:06Z on 11 Dec) by three commits on top of
+`3c4e54622fd050246b23f850271dfe2010cabcb4`:
+`382e9986681a334750ab3d465c84a34f6cf27797` (Revival lessons 1-2),
+`aa746a9946b6726d4d0e73879618f83f7c186bf6` (Revival lessons 3-5),
+`f93e696384cdb27500dc85a3ace715532390cd5c` (Revival README / index).
+`git diff 3c4e546..main` touches only `_index.json` and
+`learn/revival/*` (7 files); it touches **none** of the tracked C02
+files (`EDITION_PLAN.md`, the two standards specs, the GIF,
+`README.md`, `VERSION`) and none of the three held specs. No other
+drift: the proposal chain is still unmerged (below) and there is still
+no common ancestor with the local line.
+
+### S1 — recorded SHAs re-confirmed
+
+- Local tip at divergence:
+  `5e6abf3327b56f8902d25fcb0f2a263339d00bf8` — unchanged.
+- Fetched upstream tip:
+  `c69c46c5491cddf186b8fe4519fdfe447bee4568` — unchanged; still the
+  merge base of both `1b19557` and
+  `5ef7c6b09bae522000424a12457ae42ae50e1e7a` with `main`.
+- GK `main`: was `3c4e546…` on 11 Dec; is now
+  `f93e696384cdb27500dc85a3ace715532390cd5c` (local = remote,
+  2026-12-12T02:00:22Z). `3c4e546` is an ancestor of current `main`.
+- Proposal `1b19557` → archived tip
+  `5ef7c6b09bae522000424a12457ae42ae50e1e7a`
+  ("Record Core knowledge candidate and source evidence", via
+  `c3d69e2`); recovery
+  `f45573ca4f36b9b4c2efbd2eadd52db3ff85c114` — both unchanged.
+  `1b19557` is still an ancestor of `5ef7c6b`; `5ef7c6b` is still
+  **not** an ancestor of `main`; `merge-base main
+  preserve/canon-local-main-2026-11-24` still exits 1 (no merge base).
+
+### S2 — untracked inventory / checksums re-hashed
+
+Recovery blobs in `f45573c…` unchanged (`EDITION_PLAN.md`
+`fc5eeac3…`, GIF `4924d7e6…`, `COMMUNICATIONS-LOOP-SPEC.md`
+`b34c00b6…`, `GRIDCORE-LATTICE-SPEC.md` `2ccd9ea6…`). Current GK
+working tree re-hashed read-only on 2026-12-12 — identical to the
+11 December values, i.e. no new drift since that pass:
+`EDITION_PLAN.md` 1855 bytes,
+`856007789418661d665f0b4d57757d624520dfbb81d7fee05934e36a5c9ee089`;
+`standards/COMMUNICATIONS-LOOP-SPEC.md` 3567 bytes,
+`09997afd99664c54d50e3f3765d625edd807bfd66d2ace7a8892da5668ea1e80`;
+`standards/GRIDCORE-LATTICE-SPEC.md` 6084 bytes,
+`a0ddb2a7728159cd19d802c9c5a9e83a84304b90e8177d4a6de04e5aaf9db419`;
+the GIF remains **absent** from the working tree (preserved in the
+recovery commit). The 2026-11-10→current drift is still recorded,
+not reconciled.
+
+### S3 — recovery reference and content decisions
+
+All ten tags above are present locally **and** remotely at the same
+peeled commits; the recovery reference is therefore still off the
+"local branch only" footing. Decisions unchanged: 518 local-only,
+1 upstream-only (`VERSION`), 1 differing (`README.md`); holds on
+`CONTAINER-STANDARDS` (Tomb), `KNOWLEDGE_LAYERING_AND_CONTRIBUTION_SPEC`
+(model/cloud), `SOVEREIGN_HOST_REFERENCE` (wording, at `datasets/`);
+"No corpus files approved for a release in this pass." The three
+`3c4e546..main` commits touched no held spec, so no hold is loosened.
+Selective canon delivery, the 518-path provenance review, and the
+K1–K5 gate remain open and are **not claimed** here. S4/S5 follow at
+Checkpoint 2.
