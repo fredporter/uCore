@@ -889,3 +889,58 @@ pre-existing K07 gap, not a new gate. Rhythm evidence at this pass:
 extension-register and documentation-guides checkers exit 0, mirror roots
 uCore/uCode/uCodePlus only, home-path policy OK. No board rows were moved
 by this amendment; the edges above are the record the board takes.
+
+Amendment 2026-12-12 (7e8b4 C02 re-verification round): re-verification
+only — the bounded first pass above stands; no re-implementation. Live
+read-only GK verification at 2026-12-12T02:00:22Z (resumed at pinned
+`cb5f6491f8827b1a8b54e0972cd4a97f79afae8a`, clean `main`, one worktree):
+GK `main` is `f93e696384cdb27500dc85a3ace715532390cd5c` (local =
+remote, `pushedAt 2026-12-11T12:06:20Z`, sole remote branch), advanced
+after the 11 Dec pass from `3c4e546…` by three revival commits touching
+only `_index.json` and `learn/revival/*` — no tracked C02 file and no
+held spec changed. All ten preserve/archive tags unchanged locally and
+remotely; proposal `1b19557` → `5ef7c6b…` still not merged to `main`
+(merge base `c69c46c…`); still no common ancestor with the local line;
+the three Markdown hashes and GIF absence re-confirmed unchanged.
+Evidence: 12 December addendum in
+`docs/handovers/C02_GLOBAL_KNOWLEDGE_TRACKING_2026-12-11.md`, plus
+dated addenda in `GLOBAL_KNOWLEDGE_RECONCILIATION_2026-11-10.md` and
+`CONSOLIDATION_SPRINT_2026-11-10.md` asserting no blind reset/pull and
+no installed-canon writes (installed baseline stat-checked only). No GK
+edit, fetch/push/pull/merge, or K1–K5 gate closure is claimed.
+Placement (unchanged, recorded here per precedent): `7e8b4` keeps its
+physical Act slot between `f919b` and `a80a9`; semantically it is a
+Wave-3 cross-board evidence gate, parallel-safe — **no physical move,
+record edges only**. Act-number drift stands (dispatch Act 5 vs the
+11 Dec amendment's Act-7): the board operator must confirm the live
+position; do not move rows on either number alone. Edges into `7e8b4`:
+**none** — it has no hard predecessor; `98110` C01 is parallel evidence
+(consolidation table order C01→C02 is sequence, not dependency;
+confirm). Explicit non-edges into `7e8b4`: not After `4a28b`, `f919b`,
+`a80a9`, or any Act 1–4 card; physical adjacency is queue truth, not
+dependency. Edges out of `7e8b4` (board operator creates; confirm
+`c68be`/`1a80a`/`2ecec` still name C05/C06/C07 first): `ec4f6` K03
+**After `98110` + `7e8b4` + `fdf6b`** (hard-evidence, already recorded);
+`90aa6` K12 **After `7e8b4`** (hard) + After `8707b` K10 + `ec4f6`;
+`fb070` K11 **soft After `7e8b4`** (K1 disposition) alongside hard
+After `8707b`, also soft After `ec4f6`; `4a28b` closes only after
+`98110` + `7e8b4` + `ec4f6` (reference, not dispatchable); `a80a9` C04
+**After `7e8b4`** disposition-only, satisfied-by-physical-order;
+`6d43c` N06 → `f1185` C08 After C02 evidence + `2a4bc` C03 (`f1185`
+directly on `2a4bc`, transitively C02); `38478` **soft/satisfied After
+`7e8b4`**, Done/Reference after `f1185`; `6579c` K07 **consumed** C02's
+inventory — satisfied-by-consumption, not re-blocked. Explicit
+non-edges: no edge to/from `791b3`, `22c21`, `40b08`, `1d243`, `f919b`,
+`9a836`, `2c647` (K14 keys off `ec4f6`/`fb070`/`a46e5` directly).
+Disambiguation: consolidation C02 `7e8b4` only — not `[4f52c]` F06/C02
+(curated-programme numbering), not `fdf6b` K01 (K1 is linked to C02,
+not identical). Operator decisions still with the board (defaults
+recommended, none taken here): D1 close on tracking evidence vs Wizard
+approval + 518-path provenance; D2 `98110` parallel, not predecessor;
+D3 adopt `90aa6` hard / `fb070` soft After `7e8b4`; D4 record-edges-only
+vs physical move (precedent: edges-only); D5 owner for revising the
+three held specs in GK; D6 confirm live Act position and that GK
+`main` has not advanced past `f93e696…` since this verification;
+D7 confirm dependent IDs before creating closeout edges. No board rows
+were moved by this amendment; the edges above are the record the board
+takes.

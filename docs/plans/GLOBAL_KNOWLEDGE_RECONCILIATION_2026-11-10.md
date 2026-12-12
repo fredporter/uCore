@@ -93,3 +93,30 @@ unchanged. Evidence: `docs/handovers/C02_GLOBAL_KNOWLEDGE_TRACKING_2026-12-11.md
   edited since 2026-11-10; the GIF absent from the current tree,
   preserved in recovery commit `f45573ca…`). No GK file was edited, and
   no installed-canon write was made, in this pass.
+
+## Addendum, 12 December 2026 (C02 re-verification pass `7e8b4`, S3–S4)
+
+Dated addendum only; the 2026-11-10 record and the 11 December addendum
+above are unchanged. Evidence:
+`docs/handovers/C02_GLOBAL_KNOWLEDGE_TRACKING_2026-12-11.md`
+(12 December addendum, live read-only verification
+2026-12-12T02:00:22Z, resumed at pinned
+`cb5f6491f8827b1a8b54e0972cd4a97f79afae8a`).
+
+- GK `main` moved after the 11 December pass:
+  `3c4e54622fd050246b23f850271dfe2010cabcb4` →
+  `f93e696384cdb27500dc85a3ace715532390cd5c` (local = remote;
+  `pushedAt 2026-12-11T12:06:20Z`). The three intervening commits
+  touch only `_index.json` and `learn/revival/*`; no tracked C02 file
+  and no held spec changed. All ten preserve/archive tags are still
+  present locally and remotely at the same peeled commits, the
+  proposal chain (`1b19557` → `5ef7c6b…`, merge base `c69c46c…`) is
+  still not merged to `main`, and there is still no common ancestor
+  with the local line (routine pull/merge remains forbidden).
+- No blind reset/pull, no canon writes (S4): this pass performed
+  read-only inspection only in `~/Code/global-knowledge` — no
+  `fetch`/push/pull/merge/reset/delete and no GK edit — and made no
+  installed-canon write (`~/Public/global-knowledge` was stat-checked
+  only; directory mtime 2026-12-01, not a Git repository). No corpus
+  files are approved for a release; the 518/1/1 comparison and the
+  three holds above stand unchanged.
