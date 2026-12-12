@@ -846,3 +846,46 @@ the marker stays `blocked` pending the operator decision (accept the
 squash history as delivered, or name specific newer hunks to
 cherry-pick). No board rows were moved by this amendment; the edges
 above are the record the board takes.
+
+Amendment 2026-12-12 (`38478` consolidation umbrella disposition):
+`38478` Consolidation sprint — 2026-11-10 is the umbrella narrative for
+C01–C08 and stays a **reference**, not dispatchable work — it is already
+listed under "Sprint narratives … are references, not work" (line 360),
+alongside `4a28b` and `60bc8`. Its work is carried by the Wave 3 C chain
+above (`a80a9` C04 → `c68be` C05 → `1a80a` C06 → `6d43c` N06 → `f1185`
+C08, `a80a9` → `2ecec` C07 → `6d43c`) and the cross-board tracking cards
+(`98110` C01, `7e8b4` C02, `2a4bc` C03). Verified in this snapshot at
+pinned `16b6980e`: C01/C05 in PRs #43 `55e7da7` / #46 `144e1fa`; C06
+`110743f`; C07 `0ea555b`; N06 `6d43c` at `acb9065d` + CI-stable `a15cab96`;
+C08 `f1185` at `eda480e6`; C02 first-pass evidence in
+`docs/handovers/C02_GLOBAL_KNOWLEDGE_TRACKING_2026-12-11.md` (GK `main`
+`3c4e546…`, archive tags); C03 done (`561e127`). Handover:
+`docs/handovers/CONSOLIDATION_CLOSEOUT_2026-12-12.md`, with a dated
+addendum in `docs/plans/CONSOLIDATION_SPRINT_2026-11-10.md` reconciling
+line 41 vs lines 43/64 and line 62 "remain local" (the register is the
+sole C04 disposition authority; the open remainder is SnackMachine/uCode2
+runtime qualification only). Edges recorded (board operator creates;
+confirm `c68be`/`1a80a`/`2ecec` still name C05/C06/C07 first): `38478`
+**After `98110` C01** (hard-evidence, cross-board), **After `7e8b4` C02**
+(soft/satisfied-by-consumption — `90aa6` K12 carries the hard
+C02→corpus edge), **After `2a4bc` C03** (hard-evidence via `f1185`),
+**After `6d43c` N06** (hard, shipped), **After `f1185` C08** (hard, final
+predecessor) — i.e. disposition **Done/Reference after `f1185`**,
+mirroring `4a28b` (closes only after its predecessors carry evidence)
+and `67f9a` (umbrella After all six). No follower within the sprint:
+`f1185` is the follower of `38478`'s *work*; `38478` closes after `f1185`.
+Explicit non-edges: `38478` is **not** a predecessor of `ec4f6` K03 /
+`90aa6` K12 / `2c647` K14 / `fb070` K11 / `22c21` A02 / `40b08` A03 /
+`791b3` Round 1 (those key off `7e8b4`/`98110`/`a80a9` directly); parallel
+to parent narrative `5bf4a`, not After it; `60bc8` Edition publishing is a
+consumer of the C04/C06 register, not blocked by `38478`. Operator
+decisions remaining (recorded as recommendations, none taken here):
+closure standard (close `38478` now as reference vs stay open pending
+`6d43c`/`f1185` board disposition — both shipped on `main`, so the
+evidence condition is met); move Act 22 → Done/Reference vs edges-only
+(precedent: edges-only, no rows moved); confirm `c68be`/`1a80a`/`2ecec`
+labels before creating any edge; `main` branch protection remains a
+pre-existing K07 gap, not a new gate. Rhythm evidence at this pass:
+extension-register and documentation-guides checkers exit 0, mirror roots
+uCore/uCode/uCodePlus only, home-path policy OK. No board rows were moved
+by this amendment; the edges above are the record the board takes.

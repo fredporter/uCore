@@ -88,3 +88,39 @@ checker to cross-check register↔catalogue. Evidence:
 `docs/handovers/C04_EXTENSION_DISPOSITION_2026-12-11.md`. Note on labels: this
 card is consolidation C04 (`a80a9`, 2026-11-10 sprint) only; the curated
 programme's reuse of "C04" (`A01/C04`, `A06/C04`) is a different card.
+
+## Addendum, 12 December 2026 (consolidation umbrella `38478` disposition)
+
+This dated addendum closes the remaining stale-prose contradictions in this
+plan without rewriting history. It supersedes the two lines named below;
+the C04 addendum above (11 December 2026) already reconciled line 41
+against lines 43/64, and the `7e8b4` addendum (line 63) already superseded
+the first half of line 62. Reading order for contradictions: dated
+addenda win over the prose they name, and `docs/EXTENSION_REGISTER.md` is
+the sole disposition authority for C04.
+
+- **Line 41 vs Status/lines 43, 64:** "C04 remains open" was never a claim
+  that no register existed. The register shipped 2026-12-10 and is the
+  sole C04 disposition authority; the open remainder is runtime
+  install/removal qualification for SnackMachine and uCode2 only (named
+  follow-on, below). No contradiction remains once line 41 is read as
+  referring to that qualification.
+- **Line 62 "remain local":** superseded. The proposal branch was archived
+  2026-12-02 as tag `archive/branches/2026-12-02/plan/selective-canon-reconciliation`
+  at `5ef7c6b09bae522000424a12457ae42ae50e1e7a` (`1b19557` is its ancestor;
+  neither was merged to GK `main` `3c4e54622fd050246b23f850271dfe2010cabcb4`),
+  and the recovery history is preserved in remote tags. Provenance and
+  distribution review of the broader 518-path corpus remains open.
+  Evidence: `docs/handovers/C02_GLOBAL_KNOWLEDGE_TRACKING_2026-12-11.md`.
+- **C08 / `f1185`:** shipped as `eda480e68f5163b06a7a902d69b38eb280cb3dbc`
+  (2026-12-05), completing the C01–C08 evidence chain on `main` (C04
+  verification `a80a9`, C06 `110743f`, C07 `0ea555b`, N06 `6d43c` at
+  `acb9065d` + `a15cab96`). The umbrella card `38478` is therefore
+  dispositioned as **Done/Reference after `f1185`** (mirroring `4a28b` and
+  the Bangle umbrella `67f9a` precedents): it stays listed under
+  "Sprint narratives … are references, not work" in
+  `docs/plans/UCORE_BACKLOG_DELIVERY_ORDER_2026-12-02.md`, closes only
+  after `98110` + `7e8b4` + `2a4bc` + `6d43c` + `f1185` carry their
+  evidence (all present in this snapshot), and is not a predecessor of
+  any downstream card. Full inventory:
+  `docs/handovers/CONSOLIDATION_CLOSEOUT_2026-12-12.md`.
