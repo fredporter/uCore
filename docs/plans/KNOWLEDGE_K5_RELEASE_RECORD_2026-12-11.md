@@ -282,3 +282,59 @@ apply.
 Close the K1–K5 gate only when the approved package passes the staging
 install, the full browser acceptance (including feed re-import), and
 the recovery record against real inputs.
+
+## S6 addendum — re-verification at `ed21c60` (2026-12-12)
+
+Status: the bounded S0–S5 pass was re-verified on the pinned
+revision `ed21c60a743aa3fadc0cf243532a7caa870e22e7` (uCore `main`,
+clean tree, one worktree). **The K1–K5 production release gate
+remains open.** No code changed in this round (docs-only S1);
+`4a28b` stays a reference umbrella after `98110` + `7e8b4` +
+`ec4f6` + `fdf6b`, closing only after the first three carry
+evidence. S1 commit: `1fa0586f` (truncated gate-text repair,
+S5-superseded guide caveats corrected, delivery-order amendment).
+
+Focused suites reproduce the S5 baseline exactly:
+
+```
+backend: tests/test_user_vault_migration_preview.py
+         tests/test_markdown_intake_format.py
+         tests/knowledge/
+         tests/test_shared_markdown_intake.py
+         tests/test_intake_service.py
+         tests/test_research_intake_contract.py
+         tests/test_knowledge_overlay.py
+  → 125 passed, 2 skipped
+SKIPPED tests/knowledge/test_editions_k5_rehearsal.py:316: feed re-import evidence owed by 98110 C01 (uCorePub codec absent)
+SKIPPED tests/test_shared_markdown_intake.py:86: could not import 'udos_publishing.src.feed_codec': No module named 'udos_publishing'
+```
+
+Seed re-verification was run-only (no edits): `test_seed_vault_package`,
+`test_seed_vault_install`, `test_seed_vault_api` and
+`test_user_workflow_seeding` pass (25 passed);
+`scripts/check_seed_vault.py` reports the plate manifest digests
+match; `scripts/preview_user_vault_migration.py` stays read-only
+(fixture-proven tree hashes unchanged). Full plate rendering, a
+case-sensitive-volume run and live migration apply remain open.
+
+Docs checks this round: `validate_planning_governance.sh`,
+`check_documentation_guides.py`, `check_home_path_policy.py` and
+`git diff --check` all pass. No frontend source was touched
+(`UCodeSurface.vue` untouched); type-check/test gates not required.
+
+Skips and blockers stand verbatim (unchanged from S5): feed
+re-import evidence owed by `98110` C01 (uCorePub codec absent; no
+dependency invented here); three-layer *browser* overlay
+walkthrough not claimed (backend lane pinned by S5.1); reader
+consuming `active.json` not implemented (gated on operator decision
+D3 — env-only resolution stands); Wizard standards approval and
+the K1 inventory disposition (`7e8b4`) remain open — fixture values
+only, no release claim. Deferred unchanged: K1 disposition and
+standards selection (`7e8b4`); K2 publisher datasets/standards/feeds
+(`98110`); live scheduled feed retrieval; full plate rendering;
+case-sensitive-volume run; SilverBullet Desktop; cloud transport;
+delta packages; Setup editions surface; live-vault migration apply.
+
+Close the K1–K5 gate only when the approved package passes the
+staging install, the full browser acceptance (including feed
+re-import), and the recovery record against real inputs.
