@@ -264,22 +264,22 @@ async def handle_docs_root(_request: web.Request) -> web.Response:
         {
             "method": "GET",
             "path": "/api/docs/sites",
-            "description": "List doc sites under ~/Public",
+            "description": "List doc sites under the configured public root",
         },
         {
             "method": "GET",
             "path": "/api/docs/serve/{site}/",
-            "description": "Serve a doc site index from ~/Public",
+            "description": "Serve a doc site index from the configured public root",
         },
         {
             "method": "GET",
             "path": "/api/docs/global-knowledge",
-            "description": "List sections under ~/Public/global-knowledge",
+            "description": "List sections under <public>/global-knowledge (read-only installed canon)",
         },
         {
             "method": "GET",
             "path": "/api/docs/global-knowledge/{section}/",
-            "description": "Serve a section from ~/Public/global-knowledge",
+            "description": "Serve a section from <public>/global-knowledge (read-only installed canon)",
         },
         {
             "method": "GET",
@@ -299,7 +299,7 @@ async def handle_docs_root(_request: web.Request) -> web.Response:
         {
             "method": "POST",
             "path": "/api/docs/export",
-            "description": "Export ~/Vault markdown to DocLang jsonl",
+            "description": "Export personal-vault markdown to DocLang jsonl",
         },
     ]
     return web.json_response({"endpoints": endpoints})
@@ -534,33 +534,34 @@ async def handle_docs_wiki_tree(_request: web.Request) -> web.Response:
     """GET /api/docs/wiki/tree — multi-vault hierarchical tree for Local Wikipedia."""
     vaults: list[dict[str, Any]] = []
 
-    # 1. Personal Vault (~/Vault)
+    # 1. Personal Vault — settings-resolved root; the badge names the
+    # effective path so a configured topology never displays a stale literal.
     vault_root = settings.vault_root
     vault_items = await asyncio.to_thread(_build_dir_tree, vault_root, "vault")
     vaults.append({
         "id": "personal",
         "name": "Personal Vault",
-        "badge": "~/Vault",
+        "badge": str(vault_root),
         "source": "vault",
         "exists": vault_root.exists(),
         "items": vault_items,
         "count": len(vault_items),
     })
 
-    # 2. Shared Vaults (~/Shared)
+    # 2. Shared Vaults — settings-resolved root (see badge note above).
     shared_root = settings.shared_vault_root
     shared_items = await asyncio.to_thread(_build_dir_tree, shared_root, "shared")
     vaults.append({
         "id": "shared",
         "name": "Shared Vaults",
-        "badge": "~/Shared",
+        "badge": str(shared_root),
         "source": "shared",
         "exists": shared_root.exists(),
         "items": shared_items,
         "count": len(shared_items),
     })
 
-    # 3. Public Knowledge (~/Public)
+    # 3. Public Knowledge — settings-resolved public root.
     public_root = settings.public_vault_root
     knowledge = await asyncio.to_thread(
         _build_dir_tree, public_root / "global-knowledge", "public", max_depth=8
@@ -580,7 +581,7 @@ async def handle_docs_wiki_tree(_request: web.Request) -> web.Response:
     vaults.append({
         "id": "public",
         "name": "Public Knowledge",
-        "badge": "~/Public",
+        "badge": str(public_root),
         "source": "public",
         "exists": public_root.exists(),
         "items": public_items,
@@ -622,13 +623,13 @@ async def handle_docs_wiki_search(request: web.Request) -> web.Response:
         src = r.get("source", "")
         if src == "user":
             source_key = "vault"
-            badge = "~/Vault"
+            badge = str(settings.vault_root)
         elif src == "shared":
             source_key = "shared"
-            badge = "~/Shared"
+            badge = str(settings.shared_vault_root)
         elif src == "public":
             source_key = "public"
-            badge = "~/Public"
+            badge = str(settings.public_vault_root)
         elif src == "manual":
             source_key = "manual"
             badge = "uCode Manual"

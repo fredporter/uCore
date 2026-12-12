@@ -82,6 +82,91 @@ assert {e.filename for e in explicit} == {"note.md", "team.md"}, [(e.source, e.p
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def test_binder_links_resolve_inside_disposable_personal_root(tmp_path):
+    """Binder link resolution stays inside the configured personal root.
+
+    ``binder_engine`` resolves ``VAULT_ROOT`` from settings at import, so the
+    agreement is proven in a fresh interpreter with env roots set first —
+    the same subprocess pattern as the agreement test above.
+    """
+    root = Path(__file__).resolve().parents[2]
+    env = _env(tmp_path)
+    binder_dir = tmp_path / 'Personal' / 'garden-project'
+    binder_dir.mkdir(parents=True)
+    (binder_dir / 'binder.json').write_text('{"id": "garden-project"}', encoding='utf-8')
+    program = '''
+import sys
+from pathlib import Path
+from app.core.settings import settings
+from app.flow.binder_engine import VAULT_ROOT, get_binder_documents_dir
+
+personal = Path(sys.argv[1])
+resolved = Path(get_binder_documents_dir("garden-project")).resolve()
+assert resolved.is_relative_to(VAULT_ROOT.resolve()), (resolved, VAULT_ROOT)
+assert resolved.is_relative_to(personal.resolve()), (resolved, personal)
+assert settings.vault_root == personal
+'''
+    result = subprocess.run(
+        [sys.executable, '-c', program, str(tmp_path / 'Personal')],
+        cwd=str(root), env=env, capture_output=True, text=True, timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_wiki_badges_name_effective_roots_not_legacy_layout(tmp_path):
+    """Wiki tree/search badges carry the settings-effective paths (§3.4).
+
+    The handlers are driven with a minimal fake request under disposable
+    roots; the legacy ``~/Vault`` / ``~/Shared`` / ``~/Public`` short labels
+    must never appear. Source keys stay ``vault``/``shared``/``public`` —
+    clients depend on them.
+    """
+    personal = tmp_path / 'DocumentVault' / 'Personal'
+    shared = tmp_path / 'DocumentVault' / 'Shared'
+    public = tmp_path / 'DocumentVault' / 'Public'
+    personal.mkdir(parents=True)
+    shared.mkdir(parents=True)
+    (personal / 'note.md').write_text('# Note\\n', encoding='utf-8')
+    program = '''
+import asyncio, json, sys
+from pathlib import Path
+from app.core.settings import settings
+from app.surfaces.documentation_api import handle_docs_wiki_tree
+
+class FakeRequest:
+    query = {}
+
+async def main():
+    response = await handle_docs_wiki_tree(FakeRequest())
+    payload = json.loads(response.text)
+    badges = {vault["source"]: vault["badge"] for vault in payload["vaults"]}
+    expected = {
+        "vault": str(settings.vault_root),
+        "shared": str(settings.shared_vault_root),
+        "public": str(settings.public_vault_root),
+    }
+    assert badges == expected, (badges, expected)
+    text = response.text
+    for legacy in ("~/Vault", "~/Shared", "~/Public"):
+        assert legacy not in text, legacy
+    # The disposable personal root is what the tree actually scanned.
+    assert any(item.get("path") == "note.md" for vault in payload["vaults"] if vault["source"] == "vault" for item in vault["items"]), payload["vaults"]
+
+asyncio.run(main())
+'''
+    env = {**os.environ, 'PYTHONPATH': str(Path(__file__).resolve().parents[2] / 'backend'),
+           'UDOS_HOME': str(tmp_path / 'runtime'),
+           'UDOS_VAULT_ROOT': str(personal),
+           'UDOS_SHARED_ROOT': str(shared),
+           'UDOS_PUBLIC_ROOT': str(public)}
+    result = subprocess.run(
+        [sys.executable, '-c', program],
+        cwd=str(Path(__file__).resolve().parents[2]), env=env,
+        capture_output=True, text=True, timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_doc_library_classification_uses_disposable_roots(tmp_path):
     """A repo under a tmp vault root is vault_or_docs; a code repo stays project."""
     personal = tmp_path / 'Personal'

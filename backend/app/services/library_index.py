@@ -1,10 +1,12 @@
 """Unified Library Index — consolidates all vault sources into a
 single searchable index under ``$UDOS_HOME/indices``.
 
-Vault topology (3 types, see backend/app/api/vault_api.py):
-  user   -> ~/Vault/      (personal vault)
-  shared -> ~/Shared/     (team vaults)
-  public -> ~/Public/     (published/system/community vaults)
+Vault topology (3 types, see backend/app/api/vault_api.py) — every root is
+resolved from settings (env > ``$UDOS_HOME/data/vault_paths.json`` > the
+documented defaults ``~/Documents/Vault`` / ``~/Documents/Shared`` / ``~/Public``):
+  user   -> settings.vault_root          (personal vault)
+  shared -> settings.shared_vault_root   (team vaults)
+  public -> settings.public_vault_root   (published/system/community vaults)
 
 Note: ~/Code/ is NOT a vault — it is the Developer Lane codebase.
 
@@ -124,7 +126,7 @@ def register_workspace(name: str, path_value: str) -> dict[str, Any]:
         raise ValueError(f"Not an existing directory: {path}")
     if not _within_workspace_roots(path):
         raise ValueError(
-            "Workspaces must live under ~/Shared or ~/Public",
+            "Workspaces must live under the configured shared or public vault root",
         )
     safe_name = (name or "").strip() or path.name or "Workspace"
     source = _slugify(safe_name)
@@ -235,8 +237,8 @@ def create_workspace_file(
 
 
 def browse_directory(path_value: str) -> dict[str, Any]:
-    """List subdirectories for the Add-Workspace picker, restricted to
-    ~/Shared and ~/Public. Returns dirs as {name, path} with absolute paths."""
+    """List subdirectories for the Add-Workspace picker, restricted to the
+    configured shared/public roots. Returns dirs as {name, path} with absolute paths."""
     requested = Path(path_value or "").expanduser()
 
     def roots_view() -> dict[str, Any]:

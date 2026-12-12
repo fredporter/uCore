@@ -608,7 +608,7 @@
                 <span class="tier-badge">Layer 0</span>
                 <h4>Base Canon</h4>
               </div>
-              <p class="tier-path"><code>~/Public/global-knowledge/</code></p>
+              <p class="tier-path"><code>{{ vaultPaths.effective.public }}/global-knowledge/</code></p>
               <div class="tier-stat">
                 <span class="stat-number">{{ fedSummary?.layers?.layer_0_canon?.articles_count || 0 }}</span>
                 <span class="stat-label">articles</span>
