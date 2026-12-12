@@ -149,3 +149,60 @@ record, and stand unchanged. Evidence:
   Content/edition approval, 518-path provenance review, revision of
   the three held specs, and the K1–K5 production gate remain open
   elsewhere and are not claimed by C02.
+
+## Addendum, 12 December 2026 (C04 re-verification pass `a80a9`, S4)
+
+Dated addendum only; the 11 December C04 pass and the 12 December
+umbrella disposition above stand unchanged. This resumed round
+(pinned `fd3e2aaa25a64244d835036c6a7889130619f651`, clean `main`,
+read-only verification at 2026-12-12T02:03:37Z) re-ran S0–S3 and found
+**no drift**: `docs/EXTENSION_REGISTER.md` remains the sole C04
+disposition authority (11 rows, no blank cells; `none` explicit), and
+no register, catalogue, checker or test change was needed.
+
+- S0/S1 (siblings read-only, none modified): Google `ucore-google`
+  unchanged at `74564ce72afd…`; Publish `ucore-publish` advanced
+  `d66ec6c48d0a…` → `392e7a6befc1…` with manifest unchanged (plugin,
+  `/api/publishing`, v0.1.0; the Publish row's uCorePub evidence now
+  also covers the C01 transport/acknowledgement pinning commits);
+  Vector `ucode_plus` unchanged at `f4cc9648e85f…`; SnackMachine
+  unchanged at `91eb927d171e…` with no `ucore-extension.json`
+  (three presences re-confirmed: in-tree `backend/snackmachine/`,
+  vendor pin, sibling repo); uCode2 still remote-only (no local
+  checkout, no manifest). uCoreMac advanced to `7ff944c29844…` with
+  manifest unchanged (plugin, `/api/mac`); HomeNook, SonicScrewdriver
+  and uCoreLinux unchanged; uCode/Groovebox still manifest-less.
+  Overlaps stand as recorded 11 December (Publish in-tree fixture vs
+  extension route; Vector in-tree `/api/vector`+`ucode_plus/` vs Rust
+  `uvcore`; Sonic `sonic` ↔ catalogue `sonicscrewdriver` alias).
+- S2 (catalogue): `config/app-catalogue.json` now holds 53 entries
+  (10 applications + 43 skills; 9 `discovered-unqualified`, incl.
+  `ucode2` added 11 December, and 44 `reviewed`) — growth since the
+  11 December 48 is skill entries only; application ids agree with
+  the register under the documented alias/explained sets
+  (catalogue-only `ollama`; register-only `ucore-mac`/`ucore-linux`).
+  Guide counts in `OFFLINE_MODELS_APPS_AND_SKILLS.md` already read 53.
+- S3 (drift gate): `python3 scripts/check_extension_register.py` and
+  `python3 scripts/validate_extension_manifests.py` both exit 0;
+  `backend/tests/test_extension_register.py` 16 passed.
+  `manifest.py`/`registry.py`/`capability_requirements.json` untouched.
+
+Placement and edges are unchanged and reaffirmed here (full record in
+`UCORE_BACKLOG_DELIVERY_ORDER_2026-12-02.md`, 12 December C04
+amendment): Wave 3 — consolidation closeout, physical Act 6 slot
+between `7e8b4` (Act 5) and `202a4` (Act 7), **no rows moved**;
+`a80a9` After `98110` (hard-evidence — closure waits on the `98110`
+board disposition or its recorded PR evidence) and After `7e8b4`
+(disposition-only, satisfied-by-physical-order); A-series entry
+conditions (`688d3`/`22c21`/`40b08`/`1683f`) already satisfied-by-code;
+`a80a9` → `c68be` C05 → `1a80a` C06 → `6d43c` N06 → `f1185` C08 (plus
+`a80a9` → `2ecec` C07 → `6d43c`) as recorded in Wave 3 — operator to
+confirm the live labels/columns before creating any edge; `90aa6`/
+`2c647` soft After `a80a9`; `6579c` satisfied-by-consumption; `38478`
+Done/Reference After `f1185`, not directly After `a80a9`. Act-number
+drift stands (11 December amendment says Act-8 slot; live board says
+Act 6) — the operator confirms the live position; precedent is
+record edges only. Deferred follow-ons are unchanged (owner-repo
+manifests, in-tree/vendor retirement, `/api/vector` registrar move,
+promotions, archival gate, live qualification, branch protection);
+none is claimed by this pass.

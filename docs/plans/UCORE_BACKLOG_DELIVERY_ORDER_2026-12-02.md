@@ -944,3 +944,69 @@ three held specs in GK; D6 confirm live Act position and that GK
 D7 confirm dependent IDs before creating closeout edges. No board rows
 were moved by this amendment; the edges above are the record the board
 takes.
+
+Amendment 2026-12-12 (C04 re-verification round, resumed): re-verification
+only — the bounded first pass above (11 December C04 round) stands; no
+re-implementation and no S1–S3 drift found. Resumed at pinned
+`fd3e2aaa25a64244d835036c6a7889130619f651`, clean `main`, one worktree;
+read-only verification at 2026-12-12T02:03:37Z. S0/S1: Google unchanged
+`74564ce72afd…`; Publish advanced `d66ec6c48d0a…` → `392e7a6befc1…` with
+manifest unchanged (plugin, `/api/publishing`, v0.1.0); Vector unchanged
+`f4cc9648e85f…`; SnackMachine unchanged `91eb927d171e…`, no manifest
+(three presences re-confirmed); uCode2 still remote-only, no manifest;
+uCoreMac advanced to `7ff944c29844…` with manifest unchanged; HomeNook,
+SonicScrewdriver, uCoreLinux unchanged; uCode/Groovebox manifest-less;
+no sibling checkout modified. S2: catalogue 53 entries (10 applications
++ 43 skills; 9 `discovered-unqualified` incl. `ucode2`, 44 `reviewed`) —
+growth since the 11 December 48 is skill entries only; register↔catalogue
+ids agree under the alias/explained sets. S3: `check_extension_register.py`
+and `validate_extension_manifests.py` exit 0; `test_extension_register.py`
+16 passed; `manifest.py`/`registry.py`/`capability_requirements.json`
+untouched. Placement (unchanged, recorded here per precedent): `a80a9`
+keeps its physical **Act 6** slot between `7e8b4` (Act 5) and `202a4`
+(Act 7) with lane **Wave 3 — consolidation closeout**; it is not
+sequential Act work and is **not moved into Wave 4** despite being the
+A-series entry condition (“`a80a9` C04 is the entry condition for the A
+series, which is why it sits in Wave 3 and not here”, Wave 4 above).
+Act-number drift stands (the 11 December amendment says Act-8 slot; the
+live board says Act 6): the board operator confirms the live position —
+precedent is record edges only, move no rows. Edges into `a80a9` (board
+operator creates): **After `98110` C01** (hard-evidence — the Publish row
+cites uCorePub remote truth, PRs #43 `55e7da7` / #46 `144e1fa`; closure of
+`a80a9` waits on `98110` board disposition or its recorded PR evidence,
+not on new code); **After `7e8b4` C02** (disposition-only,
+satisfied-by-physical-order — Act 6 already sits after Act 5).
+Explicit non-edges into `a80a9`: no edge to `2a4bc` C03 (parallel; only
+`f1185` waits on it directly), `4a28b`, `ae2f0`, `a05d6`, `a10c2`,
+`ec4f6`, `791b3` or `202a4` — all parallel. `f919b` (Act 4, b229c merge)
+has no recorded edge into C04: soft sequencing note only (the register
+reads `main`, so if the `f919b` disposition changes `main` after this
+pass, re-run the S3 checks — do not hard-block on it). Edges out of
+`a80a9` (board operator creates; confirm `c68be`/`1a80a`/`2ecec` still
+name C05/C06/C07 first): Wave 3 chain `a80a9` → `c68be` C05 → `1a80a`
+C06 → `6d43c` N06 → `f1185` C08, plus `a80a9` → `2ecec` C07 → `6d43c`
+(`f1185` transitively After `a80a9` via `6d43c`); `688d3` A01, `22c21`
+A02, `40b08` A03, `1683f` A06 entry conditions **already
+satisfied-by-code** — not re-blocked by this docs-only pass; `90aa6` K12
+/ `2c647` K14 **soft After `a80a9`** (their hard edges stay elsewhere:
+K12 on `7e8b4`+`8707b`+`ec4f6`, K14 on `ec4f6`+`fb070`+`a46e5`); `6579c`
+K07 **satisfied-by-consumption** (already consumed C02/C04 inventory) —
+not re-blocked; `38478` Done/Reference **After `f1185`**, not directly
+After `a80a9`, and not a predecessor of `22c21`/`40b08`/`791b3`/`ec4f6`/
+`90aa6`/`2c647`/`fb070`; `dff49` N07 has no direct C04 edge (Wave 2
+N-chain, converges only at `f1185` via N06). Disambiguation:
+consolidation C04 `a80a9` only — not the curated-programme
+`A01/C04`/`A06/C04` label reuse. Operator decisions still with the board
+(defaults recommended, none taken here): D1 closure standard — close
+`a80a9` on this repo’s register+checker evidence with `98110` sibling
+reads (Q7, recommended) vs require `98110` board closure first (blocks
+closure, not the start); D2 confirm live Act position (Act 6 live vs
+Act-8 drift) and that `c68be`/`1a80a`/`2ecec` still name C05/C06/C07
+before creating follower edges; D3 adopted Q1–Q6 (verification-over-
+register; add `ucode2` entry — done 11 Dec; Sonic alias map; SnackMachine
+record-only; Kind+API+requirements capability proxy; dated addendum) —
+confirm no objection, none taken here; D4 edges-only vs physical move
+(precedent: edges-only, recommended). Evidence: dated addendum in
+`CONSOLIDATION_SPRINT_2026-11-10.md` (12 December C04 re-verification).
+No board rows were moved by this amendment; the edges above are the
+record the board takes.
