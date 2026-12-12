@@ -6,6 +6,7 @@
         <header><h2>Snackbar</h2></header>
         <CronovaSupervisor compact />
         <SnackbarMenu />
+        <SnackbarKanbanPanel />
         <SnackbarSyncPanel />
         <CloudOfficeHandoff />
         <MacFileMonitor />
@@ -40,6 +41,7 @@ import StandardHandoffIntake from "./panels/StandardHandoffIntake.vue";
 import MacFileMonitor from "./panels/MacFileMonitor.vue";
 import CloudOfficeHandoff from "./panels/CloudOfficeHandoff.vue";
 import SnackbarMenu from './panels/SnackbarMenu.vue';
+import SnackbarKanbanPanel from './panels/SnackbarKanbanPanel.vue';
 import SnackbarSyncPanel from '../../skills/molecules/SnackbarSyncPanel.vue';
 import FeedsPanel from '../workflow/panels/FeedsPanel.vue';
 import SnackbarContactsPanel from './panels/SnackbarContactsPanel.vue';
