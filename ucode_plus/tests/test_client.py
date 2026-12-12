@@ -56,6 +56,14 @@ def calls(monkeypatch):
     return requests, delays, responses
 
 
+def test_checked_in_default_is_openrouter_free():
+    """Sprint 1G: one default — the uCode+ config names OpenRouter Free Models."""
+    payload = json.loads((client.CONFIG_PATH).read_text(encoding="utf-8"))
+    assert payload["openrouter"]["default_model"] == "openrouter/free"
+    assert payload["openrouter"]["free_tier_enabled"] is True
+    assert payload["openrouter"]["models"][0]["id"] == "openrouter/free"
+
+
 def test_missing_key(config, calls, monkeypatch):
     monkeypatch.delenv("TEST_UCODE_PLUS_KEY")
     with pytest.raises(client.OpenRouterError, match="API key missing") as error:
