@@ -4,7 +4,7 @@ plate:
   domain: "vault"
   description: "Sandbox and Memory starter for a new User Vault"
   vault_layer: "user"
-  vault_path: "~/Vault/"
+  vault_path: "~/Documents/Vault/"
   structure:
     - path: "Sandbox/"
       description: "Permanent workspace for drafts and experiments"

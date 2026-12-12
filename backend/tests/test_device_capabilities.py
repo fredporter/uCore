@@ -1,4 +1,5 @@
-"""Capability dataset rules: the ladder, the mesh, and the no-identifiers invariant."""
+"""Capability dataset rules: the ladder, the mesh, the no-identifiers invariant,
+and the N01 §3.6 write-target guard (installed canon is never written)."""
 from __future__ import annotations
 
 import importlib.util
@@ -148,3 +149,37 @@ def test_the_shipped_dataset_is_valid():
     problems = cap.validate(json.loads(root.read_text(encoding="utf-8")))
 
     assert problems == []
+
+
+# --- N01 §3.6: the installed canon is never a write target -----------------
+
+
+def test_default_dataset_is_the_wizard_authoring_clone():
+    """The writable default stays the authoring clone, not installed canon."""
+    assert cap.DEFAULT_DATASET == Path.home() / "Code" / "global-knowledge" / "datasets" / "device-capabilities.json"
+
+
+def test_save_refuses_the_installed_canon_root(tmp_path, monkeypatch):
+    """Writes into <public>/global-knowledge are refused before touching disk."""
+    import pytest
+
+    public = tmp_path / "Public"
+    monkeypatch.setenv("UDOS_PUBLIC_ROOT", str(public))
+    canon_target = public / "global-knowledge" / "datasets" / "device-capabilities.json"
+
+    with pytest.raises(ValueError, match="installed canon"):
+        cap.save(dataset(records=[record()]), canon_target)
+
+    assert not canon_target.exists()
+
+
+def test_save_still_writes_outside_the_installed_canon(tmp_path, monkeypatch):
+    """The authoring clone path (and any non-canon path) remains writable."""
+    monkeypatch.setenv("UDOS_PUBLIC_ROOT", str(tmp_path / "Public"))
+    target = tmp_path / "authoring" / "device-capabilities.json"
+    target.parent.mkdir(parents=True)
+
+    written = cap.save(dataset(records=[record()]), target)
+
+    assert written == target
+    assert json.loads(target.read_text(encoding="utf-8"))["schema"] == cap.SCHEMA

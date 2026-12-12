@@ -239,7 +239,12 @@ def write_personal(bundle: Path, identity: str, dataset: dict[str, Any]) -> Path
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bundle", type=Path, help="Capture bundle directory.")
-    parser.add_argument("--dataset", type=Path, default=capabilities.DEFAULT_DATASET)
+    parser.add_argument(
+        "--dataset", type=Path, default=capabilities.DEFAULT_DATASET,
+        help="Wizard-authoring dataset (default). The read-only installed "
+             "canon under the public root is never a write target; "
+             "capabilities.save() refuses it.",
+    )
     parser.add_argument("--create", action="store_true", help="Add an unknown model.")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()

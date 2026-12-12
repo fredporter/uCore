@@ -8,6 +8,14 @@ it**. A serial number or MAC address identifies *this* machine, not the model, a
 describes models. The validator therefore refuses a dataset containing anything that
 looks like an identifier rather than trusting authors to remember.
 
+**Write target (§3.6 / N01 decision).** ``DEFAULT_DATASET`` is the Wizard-authoring
+clone under ``~/Code/global-knowledge`` — the one writable dataset. The installed
+canon under the public root (``<public>/global-knowledge``, resolved by
+``scripts/vault_roots.py:global_knowledge_root()``) is read-only by policy and is
+*never* a write target from these scripts: ``save()`` refuses any path inside it.
+Identifiers stay in the personal vault overlay (0700/0600, owned by
+``device_capture``/``device_observe``); canon receives redacted evidence only.
+
     python3 scripts/device_capabilities.py --check
 """
 from __future__ import annotations
@@ -19,6 +27,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+#: Wizard-authoring clone — the writable dataset. Deliberately NOT the
+#: read-only installed canon under the public root; see module docstring.
 DEFAULT_DATASET = Path("~/Code/global-knowledge/datasets/device-capabilities.json").expanduser()
 DEFAULT_CATALOGUE = Path(
     "~/Code/global-knowledge/datasets/distribution_catalogue.json"
@@ -68,8 +78,38 @@ def load(path: Path | None = None) -> dict[str, Any]:
     return json.loads((path or DEFAULT_DATASET).read_text(encoding="utf-8"))
 
 
+def _installed_canon_root() -> Path:
+    """Read-only installed canon root, via the shared vault resolver.
+
+    Imported lazily (sibling-or-package fallback, like the other scripts) so
+    this module stays loadable by spec under any name in the tests.
+    """
+    try:
+        from vault_roots import global_knowledge_root
+    except ImportError:  # spec-loaded without the scripts dir on sys.path
+        from scripts.vault_roots import global_knowledge_root
+
+    return global_knowledge_root()
+
+
 def save(dataset: dict[str, Any], path: Path | None = None) -> Path:
+    """Write the dataset — refusing the read-only installed canon root.
+
+    The Wizard-authoring clone (``DEFAULT_DATASET``) is the default write
+    target. A path inside ``<public>/global-knowledge`` is installed canon
+    and is never written by these scripts.
+    """
     target = path or DEFAULT_DATASET
+    canon = _installed_canon_root()
+    try:
+        inside_canon = target.expanduser().resolve().is_relative_to(canon.resolve())
+    except (OSError, RuntimeError):
+        inside_canon = False
+    if inside_canon:
+        raise ValueError(
+            f"refusing to write the read-only installed canon at {canon}: "
+            "author in the Wizard clone (~/Code/global-knowledge) instead"
+        )
     target.write_text(json.dumps(dataset, indent=2) + "\n", encoding="utf-8")
     return target
 
@@ -260,7 +300,11 @@ def _identifier_leaks(dataset: dict[str, Any]) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
+    parser.add_argument(
+        "--dataset", type=Path, default=DEFAULT_DATASET,
+        help="Wizard-authoring dataset (default). The read-only installed "
+             "canon under the public root is never a write target.",
+    )
     parser.add_argument("--catalogue", type=Path, default=DEFAULT_CATALOGUE)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
